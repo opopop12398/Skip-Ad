@@ -27,6 +27,8 @@ import li.gkd.app.backup.BackupManager
 import li.gkd.app.error.displayMessage
 import li.gkd.app.network.DownloadFailures
 import li.gkd.app.network.NewVersion
+import li.gkd.app.network.RouteCacheStore
+import li.gkd.app.network.SettingsRouteCacheStore
 import li.gkd.app.network.UpdateClient
 import li.gkd.app.network.isNetworkRequestAllowed
 import li.gkd.app.network.logNetworkFailure
@@ -61,6 +63,9 @@ class UpdateStatus(
     private val scope: CoroutineScope,
 ) {
     private val storage by lazy { FileSettingsStorage(appStorage().store) }
+
+    /** v8.1.x：最近成功下载线路缓存（6h 保质期；下载失败立即失效重探） */
+    private val routeCache by lazy { SettingsRouteCacheStore(storage) }
     private val directory
         get() = appStorage().sharedCache
 
@@ -144,7 +149,8 @@ class UpdateStatus(
                     val transfer = currentCoroutineContext()
                     // v8.1.1：断点续传多源下载（Range + ETag + 停滞闸 + 失败自动切换；
                     // 取消保留断点，重试从断点继续；完整性全过才落位）。
-                    UpdateClient.downloadResumable(version, file) { p ->
+                    // v8.1.x：下载前经最快线路选序（缓存优先/轻量探测/全败回退原序）。
+                    UpdateClient.downloadResumable(version, file, { p ->
                         if (transfer.isActive) {
                             if (p.verifying) {
                                 downloadStatus.value = UpdateDownloadState.Verifying
@@ -171,7 +177,7 @@ class UpdateStatus(
                                     switchingReason = p.switchingReason,
                                 )
                         }
-                    }
+                    })
                 }
                 ensureActive()
                 downloaded = file
@@ -182,6 +188,8 @@ class UpdateStatus(
                 throw e
             } catch (e: Exception) {
                 // v8.1.1：失败原因分类（Connection reset / DNS / 超时 / 校验失败…）
+                // v8.1.x：缓存线路失败立即失效——下次重试重新探测，绝不恋战。
+                routeCache.invalidate()
                 downloadStatus.value =
                     UpdateDownloadState.Failure(e, DownloadFailures.classify(e))
             }

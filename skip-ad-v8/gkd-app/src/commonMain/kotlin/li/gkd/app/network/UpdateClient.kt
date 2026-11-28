@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import li.gkd.app.META
+import li.gkd.app.logging.LogUtils
 
 /**
  * One update channel. Manifest channels serve update/latest.json; ReleaseApi serves GitHub JSON.
@@ -276,13 +277,21 @@ object UpdateClient {
     /**
      * v8.1.1：更新下载富状态入口（UpdateStatus 专用）。
      *
+     * v8.1.x 最快线路优先（feat: prefer fastest download mirror）：开始下载前经
+     * [MirrorRoutePlanner] 选序——缓存最近成功线路零等待直启；无缓存时并行轻量
+     * 探测（每源至多 64KB）选最快；全部失败回退 Manifest 原始顺序。探测只发生在
+     * 本挂起函数内（调用方 UpdateStatus 已在 IO 调度器），下载内核不变。
+     *
      * 返回校验通过（大小 + SHA-256）并已原子落位的文件；富进度含
      * 速度/已下载/当前源/切换中/校验中状态；取消保留断点，重试从断点继续。
+     *
+     * @param routeCache 最近成功线路缓存（null = 只探测排序不缓存——独立 JVM 测试用）
      */
     suspend fun downloadResumable(
         version: NewVersion,
         target: File,
         progress: (DownloadProgress) -> Unit,
+        routeCache: RouteCacheStore? = null,
     ): File {
         val urls =
             buildList {
@@ -291,15 +300,23 @@ object UpdateClient {
                     if (mirror.startsWith("https://")) add(mirror)
                 }
             }
+        val ordered =
+            MirrorRoutePlanner.order(
+                urls = urls,
+                cache = routeCache,
+                probe = HttpRouteProbe(),
+                log = { LogUtils.i(it) },
+            )
         return UpdateDownloader.download(
             source = KtorDownloadSource(NetworkClients.downloadClient),
-            urls = urls,
+            urls = ordered,
             target = target,
             fingerprint = "v${version.versionCode}:${version.apkSha256.orEmpty()}:${version.apkSize}",
             expectedSha256 = version.apkSha256,
             expectedSize = version.apkSize,
             progress = progress,
             logFailure = { operation, e -> logNetworkFailure(operation, e) },
+            logEvent = { LogUtils.i(it) },
         )
     }
 }

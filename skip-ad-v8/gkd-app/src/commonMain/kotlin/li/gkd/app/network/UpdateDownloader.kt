@@ -184,6 +184,8 @@ object UpdateDownloader {
 
     /**
      * @param fingerprint 版本指纹（versionCode:sha:size）——.part 跨版本复用的防线
+     * @param logEvent 可选脱敏事件日志（download_route_switched / download_route_completed）。
+     * 默认空——既有调用方与测试零感知。
      * @return 校验通过并已原子落位的最终文件
      * @throws CancellationException 用户取消（.part 保留供续传）
      * @throws Exception 最后一个源的失败（已分类，[DownloadFailures.classify]）
@@ -198,6 +200,7 @@ object UpdateDownloader {
         progress: (DownloadProgress) -> Unit,
         logFailure: (String, Exception) -> Unit,
         clock: () -> Long = System::currentTimeMillis,
+        logEvent: (String) -> Unit = {},
     ): File {
         require(urls.isNotEmpty()) { "no download url provided" }
         val part = File(target.path + ".part")
@@ -218,15 +221,21 @@ object UpdateDownloader {
                     part.delete()
                 }
                 metaFile.delete()
+                logEvent("download_route_completed: ${label(url)}")
                 return target
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 lastError = e
-                logFailure("Update download source failed: $url", e)
+                // 脱敏：日志只记域名标识，绝不落完整 URL（path/query/token）
+                logFailure("Update download source failed: ${label(url)}", e)
                 if (index + 1 < urls.size) {
                     // 通知 UI 正在切换源（含分类原因）
                     val next = urls[index + 1]
+                    logEvent(
+                        "download_route_switched: ${label(url)} -> ${label(next)}" +
+                            " (${DownloadFailures.classify(e)})",
+                    )
                     progress(
                         DownloadProgress(
                             received = part.length(),
