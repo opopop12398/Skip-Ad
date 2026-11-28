@@ -2,7 +2,6 @@ package li.gkd.app.util
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -34,11 +33,9 @@ import androidx.core.graphics.toColorInt
 import com.hjq.toast.Toaster
 import com.hjq.toast.style.WhiteToastStyle
 import li.gkd.app.app
-import li.gkd.app.MainActivity
 import li.gkd.app.matching.MatchingRuntime
 import li.gkd.app.matching.diagnostics.MatchStage
 import li.gkd.app.permission.PermissionStates
-import li.gkd.app.record.EngineSkipOutcomeTracker
 import li.gkd.app.rule.ResolvedRule
 import li.gkd.app.service.A11yService
 import li.gkd.app.settings.SettingsRepository.actionCount
@@ -337,84 +334,17 @@ object AndroidToastUtils {
         val view: View,
         val pulseDot: View,
         val windowManager: WindowManager,
-        /** v8.1.1：反馈小按钮（可独立移除；为空表示未附着）。 */
-        var feedbackChip: View? = null,
     )
 
     @Volatile private var attachedGlass: GlassLayer? = null
 
-    // ═══ v8.1.1 意见反馈入口（开屏提示旁的小按钮）═══
+    // ═══ v8.1.2 开屏提示职责收敛 ═══
     //
-    // 设计约束（任务 4.3 铁律）：
-    // · 独立小窗，仅自身小区域可触摸——玻璃卡片仍全量 FLAG_NOT_TOUCHABLE 穿透，
-    //   不影响跳过动作/不拦截其他内容；
-    // · 生命周期与玻璃提示完全同步（presentGlass 附着 / exitGlass、
-    //   removeAttachedGlass 同步移除）——不延长提示停留、不阻塞提示消失；
-    // · 纯 toast 派发线程内创建（无障碍事件热路径零新开销）；
-    // · 点击 → open_feedback 深链拉起卫士反馈页（携带最近跳过应用包名预填）。
-    private val chipRadius = 15.dp.px
-
-    /** 反馈小按钮材质（小号玻璃：磨砂底 + 边缘高光）。 */
-    private fun chipBackground(): LayerDrawable {
-        val density = app.resources.displayMetrics.density
-        val highlightStroke = (1f * density).toInt()
-        return LayerDrawable(
-            arrayOf(
-                GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    orientation = GradientDrawable.Orientation.TL_BR
-                    colors =
-                        if (darkTheme) {
-                            intArrayOf(0xE6162018.toInt(), 0xCC12201A.toInt())
-                        } else {
-                            intArrayOf(0xE6F4FAF5.toInt(), 0xD8E9F3EC.toInt())
-                        }
-                    cornerRadius = chipRadius
-                },
-                GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = chipRadius
-                    setStroke(highlightStroke, if (darkTheme) 0x2EFFFFFF else 0x64FFFFFF)
-                },
-            ),
-        )
-    }
-
-    /** 反馈小按钮（点击 → 卫士反馈页）。 */
-    private fun buildFeedbackChip(): View =
-        TextView(app).apply {
-            val density = app.resources.displayMetrics.density
-            fun dp(v: Float) = (v * density).toInt()
-            text = "反馈"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface =
-                android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setTextColor(if (darkTheme) 0xFFD9EBDE.toInt() else 0xFF2F5A41.toInt())
-            gravity = Gravity.CENTER
-            background = chipBackground()
-            setPadding(dp(18f), dp(7f), dp(18f), dp(7f))
-            layoutParams =
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-            elevation = 8.dp.px
-            setOnClickListener {
-                runCatching {
-                    val intent =
-                        Intent(app, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                            putExtra("open_feedback", "1")
-                            EngineSkipOutcomeTracker.lastSkipAppId()?.let { pkg ->
-                                putExtra("app_package", pkg)
-                            }
-                        }
-                    app.startActivity(intent)
-                }
-                // 点击即收起提示（反馈已拉起，避免遮挡）
-                removeAttachedGlass()
-            }
-        }
+    // v8.1.1 曾在玻璃提示旁附加「反馈」独立小窗（chip），v8.1.2 按产品决策彻底
+    // 移除：开屏提示只负责「提示 + 状态 + 动画 + 消失」——不承担反馈入口，
+    // 不增加额外 View 层级/窗口/触摸区域/深链跳转。反馈功能保留在应用内
+    // 「我的 → 意见反馈」（H5 反馈页，入口见 page-me）。
+    //
 
     private fun buildGlassView(): Pair<View, View> {
         val dark = darkTheme
@@ -567,34 +497,6 @@ object AndroidToastUtils {
         wm: WindowManager,
     ) {
         attachedGlass = GlassLayer(view, pulseDot, wm)
-        // v8.1.1：反馈小按钮（独立小窗——失败静默，绝不影响主提示）
-        runCatching {
-            val chip = buildFeedbackChip()
-            val chipParams =
-                WindowManager.LayoutParams().apply {
-                    type =
-                        if (wm === app.windowManager) {
-                            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                        } else {
-                            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-                        }
-                    format = PixelFormat.TRANSLUCENT
-                    flags =
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                    packageName = app.packageName
-                    width = WindowManager.LayoutParams.WRAP_CONTENT
-                    height = WindowManager.LayoutParams.WRAP_CONTENT
-                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                    y = toastYOffset + (56.dp.px + 6.dp.px).toInt()
-                }
-            wm.addView(chip, chipParams)
-            chip.alpha = 0f
-            chip.animate().alpha(1f).setDuration(GLASS_ENTER_MS).start()
-            attachedGlass?.feedbackChip = chip
-        }
         // 液态柔光入场：底部轻浮起 + 透明度 0→1 + 缩放 0.96→1.0（Decelerate）
         view.alpha = 0f
         view.translationY = 26.dp.px
@@ -641,7 +543,6 @@ object AndroidToastUtils {
     private fun exitGlass() {
         val layer = attachedGlass ?: return
         attachedGlass = null
-        removeFeedbackChip(layer)
         val view = layer.view
         val wm = layer.windowManager
         (layer.pulseDot.tag as? ValueAnimator)?.cancel()
@@ -673,30 +574,10 @@ object AndroidToastUtils {
     private fun removeAttachedGlass() {
         val layer = attachedGlass ?: return
         attachedGlass = null
-        removeFeedbackChip(layer)
         (layer.pulseDot.tag as? ValueAnimator)?.cancel()
         layer.pulseDot.tag = null
         layer.view.animate().cancel()
         runCatching { layer.windowManager.removeViewImmediate(layer.view) }
-    }
-
-    /** 反馈小按钮随玻璃提示同步移除（任何异常都不影响主提示移除）。 */
-    private fun removeFeedbackChip(layer: GlassLayer) {
-        val chip = layer.feedbackChip ?: return
-        layer.feedbackChip = null
-        chip.setOnClickListener(null)
-        runCatching {
-            chip
-                .animate()
-                .alpha(0f)
-                .setDuration(120L)
-                .withEndAction { runCatching { layer.windowManager.removeViewImmediate(chip) } }
-                .start()
-        }
-        // 兜底：动画异常也必须移除（不阻塞不残留）
-        ThreadUtils.runMainOrPost(180) {
-            runCatching { layer.windowManager.removeViewImmediate(chip) }
-        }
     }
 
     /** 无障碍/悬浮窗通道全部不可用时的可靠回退（系统 Toast）。 */

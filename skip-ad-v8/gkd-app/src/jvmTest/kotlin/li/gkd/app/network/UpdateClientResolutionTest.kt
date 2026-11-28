@@ -415,4 +415,63 @@ class UpdateClientResolutionTest {
             dir.deleteRecursively()
         }
     }
+
+    /**
+     * v8.1.2 历史客户端兼容矩阵（任务 Case 1–7）：任何旧版本客户端都必须
+     * 从【最新正式清单】发现自己与最新版的关系——不按当前版本选择历史清单。
+     *
+     * 服务端只提供一份 latest manifest（@main），全部客户端世代直取该清单：
+     * - Case 1–5（v7.15.14 / v8.0.7 / v8.0.9 / v8.1.0 / v8.1.1，服务器 v8.1.2/88400）
+     *   → 发现新版本 88400
+     * - Case 6（v8.1.2 = 服务器 v8.1.2）→ 诚实「已是最新」（88400 ≤ 88400）
+     * - Case 7（服务器出现 v8.1.3/88500，客户端仍是 v7.x）→ 发现 88500（不得只看到 88400）
+     */
+    @Test
+    fun historicalClientMatrixResolvesAgainstSingleLatestManifest() = runBlocking {
+        suspend fun resolveAgainst(
+            server: LocalServer,
+            currentVersionCode: Int,
+            latestPath: String,
+        ): NewVersion =
+            UpdateResolution.resolveLatest(
+                currentVersionCode = currentVersionCode,
+                mainChannels = listOf(server.channel(latestPath)),
+                tagChannels = emptyList(),
+                apiChannels = emptyList(),
+                fetch = { UpdateClient.fetchChannel(it) },
+            )
+
+        // 单一 latest manifest = v8.1.2/88400（任何客户端都读同一份）
+        val s = LocalServer()
+        s.json("/latest", manifestJson("8.1.2", 88400, "https://example.com/v812.apk"))
+        s.start()
+        try {
+            // Case 1–5：历史客户端发现 v8.1.2（无论相隔多少代）
+            for (current in listOf(71514, 87100, 88100, 88200, 88300)) {
+                val result = resolveAgainst(s, current, "/latest")
+                assertTrue(
+                    result.versionCode > current,
+                    "v$current 客户端必须从最新清单发现 v8.1.2（实得 ${result.versionCode}）",
+                )
+                assertEquals(88400, result.versionCode)
+            }
+            // Case 6：同版客户端诚实「已是最新」（返回 best 但不大于当前——判定为无更新）
+            val same = resolveAgainst(s, 88400, "/latest")
+            assertEquals(88400, same.versionCode)
+            assertTrue(same.versionCode <= 88400, "同版不得误报有更新")
+        } finally {
+            s.stop()
+        }
+
+        // Case 7：服务器升级到 v8.1.3/88500——v7.x 老客户端同样直取最新清单
+        val s2 = LocalServer()
+        s2.json("/latest", manifestJson("8.1.3", 88500, "https://example.com/v813.apk"))
+        s2.start()
+        try {
+            val result = resolveAgainst(s2, 71514, "/latest")
+            assertEquals(88500, result.versionCode, "v7.x 客户端必须看到 v8.1.3（不得被钉死在 v8.1.2）")
+        } finally {
+            s2.stop()
+        }
+    }
 }

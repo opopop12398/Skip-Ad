@@ -41,9 +41,12 @@ plugins {
 // v8.1.1：日志准确性 + 更新下载链路轮——「已跳过却记为未命中」根治（eventId
 // 状态机 + 抑制闸）+ 断点续传多源下载（Range/ETag/停滞闸/失败分类/富进度）+
 // 意见反馈双入口（底栏反馈页 + 开屏提示反馈小按钮）+ 玻璃材质五层升级。
-extra["gkdVersionName"] = "8.1.1" + project.gitInfo.versionNameSuffix.orEmpty()
+// v8.1.2：专项修复轮——开屏提示反馈入口彻底移除（提示只提示，不承担反馈）+
+// 反馈入口收敛为「我的 → 意见反馈」+ 清单检查失败分类（DNS/超时/重置/TLS/
+// HTTP/解析）+ isNewer 改 versionCode 同口径比较。
+extra["gkdVersionName"] = "8.1.2" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 88300
+extra["gkdVersionCode"] = 88400
 
 object Cfg {
     val compileSdk

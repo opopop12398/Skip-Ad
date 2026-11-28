@@ -24,6 +24,7 @@ import li.gkd.app.network.DownloadFailures
 import li.gkd.app.network.FeedbackUploader
 import li.gkd.app.network.KtorDownloadSource
 import li.gkd.app.network.NetworkClients
+import li.gkd.app.network.UpdateCheckFailures
 import li.gkd.app.network.UpdateClient
 import li.gkd.app.network.UpdateDownloader
 import li.gkd.app.network.logNetworkFailure
@@ -540,28 +541,6 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    /**
-     * v8.1.1 开屏卫士提示「反馈」入口直达：MainActivity 收到 open_feedback
-     * 深链后经此推送 H5 页切换（JS 侧 window.__onFeedbackEntry 钩子）。
-     */
-    fun pushFeedbackEntry(appPackage: String?) {
-        val a = activityRef.get() ?: return
-        a.runOnUiThread {
-            a.webViewOrNull()?.let { wv ->
-                if (a.webViewOrNull() === wv) {
-                    try {
-                        wv.evaluateJavascript(
-                            "window.__onFeedbackEntry && window.__onFeedbackEntry(" +
-                                "{\"app\":${WebUiState.jsonStr(appPackage.orEmpty())}})",
-                            null,
-                        )
-                    } catch (_: IllegalStateException) {
-                    }
-                }
-            }
-        }
-    }
-
     // ───────── 应用内更新（三源清单 + SHA-256 校验 + 页内进度）─────────
 
     /** 检查更新：UpdateClient 多源清单 → 7.15.14 页面格式（含镜像通道）
@@ -617,7 +596,15 @@ class WebUiBridge(activity: MainActivity) {
                     append("}")
                 }
             } catch (e: Throwable) {
-                "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "多源均不可达——请稍后重试")}}"
+                // v8.1.2：清单检查失败分类（v8.0.7 Connection reset 事故复盘——
+                // 不再把英文技术文本透给 UI）。内部日志保留准确原因（每通道失败
+                // 已由 logNetworkFailure 记录；最终失败在此分类后随 errorKind 上报）。
+                val classified = UpdateCheckFailures.classify(e)
+                if (e is Exception) {
+                    runCatching { logNetworkFailure("Update check failed (${classified.kind})", e) }
+                }
+                "{\"ok\":false,\"errorKind\":${WebUiState.jsonStr(classified.kind.name)}" +
+                    ",\"error\":${WebUiState.jsonStr(classified.label)}}"
             }
             netCb(cbName, json)
         }

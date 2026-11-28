@@ -25,8 +25,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.0.7"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "87100"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.2"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "88400"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -40,19 +40,19 @@ $("#brand-logo").innerHTML = mascotImg(30, "on", true);
 /* ═══ v8.0.7 版本记录（7.15.14 UI × GKD 内核融合版）═══
  * versionCode 87100：跨 86400 段递增（8.0.4-8.0.6 与旧版 7.15.x 存量都收到更新提示） */
 const CURRENT_RELEASE = {
-  version: "8.1.1",
-  versionCode: 88300,
+  version: "8.1.2",
+  versionCode: 88400,
   date: "2026-11-28",
-  title: "日志准确性 + 更新下载链路版（断点续传 · 多源切换 · 意见反馈双入口）",
+  title: "专项修复版（开屏提示职责收敛 · 反馈入口收敛 · 检查更新修复）",
   features: [
-    "日志准确性根治：「已跳过却记为未命中」修复——每次触发唯一 eventId 贯穿匹配→动作→结果确认；跳过成功后同应用不再产生 match_miss 误报；新增 splash_dismissed（已确认广告消失）/ result_unknown（结果未确认）状态",
-    "更新下载断点续传：Range 续传 + ETag 一致性校验，下载中断后从断点继续不从头来；下载失败自动切换可信备用源（GitHub + 四域 CDN 镜像）；速度停滞 15 秒自动换源",
-    "下载失败原因分类：连接被重置 / DNS 解析失败 / 超时 / 校验失败逐类明示，不再统一显示「下载失败」；下载页显示速度/已下载/当前源/预计剩余",
-    "意见反馈双入口：底栏新增「反馈」页（7 类反馈 + 诊断日志可选附带）；开屏卫士提示旁新增「反馈」小按钮——遇到问题一键直达",
-    "下载超时根治：整体超时上限移除（弱网大 APK 中途必死根因）；匹配热路径去重提速；玻璃提示五层材质升级（斜向柔光高光带）",
+    "开屏卫士提示彻底移除「反馈」入口：提示弹窗回归单纯职责——提示 + 状态 + 动画 + 消失；不再附加任何按钮/触摸区域/深链跳转，比 v8.1.1 更轻",
+    "意见反馈入口收敛为「我的 → 意见反馈」：底栏恢复四 Tab（首页/帮助/版本/我的），反馈页从我的页进入、可返回；7 类反馈与草稿保存全部保留",
+    "检查更新失败原因分类：DNS 解析失败 / 连接超时 / 响应超时 / 连接被重置 / TLS / HTTP 异常 / 清单解析失败逐类明示（v8.0.7「Connection reset 只显示查询失败」根治）",
+    "检查更新判定与原生链同口径：latestVersionCode 与当前 versionCode 直接比较（版本名仅显示用）；全部源失败时如实提示稍后重试，绝不伪装「已是最新」",
+    "任何旧版本（v7.x / v8.0.x / v8.1.x）检查更新都直取最新正式清单（多源合流取 versionCode 最大者）——不按当前版本找历史清单；v8.1.1 断点续传/多源下载/SHA-256 校验链全保留",
   ],
-  summary: "v8.1.1 日志准确性根治 + 断点续传多源下载 + 失败分类 + 意见反馈双入口 + 玻璃材质升级",
-  notes: "eventId 状态机；match_miss 抑制闸；Range/ETag 断点续传；停滞闸与失败分类；反馈页与开屏提示反馈入口；五层玻璃材质",
+  summary: "v8.1.2 开屏提示职责收敛 + 反馈入口收敛 + 检查更新失败分类与 versionCode 同口径",
+  notes: "开屏反馈入口移除；我的→意见反馈；清单检查失败分类；isNewer versionCode 同口径；发布流程清单先于打 tag",
 };
 
 /* v7.0.0 新版功能描述（规范：≤5 个标题、带序号；检查更新发现新版本时就地渲染
@@ -114,7 +114,6 @@ $$(".tabbtn").forEach(b => b.addEventListener("click", () => {
   const pg = b.dataset.page;
   if (pg === "home") { refreshHome(); renderWhitelist(true); }
   if (pg === "help") renderHelpDynamic();
-  if (pg === "feedback") initFeedbackPage(); /* v8.1.1：反馈页 */
   if (pg === "me") { renderLog(); renderReport(); } // v7.2.0：进入我的页静默刷新使用报告（饼图常驻，零 toast）；v7.15.7：版本相关已迁「版本」页
 }));
 
@@ -1052,11 +1051,20 @@ $("#btn-check-update").addEventListener("click", async () => {
   const d = await fetchLatest();
   btn.disabled = false;
   btn.textContent = "检查更新";
-  if (!d.ok) { note.className = "fb-result err"; note.style.display = ""; note.textContent = "查询失败：" + (d.error || "未知") + "。检查更新失败？开启 GitHub 加速器（如 Watt Toolkit）后重试即可"; return; }
+  if (!d.ok) {
+    /* v8.1.2：诚实失败（不再误导性建议加速器）——桥层已分类（DNS/超时/重置/
+     * TLS/HTTP/解析失败），全部源失败时如实告知稍后重试，绝不伪装「已是最新」。 */
+    note.className = "fb-result err"; note.style.display = "";
+    note.textContent = "暂时无法获取最新版本，请稍后重试" + (d.error ? "（" + d.error + "）" : "");
+    return;
+  }
   if (!d.hasRelease) { note.className = "fb-result"; note.style.display = ""; note.textContent = "尚未发布版本"; return; }
   latestRelease = d;
   const latest = String(d.tag || "").replace(/^v/, "");
-  const isNewer = cmpVer(latest, appVer()) > 0;
+  /* v8.1.2：与原生/浏览器链同口径——versionCode 比较（latestVersionCode >
+   * currentVersionCode 即提示更新；versionName 仅显示用）。桥无 versionCode
+   * 字段时回退版本名语义比较（兼容旧桥返回）。 */
+  const isNewer = d.versionCode > 0 ? d.versionCode > +appCode() : cmpVer(latest, appVer()) > 0;
   /* v7.0.0：检查更新当场显示新版本 ≤5 条带序号功能描述（就地渲染——
    * 就在点按钮的地方；不只弹版本号） */
   if (isNewer) renderReleaseNotes(d);
@@ -1591,6 +1599,18 @@ function openUrl(u) {
 }
 $("#link-repo").addEventListener("click", () => openUrl("https://github.com/xiaobaiba999/Skip-Ad"));
 
+/* v8.1.2：反馈唯一入口——我的页「意见反馈」行 → 反馈页（底栏一级 Tab 已移除；
+ * 开屏提示旁小按钮亦已随开屏反馈入口整体移除）。 */
+$("#link-feedback").addEventListener("click", () => {
+  $$(".tabbtn").forEach(x => x.classList.remove("active"));
+  $$(".page").forEach(p => p.classList.remove("active"));
+  const meBtn = document.querySelector('.tabbtn[data-page="me"]');
+  if (meBtn) meBtn.classList.add("active"); /* 反馈页归属「我的」——返回后 tab 状态一致 */
+  $("#page-feedback").classList.add("active");
+  initFeedbackPage();
+});
+$("#fb-back").addEventListener("click", () => gotoPage("me"));
+
 /* ══════════ Toast ══════════ */
 let toastTimer = null;
 let toastRemoveTimer = null;
@@ -1788,19 +1808,5 @@ async function submitFeedback() {
   fbSubmitting = false;
 }
 
-/* v8.1.1 开屏卫士提示「反馈」小按钮直达：原生侧深链推送
- * （MainActivity open_feedback → AndroidApp 桥 → 此钩子）。
- * 切到反馈页 + 预填最近跳过的应用包名。 */
-window.__onFeedbackEntry = function (payload) {
-  try {
-    const pkg = payload && payload.app;
-    gotoPage("feedback");
-    initFeedbackPage();
-    if (pkg) {
-      $("#fb-app").value = pkg;
-      fbSaveDraft();
-    }
-    const t = $("#fb-title");
-    if (t && !t.value) setTimeout(() => t.focus(), 250);
-  } catch (e) {}
-};
+/* v8.1.2：开屏提示「反馈」直达深链已随开屏反馈入口一并移除——
+ * 反馈页唯一入口收敛为应用内「我的 → 意见反馈」。 */
