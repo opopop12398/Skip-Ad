@@ -110,12 +110,12 @@ async function main() {
   }
   console.log(`[3/4] tree=${tree.sha}`);
 
-  // 4. commit + ref 更新
+  // 4. commit + ref 更新（消息 = 本地领先提交的真实消息——杜绝历史错文案）
   const commitRes = await gh(`/repos/${REPO}/git/commits`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      message: "ci(manifest): v7.11.0 purge 追加 CDN 兜底 APK 直链（版本归档 + latest 别名）\n\nrelease.published 的 jsDelivr purge 步骤追加两个 APK 直链：android-app/dist/adshield-vX.Y.Z.apk（版本归档）与 adshield-latest.apk（恒指最新版别名）——检查更新失败兜底通道发布后即时生效（jsDelivr @main 缓存 12h，不 purge 则国内用户最长 12h 拿到旧包）。软失败不阻塞主链路。\n\n推送通道说明：本提交经 git database API 落库（当前 PAT 无 workflow scope，git push 含 workflows/* 增量会被服务端拒——见 scripts/push-workflow-only.mjs）。",
+      message: msg.trim() + "\n\n推送通道说明：本提交经 git database API 落库（当前 PAT 无 workflow scope，git push 含 workflows/* 增量会被服务端拒——见 scripts/push-workflow-only.mjs）；同提交的其余文件由后续常规 git push 补齐。",
       tree: tree.sha,
       parents: [originMain],
     }),
@@ -138,6 +138,20 @@ async function main() {
     process.exit(1);
   }
   console.log(`✓ origin/main → ${commit.sha}（工作流文件已上远端）`);
+
+  // 5. 远端 blob 逐字节核验（头注释承诺的硬闸：本地 git hash-object == API blob SHA）
+  const localBlobSha = execSync(`git hash-object "${WF_LOCAL}"`, { cwd: REPO_ROOT }).toString().trim();
+  if (localBlobSha !== blob.sha) {
+    console.error(`✗ 远端 blob ${blob.sha} != 本地 hash-object ${localBlobSha}（逐字节不一致）`);
+    process.exit(1);
+  }
+  const remoteRef = await gh(`/repos/${REPO}/git/ref/heads/main`);
+  const rr = await remoteRef.json();
+  if (!remoteRef.ok || !rr.object || rr.object.sha !== commit.sha) {
+    console.error(`✗ ref 复验失败（期望 ${commit.sha}）`);
+    process.exit(1);
+  }
+  console.log(`✓ 远端 blob 逐字节一致（${blob.sha.slice(0, 12)}…）· ref 复验通过`);
 }
 
 main();

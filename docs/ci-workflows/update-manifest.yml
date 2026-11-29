@@ -1,0 +1,372 @@
+# 静态更新清单自动生成（update-manifest）——v7.9.8 更新检查架构改造
+# ═══════════════════════════════════════════════════════════════════
+# 背景：客户端 v7.9.7 及以前检查更新直连 GitHub Releases REST API
+# （api.github.com/repos/.../releases/latest，匿名 60 次/小时/IP 出口
+# 配额）。国内移动网络共享出口 IP 场景下，所有用户共同消耗同一配额池
+# ——进入更新页即「GitHub API 限流（匿名 60 次/小时/IP）」。
+#
+# 新架构：客户端只拉取 main 分支静态清单（raw.githubusercontent.com，
+# Fastly CDN，无 REST API 配额），本工作流在正式 Release 发布时从
+# 【真实 Release + 真实 APK 资产】自动生成清单：
+#   · release.published 触发（Draft/Pre-release 拒绝——正式清单只对应
+#     最新正式 Release；Pre-release 优雅跳过不覆盖）；
+#   · workflow_dispatch 手动修复/重生成（同一套校验逻辑，零特殊通道）；
+#   · APK 全量校验：包名 / versionName=tag / versionCode=tag 公式
+#     （major*10000+minor*1000+patch*100）/ SHA256 实算=资产 digest /
+#     大小实测=资产 size（scripts/update_manifest.py + apk_meta.py）；
+#   · 陈旧守卫：旧版本 Release 不覆盖新版本清单；versionCode 不得复用；
+#   · 凭据：仅 Actions 自带 GITHUB_TOKEN（最小权限），仓库零 PAT/私钥。
+#
+# GitHub Pages 备用地址（xiaobaiba999.github.io/Skip-Ad/update/latest.json）
+# 仅在仓库启用 Pages 且 Source=GitHub Actions 时自动部署；未启用则如实
+# 报告，不伪造部署成功（主源 raw.githubusercontent.com 不依赖 Pages）。
+name: update-manifest
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '指定 Release tag（留空 = 最新正式 Release）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write   # 提交 update/latest.json 到 main
+  pages: write      # Pages 备用地址部署（启用后）
+  id-token: write   # Pages 部署 OIDC
+
+# 同一时间至多一个清单生成任务（防并发重复/竞态）
+concurrency:
+  group: update-manifest
+  cancel-in-progress: false
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出 main（清单提交目标 = raw 主源读取分支）
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: 解析目标 Release（release 事件优先，其次 dispatch 指定 tag，再次最新正式 Release）
+        id: rel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_PATH: ${{ github.event_path }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "${EVENT_PATH:-}" ] && [ -f "$EVENT_PATH" ] && jq -e '.release' "$EVENT_PATH" >/dev/null 2>&1; then
+            jq '.release' "$EVENT_PATH" > /tmp/rel.json
+            echo "source=release-event" >> "$GITHUB_OUTPUT"
+          elif [ -n "${INPUT_TAG:-}" ]; then
+            gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${INPUT_TAG}" > /tmp/rel.json
+            echo "source=dispatch-tag" >> "$GITHUB_OUTPUT"
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/releases/latest" > /tmp/rel.json
+            echo "source=dispatch-latest" >> "$GITHUB_OUTPUT"
+          fi
+          TAG=$(jq -r '.tag_name' /tmp/rel.json)
+          DRAFT=$(jq -r '.draft' /tmp/rel.json)
+          PRE=$(jq -r '.prerelease' /tmp/rel.json)
+          {
+            echo "tag=$TAG"
+            echo "draft=$DRAFT"
+            echo "prerelease=$PRE"
+          } >> "$GITHUB_OUTPUT"
+          echo "目标 Release: $TAG（draft=$DRAFT prerelease=$PRE）"
+
+      - name: Pre-release 优雅跳过（不覆盖正式清单）
+        if: steps.rel.outputs.prerelease == 'true'
+        run: |
+          echo "SKIP: ${{ steps.rel.outputs.tag }} 为 Pre-release——正式清单只对应最新正式 Release，本次不改动。"
+          echo "如需把该版本推为正式更新：以非 Pre-release 状态重新发布。"
+
+      - name: 下载 Release APK 资产（含资产上传竞态等待）
+        if: steps.rel.outputs.prerelease != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ASSET_URL=$(jq -r '[.assets[] | select(.name | test("\\.apk$"))][0].browser_download_url // empty' /tmp/rel.json)
+          # ── 资产上传竞态根治（run 45015963257 实锤）────────────────────
+          # release.published 在 Release 发布瞬间触发，而发布流程通常
+          # 「先创建正式 Release → 再上传 APK 资产」——事件 payload 的
+          # assets 是发布时刻快照，此刻可能为空。轮询 API 等待资产到位
+          # （每 15s × 最多 20 次 = 5 分钟），到位后刷新 /tmp/rel.json
+          # 使后续校验步骤使用同一份最新数据。
+          if [ -z "$ASSET_URL" ]; then
+            TAG="${{ steps.rel.outputs.tag }}"
+            echo "事件快照无 .apk 资产（发布先于资产上传的竞态）——轮询 API 等待（最长 5 分钟）…"
+            for i in $(seq 1 20); do
+              sleep 15
+              if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" > /tmp/rel.json 2>/dev/null; then
+                ASSET_URL=$(jq -r '[.assets[] | select(.name | test("\\.apk$"))][0].browser_download_url // empty' /tmp/rel.json)
+                if [ -n "$ASSET_URL" ]; then
+                  echo "第 $i 次轮询：资产已到位"
+                  break
+                fi
+              fi
+              echo "  第 $i 次：资产仍未上传——继续等待…"
+            done
+          fi
+          if [ -z "$ASSET_URL" ]; then
+            echo "✗ Release 无 .apk 资产（等待 5 分钟仍无）——正式 Release 必须带 APK"; exit 1
+          fi
+          ASSET_NAME=$(jq -r '[.assets[] | select(.name | test("\\.apk$"))][0].name // empty' /tmp/rel.json)
+          echo "下载资产: $ASSET_NAME"
+          curl -fL --retry 3 --retry-delay 2 -H "Authorization: Bearer $GH_TOKEN" \
+            -o "/tmp/app-release.apk" "$ASSET_URL"
+          ls -la /tmp/app-release.apk
+
+      - name: APK 元数据诊断与硬校验（错误资产早失败 · 明确归因）
+        # v8.1.3 run 46265799933 实锤：失败仅报「抬码模式下…实为 0」，无法
+        # 直接区分「下载错 APK」与「正文格式错」。本步骤先刷新 Release JSON
+        # （API 权威值——发布后修正的正文可被重跑拾取），再对下载产物做
+        # 全量诊断（file/大小/SHA256/包名/版本），任何不匹配给出
+        # expected/actual 对照后 exit 2——update_manifest.py 之前先归因。
+        if: steps.rel.outputs.prerelease != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.rel.outputs.tag }}"
+          # ── 刷新 Release JSON（API 权威值）─────────────────────────
+          # release.published 事件 payload 的 body/资产 digest 是发布时刻快照；
+          # 发布后修正（如 versionCode 元数据行格式修复）在事件路径下不可见。
+          # 生成前统一取 API 最新值（重跑 / dispatch / 发布后即时修正均可拾取）。
+          for i in 1 2 3; do
+            if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" > /tmp/rel.fresh.json 2>/dev/null; then
+              mv /tmp/rel.fresh.json /tmp/rel.json
+              echo "ℹ Release JSON 已刷新（API 权威值：正文 / 资产 digest / size 均为当前值）"
+              break
+            fi
+            echo "  第 $i 次刷新失败（网络抖动）——重试…"
+            sleep 5
+          done
+          # ── 下载产物诊断（不含任何凭据）────────────────────────────
+          echo "── 下载产物诊断 ──"
+          ls -lh /tmp/app-release.apk
+          file /tmp/app-release.apk || true
+          ACTUAL_SHA=$(sha256sum /tmp/app-release.apk | cut -d' ' -f1)
+          ACTUAL_SIZE=$(stat -c%s /tmp/app-release.apk)
+          echo "实算 SHA256 : $ACTUAL_SHA"
+          echo "实测大小    : $ACTUAL_SIZE 字节"
+          ASSET_NAME=$(jq -r '[.assets[] | select(.name | test("\\.apk$"))][0].name // empty' /tmp/rel.json)
+          ASSET_SIZE=$(jq -r '[.assets[] | select(.name | test("\\.apk$"))][0].size // 0' /tmp/rel.json)
+          ASSET_DIGEST=$(jq -r '[.assets[] | select(.name | test("\\.apk$"))][0].digest // empty' /tmp/rel.json | sed 's/^sha256://')
+          echo "资产声明    : $ASSET_NAME · ${ASSET_SIZE} 字节 · digest ${ASSET_DIGEST:0:16}…"
+          # ── APK 元数据（自研 AXML 解析，零 SDK 依赖）────────────────
+          META=$(python3 scripts/apk_meta.py --json /tmp/app-release.apk)
+          echo "APK 元数据  : $META"
+          PKG=$(echo "$META" | jq -r '.package // empty')
+          VN=$(echo "$META" | jq -r '.versionName // empty')
+          VC=$(echo "$META" | jq -r '.versionCode // 0')
+          # ── 硬校验：包名/同名/可读码/大小/digest（抬码与正文一致性由
+          #    update_manifest.py 裁决——本闸只拦「下载错资产/坏文件」）──
+          EXPECT_PKG="com.zai.adshield"
+          EXPECT_VN="${TAG#v}"
+          ERR=""
+          [ "$PKG" = "$EXPECT_PKG" ] || ERR="package"
+          [ "$VN" = "$EXPECT_VN" ] || ERR="$ERR versionName"
+          [ "$VC" -gt 0 ] 2>/dev/null || ERR="$ERR versionCode"
+          [ "$ACTUAL_SIZE" = "$ASSET_SIZE" ] || ERR="$ERR size"
+          if [ -n "$ASSET_DIGEST" ] && [ "$ACTUAL_SHA" != "$ASSET_DIGEST" ]; then
+            ERR="$ERR sha256"
+          fi
+          if [ -n "${ERR// }" ]; then
+            echo ""
+            echo "Downloaded APK metadata mismatch:"
+            echo "expected:"
+            echo "  package=$EXPECT_PKG"
+            echo "  versionName=$EXPECT_VN"
+            echo "  versionCode>0（真值 / 抬码 / 正文一致性由 update_manifest.py 裁决）"
+            echo "  size=$ASSET_SIZE"
+            echo "  sha256=$ASSET_DIGEST"
+            echo "actual:"
+            echo "  package=$PKG"
+            echo "  versionName=$VN"
+            echo "  versionCode=$VC"
+            echo "  size=$ACTUAL_SIZE"
+            echo "  sha256=$ACTUAL_SHA"
+            echo "mismatch fields:$ERR"
+            exit 2
+          fi
+          echo "APK_METADATA_CHECK = PASS"
+
+      - name: 生成清单（真实资产全量校验：包名/同名同码/SHA256/大小 + 陈旧守卫）
+        if: steps.rel.outputs.prerelease != 'true'
+        id: gen
+        run: |
+          set -uo pipefail
+          # GitHub Actions 以 bash -e 执行本脚本——python 非零退出必须用「|| RC=$?」
+          # 捕获；裸调用后取 $? 永不执行（上线实测踩坑：幂等 SKIP exit 3 被 -e
+          # 提前终止误报为步骤失败）。
+          RC=0
+          python3 scripts/update_manifest.py \
+            --release-json /tmp/rel.json \
+            --apk /tmp/app-release.apk \
+            --repo-manifest update/latest.json \
+            --out /tmp/latest.json || RC=$?
+          if [ $RC -eq 0 ]; then
+            echo "skipped=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ $RC -eq 3 ]; then
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            echo "SKIP: 陈旧守卫命中（仓库清单不旧于本 Release）——不改动。"
+            exit 0
+          else
+            echo "✗ 清单生成校验失败（exit $RC）——绝不产出未经核验的清单"
+            exit $RC
+          fi
+
+      - name: 提交 update/latest.json 到 main（raw 主源）
+        if: steps.rel.outputs.prerelease != 'true' && steps.gen.outputs.skipped != 'true'
+        run: |
+          set -euo pipefail
+          cp /tmp/latest.json update/latest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update/latest.json
+          if git diff --cached --quiet; then
+            echo "清单内容与 main 现状一致——无需提交（幂等重跑）"
+            exit 0
+          fi
+          # 顺序闸（run 45016268114 实锤）：git pull --rebase 要求 index 干净——
+          # 「git add 后未 commit 即 rebase」会 exit 128（cannot pull with rebase:
+          # Your index contains uncommitted changes）。必须先 commit 再 rebase。
+          git commit -m "chore(update-manifest): ${{ steps.rel.outputs.tag }} → latest.json" -m "由 release 工作流自动生成：真实 Release + 真实 APK 资产全量校验（包名 / versionName=tag / versionCode=tag 公式 / SHA256 实算=资产 digest / 大小实测=资产 size）。客户端从此只读静态清单，不再消耗 GitHub 匿名 REST API 60 次/小时配额。"
+          git pull --rebase origin main
+          git push
+          echo "COMMITTED=true" >> "$GITHUB_ENV"
+          echo "已提交 ${{ steps.rel.outputs.tag }} 清单到 main"
+
+      - name: GitHub Pages 状态检查（备用静态地址）
+        if: steps.rel.outputs.prerelease != 'true' && steps.gen.outputs.skipped != 'true'
+        id: pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PAGES=$(gh api "repos/${GITHUB_REPOSITORY}/pages" 2>/dev/null || true)
+          # 判定闸（run 45016437502 实锤）：Pages 未启用时 gh api 返回 404 但
+          # body 非空（{"message":"Not Found"}）——不能只看非空，必须确认响应
+          # 含 source.type（真实 Pages 配置字段）。无此字段 = 未启用。
+          SRC_TYPE=$(echo "$PAGES" | jq -r '.source.type // empty' 2>/dev/null || true)
+          if [ -z "$SRC_TYPE" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ GitHub Pages 未启用——备用地址 https://${GITHUB_REPOSITORY_OWNER}.github.io/... 暂不可用（不阻塞主清单 raw 源）。"
+            echo "  如需启用备用地址（可选）：Settings → Pages → Build and deployment → Source 选「GitHub Actions」，此后本工作流自动部署。"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "source_type=$SRC_TYPE" >> "$GITHUB_OUTPUT"
+            echo "ℹ GitHub Pages 已启用（source=$SRC_TYPE）"
+          fi
+
+      - name: 配置 Pages（启用后；Source 非 workflow 时部署步骤会失败并如实呈现）
+        if: steps.pages.outputs.enabled == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: 上传 Pages 工件（update/ 目录）
+        if: steps.pages.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: 'update'
+
+      - name: 部署 Pages（备用静态地址）
+        if: steps.pages.outputs.enabled == 'true'
+        uses: actions/deploy-pages@v4
+
+      - name: Purge jsDelivr 备用链缓存（四接入点共享后端——热修复即时生效）
+        # v7.9.9 网络专项：客户端备用链改用 jsDelivr 四接入点（国内可达）；
+        # @main 分支引用 jsDelivr 缓存 12h——不 purge 则国内用户最长 12h
+        # 看不到新版本。purge.jsdelivr.net 免认证公开端点（限频），一次
+        # purge 对四接入点（cdn/fastly/gcore/testingcf）整体生效；失败不
+        # 阻塞主链路（raw 主源已提交——线上核验步骤会如实报告各源状态）。
+        if: steps.rel.outputs.prerelease != 'true' && steps.gen.outputs.skipped != 'true' && env.COMMITTED == 'true'
+        run: |
+          set -uo pipefail
+          PURGE_URL="https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/update/latest.json"
+          OUT=$(curl -fsSL --max-time 60 "$PURGE_URL" 2>&1 || true)
+          if echo "$OUT" | grep -q '"status"'; then
+            echo "✓ jsDelivr 缓存已 purge（cdn/fastly/gcore/testingcf 四接入点共享生效）"
+            echo "$OUT" | head -c 400; echo ""
+            echo "PURGE_FAIL=0" >> "$GITHUB_ENV"
+          else
+            echo "⚠ purge 未确认（$OUT）——不阻塞：jsDelivr 最长 12h 后自然过期，raw 主源不受影响"
+            echo "PURGE_FAIL=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: 线上核验（raw 主源 + jsDelivr 备用链真实可达性——不伪造部署成功）
+        if: steps.rel.outputs.prerelease != 'true' && steps.gen.outputs.skipped != 'true'
+        run: |
+          set -uo pipefail
+          EXPECT_VC=$(jq -r '.versionCode' /tmp/latest.json)
+          EXPECT_SHA=$(jq -r '.apkSha256' /tmp/latest.json)
+          # raw 主源：硬重试探测（CDN 边缘缓存最长 5 分钟）
+          RAW_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/update/latest.json"
+          echo "核验 raw 主源（期望 versionCode=$EXPECT_VC）"
+          RAW_OK=0
+          for i in 1 2 3 4 5 6; do
+            BODY=$(curl -fsSL --max-time 30 "$RAW_URL" || true)
+            if [ -n "$BODY" ]; then
+              VC=$(echo "$BODY" | jq -r '.versionCode // empty' || true)
+              SHA=$(echo "$BODY" | jq -r '.apkSha256 // empty' || true)
+              if [ "$VC" = "$EXPECT_VC" ] && [ "$SHA" = "$EXPECT_SHA" ]; then
+                echo "✓ raw 主源已生效：versionCode=$VC · SHA256=${SHA:0:16}…（第 $i 次探测）"
+                RAW_OK=1
+                break
+              fi
+              echo "  第 $i 次：raw 线上 versionCode=$VC 与期望不一致（CDN 边缘缓存最长 5 分钟）——继续等待…"
+            else
+              echo "  第 $i 次：raw 源暂不可达（网络抖动/缓存延迟）——继续等待…"
+            fi
+            sleep 60
+          done
+          # jsDelivr 备用链：软核验（如实报告，不阻塞——raw 主源已生效）
+          JSDELIVR_OK=0
+          JSDELIVR_TOTAL=0
+          for HOST in cdn.jsdelivr.net fastly.jsdelivr.net gcore.jsdelivr.net testingcf.jsdelivr.net; do
+            JSDELIVR_TOTAL=$((JSDELIVR_TOTAL+1))
+            URL="https://${HOST}/gh/${GITHUB_REPOSITORY}@main/update/latest.json"
+            BODY=$(curl -fsSL --max-time 30 "$URL" || true)
+            VC=$(echo "$BODY" | jq -r '.versionCode // empty' 2>/dev/null || true)
+            if [ "$VC" = "$EXPECT_VC" ]; then
+              echo "✓ jsDelivr 备用源已生效：$HOST（versionCode=$VC）"
+              JSDELIVR_OK=$((JSDELIVR_OK+1))
+            else
+              echo "⚠ jsDelivr 备用源未确认：$HOST（versionCode=${VC:-无}·purge 后缓存回源最长几分钟）——国内用户备用源最长 12h 后自然回源"
+            fi
+          done
+          echo "JSDELIVR_OK=$JSDELIVR_OK" >> "$GITHUB_ENV"
+          echo "JSDELIVR_TOTAL=$JSDELIVR_TOTAL" >> "$GITHUB_ENV"
+          if [ "$RAW_OK" != "1" ]; then
+            echo "⚠ 6 分钟内 raw 主源未确认——清单已提交 main，jsDelivr 备用 $JSDELIVR_OK/$JSDELIVR_TOTAL 生效；请稍后手动核验 $RAW_URL"
+          fi
+          exit 0
+
+      - name: 结果汇总
+        if: always()
+        run: |
+          echo "══════════ update-manifest 结果 ══════════"
+          echo "目标 Release : ${{ steps.rel.outputs.tag }}（draft=${{ steps.rel.outputs.draft }} prerelease=${{ steps.rel.outputs.prerelease }}）"
+          if [ "${{ steps.rel.outputs.prerelease }}" = "true" ]; then
+            echo "清单动作     : 跳过（Pre-release 不覆盖正式清单）"
+          elif [ "${{ steps.gen.outputs.skipped }}" = "true" ]; then
+            echo "清单动作     : 跳过（陈旧守卫/幂等）"
+          elif [ "${COMMITTED:-}" = "true" ]; then
+            echo "清单动作     : 已提交 main（raw 主源生效）"
+          else
+            echo "清单动作     : 见上方各步骤日志"
+          fi
+          if [ "${{ steps.pages.outputs.enabled }}" = "true" ]; then
+            echo "备用地址     : Pages 已启用（部署见上方日志）"
+          else
+            echo "备用地址     : Pages 未启用（客户端备用链已改用 jsDelivr 四接入点——v7.9.9）"
+          fi
+          echo "jsDelivr 链  : 生效 ${JSDELIVR_OK:-0}/${JSDELIVR_TOTAL:-4}（purge 失败标记=${PURGE_FAIL:-未设置}）"
+          echo "══════════════════════════════════════════"

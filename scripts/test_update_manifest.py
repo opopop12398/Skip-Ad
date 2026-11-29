@@ -16,6 +16,7 @@
     v8.0.7  → 87100 抬码路径（跨 7.15.x 存量段 85000-86400）
     v8.0.8  → 88000 抬码路径
     v8.0.9  → 88100 抬码路径
+    v8.1.3  → 88500 抬码路径 + 幂等重跑（dispatch 重跑即绿验证）
     幂等重跑 v8.0.9（线上清单已是 v8.0.9）→ exit 3 SKIP
     --version-code 透传 == APK 实际码（工作流新链路）→ 通过
   非法（应拒绝 exit 2）：
@@ -25,8 +26,15 @@
     Release 无 .apk 资产
     Draft / Pre-release
     抬码但正文无 versionCode 元数据行
+    v8.1.3 事故回归（run 46265799933）：正文版本行列表符格式
+    （- versionCode: 88500）→ 抬码闸读到 0 拒绝——APK 正确也必须拒绝
     --version-code 传参 != APK 实际码
     --expect-cert-sha256 错误指纹（签名闸）
+  裸行契约单元矩阵（TestNotesLineContract）：
+    version_code_of_notes 只认行首裸行——列表符/引用/行中提及/缺行/
+    非数/越界 → 0；裸行/缩进裸行 → N；首行命中即停
+  发布前置闸（TestReleaseNotesPreflight · scripts/check-release-notes.py）：
+    合规正文（裸行 == 构建配置码）→ exit 0；列表符/错码/tag 不同步 → exit 1
   守卫语义：
     旧 Release 不覆盖新清单（v8.0.7 vs 88000 线上）→ exit 3 SKIP（非失败）
     同码不同内容（versionCode 复用）→ exit 4 冲突
@@ -166,6 +174,27 @@ class TestLegitimateVersions(BaseCase):
         self.assertIn("签名闸", log)
         self._assert_manifest_fields(out, rel, 88100, "8.0.9", apk)
 
+    def test_v8_1_3_lifted_path(self):
+        """v8.1.3 → 88500：抬码路径（vs 88400 线上基线）——run 36 失败场景根治复验。"""
+        rel, apk = load_release("v8.1.3"), apk_path("adshield-v8.1.3.apk")
+        out = os.path.join(self.tmp, "out-813.json")
+        rc, log = self.run_gen(rel, apk, repo_manifest=make_repo_manifest(88400, "8.1.2"), out=out)
+        self.assertEqual(rc, EXIT_OK, log)
+        self.assertIn("显式抬码", log)
+        self.assertIn("签名闸", log)
+        self._assert_manifest_fields(out, rel, 88500, "8.1.3", apk)
+
+    def test_v8_1_3_idempotent_current_state(self):
+        """幂等（v8.1.3 当前线上态）：同码同内容 → exit 3 SKIP（dispatch 重跑即绿）。"""
+        rel, apk = load_release("v8.1.3"), apk_path("adshield-v8.1.3.apk")
+        asset = [a for a in rel["assets"] if a["name"].endswith(".apk")][0]
+        same = make_repo_manifest(88500, "8.1.3",
+                                  sha=asset["digest"].split(":", 1)[1],
+                                  url=asset["browser_download_url"])
+        rc, log = self.run_gen(rel, apk, repo_manifest=same)
+        self.assertEqual(rc, EXIT_STALE_SKIP, log)
+        self.assertIn("幂等", log)
+
     def test_v8_0_9_with_explicit_version_code_passthrough(self):
         """工作流新链路：apk_meta 读码 --version-code 显式透传（==APK 实际码）。"""
         rel, apk = load_release("v8.0.9"), apk_path("adshield-v8.0.9.apk")
@@ -264,6 +293,18 @@ class TestIllegalRejections(BaseCase):
         self.assertEqual(rc, EXIT_INVALID, log)
         self.assertIn("元数据行", log)
 
+    def test_v8_1_3_incident_list_marker_notes_line(self):
+        """v8.1.3 事故回归（Actions run 46265799933）：正文版本行列表符格式
+        （- versionCode: 88500）→ 抬码闸读到 0 拒绝——APK 本身正确也必须拒绝。"""
+        rel = load_release("v8.1.3")
+        rel["body"] = (rel.get("body") or "").replace(
+            "\nversionCode: 88500", "\n- versionCode: 88500")
+        self.assertIn("- versionCode: 88500", rel["body"])
+        rc, log = self.run_gen(rel, apk_path("adshield-v8.1.3.apk"))
+        self.assertEqual(rc, EXIT_INVALID, log)
+        self.assertIn("元数据行", log)
+        self.assertIn("实为 0", log)
+
     def test_explicit_version_code_mismatch(self):
         """--version-code 传参 != APK 实际码 → 拒绝（防静默偏差）。"""
         rel, apk = load_release("v8.0.9"), apk_path("adshield-v8.0.9.apk")
@@ -335,6 +376,7 @@ class TestRealApkMetadata(unittest.TestCase):
             "adshield-v8.0.7.apk": ("8.0.7", 87100),
             "adshield-v8.0.8.apk": ("8.0.8", 88000),
             "adshield-v8.0.9.apk": ("8.0.9", 88100),
+            "adshield-v8.1.3.apk": ("8.1.3", 88500),
         }
         for name, (vn, vc) in expect.items():
             p = apk_path(name)
@@ -348,6 +390,109 @@ class TestRealApkMetadata(unittest.TestCase):
                 for fp in fps:
                     self.assertEqual(fp, HISTORICAL_CERT,
                                      "%s %s 签名与历史不一致" % (name, scheme))
+
+
+class TestNotesLineContract(unittest.TestCase):
+    """version_code_of_notes 裸行契约单元矩阵（v8.1.3 事故根因钉死）。"""
+
+    def setUp(self):
+        sys.path.insert(0, HERE)
+        import update_manifest as um
+        self.um = um
+
+    def test_bare_line(self):
+        self.assertEqual(self.um.version_code_of_notes("x\nversionCode: 88500\ny"), 88500)
+
+    def test_indented_bare_line(self):
+        self.assertEqual(self.um.version_code_of_notes("  versionCode: 88500"), 88500)
+
+    def test_list_marker_line_rejected(self):
+        # v8.1.3 事故形态（run 46265799933）：列表符前缀 → 不以 versionCode: 开头 → 0
+        self.assertEqual(self.um.version_code_of_notes("- versionCode: 88500"), 0)
+
+    def test_quote_marker_line_rejected(self):
+        self.assertEqual(self.um.version_code_of_notes("> versionCode: 88500"), 0)
+
+    def test_inline_mention_not_a_line(self):
+        # 行中提及（非行首）不构成元数据行
+        self.assertEqual(self.um.version_code_of_notes("升级需 versionCode: 88500 以上"), 0)
+
+    def test_missing_line(self):
+        self.assertEqual(self.um.version_code_of_notes("没有任何版本行"), 0)
+        self.assertEqual(self.um.version_code_of_notes(""), 0)
+        self.assertEqual(self.um.version_code_of_notes(None), 0)
+
+    def test_malformed_value(self):
+        self.assertEqual(self.um.version_code_of_notes("versionCode: abc"), 0)
+
+    def test_out_of_range_value(self):
+        self.assertEqual(self.um.version_code_of_notes("versionCode: 0"), 0)
+        self.assertEqual(self.um.version_code_of_notes("versionCode: 99999999999"), 0)
+
+    def test_first_matching_line_wins(self):
+        self.assertEqual(
+            self.um.version_code_of_notes("versionCode: 88500\nversionCode: 99999"), 88500)
+
+
+class TestReleaseNotesPreflight(BaseCase):
+    """scripts/check-release-notes.py 发布前置闸（v8.1.3 事故防复发）。
+
+    合成清单针对【当前构建配置】的真实 versionName/versionCode——与仓库
+    update/latest.json 状态解耦（版本升格提交与清单更新提交之间的窗口期
+    不误伤无关测试运行）。
+    """
+
+    GRADLE = os.path.join(ROOT, "skip-ad-v8", "build.gradle.kts")
+    PREFLIGHT = os.path.join(HERE, "check-release-notes.py")
+
+    def _gradle_versions(self):
+        import re
+        with open(self.GRADLE, encoding="utf-8") as f:
+            text = f.read()
+        vn = re.search(r'extra\["gkdVersionName"\]\s*=\s*"([^"]+)"', text).group(1)
+        vc = int(re.search(r'extra\["gkdVersionCode"\]\s*=\s*(\d+)', text).group(1))
+        return vn, vc
+
+    def run_preflight(self, manifest):
+        p = os.path.join(self.tmp, "m.json")
+        write_json(manifest, p)
+        r = subprocess.run(
+            [sys.executable, self.PREFLIGHT, "--manifest", p, "--gradle", self.GRADLE],
+            capture_output=True, text=True)
+        return r.returncode, (r.stdout + r.stderr)
+
+    def _manifest(self, tag, notes):
+        return {"releaseTag": tag, "releaseNotes": notes,
+                "versionName": tag.lstrip("v"), "versionCode": 0}
+
+    def test_conforming_notes_pass(self):
+        vn, vc = self._gradle_versions()
+        notes = "## 版本信息\n\n- versionName：%s\nversionCode: %d\n" % (vn, vc)
+        rc, log = self.run_preflight(self._manifest("v" + vn, notes))
+        self.assertEqual(rc, 0, log)
+        self.assertIn("契约满足", log)
+
+    def test_list_marker_body_rejected(self):
+        # v8.1.3 事故形态：列表符版本行 → 前置闸在【发布前】拦截（而非发布后）
+        vn, vc = self._gradle_versions()
+        notes = "## 版本信息\n\n- versionName：%s\n- versionCode: %d\n" % (vn, vc)
+        rc, log = self.run_preflight(self._manifest("v" + vn, notes))
+        self.assertEqual(rc, 1, log)
+        self.assertIn("裸行契约", log)
+
+    def test_wrong_code_rejected(self):
+        vn, vc = self._gradle_versions()
+        notes = "## 版本信息\n\n- versionName：%s\nversionCode: %d\n" % (vn, vc - 100)
+        rc, log = self.run_preflight(self._manifest("v" + vn, notes))
+        self.assertEqual(rc, 1, log)
+        self.assertIn("裸行契约", log)
+
+    def test_tag_mismatch_rejected(self):
+        vn, vc = self._gradle_versions()
+        notes = "## 版本信息\n\n- versionName：%s\nversionCode: %d\n" % (vn, vc)
+        rc, log = self.run_preflight(self._manifest("v0.0.1", notes))
+        self.assertEqual(rc, 1, log)
+        self.assertIn("releaseTag", log)
 
 
 if __name__ == "__main__":
