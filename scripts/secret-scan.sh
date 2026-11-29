@@ -12,11 +12,13 @@
 #      （Base64 长串 / KEY_* 字符数组 / XOR 解码器）；
 #   ③ local-gh-token（本机未入库凭据文件）绝不允许被 git 跟踪；
 #   ④ android-app/keystore 之外不得新增 keystore/*.jks/*.keystore 材料；
-#   ⑤ 发布令牌金库完整性（v7.15.4 新增）：scripts/release-token-vault.mjs
-#      必须在场且密文编解码互逆（所有者指令「令牌密文永久固化入库」的
-#      防写坏闸；密文纯 Base64 无下划线，结构性不命中 ① 的明文形态）。
-# 政策注（v7.15.4）：密文金库与 Net.java builtInToken 同风险等级，由仓库
-#   所有者明示背书入库；①②的「明文/混淆形态零容忍」红线不变。
+#   ⑤ 金库形态零容忍（v8.1.2+1 凭据安全迁移轮重写）：仓库内不得存在
+#      「加密令牌 + 同仓解密材料」伪安全方案——scripts/release-token-vault.mjs
+#      不得在工作区/git 索引中，且被跟踪文件不得功能性 import 金库模块
+#      （2026-11-29 所有者新指令：维护凭据只存工作环境
+#      ~/.config/skip-ad/gh-token，绝不随项目走）。
+# 政策注（2026-11-29）：v7.15.4「密文金库入库」决策已被所有者新指令推翻——
+#   任何形态的入库令牌（明文/混淆/密文+同仓密钥）一律拒绝；①②红线不变。
 # 退出码：0 = 干净；1 = 发现泄露形态（输出明细）。
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -68,21 +70,32 @@ if [ -n "$KS_HITS" ]; then
   FAIL=1
 fi
 
-# ⑤ 发布令牌金库完整性（v7.15.4：所有者指令「令牌密文永久固化入库」的防写坏闸）
-#    密文必须可解码 + 形态合法 + 编解码互逆（零网络——活性探测归
-#    check-release-readiness.mjs 的 C 闸，发布时刻强制）。
+# ⑤ 金库形态零容忍（v8.1.2+1：仓库内不得有「加密令牌+同仓解密材料」）
 VAULT="scripts/release-token-vault.mjs"
-if [ ! -f "$VAULT" ]; then
-  echo "  ❌ 金库文件缺失：$VAULT（发布令牌源——漏写）"
+if [ -f "$VAULT" ]; then
+  echo "  ❌ 金库文件仍在仓库：$VAULT（2026-11-29 所有者指令：维护凭据只存工作环境，不入库——请删除）"
   FAIL=1
-elif ! bun "$VAULT" --check >/tmp/vault-check.log 2>&1; then
-  echo "  ❌ 金库完整性校验失败（密文损坏/互逆破坏）:"
-  sed 's/^/     /' /tmp/vault-check.log
+elif git ls-files --error-unmatch "$VAULT" >/dev/null 2>&1; then
+  echo "  ❌ 金库文件仍在 git 索引：$VAULT（git rm 后重试）"
   FAIL=1
+else
+  echo "  ✓ 金库形态零容忍通过（工作区与 git 索引均无密文金库）"
+fi
+# ⑤b 金库功能性引用面（import/require 金库模块的被跟踪文件零容忍；
+#     仅查脚本类文件——历史脚本注释与文档中的纯文字提及不误报；
+#     模式含 \x22\x27 引号类，自身不误报）
+VAULT_REFS=$(git ls-files '*.mjs' '*.cjs' '*.js' '*.ts' '*.tsx' '*.sh' '*.py' 2>/dev/null \
+  | tr '\n' '\0' | xargs -0 -r rg -l --no-messages '(from\s+|require\(\s*)[\x22\x27][^\x22\x27]*release-token-vault' 2>/dev/null || true)
+if [ -n "$VAULT_REFS" ]; then
+  echo "  ❌ 金库引用面残留（仍功能性 import 金库模块）:"
+  echo "$VAULT_REFS" | sed 's/^/     /'
+  FAIL=1
+else
+  echo "  ✓ 金库引用面干净（零功能性 import）"
 fi
 
 if [ "$FAIL" -eq 0 ]; then
-  echo "  ✓ 密钥泄露扫描通过（无令牌形态·无内嵌凭据·本机凭据未入库·keystore 面收敛·金库互逆完整）"
+  echo "  ✓ 密钥泄露扫描通过（无令牌形态·无内嵌凭据·本机凭据未入库·keystore 面收敛·金库零容忍）"
 else
   echo "  密钥泄露扫描未通过——阻断本轮测试/构建"
 fi

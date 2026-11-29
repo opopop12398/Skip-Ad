@@ -1,16 +1,22 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { getVaultToken } from "./release-token-vault.mjs";
 
-// 凭据源三级链（v7.15.4 金库轮）：
+// 凭据源三级链（v8.1.2+1 安全迁移轮 · 所有者 2026-11-29 新指令）：
 //   1. 环境变量（SKIPAD_GH_TOKEN / GH_TOKEN / GITHUB_TOKEN）
-//   2. 仓库根【未入库】文件 local-gh-token（.gitignore local-* 规则管辖区）
-//   3. 【新】scripts/release-token-vault.mjs 密文金库（双层 XOR+Base64，
-//      仓库所有者指令永久固化——跨会话/跨机器不再向所有者索要令牌；
-//      详见金库文件头与 docs/SECURITY.md R1 更新说明）
-// 历史：v7.9.4 安全整改曾把「混淆令牌内嵌」整体移除（当时定性：公开仓库
-// 中的混淆令牌必须视为已泄露）；v7.15.4 所有者权衡发布链可用性后明示
-// 接受该风险等级并指令入库（与 Net.java builtInToken 同风险类）。
+//   2. 【新】工作环境持久凭据库 ~/.config/skip-ad/gh-token（模式 600，
+//      位于仓库目录之外——项目被公开/复制/打包/上传时凭据不随项目走）
+//   3. 仓库根【未入库】文件 local-gh-token（.gitignore local-* 规则管辖区，
+//      保留为其他授权环境的兼容回退）
+//
+// 历史（金库已移除）：
+//   · v7.15.4 曾按所有者当时指令「把令牌加密放在源码里」引入
+//     scripts/release-token-vault.mjs 密文金库（双层 XOR+Base64，密文与
+//     解密材料同库存放）；
+//   · 2026-11-29 所有者新指令推翻该形态：仓库内「加密令牌 + 同仓解密
+//     材料」属伪安全方案，令牌必须彻底迁出仓库与 APK 构建面——金库
+//     文件已删除（详见 docs/SECURITY.md R1-2026-11-29 更新）；
+//   · 轮换路径随之变更：新令牌写入 ~/.config/skip-ad/gh-token（或经
+//     SKIPAD_GH_TOKEN 注入），不再存在任何「入库加密」通道。
 const TOKEN_RE = /^[A-Za-z0-9_]{20,}$/;
 
 function readTokenFile(p) {
@@ -22,12 +28,18 @@ function readTokenFile(p) {
   }
 }
 
+/** 工作环境持久凭据库路径（仓库目录之外 · 所有者 2026-11-29 指令固化） */
+export const ENV_STORE_PATH = join(
+  process.env.HOME || "/home/z",
+  ".config/skip-ad/gh-token",
+);
+
 export function getGhToken() {
   const env = process.env.SKIPAD_GH_TOKEN || process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
   if (env && TOKEN_RE.test(env)) return env;
+  const store = readTokenFile(ENV_STORE_PATH); // 环境凭据库（优先于仓内回退）
+  if (store && TOKEN_RE.test(store)) return store;
   const local = readTokenFile(join(import.meta.dir, "..", "local-gh-token"));
   if (local && TOKEN_RE.test(local)) return local;
-  const vault = getVaultToken(); // 金库内部自带形态闸与异常兜底（失败返回空串）
-  if (vault && TOKEN_RE.test(vault)) return vault;
   return "";
 }

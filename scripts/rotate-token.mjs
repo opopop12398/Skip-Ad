@@ -110,5 +110,5 @@ if (decoded !== token) {
 }
 console.log(`[硬闸3] Net.java 回读解码一致 ✓（L2 密文 ${l2Now.length} 字符）`);
 console.log(`\n✅ 轮换完成——后续：./build.sh 85400 7.15.4 → 重算 SHA-256 → 更新 update/latest.json → 提交推送发版`);
-console.log(`\n[提示] 若新令牌同时兼任发布令牌，请同步金库：bun scripts/release-token-vault.mjs --encode`);
-console.log(`[提示] 发布前强制核验：bun scripts/check-release-readiness.mjs（金库漏写/写错/死令牌/权限四重硬闸）`);
+console.log(`\n[提示] 若新令牌同时兼任发布令牌，请同步环境凭据库：写入 ~/.config/skip-ad/gh-token（模式 600）`);
+console.log(`[提示] 发布前强制核验：bun scripts/check-release-readiness.mjs（凭据源/仓库洁净/死令牌/权限四重硬闸）`);
