@@ -516,15 +516,21 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             val page = AndroidForegroundState.withTopActivityLock {
                 val currentPage = AndroidForegroundState.currentPage
                 // Skip root and source reads for content changes in a confirmed window
-                // when matching is disabled or no rules apply. Window transitions and
+                // when matching is disabled, no rules apply, or every rule is
+                // permanently dead for this window (ActionLimitReached /
+                // PrerequisitePending / MatchTimeout — only an activity/app transition
+                // or a new rule snapshot can revive them, and both publish a fresh
+                // snapshot before the next event arrives). Window transitions and
                 // foreground conflicts still need node evidence.
+                val snapshotRules = foregroundRulesFlow.value
                 if (
                     latestEvent.key.kind == MatchEventKind.Content &&
                         !AndroidForegroundState.foregroundPending &&
                         rootNode?.page === currentPage &&
                         windows.isCurrentKnownWindow(latestEvent.windowId, latestEvent.key.appId) &&
                         (!SettingsRepository.settings.value.enableMatch ||
-                            foregroundRulesFlow.value.currentRules.isEmpty())
+                            snapshotRules.currentRules.isEmpty() ||
+                            snapshotRules.skipConsumeEvent)
                 ) {
                     null
                 } else {
@@ -922,6 +928,30 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         val activityRule = foregroundRulesFlow.value
         if (activityRule.currentRules.isEmpty()) {
             coordinator.diagnostics.entry("query_request", activityRule.emptyReason)
+            return
+        }
+        // v8.1.3：全死闸——全部规则处于不可再匹配状态（ActionLimitReached /
+        // PrerequisitePending / MatchTimeout）时不再发起查询。这三种状态只能被
+        // 活动/应用切换或规则快照刷新复活，而两者都会先发布新快照（
+        // applyTopActivity）再进入下一事件，闸门随新快照自动重开，不会误伤。
+        // 根治 MatchTimeout 洪流（#208 com.phoenix.read 7.3 分钟 21010 轮全
+        // MatchTimeout：每事件批次 root 读 + 全量规则评估的无效循环——
+        // requestRoot 完成回调不经 638 行闸门直启 startQueryJob）。
+        if (activityRule.skipConsumeEvent) {
+            coordinator.diagnostics.entry("query_request", "rules_not_alive")
+            if (EngineRateGate.tryAcquire(
+                    "no_alive_rules:${activityRule.topActivity.appId}",
+                    60_000L,
+                )
+            ) {
+                EngineEventLogWriter.log(
+                    kind = "query_gated",
+                    message =
+                        "⏸️ 扫描未执行（rules_not_alive）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）",
+                    level = 0,
+                    appId = activityRule.topActivity.appId,
+                )
+            }
             return
         }
         coordinator.request(service) {

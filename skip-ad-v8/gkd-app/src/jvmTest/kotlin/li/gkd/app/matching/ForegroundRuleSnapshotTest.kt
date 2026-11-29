@@ -49,6 +49,50 @@ class ForegroundRuleSnapshotTest {
         assertTrue(blocked.skipConsumeEvent)
     }
 
+    /**
+     * v8.1.3 全死闸语义：matchTime 过期 → 全组 MatchTimeout → skipMatch 与
+     * skipConsumeEvent 同真（引擎据此跳过查询与节点读取）；连续评估不改变结论；
+     * resetState（页面/应用切换发布新快照后重置）立即恢复可匹配。
+     */
+    @Test
+    fun expiredMatchTimeClosesGateUntilReset() {
+        var now = 10_000L
+        val runtime = RuleRuntime(now = { now })
+        val sub =
+            RawSubscriptionParser.parse(
+                """{id:1,name:'Runtime',version:1,
+            apps:[{id:'app.test',groups:[{key:1,name:'Splash',matchTime:5000,rules:[
+                {key:1,matches:'*',order:1}
+            ]}]}],globalGroups:[]}""",
+            )
+        val summary =
+            RuleSummaryBuilder.build(
+                runtime,
+                listOf(UsedSubsEntry(SubsItem(1, enable = true, order = 0), sub)),
+                mapOf("app.test" to AppInfo("app.test", "Test", 1, "1", false, 0, false, 0)),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+            )
+        val rules = summary.appIdToRules.getValue("app.test")
+        rules.forEach { it.resetState(now) }
+        val state = ForegroundRuleSnapshot(TopActivity("app.test", "app.test.Allowed"), false, summary)
+        // 窗口内：规则可匹配，闸门开放
+        assertFalse(state.skipMatch)
+        assertFalse(state.skipConsumeEvent)
+        // 窗口过期：全部规则 MatchTimeout —— 闸门关闭（同一快照实时求值）
+        now += 6_000
+        assertTrue(state.skipMatch)
+        assertTrue(state.skipConsumeEvent)
+        // 连续 MatchTimeout：多次评估结论不变
+        assertTrue(state.skipMatch)
+        assertTrue(state.skipConsumeEvent)
+        // 页面/应用切换（resetState）后闸门立即恢复
+        rules.forEach { it.resetState(now) }
+        assertFalse(state.skipMatch)
+        assertFalse(state.skipConsumeEvent)
+    }
+
     @Test
     fun priorityExpiresWithoutRecreatingActivitySnapshot() {
         var now = 10_000L

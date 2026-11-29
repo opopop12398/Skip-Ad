@@ -1,0 +1,125 @@
+## 1. 基本环境
+- 应用: 开屏卫士 v8.1.0 (88200) · 通道 gkd
+- 设备: vivo V2502A (PD2502), Android 17 (SDK 37)
+- 引擎状态: 无障碍服务运行中
+- 上传时前台应用: 
+- 进程本次启动: 无障碍事件 210252 · 规则扫描 202082 · 拦截总数(累计) 3
+- 上传通道: 8小时自动
+
+## 2. 最新触发记录（最多 30 条）
+- [11-28 18:08:46] YouTube(com.google.android.youtube) · 订阅#86 · 组[开屏广告] · 规则3
+- [11-28 07:18:36] 漫画人(com.ilike.cartoon) · 订阅#86 · 组[开屏广告] · 规则0
+- [11-27 04:52:32] 漫画人(com.ilike.cartoon) · 订阅#233 · 组[开屏广告-全局] · 规则0
+
+## 3. 详细执行记录（引擎日志最近 120 条，时间正序；表内保留最近 1200 条）
+- [11-29 01:14:44]ℹ️ ❓ 规则未命中（com.twitter.android）：132 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×132 ——上传日志可帮我们补规则 {"windowStartMs":1795886076525,"scans":132,"statuses":{"MatchTimeout":132},"groups":["订阅86·开屏广告"]}
+- [11-29 01:14:52]ℹ️ ❓ 规则未命中（com.twitter.android）：168 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×168 ——上传日志可帮我们补规则 {"windowStartMs":1795886084568,"scans":168,"statuses":{"MatchTimeout":168},"groups":["订阅86·开屏广告"]}
+- [11-29 01:15:00]ℹ️ ❓ 规则未命中（com.twitter.android）：160 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×160 ——上传日志可帮我们补规则 {"windowStartMs":1795886092570,"scans":160,"statuses":{"MatchTimeout":160},"groups":["订阅86·开屏广告"]}
+- [11-29 01:15:08]ℹ️ ❓ 规则未命中（com.twitter.android）：140 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×140 ——上传日志可帮我们补规则 {"windowStartMs":1795886100613,"scans":140,"statuses":{"MatchTimeout":140},"groups":["订阅86·开屏广告"]}
+- [11-29 01:15:16]ℹ️ ❓ 规则未命中（com.twitter.android）：144 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×144 ——上传日志可帮我们补规则 {"windowStartMs":1795886108620,"scans":144,"statuses":{"MatchTimeout":144},"groups":["订阅86·开屏广告"]}
+- [11-29 01:15:24]ℹ️ ❓ 规则未命中（com.twitter.android）：160 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×160 ——上传日志可帮我们补规则 {"windowStartMs":1795886116692,"scans":160,"statuses":{"MatchTimeout":160},"groups":["订阅86·开屏广告"]}
+- [11-29 01:15:32]ℹ️ ❓ 规则未命中（com.twitter.android）：148 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×148 ——上传日志可帮我们补规则 {"windowStartMs":1795886124907,"scans":148,"statuses":{"MatchTimeout":148},"groups":["订阅86·开屏广告"]}
+- [11-29 01:15:41]ℹ️ ❓ 规则未命中（com.twitter.android）：168 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×168 ——上传日志可帮我们补规则 {"windowStartMs":1795886132913,"scans":168,"statuses":{"MatchTimeout":168},"groups":["订阅86·开屏广告"]}
+- [11-29 01:15:49]ℹ️ ❓ 规则未命中（com.twitter.android）：172 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×172 ——上传日志可帮我们补规则 {"windowStartMs":1795886141133,"scans":172,"statuses":{"MatchTimeout":172},"groups":["订阅86·开屏广告"]}
+- [11-29 01:15:57]ℹ️ ❓ 规则未命中（com.twitter.android）：164 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×164 ——上传日志可帮我们补规则 {"windowStartMs":1795886149325,"scans":164,"statuses":{"MatchTimeout":164},"groups":["订阅86·开屏广告"]}
+- [11-29 01:16:05]ℹ️ ❓ 规则未命中（com.twitter.android）：152 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×152 ——上传日志可帮我们补规则 {"windowStartMs":1795886157330,"scans":152,"statuses":{"MatchTimeout":152},"groups":["订阅86·开屏广告"]}
+- [11-29 01:16:13]ℹ️ ❓ 规则未命中（com.twitter.android）：148 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×148 ——上传日志可帮我们补规则 {"windowStartMs":1795886165395,"scans":148,"statuses":{"MatchTimeout":148},"groups":["订阅86·开屏广告"]}
+- [11-29 01:16:21]ℹ️ ❓ 规则未命中（com.twitter.android）：136 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×136 ——上传日志可帮我们补规则 {"windowStartMs":1795886173417,"scans":136,"statuses":{"MatchTimeout":136},"groups":["订阅86·开屏广告"]}
+- [11-29 01:16:29]ℹ️ ❓ 规则未命中（com.twitter.android）：132 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×132 ——上传日志可帮我们补规则 {"windowStartMs":1795886181512,"scans":132,"statuses":{"MatchTimeout":132},"groups":["订阅86·开屏广告"]}
+- [11-29 01:16:37]ℹ️ ❓ 规则未命中（com.twitter.android）：140 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×140 ——上传日志可帮我们补规则 {"windowStartMs":1795886189517,"scans":140,"statuses":{"MatchTimeout":140},"groups":["订阅86·开屏广告"]}
+- [11-29 01:16:45]ℹ️ ❓ 规则未命中（com.twitter.android）：132 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×132 ——上传日志可帮我们补规则 {"windowStartMs":1795886197588,"scans":132,"statuses":{"MatchTimeout":132},"groups":["订阅86·开屏广告"]}
+- [11-29 01:16:49]ℹ️ 🧭 应用暂无规则（com.vivo.hiboard）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）
+- [11-29 01:16:55]ℹ️ 🧭 应用暂无规则（com.vivo.fingerprintui）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）
+- [11-29 01:16:55]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {"incompatibleGroups":[],"disabledGroups":["功能类-自动允许网易云音乐共享整个屏幕","功能类-自动允许白描共享整个屏幕","功能类-自动允许QQ音乐共享整个屏幕","功能类-自动允许USB调试","功能类-自动允许无线调试(真我📱)"],"versionFilteredR…
+- [11-29 01:16:57]ℹ️ 🧭 应用暂无规则（android）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）
+- [11-29 01:16:57]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理
+- [11-29 01:17:30]ℹ️ 🧭 应用暂无规则（com.vivo.globalanimation）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）
+- [11-29 06:00:01]ℹ️ 🧭 应用暂无规则（com.vivo.nightpearl）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）
+- [11-29 06:00:01]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理
+- [11-29 07:27:24]ℹ️ 🧭 应用暂无规则（com.vivo.systemuiplugin）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）
+- [11-29 07:27:32]ℹ️ 🧭 应用暂无规则（android）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）
+- [11-29 07:27:32]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理
+- [11-29 07:29:07]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理
+- [11-29 07:29:07]ℹ️ 🧭 应用暂无规则（com.vivo.upslide）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）
+- [11-29 07:29:15]ℹ️ ❓ 规则未命中（com.a7m3p9xv.t6qk2z8.app）：20 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更新提示-全局 / 订阅667·青少年模式-全局] · MatchTimeout×17 · not_matched×3 · 样本[规则0] {"windowStartMs":1795883827766,"scans":20,"statuses":{"MatchTimeout":17,"not_matched":3},"groups":["订阅86·开屏广告","订阅233·开屏广告-全局","订阅667·开屏广告-全局","订阅233·青少年模式-全局",…
+- [11-29 07:29:23]ℹ️ ❓ 规则未命中（com.a7m3p9xv.t6qk2z8.app）：447 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×427 · MatchDelay×8 · query_c {"windowStartMs":1795908555046,"scans":447,"statuses":{"not_matched":427,"MatchDelay":8,"query_child_unavailable":12},"groups":["订阅86·开屏广告","订阅233·开屏广告-全局","订阅6…
+- [11-29 07:29:31]ℹ️ ❓ 规则未命中（com.a7m3p9xv.t6qk2z8.app）：348 轮评估未命中 · 组[订阅86·开屏广告 / 订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局 / 订阅233·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅233·更新提示-全局] · not_matched×124 · MatchTimeout×221 · que {"windowStartMs":1795908563101,"scans":348,"statuses":{"not_matched":124,"MatchTimeout":221,"query_child_unavailable":3},"groups":["订阅86·开屏广告","订阅667·开屏广告-全局","…
+- [11-29 07:29:39]ℹ️ ❓ 规则未命中（com.a7m3p9xv.t6qk2z8.app）：682 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更新提示-全局 / 订阅667·青少年模式-全局] · MatchTimeout×558 · not_matched×124 · 样本[ {"windowStartMs":1795908571472,"scans":682,"statuses":{"MatchTimeout":558,"not_matched":124},"groups":["订阅86·开屏广告","订阅233·开屏广告-全局","订阅667·开屏广告-全局","订阅233·青少年模式-…
+- [11-29 07:29:54]ℹ️ ❓ 规则未命中（com.a7m3p9xv.t6qk2z8.app）：132 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更新提示-全局 / 订阅667·青少年模式-全局] · MatchTimeout×108 · not_matched×24 · 样本[规 {"windowStartMs":1795908579495,"scans":132,"statuses":{"MatchTimeout":108,"not_matched":24},"groups":["订阅86·开屏广告","订阅233·开屏广告-全局","订阅667·开屏广告-全局","订阅233·青少年模式-全…
+- [11-29 07:30:02]ℹ️ ❓ 规则未命中（com.a7m3p9xv.t6qk2z8.app）：317 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×294 · MatchDelay×4 · node_un {"windowStartMs":1795908594136,"scans":317,"statuses":{"not_matched":294,"MatchDelay":4,"node_unavailable":19},"groups":["订阅86·开屏广告","订阅233·开屏广告-全局","订阅667·开屏广告…
+- [11-29 07:30:15]ℹ️ ❓ 规则未命中（app.mihon）：209 轮评估未命中 · 组[订阅86·开屏广告] · query_root_unavailable×6 · MatchDelay×7 · node_unavailable×11 · not_matched×185 · 样本[快速查询] ——上传日志可帮我们补规则 {"windowStartMs":1795908607843,"scans":209,"statuses":{"query_root_unavailable":6,"MatchDelay":7,"node_unavailable":11,"not_matched":185},"groups":["订阅86·开屏广告"]…
+- [11-29 07:30:25]ℹ️ ❓ 规则未命中（app.mihon）：140 轮评估未命中 · 组[订阅86·开屏广告] · not_matched×40 · query_child_unavailable×7 · MatchTimeout×93 · 样本[快速查询] ——上传日志可帮我们补规则 {"windowStartMs":1795908615918,"scans":140,"statuses":{"not_matched":40,"query_child_unavailable":7,"MatchTimeout":93},"groups":["订阅86·开屏广告"],"sampleRule":"快速查询…
+- [11-29 07:30:35]ℹ️ ❓ 规则未命中（app.mihon）：116 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×116 ——上传日志可帮我们补规则 {"windowStartMs":1795908625067,"scans":116,"statuses":{"MatchTimeout":116},"groups":["订阅86·开屏广告"]}
+- [11-29 07:30:43]ℹ️ ❓ 规则未命中（app.mihon）：92 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×92 ——上传日志可帮我们补规则 {"windowStartMs":1795908635010,"scans":92,"statuses":{"MatchTimeout":92},"groups":["订阅86·开屏广告"]}
+- [11-29 07:30:51]ℹ️ ❓ 规则未命中（app.mihon）：236 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×236 ——上传日志可帮我们补规则 {"windowStartMs":1795908643090,"scans":236,"statuses":{"MatchTimeout":236},"groups":["订阅86·开屏广告"]}
+- [11-29 07:30:59]ℹ️ ❓ 规则未命中（app.mihon）：72 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×72 ——上传日志可帮我们补规则 {"windowStartMs":1795908651321,"scans":72,"statuses":{"MatchTimeout":72},"groups":["订阅86·开屏广告"]}
+- [11-29 07:31:07]ℹ️ ❓ 规则未命中（app.mihon）：196 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×196 ——上传日志可帮我们补规则 {"windowStartMs":1795908659337,"scans":196,"statuses":{"MatchTimeout":196},"groups":["订阅86·开屏广告"]}
+- [11-29 07:31:15]ℹ️ ❓ 规则未命中（app.mihon）：108 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×108 ——上传日志可帮我们补规则 {"windowStartMs":1795908667541,"scans":108,"statuses":{"MatchTimeout":108},"groups":["订阅86·开屏广告"]}
+- [11-29 07:31:23]ℹ️ ❓ 规则未命中（app.mihon）：188 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×188 ——上传日志可帮我们补规则 {"windowStartMs":1795908675579,"scans":188,"statuses":{"MatchTimeout":188},"groups":["订阅86·开屏广告"]}
+- [11-29 07:31:32]ℹ️ ❓ 规则未命中（app.mihon）：132 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×132 ——上传日志可帮我们补规则 {"windowStartMs":1795908683914,"scans":132,"statuses":{"MatchTimeout":132},"groups":["订阅86·开屏广告"]}
+- [11-29 07:31:40]ℹ️ ❓ 规则未命中（app.mihon）：188 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×188 ——上传日志可帮我们补规则 {"windowStartMs":1795908692250,"scans":188,"statuses":{"MatchTimeout":188},"groups":["订阅86·开屏广告"]}
+- [11-29 07:31:48]ℹ️ ❓ 规则未命中（app.mihon）：248 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×248 ——上传日志可帮我们补规则 {"windowStartMs":1795908700876,"scans":248,"statuses":{"MatchTimeout":248},"groups":["订阅86·开屏广告"]}
+- [11-29 07:31:56]ℹ️ ❓ 规则未命中（app.mihon）：176 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×176 ——上传日志可帮我们补规则 {"windowStartMs":1795908708910,"scans":176,"statuses":{"MatchTimeout":176},"groups":["订阅86·开屏广告"]}
+- [11-29 07:32:06]ℹ️ ❓ 规则未命中（app.mihon）：124 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×124 ——上传日志可帮我们补规则 {"windowStartMs":1795908716982,"scans":124,"statuses":{"MatchTimeout":124},"groups":["订阅86·开屏广告"]}
+- [11-29 07:32:14]ℹ️ ❓ 规则未命中（app.mihon）：180 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×180 ——上传日志可帮我们补规则 {"windowStartMs":1795908726670,"scans":180,"statuses":{"MatchTimeout":180},"groups":["订阅86·开屏广告"]}
+- [11-29 07:32:22]ℹ️ ❓ 规则未命中（app.mihon）：232 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×232 ——上传日志可帮我们补规则 {"windowStartMs":1795908734768,"scans":232,"statuses":{"MatchTimeout":232},"groups":["订阅86·开屏广告"]}
+- [11-29 07:32:31]ℹ️ ❓ 规则未命中（app.mihon）：212 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×212 ——上传日志可帮我们补规则 {"windowStartMs":1795908742796,"scans":212,"statuses":{"MatchTimeout":212},"groups":["订阅86·开屏广告"]}
+- [11-29 07:32:39]ℹ️ ❓ 规则未命中（app.mihon）：156 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×156 ——上传日志可帮我们补规则 {"windowStartMs":1795908751564,"scans":156,"statuses":{"MatchTimeout":156},"groups":["订阅86·开屏广告"]}
+- [11-29 07:32:47]ℹ️ ❓ 规则未命中（app.mihon）：212 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×212 ——上传日志可帮我们补规则 {"windowStartMs":1795908759681,"scans":212,"statuses":{"MatchTimeout":212},"groups":["订阅86·开屏广告"]}
+- [11-29 07:32:56]ℹ️ ❓ 规则未命中（app.mihon）：128 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×128 ——上传日志可帮我们补规则 {"windowStartMs":1795908767965,"scans":128,"statuses":{"MatchTimeout":128},"groups":["订阅86·开屏广告"]}
+- [11-29 07:33:04]ℹ️ ❓ 规则未命中（app.mihon）：152 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×152 ——上传日志可帮我们补规则 {"windowStartMs":1795908776324,"scans":152,"statuses":{"MatchTimeout":152},"groups":["订阅86·开屏广告"]}
+- [11-29 07:33:12]ℹ️ ❓ 规则未命中（app.mihon）：92 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×92 ——上传日志可帮我们补规则 {"windowStartMs":1795908784362,"scans":92,"statuses":{"MatchTimeout":92},"groups":["订阅86·开屏广告"]}
+- [11-29 07:33:21]ℹ️ ❓ 规则未命中（app.mihon）：188 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×188 ——上传日志可帮我们补规则 {"windowStartMs":1795908792689,"scans":188,"statuses":{"MatchTimeout":188},"groups":["订阅86·开屏广告"]}
+- [11-29 07:33:29]ℹ️ ❓ 规则未命中（app.mihon）：196 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×196 ——上传日志可帮我们补规则 {"windowStartMs":1795908801212,"scans":196,"statuses":{"MatchTimeout":196},"groups":["订阅86·开屏广告"]}
+- [11-29 07:33:37]ℹ️ ❓ 规则未命中（app.mihon）：184 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×184 ——上传日志可帮我们补规则 {"windowStartMs":1795908809592,"scans":184,"statuses":{"MatchTimeout":184},"groups":["订阅86·开屏广告"]}
+- [11-29 07:33:46]ℹ️ ❓ 规则未命中（app.mihon）：124 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×124 ——上传日志可帮我们补规则 {"windowStartMs":1795908817889,"scans":124,"statuses":{"MatchTimeout":124},"groups":["订阅86·开屏广告"]}
+- [11-29 07:33:54]ℹ️ ❓ 规则未命中（app.mihon）：152 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×152 ——上传日志可帮我们补规则 {"windowStartMs":1795908826102,"scans":152,"statuses":{"MatchTimeout":152},"groups":["订阅86·开屏广告"]}
+- [11-29 07:34:02]ℹ️ ❓ 规则未命中（app.mihon）：160 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×160 ——上传日志可帮我们补规则 {"windowStartMs":1795908834135,"scans":160,"statuses":{"MatchTimeout":160},"groups":["订阅86·开屏广告"]}
+- [11-29 07:34:10]ℹ️ ❓ 规则未命中（app.mihon）：272 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×272 ——上传日志可帮我们补规则 {"windowStartMs":1795908842610,"scans":272,"statuses":{"MatchTimeout":272},"groups":["订阅86·开屏广告"]}
+- [11-29 07:34:19]ℹ️ ❓ 规则未命中（app.mihon）：208 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×208 ——上传日志可帮我们补规则 {"windowStartMs":1795908850631,"scans":208,"statuses":{"MatchTimeout":208},"groups":["订阅86·开屏广告"]}
+- [11-29 07:34:27]ℹ️ ❓ 规则未命中（app.mihon）：144 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×144 ——上传日志可帮我们补规则 {"windowStartMs":1795908859055,"scans":144,"statuses":{"MatchTimeout":144},"groups":["订阅86·开屏广告"]}
+- [11-29 07:34:35]ℹ️ ❓ 规则未命中（app.mihon）：160 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×160 ——上传日志可帮我们补规则 {"windowStartMs":1795908867560,"scans":160,"statuses":{"MatchTimeout":160},"groups":["订阅86·开屏广告"]}
+- [11-29 07:34:44]ℹ️ ❓ 规则未命中（app.mihon）：88 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×88 ——上传日志可帮我们补规则 {"windowStartMs":1795908875572,"scans":88,"statuses":{"MatchTimeout":88},"groups":["订阅86·开屏广告"]}
+- [11-29 07:34:52]ℹ️ ❓ 规则未命中（app.mihon）：116 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×116 ——上传日志可帮我们补规则 {"windowStartMs":1795908884466,"scans":116,"statuses":{"MatchTimeout":116},"groups":["订阅86·开屏广告"]}
+- [11-29 07:35:00]ℹ️ ❓ 规则未命中（app.mihon）：196 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×196 ——上传日志可帮我们补规则 {"windowStartMs":1795908892549,"scans":196,"statuses":{"MatchTimeout":196},"groups":["订阅86·开屏广告"]}
+- [11-29 07:35:09]ℹ️ ❓ 规则未命中（app.mihon）：176 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×176 ——上传日志可帮我们补规则 {"windowStartMs":1795908900627,"scans":176,"statuses":{"MatchTimeout":176},"groups":["订阅86·开屏广告"]}
+- [11-29 07:35:17]ℹ️ ❓ 规则未命中（app.mihon）：200 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×200 ——上传日志可帮我们补规则 {"windowStartMs":1795908909010,"scans":200,"statuses":{"MatchTimeout":200},"groups":["订阅86·开屏广告"]}
+- [11-29 07:35:25]ℹ️ ❓ 规则未命中（app.mihon）：168 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×168 ——上传日志可帮我们补规则 {"windowStartMs":1795908917196,"scans":168,"statuses":{"MatchTimeout":168},"groups":["订阅86·开屏广告"]}
+- [11-29 07:35:33]ℹ️ ❓ 规则未命中（app.mihon）：192 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×192 ——上传日志可帮我们补规则 {"windowStartMs":1795908925208,"scans":192,"statuses":{"MatchTimeout":192},"groups":["订阅86·开屏广告"]}
+- [11-29 07:35:42]ℹ️ ❓ 规则未命中（app.mihon）：128 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×128 ——上传日志可帮我们补规则 {"windowStartMs":1795908933250,"scans":128,"statuses":{"MatchTimeout":128},"groups":["订阅86·开屏广告"]}
+- [11-29 07:35:50]ℹ️ ❓ 规则未命中（app.mihon）：184 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×184 ——上传日志可帮我们补规则 {"windowStartMs":1795908942111,"scans":184,"statuses":{"MatchTimeout":184},"groups":["订阅86·开屏广告"]}
+- [11-29 07:35:58]ℹ️ ❓ 规则未命中（app.mihon）：124 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×124 ——上传日志可帮我们补规则 {"windowStartMs":1795908950273,"scans":124,"statuses":{"MatchTimeout":124},"groups":["订阅86·开屏广告"]}
+- [11-29 07:36:06]ℹ️ ❓ 规则未命中（app.mihon）：148 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×148 ——上传日志可帮我们补规则 {"windowStartMs":1795908958458,"scans":148,"statuses":{"MatchTimeout":148},"groups":["订阅86·开屏广告"]}
+- [11-29 07:36:14]ℹ️ ❓ 规则未命中（app.mihon）：204 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×204 ——上传日志可帮我们补规则 {"windowStartMs":1795908966779,"scans":204,"statuses":{"MatchTimeout":204},"groups":["订阅86·开屏广告"]}
+- [11-29 07:36:22]ℹ️ ❓ 规则未命中（app.mihon）：176 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×176 ——上传日志可帮我们补规则 {"windowStartMs":1795908974826,"scans":176,"statuses":{"MatchTimeout":176},"groups":["订阅86·开屏广告"]}
+- [11-29 07:36:31]ℹ️ ❓ 规则未命中（app.mihon）：184 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×184 ——上传日志可帮我们补规则 {"windowStartMs":1795908982897,"scans":184,"statuses":{"MatchTimeout":184},"groups":["订阅86·开屏广告"]}
+- [11-29 07:36:40]ℹ️ ❓ 规则未命中（app.mihon）：152 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×152 ——上传日志可帮我们补规则 {"windowStartMs":1795908991917,"scans":152,"statuses":{"MatchTimeout":152},"groups":["订阅86·开屏广告"]}
+- [11-29 07:36:48]ℹ️ ❓ 规则未命中（app.mihon）：172 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×172 ——上传日志可帮我们补规则 {"windowStartMs":1795909000148,"scans":172,"statuses":{"MatchTimeout":172},"groups":["订阅86·开屏广告"]}
+- [11-29 07:36:56]ℹ️ ❓ 规则未命中（app.mihon）：136 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×136 ——上传日志可帮我们补规则 {"windowStartMs":1795909008184,"scans":136,"statuses":{"MatchTimeout":136},"groups":["订阅86·开屏广告"]}
+- [11-29 07:37:05]ℹ️ ❓ 规则未命中（app.mihon）：172 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×172 ——上传日志可帮我们补规则 {"windowStartMs":1795909016382,"scans":172,"statuses":{"MatchTimeout":172},"groups":["订阅86·开屏广告"]}
+- [11-29 07:37:13]ℹ️ ❓ 规则未命中（app.mihon）：136 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×136 ——上传日志可帮我们补规则 {"windowStartMs":1795909025665,"scans":136,"statuses":{"MatchTimeout":136},"groups":["订阅86·开屏广告"]}
+- [11-29 07:37:22]ℹ️ ❓ 规则未命中（app.mihon）：164 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×164 ——上传日志可帮我们补规则 {"windowStartMs":1795909033752,"scans":164,"statuses":{"MatchTimeout":164},"groups":["订阅86·开屏广告"]}
+- [11-29 07:37:31]ℹ️ ❓ 规则未命中（app.mihon）：144 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×144 ——上传日志可帮我们补规则 {"windowStartMs":1795909042746,"scans":144,"statuses":{"MatchTimeout":144},"groups":["订阅86·开屏广告"]}
+- [11-29 07:37:39]ℹ️ ❓ 规则未命中（app.mihon）：176 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×176 ——上传日志可帮我们补规则 {"windowStartMs":1795909051084,"scans":176,"statuses":{"MatchTimeout":176},"groups":["订阅86·开屏广告"]}
+- [11-29 07:37:47]ℹ️ ❓ 规则未命中（app.mihon）：128 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×128 ——上传日志可帮我们补规则 {"windowStartMs":1795909059306,"scans":128,"statuses":{"MatchTimeout":128},"groups":["订阅86·开屏广告"]}
+- [11-29 07:37:56]ℹ️ ❓ 规则未命中（app.mihon）：124 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×124 ——上传日志可帮我们补规则 {"windowStartMs":1795909067910,"scans":124,"statuses":{"MatchTimeout":124},"groups":["订阅86·开屏广告"]}
+- [11-29 07:38:05]ℹ️ ❓ 规则未命中（app.mihon）：160 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×160 ——上传日志可帮我们补规则 {"windowStartMs":1795909076884,"scans":160,"statuses":{"MatchTimeout":160},"groups":["订阅86·开屏广告"]}
+- [11-29 07:38:14]ℹ️ ❓ 规则未命中（app.mihon）：124 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×124 ——上传日志可帮我们补规则 {"windowStartMs":1795909085909,"scans":124,"statuses":{"MatchTimeout":124},"groups":["订阅86·开屏广告"]}
+- [11-29 07:38:22]ℹ️ ❓ 规则未命中（app.mihon）：136 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×136 ——上传日志可帮我们补规则 {"windowStartMs":1795909094153,"scans":136,"statuses":{"MatchTimeout":136},"groups":["订阅86·开屏广告"]}
+- [11-29 07:38:31]ℹ️ ❓ 规则未命中（app.mihon）：124 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×124 ——上传日志可帮我们补规则 {"windowStartMs":1795909102461,"scans":124,"statuses":{"MatchTimeout":124},"groups":["订阅86·开屏广告"]}
+- [11-29 07:38:39]ℹ️ ❓ 规则未命中（app.mihon）：157 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×157 ——上传日志可帮我们补规则 {"windowStartMs":1795909111021,"scans":157,"statuses":{"MatchTimeout":157},"groups":["订阅86·开屏广告"]}
+- [11-29 07:38:47]ℹ️ ❓ 规则未命中（app.mihon）：215 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×215 ——上传日志可帮我们补规则 {"windowStartMs":1795909119021,"scans":215,"statuses":{"MatchTimeout":215},"groups":["订阅86·开屏广告"]}
+- [11-29 07:38:55]ℹ️ ❓ 规则未命中（app.mihon）：152 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×152 ——上传日志可帮我们补规则 {"windowStartMs":1795909127049,"scans":152,"statuses":{"MatchTimeout":152},"groups":["订阅86·开屏广告"]}
+- [11-29 07:39:04]ℹ️ ❓ 规则未命中（app.mihon）：184 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×184 ——上传日志可帮我们补规则 {"windowStartMs":1795909135162,"scans":184,"statuses":{"MatchTimeout":184},"groups":["订阅86·开屏广告"]}
+- [11-29 07:39:13]ℹ️ ❓ 规则未命中（app.mihon）：144 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×144 ——上传日志可帮我们补规则 {"windowStartMs":1795909144343,"scans":144,"statuses":{"MatchTimeout":144},"groups":["订阅86·开屏广告"]}
+- [11-29 07:39:21]ℹ️ ❓ 规则未命中（app.mihon）：212 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×212 ——上传日志可帮我们补规则 {"windowStartMs":1795909153062,"scans":212,"statuses":{"MatchTimeout":212},"groups":["订阅86·开屏广告"]}
+- [11-29 07:39:30]ℹ️ ❓ 规则未命中（app.mihon）：164 轮评估未命中 · 组[订阅86·开屏广告] · MatchTimeout×164 ——上传日志可帮我们补规则 {"windowStartMs":1795909161867,"scans":164,"statuses":{"MatchTimeout":164},"groups":["订阅86·开屏广告"]}
+- [11-29 07:39:37]ℹ️ ❓ 规则未命中（jp.naver.line.android）：154 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×69 · MatchTimeout×85 · 样本[快速查询] {"windowStartMs":1795883004088,"scans":154,"statuses":{"not_matched":69,"MatchTimeout":85},"groups":["订阅86·开屏广告","订阅233·开屏广告-全局","订阅667·开屏广告-全局","订阅233·青少年模式-全局…
+- [11-29 07:39:37]ℹ️ ❓ 规则未命中（com.forest.client）：220 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×214 · MatchDelay×6 · 样本[快速查询] ——上传日 {"windowStartMs":1795884009822,"scans":220,"statuses":{"not_matched":214,"MatchDelay":6},"groups":["订阅86·开屏广告","订阅233·开屏广告-全局","订阅667·开屏广告-全局","订阅233·青少年模式-全局",…
+- [11-29 07:39:37]ℹ️ ❓ 规则未命中（com.google.android.inputmethod.latin）：203 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×189 · MatchDelay {"windowStartMs":1795861759728,"scans":203,"statuses":{"not_matched":189,"MatchDelay":6,"query_child_unavailable":8},"groups":["订阅86·开屏广告","订阅233·开屏广告-全局","订阅66…
+- [11-29 07:39:37]ℹ️ ❓ 规则未命中（com.google.android.googlequicksearchbox）：49 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅233·更新提示-全局] · not_matched×47 · MatchDelay×2 · 样本[快速查询] ——上传日志可帮我们补规则 {"windowStartMs":1795859089012,"scans":49,"statuses":{"not_matched":47,"MatchDelay":2},"groups":["订阅86·开屏广告","订阅233·开屏广告-全局","订阅233·青少年模式-全局","订阅233·更新提示-全局"],"…
+- [11-29 07:39:37]ℹ️ ❓ 规则未命中（com.larus.nova）：246 轮评估未命中 · 组[订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更新提示-全局 / 订阅667·青少年模式-全局 / 订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局] · not_matched×80 · MatchTimeout×164 · MatchDelay×2 · {"windowStartMs":1795861268029,"scans":246,"statuses":{"not_matched":80,"MatchTimeout":164,"MatchDelay":2},"groups":["订阅233·青少年模式-全局","订阅667·更新提示-全局","订阅233·更新提…
+- [11-29 07:39:37]ℹ️ ❓ 规则未命中（com.alicloud.databox）：52 轮评估未命中 · 组[订阅86·开屏广告] · query_root_unavailable×1 · not_matched×38 · MatchDelay×9 · node_unavailable×4 · 样本[字节SDK] ——上传日志可帮我们补规则 {"windowStartMs":1795864433094,"scans":52,"statuses":{"query_root_unavailable":1,"not_matched":38,"MatchDelay":9,"node_unavailable":4},"groups":["订阅86·开屏广告"],"s…
+- [11-29 07:39:37]ℹ️ ❓ 规则未命中（com.google.android.youtube）：239 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅233·更新提示-全局] · not_matched×211 · MatchDelay×10 · node_unavailable×13 · query_child_unavailable×2 · que {"windowStartMs":1795866143220,"scans":239,"statuses":{"not_matched":211,"MatchDelay":10,"node_unavailable":13,"query_child_unavailable":2,"query_root_unavailab…
+- [11-29 07:39:37]ℹ️ ❓ 规则未命中（com.joshua.jptt）：572 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更新提示-全局 / 订阅667·青少年模式-全局] · MatchTimeout×468 · not_matched×104 · 样本[规则0] ——上传 {"windowStartMs":1795874466258,"scans":572,"statuses":{"MatchTimeout":468,"not_matched":104},"groups":["订阅86·开屏广告","订阅233·开屏广告-全局","订阅667·开屏广告-全局","订阅233·青少年模式-…
+- [11-29 07:39:37]ℹ️ ❓ 规则未命中（com.facebook.katana）：35 轮评估未命中 · 组[订阅86·开屏广告 / 订阅233·开屏广告-全局 / 订阅667·开屏广告-全局 / 订阅233·青少年模式-全局 / 订阅667·更新提示-全局 / 订阅233·更

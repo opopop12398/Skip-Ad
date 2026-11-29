@@ -339,6 +339,75 @@ class RuleQueryTest {
             .also { it.resetState(now()) }
     }
 
+    /**
+     * v8.1.3 全死闸配套：全部规则 MatchTimeout 时 queryRules 走 skipMatch 分支——
+     * 逐规则回传状态、零节点读取（引擎据此在全死应用上跳过查询与 Binder 读）；
+     * 连续 MatchTimeout 结论不变；resetState（页面变化）后同一规则立即恢复
+     * 真实匹配（root 读取 + not_matched 回传）。
+     */
+    @Test
+    fun allDeadRulesRecordStatusesWithoutNodeReadsAndRecoverAfterReset() = runTest {
+        var now = 10_000L
+        val rule = rule({ now }, "matchTime:5000")
+        var reads = 0
+        val observed = mutableListOf<String>()
+        val nodes =
+            object : RuleQueryNodes<Int> {
+                override suspend fun root(): Int {
+                    reads++
+                    return 1
+                }
+
+                override fun appId(node: Int) = "app.test"
+
+                override suspend fun refresh(node: Int) = node
+
+                override suspend fun match(rule: ResolvedRule, node: Int): Int? = null
+
+                override suspend fun perform(rule: ResolvedRule, node: Int): ActionResult {
+                    error("A revived-but-unmatched rule must never perform")
+                }
+            }
+
+        fun activity() =
+            ForegroundRuleSnapshot(
+                TopActivity("app.test", null),
+                false,
+                RuleSummary(appIdToRules = mapOf("app.test" to listOf(rule))),
+            )
+
+        suspend fun query() =
+            queryRules(
+                MatchWork(1, MatchTimingPolicy(), MatchDiagnostics()) { true },
+                activity(),
+                nodes,
+                null,
+                false,
+                { true },
+                { _, _, _ -> },
+                {},
+                { _, _, _ -> },
+                observed = { _, status, matched, _ -> observed.add("$status:$matched") },
+            )
+
+        // 第一次：窗口已过 → MatchTimeout——skipMatch 分支，零节点读取
+        now += 6_000
+        query()
+        assertEquals(listOf("MatchTimeout:false"), observed)
+        assertEquals(0, reads)
+        // 第二次：连续 MatchTimeout——结论不变，仍零节点读取
+        observed.clear()
+        query()
+        assertEquals(listOf("MatchTimeout:false"), observed)
+        assertEquals(0, reads)
+        // 第三次：页面变化（resetState）——立即恢复真实匹配
+        observed.clear()
+        rule.resetState(now)
+        query()
+        assertEquals(listOf("not_matched:false"), observed)
+        assertEquals(1, reads)
+    }
+
     /** A match may disappear during actionDelay; the old target must never be clicked. */
     @Test
     fun singleRunReadsAndMatchesAgainAfterActionDelay() = runTest {
