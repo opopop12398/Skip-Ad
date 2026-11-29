@@ -120,3 +120,30 @@ model SyncLog {
 
   @@index([kind, createdAt])
 }
+
+// ── APK 反馈/日志网关（/api/v1/feedback · /api/v1/log）──────────
+// v8.1.2+2 APK 令牌脱离轮新增：APK 不再持有 GitHub PAT，全部用户上行
+// 汇入本网关（服务端凭据转发 GitHub Issues）。本表同时承担三职：
+//   · requestId/batchId 幂等（重复提交/重试绝不二建 Issue）；
+//   · 限流计数（installId/IP 维度滑动窗，持久化跨重启）；
+//   · 审计留痕（谁/何时/成功与否/Issue 编号）。
+model GatewayRequest {
+  id          String   @id @default(cuid())
+  // 幂等键（客户端生成 UUID v4；feedback 只用 requestId，log 双键）
+  requestId   String   @unique
+  batchId     String?  @unique
+  kind        String // feedback | log
+  channel     String // feedback | manual | auto
+  installId   String
+  payloadHash String // 规范化载荷 SHA-256（幂等冲突检测）
+  status      String // pending | accepted | upstream_failed
+  errorCode   String? // 网关错误码（upstream_failed 时的分类）
+  issueNumber Int?
+  issueUrl    String?
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  @@index([installId, kind, status, createdAt])
+  @@index([ip, kind, status, createdAt])
+  @@index([status, createdAt])
+}
