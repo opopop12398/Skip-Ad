@@ -30,6 +30,48 @@ class FeedbackUploadE2eTest {
         assertTrue(!FeedbackUploader.maskSensitive("IP 192.168.1.1").contains("192.168.1.1"))
     }
 
+    /**
+     * 身份证脱敏 18 位差一修正回归（v8.1.2+3）。
+     *
+     * 历史 idMask 为 3+12+4=19 位——真实 18 位身份证（3+11+4）实测永不命中。
+     * 本轮三处同源修正对齐：本类 maskSensitive / v7 Net.java maskSensitive /
+     * v7 assets/www/app.js maskText——与服务端网关 maskSensitiveServer 的
+     * 18 位规则一致；五组用例钉死「命中 18 位、不扩大匹配范围」。
+     */
+    @Test
+    fun idCardMaskingMatchesReal18DigitIdOnly() {
+        // ① 真实 18 位纯数字：命中，保留前 3 后 4
+        assertEquals(
+            "ID 110***********8512",
+            FeedbackUploader.maskSensitive("ID 110101199003078512"),
+        )
+        // ② 18 位含大写校验位 X
+        assertEquals(
+            "ID 110***********851X",
+            FeedbackUploader.maskSensitive("ID 11010119900307851X"),
+        )
+        // ③ 18 位含小写校验位 x
+        assertEquals(
+            "ID 110***********851x",
+            FeedbackUploader.maskSensitive("ID 11010119900307851x"),
+        )
+        // ④ 短于 18 位（17 位）：不命中（不扩大匹配范围）
+        assertEquals(
+            "ID 12345678901234567",
+            FeedbackUploader.maskSensitive("ID 12345678901234567"),
+        )
+        // ⑤ 长于 18 位（19 位纯数字）：不命中（前后边界闸）
+        assertEquals(
+            "ID 1234567890123456789",
+            FeedbackUploader.maskSensitive("ID 1234567890123456789"),
+        )
+        // ⑥ 前后紧邻字母的 18 位数字串：不命中（单词内序列保护）
+        assertEquals(
+            "abc123456789012345678def",
+            FeedbackUploader.maskSensitive("abc123456789012345678def"),
+        )
+    }
+
     @Test
     fun realIssueCreationThroughProductionPath() {
         if (!enabled) return

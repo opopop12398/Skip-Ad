@@ -63,7 +63,7 @@ object FeedbackUploader {
     fun maskSensitive(text: String): String {
         var out = text
         out = phoneMask.matcher(out).replaceAll("$1****$2")
-        out = idMask.matcher(out).replaceAll("$1************$2")
+        out = idMask.matcher(out).replaceAll("$1***********$2")
         out = emailMask.matcher(out).replaceAll("***@$1")
         out = ipv4Mask.matcher(out).replaceAll("$1.*.*")
         return out
@@ -72,7 +72,7 @@ object FeedbackUploader {
     private val phoneMask =
         Pattern.compile("(?<![0-9])(1[3-9][0-9])[0-9]{4}([0-9]{4})(?![0-9])")
     private val idMask =
-        Pattern.compile("(?<![0-9A-Za-z])([0-9]{3})[0-9]{12}([0-9]{3}[0-9Xx])(?![0-9A-Za-z])")
+        Pattern.compile("(?<![0-9A-Za-z])([0-9]{3})[0-9]{11}([0-9]{3}[0-9Xx])(?![0-9A-Za-z])")
     private val emailMask = Pattern.compile("[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})")
     private val ipv4Mask = Pattern.compile("(?<![0-9])(\\d{1,3}\\.\\d{1,3})\\.\\d{1,3}\\.\\d{1,3}(?![0-9])")
 
