@@ -281,19 +281,25 @@ jobs:
         if: steps.pages.outputs.enabled == 'true'
         uses: actions/deploy-pages@v4
 
-      - name: Purge jsDelivr 备用链缓存（四接入点共享后端——热修复即时生效）
+      - name: Purge jsDelivr 备用链缓存（CF/FY provider 即时刷新——gcore/testingcf 最长 12h 自然回源）
         # v7.9.9 网络专项：客户端备用链改用 jsDelivr 四接入点（国内可达）；
         # @main 分支引用 jsDelivr 缓存 12h——不 purge 则国内用户最长 12h
-        # 看不到新版本。purge.jsdelivr.net 免认证公开端点（限频），一次
-        # purge 对四接入点（cdn/fastly/gcore/testingcf）整体生效；失败不
-        # 阻塞主链路（raw 主源已提交——线上核验步骤会如实报告各源状态）。
-        if: steps.rel.outputs.prerelease != 'true' && steps.gen.outputs.skipped != 'true' && env.COMMITTED == 'true'
+        # 看不到新版本。purge.jsdelivr.net 免认证公开端点（限频）。
+        # v8.1.3 实测修正（2026-11-29）：purge 响应 providers 仅 CF/FY 两家
+        # （cdn/fastly 即时刷新）；gcore/testingcf 不支持程序化 purge——
+        # 边缘 s-maxage=43200，最长 12h 自然回源。客户端多源合流取最大
+        # versionCode，cdn/raw 主源新鲜即不阻塞更新发现。
+        # 触发条件修正（run 46269840351 实锤）：v8.1.3 清单先手工提交、
+        # dispatch 重跑命中幂等 SKIP（gen.skipped=true）→ purge 连带跳过 →
+        # gcore/testingcf 留存旧缓存无人管理。幂等路径同样需要 purge。
+        if: steps.rel.outputs.prerelease != 'true' && (env.COMMITTED == 'true' || steps.gen.outputs.skipped == 'true')
         run: |
           set -uo pipefail
           PURGE_URL="https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/update/latest.json"
           OUT=$(curl -fsSL --max-time 60 "$PURGE_URL" 2>&1 || true)
           if echo "$OUT" | grep -q '"status"'; then
-            echo "✓ jsDelivr 缓存已 purge（cdn/fastly/gcore/testingcf 四接入点共享生效）"
+            PROVIDERS=$(echo "$OUT" | jq -r '.paths["/gh/'"${GITHUB_REPOSITORY}"'@main/update/latest.json"].providers // {} | keys | join(",")' 2>/dev/null || true)
+            echo "✓ jsDelivr 缓存已 purge（providers: ${PROVIDERS:-未知}——cdn/fastly 即时刷新；gcore/testingcf 最长 12h 自然回源）"
             echo "$OUT" | head -c 400; echo ""
             echo "PURGE_FAIL=0" >> "$GITHUB_ENV"
           else
@@ -302,9 +308,19 @@ jobs:
           fi
 
       - name: 线上核验（raw 主源 + jsDelivr 备用链真实可达性——不伪造部署成功）
-        if: steps.rel.outputs.prerelease != 'true' && steps.gen.outputs.skipped != 'true'
+        # v8.1.3 事故修正（run 46269840351）：幂等路径（gen.skipped=true）
+        # 同样核验——清单已在库不代表 CDN 已生效，本步骤是唯一会如实报告
+        # 各源新鲜度的闸。skip 路径 /tmp/latest.json 未写出（update_manifest.py
+        # exit 3 早于 --out 写盘）——以仓库清单 update/latest.json 为期望基准
+        # （它就是 raw/CDN 应当服务的字节）。
+        if: steps.rel.outputs.prerelease != 'true'
         run: |
           set -uo pipefail
+          # 幂等/陈旧 SKIP 路径：gen 未写 /tmp/latest.json——以仓库清单为基准
+          if [ ! -s /tmp/latest.json ]; then
+            cp update/latest.json /tmp/latest.json
+            echo "（幂等路径：以仓库 update/latest.json 为核验基准）"
+          fi
           EXPECT_VC=$(jq -r '.versionCode' /tmp/latest.json)
           EXPECT_SHA=$(jq -r '.apkSha256' /tmp/latest.json)
           # raw 主源：硬重试探测（CDN 边缘缓存最长 5 分钟）
@@ -357,7 +373,7 @@ jobs:
           if [ "${{ steps.rel.outputs.prerelease }}" = "true" ]; then
             echo "清单动作     : 跳过（Pre-release 不覆盖正式清单）"
           elif [ "${{ steps.gen.outputs.skipped }}" = "true" ]; then
-            echo "清单动作     : 跳过（陈旧守卫/幂等）"
+            echo "清单动作     : 跳过（陈旧守卫/幂等）——CDN purge 与线上核验仍已执行（v8.1.3 事故修正）"
           elif [ "${COMMITTED:-}" = "true" ]; then
             echo "清单动作     : 已提交 main（raw 主源生效）"
           else

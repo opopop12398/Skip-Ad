@@ -35,6 +35,10 @@
     非数/越界 → 0；裸行/缩进裸行 → N；首行命中即停
   发布前置闸（TestReleaseNotesPreflight · scripts/check-release-notes.py）：
     合规正文（裸行 == 构建配置码）→ exit 0；列表符/错码/tag 不同步 → exit 1
+  工作流幂等路径契约（TestWorkflowPurgeVerifyOnIdempotentSkip）：
+    run 46269840351 事故回归——幂等 SKIP（gen.skipped=true）不得跳过
+    CDN purge 与线上核验；purge 口径必须如实（CF/FY 可刷·gcore/testingcf
+    自然过期）；核验步骤必须有仓库清单基准回退
   守卫语义：
     旧 Release 不覆盖新清单（v8.0.7 vs 88000 线上）→ exit 3 SKIP（非失败）
     同码不同内容（versionCode 复用）→ exit 4 冲突
@@ -49,6 +53,7 @@
 import copy
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -493,6 +498,69 @@ class TestReleaseNotesPreflight(BaseCase):
         rc, log = self.run_preflight(self._manifest("v0.0.1", notes))
         self.assertEqual(rc, 1, log)
         self.assertIn("releaseTag", log)
+
+
+class TestWorkflowPurgeVerifyOnIdempotentSkip(unittest.TestCase):
+    """run 46269840351 事故回归：幂等路径（gen.skipped=true）不得跳过 CDN purge 与线上核验。
+
+    事故形态（2026-11-29）：v8.1.3 清单先手工提交（e8300b6）→ dispatch
+    重跑命中陈旧守卫幂等 SKIP（gen.skipped=true）→ purge 与线上核验的
+    if 条件均含 skipped != 'true' → 双双跳过 → gcore/testingcf 边缘缓存
+    留存 v8.1.2 旧清单（用户实锤：推送 8.1.3 但 CDN 记录是之前的）。
+
+    契约对象：docs/ci-workflows/update-manifest.yml（部署源·当前 PAT 可
+    推送）；.github/workflows/* 需 workflow scope 令牌或网页端部署，
+    暂存分支 ci/workflow-hardening 保持等价改动。
+    """
+
+    WF = os.path.join(ROOT, "docs", "ci-workflows", "update-manifest.yml")
+
+    @classmethod
+    def setUpClass(cls):
+        with open(cls.WF, encoding="utf-8") as f:
+            cls.text = f.read()
+        cls.blocks = {}
+        for block in re.split(r"\n(?=      - name: )", cls.text):
+            m = re.match(r"      - name: (.+)", block)
+            if m:
+                cls.blocks[m.group(1).strip()] = block
+
+    def _step(self, key):
+        for name, block in self.blocks.items():
+            if key in name:
+                return block
+        self.fail("工作流缺少步骤：%s" % key)
+
+    def _if_line(self, block):
+        m = re.search(r"^        if: (.+)$", block, re.M)
+        return m.group(1).strip() if m else ""
+
+    def test_purge_runs_on_idempotent_skip(self):
+        cond = self._if_line(self._step("Purge"))
+        self.assertIn("COMMITTED == 'true'", cond)
+        self.assertIn("steps.gen.outputs.skipped == 'true'", cond,
+                      "幂等路径（清单已在库）必须触发 purge——run 46269840351 事故回归")
+        self.assertNotIn("skipped != 'true'", cond,
+                         "purge 不得被幂等 SKIP 排除（清单已在库恰是 CDN 可能滞后的场景）")
+
+    def test_purge_reports_provider_reality(self):
+        # 「四接入点共享生效」为不实口径：purge 响应 providers 仅 CF/FY；
+        # gcore/testingcf 不支持程序化 purge（s-maxage=43200 ≤ 12h 自然回源）
+        block = self._step("Purge")
+        self.assertNotIn("四接入点共享生效", block)
+        self.assertIn("gcore/testingcf", block)
+
+    def test_verify_runs_on_idempotent_skip(self):
+        cond = self._if_line(self._step("线上核验"))
+        self.assertNotIn("skipped != 'true'", cond,
+                         "线上核验不得被幂等 SKIP 排除——它是唯一如实报告各源新鲜度的闸")
+        self.assertIn("prerelease != 'true'", cond)
+
+    def test_verify_has_repo_manifest_fallback(self):
+        # skip 路径 /tmp/latest.json 未写出（exit 3 早于 --out 写盘）
+        # ——必须有仓库清单回退，否则核验步骤读到空基准
+        block = self._step("线上核验")
+        self.assertIn("cp update/latest.json /tmp/latest.json", block)
 
 
 if __name__ == "__main__":
