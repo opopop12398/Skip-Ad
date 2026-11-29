@@ -1,0 +1,48 @@
+{
+  "meta": {
+    "version": "5.4.0",
+    "generatedAt": "2026-11-29T07:00:07.899Z",
+    "timezone": "Asia/Shanghai",
+    "purpose": "学习中心夜间自动同步——为后续版本迭代提供规则与画像参考"
+  },
+  "stats": {
+    "totalBlocks": 0,
+    "totalMisses": 0,
+    "guardBlocks": 0,
+    "avgLatencyMs": 0,
+    "successRate": 1
+  },
+  "learnedRules": [],
+  "habitProfile": {
+    "perApp": [],
+    "hourHistogram": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "scenarioDistribution": {}
+  },
+  "hotPresetRules": [],
+  "recentEvents": []
+}
