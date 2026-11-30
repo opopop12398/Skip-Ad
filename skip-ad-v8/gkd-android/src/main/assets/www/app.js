@@ -25,8 +25,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.7"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "88900"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.8"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -50,18 +50,19 @@ $("#brand-logo").innerHTML = mascotImg(30, "on", true);
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.1.7",
-  versionCode: 88900,
+  version: "8.1.8",
+  versionCode: 89000,
   date: "2026-11-30",
-  title: "下载通道择优版",
+  title: "跳过求真与订阅择优版",
   features: [
-    "下载前测速选道，缓存最快线路",
-    "慢线路 30 秒自动换更优通道",
-    "换线后记住真正跑通的线路",
-    "下载失败原因提示更清楚",
+    "跳过结果徽标：触发不再冒充跳过",
+    "订阅择优：只留两个最优规则源",
+    "符号关闭键 ⊕ ✕ × X 也能跳过",
+    "卫士自身界面不再被规则误点",
+    "日志 Issue 自动归并规整",
   ],
-  summary: "v8.1.7 下载更新自动测速选道 + 慢线路自动切换",
-  notes: "测速缓存接线；慢速换道；完成线路回写；失败分类补全",
+  summary: "v8.1.8 跳过日志求真 + 订阅择优两个源 + 符号关闭键",
+  notes: "结果徽标；口径诚实化；自触发防护；667+86 定案；issue-gardener",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
