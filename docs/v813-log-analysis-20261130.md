@@ -79,3 +79,15 @@
 | releases/latest | 仍指向 v8.1.3 · 资产完整 · manifest apkUrl/publishedAt 不受影响（无闸比对发布时间戳） |
 
 幂等路径 purge/线上核验仍被已部署旧版条件跳过（`skipped != 'true'`）——该缺口已由 c9b5a26 在 docs 暂存副本修复（待 workflow scope 令牌部署）；本轮无实际影响（四接入点缓存已于 11-29 手动 purge + TTL 到期全部新鲜）。
+
+## 4. v8.1.4 迭代执行记录（2026-11-30 04:30Z · 本轮任务收尾）
+
+用户指令：解决 issue 短时间激增（建议：按用户/设备归并更新，不强制方案）；完成后测试再推送；README 与 releases 每次同步；更新链时间戳与版本记录必须与当前版本一一对应。
+
+**实现（commit b800320 + 64d48d9）**：自动日志按设备归并——安装内稳定随机设备号 + 首传建专属 Issue 后续 PATCH 更新（Gone 才重建）+ 15s 频控语义不变（仅手动）+ 标题/报告/意见反馈携带设备短号 + 中英文隐私披露 + 状态文件向后兼容。新增 FeedbackConsolidationTest 9 项 + 归并更新真实通道 E2E（#392 PATCH→GET 复验 · #393 创建面存档）。
+
+**测试（本环境真实执行）**：v8 JVM 分批全量 96 类全覆盖 559 项执行 557 过（2 项预存基线失败零新增；ApplicationIntegrationTest 低内存挂起与 e34816e 基线同款）；订阅包 65/65；test_update_manifest.py 42/42；Secret Scan PASS。
+
+**发布（v8.1.4 / 88600 · Release #462910080 · tag v8.1.4 → 4008674）**：清单先于打 Tag 纪律全程执行；工作流运行 #46352415353 success（生成清单全闸过 → 陈旧守卫幂等 SKIP——预提交清单就绪）；kilo 同步 9737da0；手动 purge 补位（cdn/kilo 即时新鲜；fastly/gcore/testingcf TTL 内自然回源，多源合流下六代客户端全部立即发现 88600）。时间戳与版本记录对应性逐项核验（manifest 8.1.4/88600/442723004a…/04:14:07Z；Release 04:18:28Z；正文裸行 versionCode: 88600）——零混版。完整证据：`docs/release-evidence-v814.md`。
+
+**Issue 面预期变化**：v8.1.4 覆盖安装后，自动日志通道每台设备收敛为一条持续更新的 Issue（12h/50 份的形态不再复现）；存量 v8.1.3- 装机在升级前仍按旧形态新建——升级自然收敛，无需服务端清理。
