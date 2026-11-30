@@ -143,7 +143,33 @@ object SubscriptionRepository {
                     var order = items.maxOfOrNull { it.order } ?: 0
                     EmbeddedSubscriptions.seeds.forEach { seed ->
                         val content = contents[seed.id] ?: return@forEach
-                        val existing = items.firstOrNull { it.id == seed.id }
+                        var existing = items.firstOrNull { it.id == seed.id }
+                        // 2026-11-30 通道迁移（12 小时日志反馈专项）：存量种子行
+                        // updateUrl 指向大陆不可达/间歇污染通道（pages.dev /
+                        // cdn.jsdelivr）——订阅更新 SubscriptionUpdateUrlRequestFailed
+                        // 跨 7+ 大陆设备复现。裁决为纯函数（EmbeddedSubscriptions
+                        // .migratedUpdateUrl，含单测）：仅精确命中本应用历史种子
+                        // URL 才迁移；用户自定义 updateUrl 的同 id 行永不动。
+                        // 必须在下方「existing + 内容文件双在即提前返回」之前执行，
+                        // 否则健康安装（本迁移的目标人群）永远走不到这里。
+                        if (existing != null) {
+                            val migratedUrl =
+                                EmbeddedSubscriptions.migratedUpdateUrl(seed, existing.updateUrl)
+                            if (migratedUrl != null) {
+                                withContext(NonCancellable) {
+                                    Db.subsItemDao.upsert(existing.copy(updateUrl = migratedUrl))
+                                }
+                                existing = existing.copy(updateUrl = migratedUrl)
+                                EngineEventLogWriter.log(
+                                    kind = "subscription_update_url_migrated",
+                                    message =
+                                        "🧭 内嵌订阅更新通道迁移（id=${seed.id}）：" +
+                                            "历史通道在大陆部分运营商网络不可达（订阅更新失败多设备实测），" +
+                                            "已切换至大陆可达通道——下次订阅更新生效",
+                                )
+                                LogUtils.w("Embedded subscription updateUrl migrated: id=${seed.id}")
+                            }
+                        }
                         if (existing != null && files.readBytes(seed.id) != null) return@forEach
                         val subscription =
                             try {
