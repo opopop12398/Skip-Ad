@@ -69,3 +69,11 @@
 - 签名证书 SHA-256：05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79（与历史全部正式版一致）
 - 清单六镜像：gcore / cdn / fastly / testingcf dist 归档 + ghfast.top / gh-proxy.com Release 代理
 - README 已 v8.1.3 化（GitHub-only 架构说明 + 日志与反馈行为说明六条 + 用户意见反馈能力行 + 实测验证状态表）
+
+## 六、发布后记录补正（2026-11-30 03:05Z · G4 归档）
+
+用户反馈 Actions 历史中 v8.1.3 的 Release 事件运行为红叉（正文列表符事故，run #36）且补救运行为无版本标识的 dispatch——经 draft → publish 重发布补正：
+
+- published_at：`2026-11-29T13:07:33Z` → **`2026-11-30T03:05:19Z`**（release id 462357118 / 资产 / 正文均不变；manifest publishedAt 为信息性字段，无闸比对）
+- 新运行 #38（46344833741）：**success** · event=release · 标题「开屏卫士 v8.1.3 · 脱敏对齐与发布核验版（…）」——与 v8.1.2/v8.1.1 同形态
+- 全过程四道前置闸（G1 形态/G2 裸行契约/G3 清单就绪/G4 本归档）见 `scripts/republish-release-v813.mjs` 与 `docs/v813-log-analysis-20261130.md` §3

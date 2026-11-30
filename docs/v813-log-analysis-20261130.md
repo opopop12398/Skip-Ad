@@ -61,10 +61,21 @@
 - Gradle 9.8.2 经腾讯镜像下载（sha256 与 `gradle-wrapper.properties.distributionSha256Sum` 一致：`21bd5da2…`）
 - `~/.gradle/init.d/cn-mirrors.gradle`：仅注入 `dependencyResolutionManagement` 镜像（阿里云 central/google/public，实测 13.8MB/s vs 直连 930KB/s）。**教训**：任何 `pluginManagement` 覆盖都会破坏 buildSrc 的 `kotlin-dsl` 核心插件解析（`org.gradle.kotlin.kotlin-dsl:6.7.6` 仅存在于 Gradle 发行版内，不发布于任何仓库）
 
-## 3. v8.1.3 Actions 记录修复方案（需凭据）
+## 3. v8.1.3 Actions 记录修复方案（需凭据）——已执行（2026-11-30 03:05Z）
 
 用户诉求：让 Actions 历史中 v8.1.3 与 v8.1.2 / v8.1.1 同形态（Release 事件运行 + 版本名标题 + 绿勾）。
 
 - 直接 re-run #36（46265799933）**不可行**：release 事件运行消费触发时刻冻结的事件负载（`jq '.release' $EVENT_PATH`），正文修正（PATCH）晚于事件快照——重跑仍读旧坏正文再失败
 - **唯一正解**：draft → publish 重发布（`scripts/republish-release-v813.mjs`，四道前置闸：Release 形态 / 正文裸行契约 / 仓库清单就绪 / published_at 变化归档）——全新 `published` 事件取当前已修正正文 → 陈旧守卫幂等 SKIP → 绿勾 + 版本名标题
-- 前置闸 G2/G3 当前状态均已实测通过（正文含裸行 `versionCode: 88500`；latest.json = 8.1.3/88500）
+
+**执行记录（全部真实 API 输出）**：
+
+| 项 | 结果 |
+|---|---|
+| G1–G3 前置闸 | 全过（资产 3,697,363B · 裸行 `versionCode: 88500` · 清单 8.1.3/88500） |
+| draft → publish | published_at `2026-11-29T13:07:33Z` → `2026-11-30T03:05:19Z`（release id 462357118 不变 · 资产 URL 不变） |
+| 新运行 #38（46344833741） | **completed / success** · event=release · head_branch=v8.1.3 · display_title=「开屏卫士 v8.1.3 · 脱敏对齐与发布核验版（身份证脱敏 18 位修正 · 日志反馈全量核验）」——与 v8.1.2/v8.1.1 同形态 |
+| #38 步骤路径 | 生成清单 success（全闸过）→ 提交 update/latest.json skipped（陈旧守卫幂等——清单已在库，零改动）→ 结果汇总 success |
+| releases/latest | 仍指向 v8.1.3 · 资产完整 · manifest apkUrl/publishedAt 不受影响（无闸比对发布时间戳） |
+
+幂等路径 purge/线上核验仍被已部署旧版条件跳过（`skipped != 'true'`）——该缺口已由 c9b5a26 在 docs 暂存副本修复（待 workflow scope 令牌部署）；本轮无实际影响（四接入点缓存已于 11-29 手动 purge + TTL 到期全部新鲜）。

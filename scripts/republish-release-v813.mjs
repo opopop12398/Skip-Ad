@@ -68,12 +68,27 @@ const listLine = body.includes("\n- versionCode: " + EXPECT_VC);
 gate("G2 正文裸行契约", bareLine && !listLine, `裸行 versionCode: ${EXPECT_VC} ${bareLine ? "存在" : "缺失"} · 列表符形态 ${listLine ? "存在（事故形态！）" : "无"}`);
 
 // ── G3 仓库清单（重发布后新运行走幂等 SKIP 的前提）──
-const mfRes = await fetch(`https://raw.githubusercontent.com/${REPO}/main/update/latest.json`);
-const manifest = mfRes.ok ? await mfRes.json() : null;
+// raw 主源 + jsDelivr @main 镜像双通道（两者应同字节——镜像即仓库清单的 CDN 分发）
+let manifest = null;
+for (const url of [
+    `https://raw.githubusercontent.com/${REPO}/main/update/latest.json`,
+    `https://cdn.jsdelivr.net/gh/${REPO}@main/update/latest.json`,
+    `https://fastly.jsdelivr.net/gh/${REPO}@main/update/latest.json`,
+]) {
+    try {
+        const r = await fetch(url);
+        if (r.ok) {
+            manifest = await r.json();
+            break;
+        }
+    } catch {
+        // 通道不可达（如构建沙箱对 raw.githubusercontent 的出口限制）——试下一通道
+    }
+}
 gate(
     "G3 仓库清单已就绪",
     manifest && manifest.versionName === "8.1.3" && manifest.versionCode === EXPECT_VC && manifest.releaseTag === TAG,
-    manifest ? `${manifest.versionName}/${manifest.versionCode} · ${manifest.apkSha256.slice(0, 16)}…` : "raw 源不可达",
+    manifest ? `${manifest.versionName}/${manifest.versionCode} · ${manifest.apkSha256.slice(0, 16)}…` : "raw 与 jsDelivr 镜像均不可达",
 );
 
 if (failed > 0) {
