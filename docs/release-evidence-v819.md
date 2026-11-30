@@ -69,3 +69,21 @@ v8.1.8 首发 APK 为 debug 签名（f475f9f0…），虽经 e902521 以官方�
 1. 已发布字节绝不同名替换——错则抬码发新版（新文件名 = 全网全新缓存键）
 2. 完整性闸防不了「清单与字节同为陈旧」的同代缓存锁定——分发键必须不可变（@tag）
 3. jsDelivr @main 解析层缓存 purge 无效（success ≠ 生效），不得作为「发布后可修正」的分发键
+
+
+## 发布后修复（tag 移动 + 清单 apkUrl 补全）
+
+- **工作流首跑失败（exit 4 同码冲突）**：本地预检用的构造 Release JSON 缺 `browser_download_url`
+  → 生成清单 apkUrl 空串入库；工作流用真实 Release JSON 对比三字段不等 → 误拒。
+  修复：`update_manifest.py` 原生生成 `apkMirrors`（@tag 锁定四通道，工作流回写不再覆盖手编字段）；
+  清单以真实 Release JSON 重生成（`87330bc`）；幂等验证 EXIT=3 SKIP ✓。
+- **tag 移动**：v8.1.9 → `87330bc`（删远端 tag → Release 变 draft → PATCH draft:false 重发布，
+  #463269375 · published 11:26:37Z）；工作流重跑 **success**（11:26:39）。
+- **tag 移动副作用（新教训）**：jsDelivr 对 `@tag` 引用的解析同样缓存——`@v8.1.9` 清单仍回放
+  旧树（apkUrl 空）且 purge 无效（providers CF/FY true 仍旧字节）。**影响评估为零功能阻碍**：
+  旧树清单 apkSha256/镜像与新版一致，apkUrl 空 → 客户端 `startsWith("https://")` 跳过 →
+  直接走 4 个 @tag 镜像（实测全正确字节）。CDN 解析缓存自然过期后自动转完整版。
+  **铁律延伸：tag 引用同属「已发布引用」——移动即等于原地替换，CDN 同样不设防；发布后
+  发现 tag 树缺陷且影响功能时，抬码发新版优于移动 tag。**
+- 末态通道核验：raw 主源清单完整（apkUrl ✓ 镜像 4 ✓）· Release asset ✓ ·
+  @tag APK 四镜像 13cdb37a ✓ · @main 清单 cdn 域已刷新 8.1.9 ✓（存量用户主通道恢复）。
