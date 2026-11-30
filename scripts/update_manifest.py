@@ -286,6 +286,28 @@ def main(argv):
         "manifestUpdatedAt": rel.get("published_at") or "",
     }
 
+    # ── v8.1.9 apkMirrors：@tag 锁定镜像链（脚本原生生成——release 工作流
+    # 回写清单（cp /tmp/latest.json）会覆盖手编字段，镜像必须由本脚本产出
+    # 才能随工作流存活）。
+    # 铁律（CLAUDE.md §5.5）：镜像一律 @tag 锁定 URL——tag 指向固定 commit、
+    # jsDelivr 对 @tag 无分支解析缓存、恒新鲜；禁用 @main 形式（解析层缓存
+    # 不可控且 purge 无效——v8.1.8 错签分发事故根因）；testingcf 因仓库
+    # git pack 贴近 jsDelivr 50MB 上限对新路径拒服务、fastly 不可达——均
+    # 不列入。保留四通道：jsDelivr gcore/cdn 双域（@tag）+ ghfast/gh-proxy
+    # （代理 Release 资产恒新鲜）。slug 从 Release 资产 browser_download_url
+    # 解析（github.com/OWNER/REPO/releases/...），与本脚本其余字段同源零虚构。
+    apk_name = apk_asset.get("name") or "adshield.apk"
+    dl_url = apk_asset.get("browser_download_url") or ""
+    slug_m = re.search(r"github\.com/([^/]+/[^/]+)/releases/", dl_url) if dl_url else None
+    if slug_m and dl_url:
+        slug = slug_m.group(1)
+        manifest["apkMirrors"] = [
+            "https://gcore.jsdelivr.net/gh/%s@%s/android-app/dist/%s" % (slug, tag, apk_name),
+            "https://cdn.jsdelivr.net/gh/%s@%s/android-app/dist/%s" % (slug, tag, apk_name),
+            "https://ghfast.top/%s" % dl_url,
+            "https://gh-proxy.com/%s" % dl_url,
+        ]
+
     if args.out:
         out_dir = os.path.dirname(os.path.abspath(args.out))
         if out_dir:
