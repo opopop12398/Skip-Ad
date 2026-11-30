@@ -49,9 +49,9 @@ plugins {
 // v8 JVM 524/527（3 预存基线：MatchNodeReader 并发 + UpdateClient 镜像回退 +
 // ApplicationIntegration 快照分享时序，均与本版无关）、androidHostTest
 // 100/101（1 预存）、脱敏 Java/Kotlin/JS = 9/3/9。
-extra["gkdVersionName"] = "8.1.3" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "8.1.4" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 88500
+extra["gkdVersionCode"] = 88600
 
 object Cfg {
     val compileSdk
