@@ -3,36 +3,44 @@
 > 本文件是仓库级持久规则，任何 AI 会话/代理在本仓库工作前**必须先读本文件**。
 > 用户明令「永久记住」的规则都固化在此，防止跨会话遗忘。
 
-## 一、下载更新通道规则（用户两次明令，永久生效——2026-11-30 定稿）
+## 一、下载更新通道规则（2026-12-01 定稿：静态优先 + 记分卡，探测永久移除）
 
-用户指令原话（2026-11-30）：「优化用户下载更新版本时测试通道速度，自动切换最优的通道，这次永久记住下次不要忘记了。」
+用户指令（2026-12-01）：「静态优先、零预探测——下载直接开始，不要每次测速判断。」
+（历史：2026-11-30 曾定「下载前测速选道」，2026-12-01 按用户新指令正式废止——本节即那次正式修订，**任何未来会话不得按旧规则把探测加回**。）
 
-**规则：用户在 App 内下载新版本 APK 时，必须始终满足以下三层通道择优，任何未来改动不得回退：**
+**规则：用户在 App 内下载新版本 APK 时，必须始终满足以下四层通道结构，任何未来改动不得回退：**
 
-1. **下载前测速选道**（v8.1.3 起 `MirrorRoutePlanner`）：
-   - 候选 = `apkUrl + apkMirrors` 保序去重，永不丢弃原始 URL；
-   - 6h 内有「最近成功线路」缓存 → 缓存线路置顶零等待（缓存必须真正接线——
-     v8.1.7 修复过调用方漏传 `routeCache` 导致缓存从未生效的事故，勿再犯）；
-   - 无缓存 → 并行轻量探测（每源至多 64KB / 4.5s 预算），吞吐为主 + 首字节为辅评分；
-   - 全部探测失败 → 回退 Manifest 原始顺序（测速模块异常绝不导致无法更新）。
-2. **下载中停滞换道**（v8.1.1 起 `UpdateDownloader` 停滞闸）：
-   15s 窗口 < 64KB → 中止换下一道，断点（.part + ETag meta）保留续传。
-3. **下载中慢速换道**（v8.1.7 起，用户主诉求场景）：
-   30s 窗口均值 < 64KB/s（慢而未停滞）且仍有候选 → 主动换道续传；
-   末道豁免（全网都慢时最后一条线路慢而完成）+ 每次下载至多 2 次慢速换道（预算防折腾）；
-   换道后实际完成线路 + 实测吞吐经 `onRouteCompleted` 回写缓存（记住真正跑通的线路）。
+1. **静态序（服务端控制）**：
+   - 候选 = `apkMirrors`（镜像在前）+ `apkUrl`（GitHub 官方殿后兜底——最不会死，仅部分地区慢）；
+   - 镜像 URL 全部 `@tag` 锁定（§5.5 铁律 2 不变）；镜像先后由发布侧维护（最稳最快在前）；
+   - **镜像调序只能随新版本 tag 生效**（@tag 链不可变——严禁改已发布清单字节，§5.5 铁律 1）。
+2. **本地记分卡（零探测的个性化排序，v8.2.0 起 `MirrorRoutePlanner`）**：
+   - 每条线路（key = **host**，非完整 URL——镜像 URL 含版本号每版必变，按 URL 记分等于每版清零）
+     一张记分卡：EMA 吞吐（α=0.3）+ 连续失败计数；
+   - **只在真实下载结束后回写**（`onRouteCompleted`/`onRouteFailed`）——下载过程零探测、零预判、从不测速；
+   - 失败 ×0.2 降权；连续 2 败进 24h 冷却（排序殿后、不清零、不永久拉黑）；
+   - 无数据线路用静态先验分（按位置递减）参与统一降序排序（实测分与先验分同一数轴）；
+   - 记分卡损坏/为空 → 直接静态序（记分卡异常绝不导致无法更新）。
+3. **途中止损闸（v8.1.1 起保留，零成本保险——「敢用静态序」的前提）**：
+   - 停滞闸（15s 窗口 < 64KB 中止换道）、慢速换道（30s 均值 < 64KB/s、每次下载至多 2 次、
+     末道豁免）、断点续传（.part + ETag meta）全部保留不动。
+4. **官方兜底**：`apkUrl` 恒为最后候选——全部镜像劣化时官方源仍可完成下载。
+
+**探测永久移除声明**：并行轻量探测（64KB/4.5s 预算）、`RouteProbe`/`HttpRouteProbe`、
+旧「6h 单条完整-URL 缓存」（`RouteCacheEntry`）已删除——**不得以任何理由加回**。
+线路质量认知只来自真实下载结果（记分卡），不来自预探测（用户明令「不要每次判断」）。
 
 **涉及文件**（改动前必读）：
-- `skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/network/MirrorRoutePlanner.kt`（测速选道 + 缓存）
-- `skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/network/UpdateDownloader.kt`（停滞闸/慢速道/续传/完整性闸）
-- `skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/network/UpdateClient.kt`（downloadResumable 编排 + 缓存回写）
-- `skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/ui/update/UpdateStatus.kt`（UI 调用点，必须传 routeCache）
+- `skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/network/MirrorRoutePlanner.kt`（记分卡排序 + RouteScore/RouteScoreStore）
+- `skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/network/UpdateDownloader.kt`（停滞闸/慢速道/续传/完整性闸/onRouteCompleted/onRouteFailed）
+- `skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/network/UpdateClient.kt`（downloadResumable 编排：镜像在前官方殿后 + 记分卡回写）
+- `skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/ui/update/UpdateStatus.kt`（UI 调用点，必须传 scoreStore）
 - 测试：`UpdateDownloaderTest.kt` / `MirrorRoutePlannerTest.kt`（jvmTest）
 
-**历史教训（为什么用户说「又忘了」）**：v8.1.3 功能已写好，但
-①发布记录/README/CHANGELOG 只字未提（用户不知道已上线）；
-②生产调用漏传 routeCache（缓存从未生效）；
-③换线后缓存不回写、慢而未停滞线路无治理（体验上等于没优化）。
+**历史教训（保留备查，v8.1.3~v8.1.7 探测时代）**：
+①发布记录不提=用户不知道已上线；②生产调用漏传 routeCache=缓存从未生效；
+③换线后缓存不回写=体验上等于没优化；④6h 缓存按完整 URL 匹配——镜像 URL 每版必变，
+每次新版本发布缓存必然失效，用户感知「又要慢一次」（记分卡按 host 键正是修正此缺陷）。
 **结论：功能上线必须三件套——代码接线正确 + 测试覆盖 + 发布记录明写，缺一即等于没做。**
 
 ## 二、规则订阅择优规则（用户明令 2026-11-30：「寻找最优的规则订阅……卫士最多只保留两个订阅规则」）
