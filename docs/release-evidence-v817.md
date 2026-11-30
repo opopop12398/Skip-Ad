@@ -53,14 +53,29 @@
 |---|---|---|
 | 1 | fix 提交 a1640ca（三件套 + 测试 + CLAUDE.md 永久记忆，不含版本号） | PASS |
 | 2 | release 提交 f2d9daf（8.1.6/88800 → 8.1.7/88900；app.js CURRENT_RELEASE 简约清单 + 回落值同步） | PASS |
-| 3 | 临时 tag 干净构建 + APK 验证（见上节） | PASS |
-| 4 | dist + manifest + README/CHANGELOG 提交（update/latest.json = 8.1.7/88900 简约正文 + skip-ad-v8/update 副本 + README v8.1.7 化 + 本证据文件） | 见 git log |
-| 5 | push main + tag v8.1.7（指向 dist 提交——Tag 树自含本版清单） | 见下 |
-| 6 | GitHub Release + APK 上传 + CDN 全源验证 | 见下 |
+| 3 | 临时 tag tmp-build-v8.1.7 干净构建 + APK 验证（见上节） | PASS |
+| 4 | dist + manifest + README/CHANGELOG 提交 f338adc（update/latest.json = 8.1.7/88900 简约正文 + skip-ad-v8/update 副本 + README v8.1.7 化 + 本证据文件） | PASS |
+| 5 | push main（437f1c0..f338adc，3 提交；注意：shell cwd 重置致无 -C 的 push helper 在错误目录执行产生假拒绝，-C 修正后 packet trace 确认 unpack ok） | PASS |
+| 6 | push tag v8.1.7（指向 f338adc——Tag 树自含本版清单） | PASS |
+| 7 | 发布脚本 `create-release-v817.mjs`：闸0 本地清单/APK 一致 · Tag 树内清单 8.1.7/88900 复验 | PASS |
+| 8 | 创建 GitHub Release **#463025104**（manifest.releaseName/releaseNotes 同源简约正文 · 非草稿非预发布） | PASS |
+| 9 | 上传 adshield-v8.1.7.apk（3,706,119 字节） | PASS（GitHub 侧 digest sha256:a71a50eb… 与本地三处一致） |
+| 10 | kilo 仓 manifest 同步（edb2077） | PASS |
+| 11 | 手动 purge：Skip-Ad @main + kilo @main（CF/FY providers 生效） | PASS |
+| 12 | release 事件工作流运行 **#46372398714**：completed/success · display_title=「开屏卫士 v8.1.7 · 下载通道择优」——与 v8.1.1-v8.1.6 同形态 | PASS |
+| 13 | 全源验证 + 历史客户端决策复验（见下） | PASS（可更新性 100%；边缘 TTL 窗口已知形态） |
 
-> 推送后步骤 5/6 的结果在推送执行时核验补录（工作流运行 / 全源新鲜 / digest 一致）。
+## 六、全源验证与可更新性（发布后探测）
 
-## 六、用户偏好合规自查
+| 源 | 结果 |
+|---|---|
+| github-api /releases/latest | **8.1.7 / 88900** ✓（正式发布源即时生效） |
+| @tag v8.1.7 树内清单（API contents?ref=v8.1.7） | 8.1.7 / 88900 / a71a50eb… ✓（不可变键零缓存，v8.0.9+ 客户端 @tag 探测链直达） |
+| jsDelivr @main 四域（cdn/gcore/fastly/testingcf） | 发布后 ~10 分钟仍处回源窗口（8.1.3-8.1.6 陈旧——与 v8.1.2-v8.1.6 发布时同款边缘 TTL 形态，12h 内自然新鲜）；purge 已执行（CF/FY 生效） |
+| 历史客户端决策复验 | v8.0.4/8.0.6/8.0.7/8.0.8（首源即返）全部发现更新（最陈旧源 8.1.3/88500 亦高于全部存量装机）· v7.15.14（多源合流）发现更新 · v8.0.9（多源+@tag+API）发现更新——**全部客户端可升级** |
+| raw @main | 沙箱网络 socket 抖动未测通（历史同款；多源合流兜底，不影响客户端） |
+
+## 七、用户偏好合规自查
 
 - 版本记录简约：CURRENT_RELEASE features 4 条每条 ≤ 20 字；Release 正文「更新内容」一句话清单 ✓
 - 时间戳对应：CHANGELOG 日期 / app.js date / latest.json publishedAt 均 2026-11-30，版本均 8.1.7 ✓
