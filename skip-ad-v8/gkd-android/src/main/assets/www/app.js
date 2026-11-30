@@ -25,8 +25,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.6"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "88800"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.7"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "88900"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -50,18 +50,18 @@ $("#brand-logo").innerHTML = mascotImg(30, "on", true);
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.1.6",
-  versionCode: 88800,
+  version: "8.1.7",
+  versionCode: 88900,
   date: "2026-11-30",
-  title: "日志降噪与体检修正版",
+  title: "下载通道择优版",
   features: [
-    "自动日志改为 72 小时一次（原 8 小时）",
-    "保活体检：设置过的项不再提示",
-    "版本记录改为一句话清单",
-    "反馈自动附最近跳过历史",
+    "下载前测速选道，缓存最快线路",
+    "慢线路 30 秒自动换更优通道",
+    "换线后记住真正跑通的线路",
+    "下载失败原因提示更清楚",
   ],
-  summary: "v8.1.6 自动日志 72 小时一次 + 保活体检已设置项不再提示 + 版本记录简约化",
-  notes: "72h 自动日志；体检已处理记忆；manifestRecord 短条目；反馈带跳过历史",
+  summary: "v8.1.7 下载更新自动测速选道 + 慢线路自动切换",
+  notes: "测速缓存接线；慢速换道；完成线路回写；失败分类补全",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
