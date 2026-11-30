@@ -1,11 +1,15 @@
 package li.gkd.app.upload
 
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import li.gkd.app.network.FeedbackUploader
+import li.gkd.app.network.NetworkClients
 
 /**
  * v8.0.8 日志上传真实 E2E（环境变量 E2E_UPLOAD=on 时才执行，默认跳过）。
@@ -115,5 +119,57 @@ class FeedbackUploadE2eTest {
                 FeedbackUploader.createIssue("[E2E-TEST] 频控验证（不应创建）", "不应出现的第二条")
             }
         assertTrue(rateLimited is FeedbackUploader.Result.Failure, "15s 频控必须生效")
+    }
+
+    /**
+     * v8.1.4 归并更新通道 E2E（E2E_UPLOAD=on 时执行）：创建 → 立即 GET+PATCH
+     * 更新同一 Issue → GET 复验新正文与新标题真实生效。这是自动日志「按设备
+     * 归并、不再新建」生产路径的真实网关验证（幂等重跑同一条 Issue 亦可）。
+     */
+    @Test
+    fun realIssueUpdateThroughProductionPath() {
+        if (!enabled) return
+        // 1) 建一条明确标注的 E2E 存档 Issue（自动通道跳过频控的口径）
+        val created =
+            runBlocking {
+                FeedbackUploader.createIssue(
+                    "[E2E-TEST][v8.1.4] 归并更新通道验证（创建面）",
+                    "本条为 v8.1.4 归并更新 E2E 存档（自动化测试 Issue，可关闭，勿修复）。初始正文。",
+                    checkRateGate = false,
+                )
+            } as? FeedbackUploader.Result.Success
+        assertNotNull(created, "E2E 归并 Issue 必须真实创建成功")
+        assertTrue(created.number > 0)
+        println("E2E-CONSOLIDATION-ISSUE=${created.number}")
+        println("E2E-CONSOLIDATION-URL=${created.url}")
+
+        // 2) 生产更新路径：GET 存量（开放）→ PATCH 新标题 + 新正文
+        val marker = "v8.1.4-e2e-update-${System.currentTimeMillis()}"
+        val updated =
+            runBlocking {
+                FeedbackUploader.updateIssue(
+                    created.number,
+                    "[E2E-TEST][v8.1.4] 归并更新通道验证（已更新面 · 设备 e2etest01）",
+                    "归并更新后的正文（$marker）。旧正文已被本 PATCH 替换——同一设备持续更新同一 Issue。",
+                )
+            }
+        assertTrue(updated is FeedbackUploader.UpdateOutcome.Updated, "PATCH 必须成功: $updated")
+        assertEquals(created.number, (updated as FeedbackUploader.UpdateOutcome.Updated).number)
+
+        // 3) GET 复验：真实 Issue 的标题与正文均已替换
+        val (verifyStatus, verifyText) =
+            runBlocking {
+                val resp =
+                    NetworkClients.client.get("https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/${created.number}") {
+                        header("Accept", "application/vnd.github+json")
+                        header("User-Agent", "adshield-android")
+                    }
+                resp.status.value to resp.bodyAsText()
+            }
+        assertEquals(200, verifyStatus, "GET 复验必须 200")
+        assertTrue(marker in verifyText, "新正文必须已生效（含唯一标记 $marker）")
+        assertTrue("已更新面" in verifyText, "新标题必须已生效")
+        assertTrue("初始正文" !in verifyText, "旧正文必须已被替换")
+        println("E2E-UPDATE-VERIFIED=issue#${created.number} marker=$marker")
     }
 }
