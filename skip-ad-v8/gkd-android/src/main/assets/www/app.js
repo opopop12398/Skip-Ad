@@ -25,8 +25,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.5"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "88700"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.6"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "88800"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -44,21 +44,24 @@ $("#brand-logo").innerHTML = mascotImg(30, "on", true);
  * appVer() 实时值、记录却停留 v8.1.2 文案——用户实锤「版本记录明显不对」）。
  * 本版起两道机械闸：①发布闸 scripts/check-version-record.py（构建版本·
  * 更新清单·页面记录三方核对，时间戳与版本不对应即拒发布）；②运行时自愈
- * （检查更新确认「已是最新」时以本版清单重绘记录，见 manifestRecord）。 */
+ * （检查更新确认「已是最新」时以本版清单重绘记录，见 manifestRecord）。
+ *
+ * v8.1.6 记录简约化（用户指令「每次版本迭代的功能都清楚简约的写明哪些地方
+ * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
+ * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.1.5",
-  versionCode: 88700,
+  version: "8.1.6",
+  versionCode: 88800,
   date: "2026-11-30",
-  title: "版本记录修复版（版本页记录与实际版本强制同源 · 检查更新自愈）",
+  title: "日志降噪与体检修正版",
   features: [
-    "版本页「版本记录」混版根治：v8.1.3/v8.1.4 版本号显示新版、记录却停留 v8.1.2 文案（2026-11-28）——本版起记录与构建版本在发布闸强制同名同码，发布日期与本版清单时间戳一一对应",
-    "版本记录自愈：检查更新确认「已是最新」时以本版更新清单就地重绘记录（发布日期/标题/功能全部来自本版清单——内置记录即使意外过期也会自动纠正，不再依赖人工记得改）",
-    "检查更新桥补全发布时间透传（清单 publishedAt / GitHub Releases published_at 此前未传给页面）——自愈重绘的日期源",
-    "发布闸新增版本记录三方一致性校验（构建版本 · 更新清单 · 页面记录逐项核对 + 10 项回归测试）——时间戳与版本记录不对应即拒绝发布，本问题机械防复发",
-    "核心广告跳过行为零改动；签名证书不变；v7.x / v8.0.x / v8.1.x 直接覆盖升级（versionCode 88700）",
+    "自动日志改为 72 小时一次（原 8 小时）",
+    "保活体检：设置过的项不再提示",
+    "版本记录改为一句话清单",
+    "反馈自动附最近跳过历史",
   ],
-  summary: "v8.1.5 版本记录与实际版本强制同源 + 检查更新自愈 + 发布闸三方核对",
-  notes: "CURRENT_RELEASE 同源；manifestRecord 自愈；publishedAt 透传；check-version-record.py 发布闸",
+  summary: "v8.1.6 自动日志 72 小时一次 + 保活体检已设置项不再提示 + 版本记录简约化",
+  notes: "72h 自动日志；体检已处理记忆；manifestRecord 短条目；反馈带跳过历史",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。

@@ -52,14 +52,14 @@ plugins {
 // v8.1.4：12h 日志专项双修复——订阅通道大陆可达性（gcore 迁移）+ 自动日志
 // Issue 归并更新（激增治理）；发布回归：v8 JVM 557/559（2 预存基线）·
 // FeedbackConsolidationTest 9/9 · 订阅包 65/65 · 清单闸 42/42。
-// v8.1.5：版本记录同源修复轮——版本页记录与实际版本强制同源（v8.1.3/
-// v8.1.4 混版根治：版本号新而记录停留 v8.1.2）+ 检查更新自愈（已是最新
-// 时以本版清单重绘记录）+ 发布闸三方核对（check-version-record.py）；
-// v8 JVM 零新增失败（network 59/1 预存 · matching 339/1 预存）·
-// androidHostTest 101/1 预存 · 清单闸 52/52。
-extra["gkdVersionName"] = "8.1.5" + project.gitInfo.versionNameSuffix.orEmpty()
+// v8.1.6：日志降噪与体检修正轮——自动日志 8h→72h（用户指令「24小时3次
+// 取消，72小时一次」）+ 保活体检厂商项已处理记忆（#407「所有权限开启了
+// 还是出现自启动啥的」）+ 版本记录简约化（一句话短条目）+ 反馈上下文附
+// 最近跳过历史（进程重启后不再误报「本进程暂无跳过记录」）；
+// 订阅通道零改动（v8.1.4 gcore 迁移已被真机零失败验证）。
+extra["gkdVersionName"] = "8.1.6" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 88700
+extra["gkdVersionCode"] = 88800
 
 object Cfg {
     val compileSdk
