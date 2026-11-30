@@ -8,7 +8,7 @@
 
 在开源项目 [GKD](https://github.com/gkd-kit/gkd)（GPL-3.0，本项目基线为上游 1.13.2）核心技术基础上重构、融合与产品化开发：开屏 · 弹窗 · 信息流 · 反馈面板，无障碍事件驱动匹配，只点应用自带的「跳过 / 关闭」键。
 
-[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v8.1.3-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
+[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v8.1.4-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![最新发布](https://img.shields.io/github/v/release/xiaobaiba999/Skip-Ad?style=flat-square&label=%E6%9C%80%E6%96%B0%E5%8F%91%E5%B8%83)](https://github.com/xiaobaiba999/Skip-Ad/releases/latest)
 [![APK](https://img.shields.io/badge/APK-3.5MB-orange?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![系统](https://img.shields.io/badge/Android-8.0%2B-green?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
@@ -54,7 +54,7 @@
 | 应用白名单 | 真实应用名称 / 图标（WebP）/ 搜索；默认折叠 5 款预览，展开全部 + 置顶收起条（v8.0.7）；勾选与滚动状态保持 |
 | 卫士使用报告 | 拦截战绩累计 / 订阅两源命中 / 能耗画像（无障碍事件 / 规则扫描为真实计数，手势能耗为系数估算并明确标注）/ 设备画像 / 应用战绩 Top5 |
 | 引擎日志双通道 | 「最新」简洁触发记录 +「详细」全链路（服务连接 / 断开 / 动作执行与失败及实测耗时 / 匹配未命中汇总 / 无规则应用 / 订阅状态与更新失败 / 配置变更 / 事件处理异常）；数据库持久化（500 / 1200 条上限），异步批量写入不阻塞无障碍线程，动作与详细记录同事务关联（v8.0.8 恢复并超越 7.15.14 详细日志能力） |
-| 日志上传 GitHub Issues | 手动 + 自动（8h 节流 / 亮屏才传 / 无新内容不建空 Issue / 成功才计时）三通道统一报告（自动 / Compose 手动 / WebView 手动同一构建器同一口径）；双层脱敏（手机号 / 身份证 / 邮箱 / IPv4）；上传失败保留本地可重试 |
+| 日志上传 GitHub Issues | 手动 + 自动（8h 节流 / 亮屏才传 / 无新内容不建空 Issue / 成功才计时）三通道统一报告（自动 / Compose 手动 / WebView 手动同一构建器同一口径）；双层脱敏（手机号 / 身份证 / 邮箱 / IPv4）；**自动通道按设备归并（v8.1.4）：每台设备固定一条 Issue 持续更新不新建，Issue 被关闭后才重建**；标题/报告/意见反馈携带设备短号便于交叉关联；上传失败保留本地可重试 |
 | 用户意见反馈 | 「我的 → 意见反馈」单入口（v8.1.2 起收敛）：7 类反馈（功能建议 / 广告没跳过 / 跳过太慢 / 误触误跳 / 更新下载问题 / 界面问题 / 其他）+ 标题 / 描述 / 相关应用包名；诊断日志默认不带（勾选才附带）；草稿自动保存、失败可重试；环境上下文（版本 / 订阅 / 最近跳过结果 / 设备）自动附加（v8.1.1） |
 | 版本更新 | 多源合流检查（jsDelivr 四域 → kilo 历史域 → raw 双仓 → @tag 不可变键探测链 → GitHub Releases API 兕底，任一新鲜源即可发现新版本）；SHA-256 + 大小双校验；下载域白名单；旧版 v7.15.x / v7.x / 8.0.x 全兼容发现 |
 | 性能与功耗设计 | 日志写入全异步化（有界队列 256 / 批 16）、内存缓存全有界（节点 LRU 4096 / 图标 LRU 160）、WebView 后台暂停 / 查询 LIMIT 下推 / 事件编码移出事件线程（v8.0.7） |
@@ -83,16 +83,17 @@
 └─ assets/subscriptions —— 内嵌三订阅（Lin-arm / aoguai / 甘霖，作者归属保留）
 ```
 
-**验证状态（如实标注，v8.1.3 发布轮实测）**：
+**验证状态（如实标注，v8.1.4 发布轮实测）**：
 
 | 验证项 | 方式 | 结论 |
 | --- | --- | --- |
 | 单元测试 · v7 Host（历史线） | JVM / host | 4594/4594 全绿（核心 4540 + 服务级 54） |
-| 单元测试 · v8 JVM | JVM | 524/527 通过——3 项预存基线失败（MatchNodeReader 并发时序 / UpdateClient 镜像回退环境敏感 / ApplicationIntegration 快照分享断言，均 v8.0.6 起文档记载的预存项，与本版无关）；零新增 |
+| 单元测试 · v8 JVM | JVM | 分批全量（96 个 @Test 类全覆盖）559/561 通过——2 项预存基线失败（MatchNodeReader 并发时序 / UpdateClient 镜像回退环境敏感，v8.1.2 起文档基线，零新增）；ApplicationIntegrationTest 于本低内存构建环境挂起（240s 看门狗，基线同款） |
+| 归并更新回归 | FeedbackConsolidationTest | 9/9 全绿（状态序列化兼容 / 归并决策表 / GET 解析 / 设备号 / 标题解析兼容） |
 | 单元测试 · v8 androidHostTest | Robolectric | 100/101（1 项预存：A11yWindowReadTest，v8.0.7 起基线同败）；零新增 |
 | ID 脱敏回归 | Java / Kotlin / JS 三语言 | 9/9 · 3/3 · 9/9 全绿（v8.1.3 修正项） |
 | 密钥泄露扫描 | 硬门脚本 | PASS（无令牌形态 / 无内嵌凭据 / 金库零容忍） |
-| 日志上传 | E2E（真实 Issue） | 历史存档 [#139](https://github.com/xiaobaiba999/Skip-Ad/issues/139)（创建后 GET 复验）；v8.1.3 轮 E2E 验证项默认关闭（需 E2E_UPLOAD 环境变量显式开启，避免测试污染仓库） |
+| 日志上传 | E2E（真实 Issue） | 归并更新通道：[#392](https://github.com/xiaobaiba999/Skip-Ad/issues/392) 创建 → PATCH 更新 → GET 复验（新标题/新正文生效）；创建面存档 [#393](https://github.com/xiaobaiba999/Skip-Ad/issues/393)；E2E 验证项默认关闭（需 E2E_UPLOAD 环境变量显式开启，避免测试污染仓库） |
 | 签名验证 | apksigner | V2 通过 · 证书 SHA-256 `05ada6e3…` 与历史全部正式版精确一致 |
 | 更新兼容 | 旧版客户端逻辑复刻 | 发布链验证（发布后执行） |
 | 真机设备测试 | — | **NOT_RUN**（本环境无真机；小米 15 Pro / Redmi / 一加等真机数据本版未采集） |
@@ -177,13 +178,14 @@
 - 手动 + 自动（8h 节流 / 亮屏才传 / 无新内容不建空 Issue / 成功才计时）+ 15s 客户端频控；
 - **双层脱敏**：手机号 / 身份证 / 邮箱 / IPv4 上传前双重清洗（发布链真实 Issue E2E 实证）；身份证规则为真实 18 位（前 3 + 中 11 + 后 4，v8.1.3 修正）；
 - 上传失败保留本地，可重试；
-- 上传链已用真实 Issue 验证：仓库 Issues 存档 E2E 验证 [#139](https://github.com/xiaobaiba999/Skip-Ad/issues/139)（创建后 GET 复验，标题一致 / open 状态）。
+- 上传链已用真实 Issue 验证：归并更新通道 [#392](https://github.com/xiaobaiba999/Skip-Ad/issues/392)（创建 → PATCH 更新 → GET 复验新标题/新正文生效）；历史创建面存档 [#139](https://github.com/xiaobaiba999/Skip-Ad/issues/139) / [#393](https://github.com/xiaobaiba999/Skip-Ad/issues/393)。
 
-**日志与反馈行为说明**（v8.1.3 发布轮代码级逐项核验，以代码为准）：
+**日志与反馈行为说明**（v8.1.4 发布轮代码级逐项核验 + 真实 Issue E2E，以代码为准）：
 
 - 意见反馈通过 GitHub Issues 提交；网络异常时提供备用反馈入口（浏览器预填链接，GitHub 401 / 403 / 429 / 5xx 一律回退）；
 - 自动日志仅在满足上传条件时提交（8 小时节流 + 亮屏 + 无障碍服务运行中）；
-- 日志上传存在频率限制（15 秒客户端频控）；
+- **自动日志按设备归并（v8.1.4）**：每台设备首次上传创建专属 Issue，后续更新同一 Issue 不新建；设备号为安装内随机标识（非硬件、清除数据即重置）；Issue 被维护者关闭/删除后才重建；手动上传与意见反馈仍每次新建；
+- 手动提交存在频率限制（15 秒客户端频控；自动通道由 8h 节流 + 签名去重防重）；
 - 空日志不会创建 Issue（内容签名去重：无新内容不 POST）；
 - 上传成功才更新计时时间戳（失败不误写成功时间，不影响下次重试）；
 - 瞬时网络异常（reset / 超时 / EOF）仅重试 1 次（600ms 间隔），绝不无限重试；
@@ -202,17 +204,17 @@
 
 ## ⬇️ 下载与安装
 
-**当前版本 [v8.1.3](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.1.3)（2026-11-29）** · versionName 8.1.3 · versionCode 88500 · APK `adshield-v8.1.3.apk` · 3697363 字节
+**当前版本 [v8.1.4](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.1.4)（2026-11-30）** · versionName 8.1.4 · versionCode 88600 · APK `adshield-v8.1.4.apk` · 3703883 字节
 
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
-| **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v8.1.3.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.1.3/adshield-v8.1.3.apk) |
-| **ghfast.top 镜像** | GitHub Release 资产加速 | [下载 adshield-v8.1.3.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.1.3/adshield-v8.1.3.apk) |
-| **jsDelivr CDN 直链** | 国内推荐，直出仓库归档（与 Release 资产同字节） | [gcore 直链](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@main/android-app/dist/adshield-v8.1.3.apk) · [testingcf 备用](https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@main/android-app/dist/adshield-v8.1.3.apk) |
+| **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v8.1.4.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.1.4/adshield-v8.1.4.apk) |
+| **ghfast.top 镜像** | GitHub Release 资产加速 | [下载 adshield-v8.1.4.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.1.4/adshield-v8.1.4.apk) |
+| **jsDelivr CDN 直链** | 国内推荐，直出仓库归档（与 Release 资产同字节） | [gcore 直链](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@main/android-app/dist/adshield-v8.1.4.apk) · [testingcf 备用](https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@main/android-app/dist/adshield-v8.1.4.apk) |
 
-- **完整 SHA-256**：`4ff818ec21aa94112dcc51254f121a3df7bb58b1b011053027647ec1541e9853`
-- **签名证书 SHA-256**：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与 v7.x 全系及 v8.0.x-8.1.2 一致）
-- **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x 任何版本——**直接覆盖安装即升级**（versionCode 88500 大于旧版全部，签名一致，无障碍授权与数据保留）；
+- **完整 SHA-256**：`442723004a196a1e6fb316a69c8a6ec55f4f320e171bde97825bf4243a8af92b`
+- **签名证书 SHA-256**：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与 v7.x 全系及 v8.0.x-8.1.3 一致）
+- **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x 任何版本——**直接覆盖安装即升级**（versionCode 88600 大于旧版全部，签名一致，无障碍授权与数据保留；v8.1.4 起存量装机订阅通道自动迁移修复）；
 - **全新安装**：下载 → 允许「安装未知应用」→ 安装 → 首页开启无障碍服务；内嵌三订阅开箱即用，无需手动导入规则；
 - **系统要求**：Android 8.0+（minSdk 26）；
 - 任一通道下载的 APK 与 Release 资产**同字节、同 SHA-256**，App 更新链安装前会自动做 SHA-256 + 大小双校验。

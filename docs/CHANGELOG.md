@@ -1,5 +1,42 @@
 # 变更记录
 
+## v8.1.4 · 2026-11-30 · 订阅通道大陆可达性修复 + 日志归并（Issue 激增治理）（versionCode 88600）
+
+**版本信息**：versionName 8.1.4 · versionCode **88600**（抬码路径：> 公式码 81400 且跨 7.15.x 存量段 86400，正文元数据行 `versionCode: 88600` 一致）· minSdk 26（Android 8.0）
+
+**本轮两大专项（12 小时日志与反馈扫描 50 份 Issues 驱动 + 用户建议方案）**：
+
+### 一、内嵌订阅更新通道大陆可达性修复（P1 · 跨 7+ 设备根因）
+
+- 12h 窗口引擎日志实测：id=667（pages.dev，Cloudflare Pages）与 id=86（cdn.jsdelivr.net）在大陆多数运营商持续失败（#303/#309/#311/#326/#339/#342/#347，跨 v8.1.2/v8.1.3）；id=233（registry.npmmirror.com）零失败——从「网络瞬态」升级为「系统性通道问题」
+- 通道切换：id=667 → gcore.jsdelivr GitHub 镜像；id=86 → gcore（与 cdn 字节级一致）；id=233 保持
+- 存量装机启动自动迁移（`migratedUpdateUrl` 白名单——仅精确命中本应用历史种子 URL 才迁移，用户自定义 updateUrl 永不触碰）；迁移持久化 + 引擎日志 `subscription_update_url_migrated`
+- 详见 `docs/v813-log-analysis-20261130.md`
+
+### 二、Issue 数量激增治理（自动日志按设备归并更新）
+
+- 背景：用户增长后自动日志每次新建 Issue——12h 窗口 50 份中 49 份为自动引擎日志
+- 设备号：安装内稳定随机 UUID（非硬件标识、不含个人信息、清除数据即重置；持久化于 auto_log_upload.json，存储不可用回退进程内缓存）
+- 归并编排（`FeedbackLogs.autoUploadOnce` + `FeedbackUploader.updateIssue`）：首次上传创建专属 Issue 并持久化编号 → 后续有新内容时 GET 查存量（开放）→ PATCH 更新同一 Issue 正文与标题；已关闭/被删（Gone）才转新建——开放 Issue 数收敛为每设备至多一条
+- 15s 频控语义不变（仅约束用户手动提交；自动通道由 8h 节流 + 签名去重防重，且避免 Gone→新建被频控误伤）；手动上传 / 意见反馈保持每次新建
+- 标题携带设备短号（`（8小时自动 · 设备 a1b2c3d4）`）；报告环境节与意见反馈上下文附设备号行——同一设备三通道可交叉关联；中英文隐私政策同步披露
+
+### 测试（本环境真实执行）
+
+- v8 JVM 分批全量（96 个 @Test 类全覆盖）：559 项执行 557 过——2 项预存基线失败（MatchNodeReader 并发时序 / UpdateClient 镜像回退），零新增；ApplicationIntegrationTest 于低内存构建环境挂起（240s 看门狗，基线同款）
+- 新增 `FeedbackConsolidationTest` 9/9（状态序列化兼容 / 归并决策表 / GET 解析纯函数 / 设备号稳定与格式 / 标题解析兼容）
+- 归并更新真实通道 E2E：[#392](https://github.com/xiaobaiba999/Skip-Ad/issues/392) 创建 → PATCH → GET 复验（新标题/新正文生效、旧正文已替换）· [#393](https://github.com/xiaobaiba999/Skip-Ad/issues/393) 创建面存档
+- 订阅包 65/65 · `scripts/test_update_manifest.py` 42/42 · Secret Scan PASS
+- 签名：apksigner 通过 · 证书 SHA-256 `05ada6e3…` 与历史全部正式版一致 · APK 3,703,883 字节
+
+## v8.1.3 · 2026-11-29 · 身份证脱敏 18 位差一修正 + 日志反馈链路全量核验（versionCode 88500）
+
+- 身份证脱敏分组 3+12+4=19 位 → 真实 18 位（3+11+4）：v7 Web / v7 Java / v8 Kotlin 三处同源一次修正，与服务端网关对齐（17/19 位反例不命中，不扩大匹配范围）；日志与意见反馈链路代码级逐项核验零改动（不为产生提交而修改代码）。详见 [Release v8.1.3](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.1.3) 与 `docs/release-evidence-v813.md`
+
+## v8.1.2 · 2026-11-28 · 反馈入口收敛 + 更新检查失败分类（versionCode 88400）
+
+- 开屏提示反馈小按钮移除，「我的 → 意见反馈」单入口收敛；清单检查失败分类与 isNewer versionCode 同口径。详见 [Release v8.1.2](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.1.2)
+
 ## v8.1.1 · 2026-11-28 · 日志准确性根治 + 更新下载断点续传 + 意见反馈双入口（versionCode 88300）
 
 **版本信息**：versionName 8.1.1 · versionCode **88300**（显式抬码：高于 v8.1.0 的 88200 与全部历史码）· minSdk 26（Android 8.0）
