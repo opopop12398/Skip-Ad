@@ -25,8 +25,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.8"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89000"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.9"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89100"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -50,19 +50,18 @@ $("#brand-logo").innerHTML = mascotImg(30, "on", true);
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.1.8",
-  versionCode: 89000,
+  version: "8.1.9",
+  versionCode: 89100,
   date: "2026-11-30",
-  title: "跳过求真与订阅择优版",
+  title: "更新通道免疫缓存锁版",
   features: [
-    "跳过结果徽标：触发不再冒充跳过",
-    "订阅择优：只留两个最优规则源",
-    "符号关闭键 ⊕ ✕ × X 也能跳过",
-    "卫士自身界面不再被规则误点",
-    "日志 Issue 自动归并规整",
+    "更新检查改用不可变 tag 源",
+    "免疫 CDN 陈旧缓存锁定事故",
+    "下载镜像锁定发布 tag 恒新鲜",
+    "安装失败 -7 复发问题终结",
   ],
-  summary: "v8.1.8 跳过日志求真 + 订阅择优两个源 + 符号关闭键",
-  notes: "结果徽标；口径诚实化；自触发防护；667+86 定案；issue-gardener",
+  summary: "v8.1.9 @tag 前置免疫毒清单 + 镜像 @tag 锁定",
+  notes: "resolveLatest @tag 前置；tagFirstChainImmune 测试；镜像去 testingcf/fastly 改 @v8.1.9 锁定",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
