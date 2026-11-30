@@ -1,5 +1,36 @@
 # 变更记录
 
+## v8.1.5 · 2026-11-30 · 版本记录修复版（版本页记录与实际版本强制同源 · 检查更新自愈）（versionCode 88700）
+
+**版本信息**：versionName 8.1.5 · versionCode **88700**（抬码路径：> 公式码 81500 且 > 7.15.x 存量段 86400，正文元数据行 `versionCode: 88700` 一致）· minSdk 26（Android 8.0）
+
+**本轮专项（用户实锤「版本界面，版本记录明显不对」——截图证据：版本号 v8.1.4 · 记录日期 2026-11-28 · v8.1.2 旧文案）**：
+
+### 一、版本页「版本记录」与实际版本强制同源（v8.1.3/v8.1.4 混版根治）
+
+- 死因：版本号取 `appVer()`（APK 实时值），记录日期/标题/功能取 app.js 内置 `CURRENT_RELEASE` 硬编码对象——v8.1.3、v8.1.4 发布均未迭代该对象，版本页显示「v8.1.4 · 2026-11-28 · 专项修复版（开屏提示职责收敛…）」v8.1.2 旧文案
+- 既有闸 `check-appjs.sh` 只断言 CURRENT_RELEASE 符号在场（防 v7.6.1 注释吞掉类损坏），不断言内容与发布版本对应——本类「内容过期」损坏无闸
+- 本版内置记录即本版真实内容；`appVer()/appCode()` 浏览器回落值同步同源；渲染收口 `renderChangelog` 单实现（消除版本号/记录两处源的分叉结构）
+
+### 二、版本记录自愈（检查更新确认「已是最新」时以本版清单重绘）
+
+- 新增 `manifestRecord`：从更新清单提取记录三要素——发布日期（`publishedAt` 前 10 位）/ 标题（首个 `#` 标题行剥离开屏卫士 vX.Y.Z · 前缀）/ 功能（`##` 小节 ≤5 条，排除「下载 / 版本信息 / 发布核验」过程节，兼容「五、发布核验」序号前缀形态）
+- 检查更新确认「已是最新」且清单 `versionName == 本机版本` 时以清单重绘记录；清单与本机版本不一致时不动本地记录（本地记录描述本机已装版本）——内置记录即使意外过期也会自动纠正
+- 发布时间透传链补全：`NewVersion.publishedAt`（清单渠道 latest.json / GitHub API 渠道 releases published_at，旧清单缺字段空串兼容）→ `WebUiBridge.netGetUpdateAsync`（此前硬编码空串）→ 页面
+
+### 三、发布闸：版本记录三方一致性校验（`scripts/check-version-record.py`）
+
+- 三方核对（硬闸）：构建版本（build.gradle.kts）· 页面记录（app.js CURRENT_RELEASE + 回落值）· 更新清单（latest.json）——同名同码；发布完成态记录日期必须等于清单 `publishedAt` 的 UTC 日期（**时间戳与版本一一对应**）
+- 状态感知：清单落后于构建（bump→dist 发布中）警告不拒 · 清单领先于构建（仓库回归）拒 · 记录日期面向未来拒 · `--expect-version` 发布轮目标就绪闸
+- 回归测试 10 项（`TestVersionRecordGate`）：v8.1.3/v8.1.4 事故复现拒 / 时间戳不对应拒 / 回落分叉拒 / 清单领先拒 / 发布完成态对应通过 / 发布中警告 / 未来日期拒 / 目标版本双态
+
+### 测试（本环境真实执行）
+
+- v8 JVM 分批全量（96 个 @Test 类全覆盖）：network 59 / upload·subscription·settings·development·testing·ui 批全绿 / matching 等 12 包 339 / 根级模拟器全绿——仅 2 项预存基线失败（MatchNodeReader 并发时序 / UpdateClient 镜像回退环境敏感，v8.1.2 起文档基线）；新增 publishedAt 透传断言 2 处；ApplicationIntegrationTest 低内存环境挂起（基线同款）
+- androidHostTest 100/101（1 预存：A11yWindowReadTest，v8.0.7 起基线同败）
+- `scripts/test_update_manifest.py` **52/52**（新增版本记录闸 10 项）· 版本记录闸对 APK 内置资产实测通过（`--appjs` 指向 APK 抽出件）· app.js 资产符号闸 11 符号在场 · `manifestRecord` 真实 v8.1.4 清单驱动四组断言全过
+- Secret Scan PASS · 签名：apksigner 通过 · 证书 SHA-256 `05ada6e3…` 与历史全部正式版一致 · APK 3,705,063 字节
+
 ## v8.1.4 · 2026-11-30 · 订阅通道大陆可达性修复 + 日志归并（Issue 激增治理）（versionCode 88600）
 
 **版本信息**：versionName 8.1.4 · versionCode **88600**（抬码路径：> 公式码 81400 且跨 7.15.x 存量段 86400，正文元数据行 `versionCode: 88600` 一致）· minSdk 26（Android 8.0）
