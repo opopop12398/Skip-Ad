@@ -49,9 +49,17 @@ plugins {
 // v8 JVM 524/527（3 预存基线：MatchNodeReader 并发 + UpdateClient 镜像回退 +
 // ApplicationIntegration 快照分享时序，均与本版无关）、androidHostTest
 // 100/101（1 预存）、脱敏 Java/Kotlin/JS = 9/3/9。
-extra["gkdVersionName"] = "8.1.4" + project.gitInfo.versionNameSuffix.orEmpty()
+// v8.1.4：12h 日志专项双修复——订阅通道大陆可达性（gcore 迁移）+ 自动日志
+// Issue 归并更新（激增治理）；发布回归：v8 JVM 557/559（2 预存基线）·
+// FeedbackConsolidationTest 9/9 · 订阅包 65/65 · 清单闸 42/42。
+// v8.1.5：版本记录同源修复轮——版本页记录与实际版本强制同源（v8.1.3/
+// v8.1.4 混版根治：版本号新而记录停留 v8.1.2）+ 检查更新自愈（已是最新
+// 时以本版清单重绘记录）+ 发布闸三方核对（check-version-record.py）；
+// v8 JVM 零新增失败（network 59/1 预存 · matching 339/1 预存）·
+// androidHostTest 101/1 预存 · 清单闸 52/52。
+extra["gkdVersionName"] = "8.1.5" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 88600
+extra["gkdVersionCode"] = 88700
 
 object Cfg {
     val compileSdk

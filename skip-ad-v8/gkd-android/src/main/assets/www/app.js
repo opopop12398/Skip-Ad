@@ -25,8 +25,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.4"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "88600"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.5"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "88700"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -46,18 +46,19 @@ $("#brand-logo").innerHTML = mascotImg(30, "on", true);
  * 更新清单·页面记录三方核对，时间戳与版本不对应即拒发布）；②运行时自愈
  * （检查更新确认「已是最新」时以本版清单重绘记录，见 manifestRecord）。 */
 const CURRENT_RELEASE = {
-  version: "8.1.4",
-  versionCode: 88600,
+  version: "8.1.5",
+  versionCode: 88700,
   date: "2026-11-30",
-  title: "订阅通道大陆可达性修复 + 日志归并版（Issue 激增治理）",
+  title: "版本记录修复版（版本页记录与实际版本强制同源 · 检查更新自愈）",
   features: [
-    "内嵌订阅更新通道大陆可达性修复：12h 窗口跨 7+ 设备订阅更新失败根因（通道分流）——id=667/86 两通道切 gcore 镜像、id=233 保持；存量装机启动自动迁移历史种子通道（用户自定义 updateUrl 永不触碰）",
-    "Issue 数量激增治理：自动引擎日志按设备归并更新到同一 Issue（稳定设备短号关联），不再每次新建；手动上传/意见反馈保持每次新建",
-    "12h 反馈扫描 50 份全量：49 份引擎日志零崩溃；#346 翼支付反馈分析闭环（无代码缺陷，已回复开启指引）",
-    "核心广告跳过行为零改动；签名证书不变；v7.x / v8.0.x / v8.1.x 直接覆盖升级（versionCode 88600）",
+    "版本页「版本记录」混版根治：v8.1.3/v8.1.4 版本号显示新版、记录却停留 v8.1.2 文案（2026-11-28）——本版起记录与构建版本在发布闸强制同名同码，发布日期与本版清单时间戳一一对应",
+    "版本记录自愈：检查更新确认「已是最新」时以本版更新清单就地重绘记录（发布日期/标题/功能全部来自本版清单——内置记录即使意外过期也会自动纠正，不再依赖人工记得改）",
+    "检查更新桥补全发布时间透传（清单 publishedAt / GitHub Releases published_at 此前未传给页面）——自愈重绘的日期源",
+    "发布闸新增版本记录三方一致性校验（构建版本 · 更新清单 · 页面记录逐项核对 + 10 项回归测试）——时间戳与版本记录不对应即拒绝发布，本问题机械防复发",
+    "核心广告跳过行为零改动；签名证书不变；v7.x / v8.0.x / v8.1.x 直接覆盖升级（versionCode 88700）",
   ],
-  summary: "v8.1.4 订阅通道大陆可达性修复 + 自动日志 Issue 归并（激增治理）",
-  notes: "订阅通道 gcore 迁移；设备归并更新；零崩溃扫描闭环；版本记录同源修复见 v8.1.5",
+  summary: "v8.1.5 版本记录与实际版本强制同源 + 检查更新自愈 + 发布闸三方核对",
+  notes: "CURRENT_RELEASE 同源；manifestRecord 自愈；publishedAt 透传；check-version-record.py 发布闸",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
