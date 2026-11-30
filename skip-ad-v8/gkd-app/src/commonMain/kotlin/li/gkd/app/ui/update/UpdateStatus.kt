@@ -27,8 +27,8 @@ import li.gkd.app.backup.BackupManager
 import li.gkd.app.error.displayMessage
 import li.gkd.app.network.DownloadFailures
 import li.gkd.app.network.NewVersion
-import li.gkd.app.network.RouteCacheStore
-import li.gkd.app.network.SettingsRouteCacheStore
+import li.gkd.app.network.RouteScoreStore
+import li.gkd.app.network.SettingsRouteScoreStore
 import li.gkd.app.network.UpdateClient
 import li.gkd.app.network.isNetworkRequestAllowed
 import li.gkd.app.network.logNetworkFailure
@@ -64,8 +64,8 @@ class UpdateStatus(
 ) {
     private val storage by lazy { FileSettingsStorage(appStorage().store) }
 
-    /** v8.1.x：最近成功下载线路缓存（6h 保质期；下载失败立即失效重探） */
-    private val routeCache by lazy { SettingsRouteCacheStore(storage) }
+    /** v8.2.0：线路记分卡（host 键，跨版本累积；成功 EMA / 失败降权冷却自动回写） */
+    private val scoreStore by lazy { SettingsRouteScoreStore(storage) }
     private val directory
         get() = appStorage().sharedCache
 
@@ -149,10 +149,9 @@ class UpdateStatus(
                     val transfer = currentCoroutineContext()
                     // v8.1.1：断点续传多源下载（Range + ETag + 停滞闸 + 失败自动切换；
                     // 取消保留断点，重试从断点继续；完整性全过才落位）。
-                    // v8.1.x：下载前经最快线路选序（缓存优先/轻量探测/全败回退原序）。
-                    // v8.1.7：routeCache 真正接线——此前漏传（缺省 null）导致
-                    // 「6h 最快线路缓存」在生产从未生效（探测每次全量重跑、
-                    // invalidate() 空操作）；换线后由 onRouteCompleted 回写实际线路。
+                    // v8.2.0：静态优先 + 记分卡（零探测）——镜像在前、官方殿后，
+                    // 记分卡按 host 键跨版本累积线路认知（成功 EMA / 失败降权冷却
+                    // 由下载器 onRouteCompleted/onRouteFailed 钩子自动回写，此处仅传 store）。
                     UpdateClient.downloadResumable(version, file, { p ->
                         if (transfer.isActive) {
                             if (p.verifying) {
@@ -180,7 +179,7 @@ class UpdateStatus(
                                     switchingReason = p.switchingReason,
                                 )
                         }
-                    }, routeCache)
+                    }, scoreStore)
                 }
                 ensureActive()
                 downloaded = file
@@ -191,8 +190,9 @@ class UpdateStatus(
                 throw e
             } catch (e: Exception) {
                 // v8.1.1：失败原因分类（Connection reset / DNS / 超时 / 校验失败…）
-                // v8.1.x：缓存线路失败立即失效——下次重试重新探测，绝不恋战。
-                routeCache.invalidate()
+                // v8.2.0：失败线路的记分卡降权/冷却已由下载器 onRouteFailed 钩子
+                // 精确回写（仅该线路，非整卡失效——旧「整卡 invalidate」会抹掉全部
+                // 线路认知，过度；末道失败也已回报）。此处无需再动记分卡。
                 downloadStatus.value =
                     UpdateDownloadState.Failure(e, DownloadFailures.classify(e))
             }

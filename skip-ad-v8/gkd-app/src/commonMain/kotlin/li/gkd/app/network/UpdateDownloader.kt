@@ -231,6 +231,9 @@ object UpdateDownloader {
      * @param onRouteCompleted v8.1.7：完整性全过并原子落位后回报「实际完成线路 + 实测吞吐
      * （KB/s）」——供最快线路缓存改指向真正跑通的线路（中途换道后旧缓存线路已不可信）。
      * 默认空操作；回调异常不影响下载结果（缓存写失败绝不冒充下载失败）。
+     * @param onRouteFailed v8.2.0：本线路下载失败（将换道或已到末道）回报失败线路——
+     * 供记分卡降权/冷却（静态优先架构下线路质量认知的唯一来源）。末道失败同样回报
+     * （下次排序时该线路已降权）。默认空操作，既有调用方与测试零感知。
      * @return 校验通过并已原子落位的最终文件
      * @throws CancellationException 用户取消（.part 保留供续传）
      * @throws Exception 最后一个源的失败（已分类，[DownloadFailures.classify]）
@@ -247,6 +250,7 @@ object UpdateDownloader {
         clock: () -> Long = System::currentTimeMillis,
         logEvent: (String) -> Unit = {},
         onRouteCompleted: (url: String, throughputKbps: Long) -> Unit = { _, _ -> },
+        onRouteFailed: (url: String) -> Unit = {},
     ): File {
         require(urls.isNotEmpty()) { "no download url provided" }
         val part = File(target.path + ".part")
@@ -281,6 +285,9 @@ object UpdateDownloader {
             } catch (e: Exception) {
                 lastError = e
                 if (e is DownloadSlowException) slowSwitchesUsed++
+                // v8.2.0：失败线路回报记分卡（换道前；末道失败同样回报）——
+                // 静态优先架构下线路质量认知的唯一来源（回调异常不影响下载流程）。
+                runCatching { onRouteFailed(url) }
                 // 脱敏：日志只记域名标识，绝不落完整 URL（path/query/token）
                 logFailure("Update download source failed: ${label(url)}", e)
                 if (index + 1 < urls.size) {

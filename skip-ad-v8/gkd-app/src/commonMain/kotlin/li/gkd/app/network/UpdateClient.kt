@@ -287,40 +287,36 @@ object UpdateClient {
     /**
      * v8.1.1：更新下载富状态入口（UpdateStatus 专用）。
      *
-     * v8.1.x 最快线路优先（feat: prefer fastest download mirror）：开始下载前经
-     * [MirrorRoutePlanner] 选序——缓存最近成功线路零等待直启；无缓存时并行轻量
-     * 探测（每源至多 64KB）选最快；全部失败回退 Manifest 原始顺序。探测只发生在
-     * 本挂起函数内（调用方 UpdateStatus 已在 IO 调度器），下载内核不变。
+     * v8.2.0 静态优先 + 记分卡（用户指令「静态优先、零预探测」）：开始下载前经
+     * [MirrorRoutePlanner.order] 按记分卡排序——**零网络零探测即时返回**；无记分卡
+     * 数据时即静态序（镜像在前、GitHub 官方 apkUrl 殿后兜底——官方最不会死、仅部分
+     * 地区慢；v8.1.x 及以前 apkUrl 居首位对国内用户常是最慢首发线路）。线路质量认知
+     * 只来自真实下载结果：完成后 onRouteCompleted 回写 EMA，失败时 onRouteFailed
+     * 降权/冷却（换道治理——停滞闸/慢速道/断点续传/末道豁免——全部保留在下载器）。
      *
      * 返回校验通过（大小 + SHA-256）并已原子落位的文件；富进度含
      * 速度/已下载/当前源/切换中/校验中状态；取消保留断点，重试从断点继续。
      *
-     * v8.1.7 缺口修复（用户实锤「之前优化过可能现在又忘了」）：
-     * ①调用方此前漏传 routeCache（缺省 null）——6h 最快线路缓存在生产从未生效，
-     * invalidate() 亦为空操作；②换线完成后缓存仍指向探测胜者——停滞/慢速换道后
-     * 该线路已不可信。现下载器经 onRouteCompleted 回报「实际完成线路 + 实测吞吐」，
-     * 此处原位回写缓存（回写失败不影响下载结果）。
-     *
-     * @param routeCache 最近成功线路缓存（null = 只探测排序不缓存——独立 JVM 测试用）
+     * @param scoreStore 线路记分卡（null = 只按静态序下载不记分——独立 JVM 测试用）
      */
     suspend fun downloadResumable(
         version: NewVersion,
         target: File,
         progress: (DownloadProgress) -> Unit,
-        routeCache: RouteCacheStore? = null,
+        scoreStore: RouteScoreStore? = null,
     ): File {
         val urls =
             buildList {
-                if (version.apkUrl.startsWith("https://")) add(version.apkUrl)
+                // v8.2.0 静态序：镜像在前、GitHub 官方 apkUrl 殿后兜底（§一 四层结构第 1/4 层）。
                 for (mirror in version.apkMirrors) {
                     if (mirror.startsWith("https://")) add(mirror)
                 }
+                if (version.apkUrl.startsWith("https://")) add(version.apkUrl)
             }
         val ordered =
             MirrorRoutePlanner.order(
                 urls = urls,
-                cache = routeCache,
-                probe = HttpRouteProbe(),
+                store = scoreStore,
                 log = { LogUtils.i(it) },
             )
         return UpdateDownloader.download(
@@ -333,20 +329,16 @@ object UpdateClient {
             progress = progress,
             logFailure = { operation, e -> logNetworkFailure(operation, e) },
             logEvent = { LogUtils.i(it) },
-            // v8.1.7：实际完成线路 + 实测吞吐回写最快线路缓存——
-            // 换道完成后缓存改指向真正跑通的线路（探测胜者停滞时旧缓存已不可信）。
+            // v8.2.0：真实下载结果回写记分卡（host 键，跨版本持续累积线路认知）——
+            // 成功 → EMA 更新；失败（换道前/末道）→ 降权 + 连续 2 败 24h 冷却。
+            // 回写失败不影响下载结果（缓存写失败绝不冒充下载失败）。
             onRouteCompleted = { url, kbps ->
-                if (routeCache != null) {
-                    routeCache.write(
-                        RouteCacheEntry(
-                            url = url,
-                            throughputKbps = kbps,
-                            latencyMs = 0,
-                            measuredAt = System.currentTimeMillis(),
-                        ),
-                    )
-                    LogUtils.i("download_route_remembered: ${UpdateDownloader.label(url)} ($kbps KB/s)")
-                }
+                MirrorRoutePlanner.onCompleted(scoreStore, url, kbps)
+                LogUtils.i("download_route_remembered: ${UpdateDownloader.label(url)} ($kbps KB/s)")
+            },
+            onRouteFailed = { url ->
+                MirrorRoutePlanner.onFailed(scoreStore, url)
+                LogUtils.i("download_route_demoted: ${UpdateDownloader.label(url)}")
             },
         )
     }
