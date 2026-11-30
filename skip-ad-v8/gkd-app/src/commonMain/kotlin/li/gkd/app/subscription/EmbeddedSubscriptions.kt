@@ -4,20 +4,29 @@ package li.gkd.app.subscription
  * Bundled community subscriptions. Seeded into local storage on first launch (content read from
  * packaged assets) and afterwards kept current by the regular subscription update machinery.
  *
- * Selection: the three most starred gkd subscription sources that are still actively maintained
- * (checked 2026-11): Lin-arm/GKD_subscription 7.6k stars (daily updates), aoguai/subscription
- * 1.1k stars, ganlinte/GKD-subscription 0.9k stars.
+ * ## v8.1.8 择优收敛（用户指令 2026-11-30：「寻找最优的规则订阅……卫士最多只保留两个订阅规则」）
  *
- * 2026-11-30 通道修正（12 小时日志反馈专项：订阅更新失败 SubscriptionUpdateUrlRequestFailed
- * 跨 7+ 设备复现，全部为中国大陆机型；境外实测三通道全部 200 OK）：
+ * 选型标准（用户原话）：规则健全 · 范围设计广 · 会更新迭代。数据依据：
+ * - 12h 日志实证（176 份，reports/issue-parse-v818/subs-performance.md）：
+ *   按订阅统计动作产出与未命中窗口参与（评估负载）；
+ * - 生态活跃度核查（2026-11-30）：GitHub stars / dist 最后提交 / npm 最后发布。
+ *
+ * | 订阅 | 动作/12h | 评估负载 | App 覆盖 | dist 更新 | 结论 |
+ * |---|---|---|---|---|---|
+ * | Lin-arm (667) | 391 | 11561 | 1265 | 当日 v649（每日迭代） | ✅ 保留（主力） |
+ * | aoguai (86) | 148 | 5992 | 78 + 独有快速查询兜底 | 2026-09-26（仓库 3 周前仍活跃） | ✅ 保留（兜底/冗余） |
+ * | ganlinte (233) | 100 | 12216（最高） | 722 | npm 2026-09-24（两个月停更） | ❌ 移除 |
+ *
+ * 已排除候选：AIsouler（12.2k 星但订阅自名「已停止维护」，2026-02 后停更）、
+ * gkd 官方订阅（gkd-kit/subscription 仓库 2024-05 已归档）、其余高更新小仓库（≤2 星，不可信源）。
+ *
+ * ## 通道历史（2026-11-30 v8.1.7 修正）
+ *
+ * SubscriptionUpdateUrlRequestFailed 跨 7+ 大陆机型复现；境外三通道 200 OK：
  *   · id=667 旧通道 gkd-subscription-667.pages.dev —— Cloudflare Pages 大陆多数运营商
- *     不可达；切 gcore.jsdelivr.net（jsDelivr 大陆优化接入点，本应用 latest.json 备用链
- *     同源，内容与上游 GitHub dist 一致——切换日版本 648 落后 pages.dev 649 一版，
- *     可达性换实时性，作者 push 后即同步）
- *   · id=86 旧通道 cdn.jsdelivr.net —— 大陆间歇污染；切 gcore.jsdelivr.net（与 cdn
- *     字节级一致，sha256 f6151dd6… 双通道实测相同）
- *   · id=233 保持 registry.npmmirror.com（阿里 CDN，大陆原生可达——12 小时日志中
- *     该通道零失败，即本修正的选型依据）
+ *     不可达；切 gcore.jsdelivr.net（jsDelivr 大陆优化接入点）
+ *   · id=86 旧通道 cdn.jsdelivr.net —— 大陆间歇污染；切 gcore.jsdelivr.net（字节级一致）
+ *   · id=233 保持 registry.npmmirror.com（阿里 CDN，大陆原生可达——12 小时日志中零失败）
  */
 object EmbeddedSubscriptions {
     data class Seed(
@@ -25,6 +34,13 @@ object EmbeddedSubscriptions {
         val updateUrl: String,
         /** 本应用历史版本曾种入的 updateUrl 精确集合（迁移裁决用；用户自定义 URL 永不触碰） */
         val legacyUpdateUrls: Set<String> = emptySet(),
+    )
+
+    /** v8.1.8 起淘汰的种子（升级设备上自动移除；仅当 updateUrl 命中历史种子 URL）。 */
+    data class RemovedSeed(
+        val id: Long,
+        /** 本应用历史版本种入过的全部 updateUrl（含现行 URL）——用户自定义 URL 不在其中，永不动 */
+        val knownUpdateUrls: Set<String>,
     )
 
     val seeds =
@@ -49,10 +65,21 @@ object EmbeddedSubscriptions {
                         "https://cdn.jsdelivr.net/gh/aoguai/subscription@custom/dist/aoguai_gkd.json5",
                     ),
             ),
-            Seed(
+        )
+
+    /**
+     * v8.1.8 移除清单：订阅 233（ganlinte）——npm 侧 2026-09-24 起停更两个月，
+     * 12h 日志实证其评估负载最高（12216 次未命中窗口参与）而动作产出最低，
+     * 且 53 个长尾独有 App 使用率低。用户指令「最多保留两个」。
+     */
+    val removedSeeds =
+        listOf(
+            RemovedSeed(
                 id = 233L,
-                updateUrl =
-                    "https://registry.npmmirror.com/@ganlinte/gkd-subscription/latest/files/dist/ganlin_gkd.json5",
+                knownUpdateUrls =
+                    setOf(
+                        "https://registry.npmmirror.com/@ganlinte/gkd-subscription/latest/files/dist/ganlin_gkd.json5",
+                    ),
             ),
         )
 
@@ -70,4 +97,14 @@ object EmbeddedSubscriptions {
         if (currentUrl == null || currentUrl == seed.updateUrl) return null
         return if (currentUrl in seed.legacyUpdateUrls) seed.updateUrl else null
     }
+
+    /**
+     * v8.1.8 淘汰种子移除裁决（纯函数，可单测）：
+     * 仅当行 updateUrl 精确命中本应用历史种子 URL 时移除；
+     * 用户自定义 URL（自行添加/改写过）一律保留不动。
+     */
+    fun shouldRemoveLegacySeed(
+        removed: RemovedSeed,
+        currentUrl: String?,
+    ): Boolean = currentUrl != null && currentUrl in removed.knownUpdateUrls
 }

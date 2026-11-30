@@ -87,6 +87,11 @@
     <string name="action_log_open_app">View app</string>
     <string name="action_log_recent_prefix">Last triggered: </string>
     <string name="action_log_title">Trigger history</string>
+    <string name="action_log_outcome_title">Skip outcome: </string>
+    <string name="action_log_outcome_confirmed">✅ Ad confirmed dismissed</string>
+    <string name="action_log_outcome_no_effect">🔁 Ad possibly still showing after click</string>
+    <string name="action_log_outcome_unknown">❔ Outcome unconfirmed</string>
+    <string name="action_log_outcome_legacy">Not recorded (legacy data; outcome chain exists since v8.1.1)</string>
     <string name="action_notice">Notice</string>
     <string name="action_ok">OK</string>
     <string name="action_open">Open</string>
@@ -1255,7 +1260,7 @@
     <string name="upload_result_success">Issue #%1$s created</string>
     <string name="hero_status_running">Guarding</string>
     <string name="hero_status_stopped">Guardian stopped</string>
-    <string name="hero_action_count_label">total skips</string>
+    <string name="hero_action_count_label">total triggers</string>
     <string name="settings_reports">Logs and reports</string>
     <string name="help_center_title">Help center</string>
     <string name="help_center_subtitle">FAQ and usage guides</string>

@@ -96,7 +96,12 @@ private suspend fun assertUnifiedReportSections() {
     // 异常与失败节包含 error 级记录重列
     assertTrue(report.contains("action_failed"), "失败原因在报告中")
     // 统计摘要与说明
-    assertTrue(report.contains("应用战绩"), "统计摘要含应用战绩")
+    assertTrue(report.contains("应用触发榜"), "统计摘要含应用触发榜（v8.1.8 诚实口径：动作执行≠确认跳过）")
+    assertTrue(report.contains("动作执行口径，非确认跳过"), "触发榜口径标注")
+    assertTrue(
+        report.contains("结果未记录(旧版数据)"),
+        "v8.1.8 结果徽标：无 eventId 的旧数据行如实标注结果未记录",
+    )
     assertTrue(report.contains("双层脱敏"), "日志说明含脱敏说明")
     assertTrue(report.contains("上传通道: 手动上传"), "通道标注")
 }

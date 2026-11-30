@@ -10,10 +10,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import li.gkd.app.app.AppInfoRepository
 import li.gkd.app.model.ExcludeData
 import li.gkd.app.resources.*
@@ -51,9 +55,16 @@ data class ActionLogDialogState(
     val configs: SubscriptionConfigSnapshot?,
     val loadState: Loadable<Unit>,
     val activityDisabled: Boolean,
+    /** v8.1.8 跳过结果徽标（eventId 关联结果行；null = 旧版数据无结果链）。 */
+    val outcomeLabel: String? = null,
 )
 
 data class ActionLogAppOption(val id: String, val name: String)
+
+/** v8.1.8：eventId 格式 E<base36>-<base36>（EngineEventIds）。 */
+private val EVENT_ID_REGEX = Regex("^E[0-9a-z]+-[0-9a-z]+$")
+
+private val detailJson = Json { ignoreUnknownKeys = true }
 
 class ActionLogViewModel(
     val route: ActionLogRoute,
@@ -168,7 +179,7 @@ class ActionLogViewModel(
         selectedActionLogFlow
             .flatMapLatest { actionLog ->
                 if (actionLog == null) {
-                    flowOf(null)
+                    flowOf<ActionLogDialogState?>(null)
                 } else {
                     combine(
                         SubscriptionConfigStore.observe()
@@ -180,7 +191,9 @@ class ActionLogViewModel(
                             .onStart { emit(Loadable.Loading) }
                             .catch { emit(Loadable.Failure(it)) },
                         SubscriptionRepository.snapshotFlow,
-                    ) { configs, snapshot ->
+                        // v8.1.8：本次触发的跳过结果（一次性查询，随选中条目变化）
+                        flow<String?> { emit(runCatching { queryOutcomeLabel(actionLog) }.getOrNull()) },
+                    ) { configs, snapshot, outcomeLabel ->
                         val subsMap = snapshot.value?.subscriptions.orEmpty()
                         val subscription = subsMap[actionLog.subsId]
                         val group =
@@ -224,6 +237,7 @@ class ActionLogViewModel(
                                 actionLog.activityId?.let { activityId ->
                                     exclude.activityIds.contains(actionLog.appId to activityId)
                                 } ?: false,
+                            outcomeLabel = outcomeLabel,
                         )
                     }
                 }
@@ -236,6 +250,32 @@ class ActionLogViewModel(
 
     fun showActionLog(actionLog: ActionLog) {
         selectedActionLogFlow.value = actionLog
+    }
+
+    /**
+     * v8.1.8 跳过结果徽标：动作行（actionLogId 关联）→ eventId → 结果行
+     * （splash_dismissed / action_no_effect / result_unknown）。
+     * 触发≠跳过成功——对话框如实展示本次动作的实际结果。
+     */
+    private suspend fun queryOutcomeLabel(actionLog: ActionLog): String? {
+        val performed =
+            runCatching { Db.engineEventLogDao.queryByActionLogId(actionLog.id.toLong()) }.getOrNull()
+                ?: return Res.string.action_log_outcome_legacy.getSync()
+        val eventId =
+            runCatching {
+                detailJson.parseToJsonElement(performed.detail ?: return@runCatching null)
+                    .jsonObject["eventId"]?.jsonPrimitive?.content
+            }.getOrNull()
+                ?: performed.message.substringAfterLast(" · ", "").takeIf { it.matches(EVENT_ID_REGEX) }
+                ?: return Res.string.action_log_outcome_legacy.getSync()
+        val outcome =
+            runCatching { Db.engineEventLogDao.queryOutcomeByEventId("%$eventId%") }.getOrNull()
+        return when (outcome?.kind) {
+            "splash_dismissed" -> Res.string.action_log_outcome_confirmed.getSync()
+            "action_no_effect" -> Res.string.action_log_outcome_no_effect.getSync()
+            "result_unknown", null -> Res.string.action_log_outcome_unknown.getSync()
+            else -> Res.string.action_log_outcome_unknown.getSync()
+        }
     }
 
     fun dismissActionLog() {

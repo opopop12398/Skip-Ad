@@ -803,6 +803,15 @@ private fun ActionLogDialog(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
         ) {
+            // v8.1.8：跳过结果徽标——触发≠跳过成功，对话框如实展示本次动作的实际结果
+            state.outcomeLabel?.let { label ->
+                Text(
+                    text = stringResource(Res.string.action_log_outcome_title) + label,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (showAppContext) {
                 ItemText(text = stringResource(Res.string.action_log_open_app), onClick = onOpenApp)
             }

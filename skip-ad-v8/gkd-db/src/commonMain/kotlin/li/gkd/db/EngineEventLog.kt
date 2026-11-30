@@ -36,6 +36,23 @@ data class EngineEventLog(
         @Query("SELECT * FROM engine_event_log ORDER BY id DESC LIMIT :limit")
         suspend fun queryLatest(limit: Int): List<EngineEventLog>
 
+        /** v8.1.8：按简洁条目 id 取其关联的详细行（action_performed/action_failed，同事务回填）。 */
+        @Query(
+            "SELECT * FROM engine_event_log WHERE action_log_id = :actionLogId ORDER BY id DESC LIMIT 1",
+        )
+        suspend fun queryByActionLogId(actionLogId: Long): EngineEventLog?
+
+        /**
+         * v8.1.8：按 eventId 取跳过结果行（splash_dismissed / action_no_effect /
+         * result_unknown）。三类结果行的 message 尾部/中部均携带 eventId（格式
+         * E<base36>-<base36>，字符集不含 SQL LIKE 通配符，子串匹配安全）。
+         */
+        @Query(
+            "SELECT * FROM engine_event_log WHERE kind IN ('splash_dismissed','action_no_effect','result_unknown') " +
+                "AND message LIKE :eventIdPattern LIMIT 1",
+        )
+        suspend fun queryOutcomeByEventId(eventIdPattern: String): EngineEventLog?
+
         @Query("SELECT COUNT(*) FROM engine_event_log") fun count(): Flow<Int>
 
         @Query(

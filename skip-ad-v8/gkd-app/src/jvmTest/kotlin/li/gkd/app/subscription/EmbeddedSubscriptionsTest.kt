@@ -98,7 +98,9 @@ class EmbeddedSubscriptionsTest {
 
     @Test
     fun seedsKeepStableRemoteIdsAndHttpsOnly() {
-        assertEquals(setOf(667L, 86L, 233L), EmbeddedSubscriptions.ids, "seed ids are a public contract")
+        // v8.1.8 择优收敛（用户指令：最多保留两个）：667 Lin-arm（每日迭代主力）+
+        // 86 aoguai（快速查询兑底）；233 已移入 removedSeeds
+        assertEquals(setOf(667L, 86L), EmbeddedSubscriptions.ids, "seed ids are a public contract")
         for (seed in EmbeddedSubscriptions.seeds) {
             assertTrue(seed.id >= 0, "seed id must be remote (>=0): ${seed.id}")
             assertTrue(
@@ -110,6 +112,37 @@ class EmbeddedSubscriptionsTest {
             assertNotEquals(
                 "https://gkd-subscription-667.pages.dev/gkd.json5",
                 EmbeddedSubscriptions.seeds.first { it.id == 667L }.updateUrl,
+            )
+        }
+    }
+
+    /** v8.1.8 淘汰种子移除裁决：精确命中历史种子 URL 才移除，其余永不动。 */
+    @Test
+    fun removedSeedDecisions() {
+        assertEquals(listOf(233L), EmbeddedSubscriptions.removedSeeds.map { it.id }, "v8.1.8 移除清单")
+        // 移除清单与现行种子不得重叠（防自我打架）
+        assertTrue(
+            EmbeddedSubscriptions.removedSeeds.map { it.id }.toSet()
+                .intersect(EmbeddedSubscriptions.ids).isEmpty(),
+            "removed seeds must not overlap current seeds",
+        )
+        for (removed in EmbeddedSubscriptions.removedSeeds) {
+            // 历史种子 URL → 移除
+            for (url in removed.knownUpdateUrls) {
+                assertTrue(
+                    EmbeddedSubscriptions.shouldRemoveLegacySeed(removed, url),
+                    "known seed url must be removed: $url",
+                )
+            }
+            // 用户自定义 / 空 → 保留
+            assertFalse(EmbeddedSubscriptions.shouldRemoveLegacySeed(removed, null), "null → keep")
+            assertFalse(
+                EmbeddedSubscriptions.shouldRemoveLegacySeed(removed, "https://example.com/custom.json5"),
+                "custom url must be kept",
+            )
+            assertFalse(
+                EmbeddedSubscriptions.shouldRemoveLegacySeed(removed, ""),
+                "empty url → keep (empty = never seeded by us)",
             )
         }
     }

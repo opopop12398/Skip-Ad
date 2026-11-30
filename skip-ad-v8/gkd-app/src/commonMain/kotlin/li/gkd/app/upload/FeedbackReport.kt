@@ -4,6 +4,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import li.gkd.app.META
 import li.gkd.app.app.AppInfoRepository
 import li.gkd.app.crash.FileCrashStorage
@@ -95,6 +97,26 @@ object FeedbackReport {
 
     // ───────── 2. 最新触发记录 ─────────
 
+    /** v8.1.8 结果徽标：eventId → 结果短文案（动作行与结果行经 eventId 关联）。 */
+    private fun outcomeBadgeFor(kind: String): String? =
+        when (kind) {
+            "splash_dismissed" -> "✅已确认广告消失"
+            "action_no_effect" -> "🔁点击后广告疑似仍在"
+            "result_unknown" -> "❔结果未确认"
+            else -> null
+        }
+
+    /** 从详细行提取 eventId（detail JSON 优先，message 兼容——action_no_effect 行 detail 为空）。 */
+    private fun extractEventId(detail: String?, message: String): String? {
+        detail?.let { d ->
+            runCatching {
+                detailJson.parseToJsonElement(d).jsonObject["eventId"]?.jsonPrimitive?.content
+            }.getOrNull()?.let { return it }
+        }
+        // message 尾部/中部的 “ · E<base36>-<base36>” 模式
+        return Regex(" · (E[0-9a-z]+-[0-9a-z]+)").find(message)?.groupValues?.get(1)
+    }
+
     private suspend fun StringBuilder.section2LatestActions() {
         appendLine("## 2. 最新触发记录（最多 $LATEST_ACTIONS 条）")
         val result =
@@ -105,15 +127,32 @@ object FeedbackReport {
                     return@runCatching
                 }
                 // 详细通道同事务关联：actionLogId → 可读消息（含应用名/组名/规则名/结果/耗时）
+                val detailRows = Db.engineEventLogDao.queryLatest(DETAIL_ROWS)
                 val byActionId =
-                    Db.engineEventLogDao.queryLatest(DETAIL_ROWS)
-                        .mapNotNull { row -> row.actionLogId?.let { it.toInt() to row } }
-                        .toMap()
+                    detailRows.mapNotNull { row -> row.actionLogId?.let { it.toInt() to row } }.toMap()
+                // v8.1.8 结果徽标关联：结果行 eventId → 徽标；动作行 actionLogId → eventId。
+                // 触发≠跳过成功：每条触发行附上实际结果，不再让「执行动作·成功」被读作「已跳过」。
+                val outcomeByEventId = HashMap<String, String>()
+                for (row in detailRows) {
+                    val badge = outcomeBadgeFor(row.kind) ?: continue
+                    extractEventId(row.detail, row.message)?.let { outcomeByEventId[it] = badge }
+                }
+                val eventIdByActionId = HashMap<Int, String>()
+                for ((actionId, row) in byActionId) {
+                    extractEventId(row.detail, row.message)?.let { eventIdByActionId[actionId] = it }
+                }
                 val groupNames = buildGroupNameMap()
                 actions.forEach { log ->
                     val time = timestampFormat.format(Instant.ofEpochMilli(log.ctime))
+                    val outcome =
+                        when (val badge = eventIdByActionId[log.id]?.let { outcomeByEventId[it] }) {
+                            null ->
+                                // 无 eventId = v8.1.1 之前的旧数据；有 eventId 但无结果行 = 结果行已被 1200 条窗口淘汰
+                                if (eventIdByActionId.containsKey(log.id)) "❔结果未确认" else "结果未记录(旧版数据)"
+                            else -> badge
+                        }
                     val engineLine = byActionId[log.id]?.let { row ->
-                        "${row.message}${row.detail?.let { d -> " ${detailSuffix(d)}" } ?: ""}"
+                        "${row.message}${row.detail?.let { d -> " ${detailSuffix(d)}" } ?: ""} · $outcome"
                     }
                     appendLine(
                         if (engineLine != null) {
@@ -122,7 +161,7 @@ object FeedbackReport {
                             val appName = appDisplayName(log.appId)
                             val group =
                                 groupNames[Triple(log.subsId, log.groupType, log.groupKey)]
-                            "- [$time] $appName(${log.appId}) · ${subsLabel(log.subsId)} · 组[${group ?: "key=${log.groupKey}"}] · 规则${log.ruleIndex}"
+                            "- [$time] $appName(${log.appId}) · ${subsLabel(log.subsId)} · 组[${group ?: "key=${log.groupKey}"}] · 规则${log.ruleIndex} · $outcome"
                         },
                     )
                 }
@@ -207,7 +246,7 @@ object FeedbackReport {
                 // v8.1.1：跳过结果状态机（已确认消失/无法确认）
                 val dismissed = kindCounts["splash_dismissed"] ?: 0
                 val unknown = kindCounts["result_unknown"] ?: 0
-                appendLine("- 详细窗口($DETAIL_ROWS 条内): 动作成功 $actionOk · 动作失败 $actionFailed · 匹配未命中汇总 $matchMiss · 记录共 ${rows.size} 条")
+                appendLine("- 详细窗口($DETAIL_ROWS 条内): 执行动作 $actionOk · 动作失败 $actionFailed · 匹配未命中汇总 $matchMiss · 记录共 ${rows.size} 条")
                 if (filtered + noEffect + gated > 0) {
                     appendLine("- 失败原因链: 规则未参与评估 $filtered · 点击后广告疑似仍在 $noEffect · 引擎闸门拦截 $gated")
                 }
@@ -218,14 +257,14 @@ object FeedbackReport {
                 MatchLatencyStats.summaryText()?.let { appendLine("- $it") }
                 val actions = Db.actionLogDao.queryLatest(500L)
                 if (actions.isEmpty()) {
-                    appendLine("- 应用战绩: 暂无触发")
+                    appendLine("- 应用触发榜: 暂无触发")
                 } else {
                     actions.groupBy { it.appId }
                         .map { (appId, list) -> appId to list.size }
                         .sortedByDescending { it.second }
                         .take(TOP_APPS)
                         .forEach { (appId, count) ->
-                            appendLine("- 应用战绩: ${appDisplayName(appId)}($appId) $count 次")
+                            appendLine("- 应用触发榜: ${appDisplayName(appId)}($appId) $count 次（动作执行口径，非确认跳过）")
                         }
                 }
             }
@@ -242,6 +281,7 @@ object FeedbackReport {
         appendLine("- 失败诊断链: 规则未参与评估(停用/不兼容/版本门槛/页面不适用) · 规则未命中(含首个未命中样本) · 动作失败(细分节点不可见/拒绝点击/手势缺失) · 点击后广告疑似仍在(代理信号) · 引擎闸门拦截")
         appendLine("- 跳过结果状态机(v8.1.1): 动作成功后 8s 观察窗内——同规则不再命中或页面切换 → splash_dismissed；无后续证据 → result_unknown；同规则再次命中 → action_no_effect 链。同一 eventId 贯穿动作行与结果行")
         appendLine("- 性能口径: p50/p95 为最近 64 个样本的分布，事件→动作为「事件到达→动作完成」粗口径（含排队），扫描→命中为单轮扫描内首个命中耗时")
+        appendLine("- 口径说明(v8.1.8): 「执行动作/触发/累计触发」= 动作执行成功，不等于广告确认消失；只有「已确认广告消失」才是确认口径（动作行与结果行经 eventId 关联）")
         appendLine("- 脱敏说明: 手机号/身份证/邮箱/IPv4 在提交前后双层脱敏;屏幕内容不会上传;订阅与规则数据仅含包名/类名/选择器文本")
     }
 

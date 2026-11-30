@@ -10,7 +10,8 @@ import li.gkd.app.record.EngineRateGate
 /**
  * v8.0.8 订阅补丁层专项（纯函数，无需数据库/应用环境）：
  * 汽水音乐开屏组修复（无锚点分支删除 / id 兜底 / actionMaximum 提升）、
- * 86·233 全局开屏组排除汽水、幂等性、非目标订阅零改动、有界节流闸。
+ * 86 全局开屏组排除汽水、v8.1.8 符号关闭键补丁（667/86，用户反馈 #397/#420）、
+ * 幂等性、非目标订阅零改动、有界节流闸。
  */
 class SubscriptionPatchesTest {
     @Test
@@ -60,8 +61,8 @@ class SubscriptionPatchesTest {
     }
 
     @Test
-    fun globalSplashGroupsExcludeLunaForAoguaiAndGanlin() {
-        for (subsId in listOf(86L, 233L)) {
+    fun globalSplashGroupsExcludeLunaForAoguai() {
+        for (subsId in listOf(86L)) {
             val sub =
                 RawSubscriptionParser.parse(
                     """
@@ -89,6 +90,52 @@ class SubscriptionPatchesTest {
         }
     }
 
+    /** v8.1.8 补丁 3：667/86 全局开屏组 r0 追加符号关闭键（⊕ ✕ ✖ ⓧ ⊗ ╳ × X）。 */
+    @Test
+    fun globalSplashRuleGainsSymbolCloseKeySelector() {
+        for (subsId in listOf(667L, 86L)) {
+            val sub =
+                RawSubscriptionParser.parse(
+                    """
+                    {
+                      id: $subsId, name: 'Global', version: 1,
+                      globalGroups: [{
+                        key: 0, name: '开屏广告-全局', order: -10, matchTime: 10000,
+                        resetMatch: 'app', actionMaximum: 2,
+                        rules: [
+                          { key: 0, anyMatches: ['[text*="跳过"][text.length<10][visibleToUser=true]'] },
+                          { key: 1, matches: '[vid~=".*skip.*"]' }
+                        ]
+                      }]
+                    }
+                    """.trimIndent(),
+                )
+            val global = sub.globalGroups.first { it.key == 0 }
+            val r0 = global.rules.first { it.key == 0 }
+            assertEquals(2, r0.anyMatches?.size, "sub $subsId r0 追加符号关闭键分支")
+            val symbol = r0.anyMatches!!.last()
+            for (glyph in listOf("⊕", "✕", "✖", "ⓧ", "⊗", "╳", "×", "X")) {
+                assertTrue(symbol.contains("\"$glyph\""), "符号 $glyph 在选择器中")
+            }
+            assertTrue(symbol.contains("desc=\"⊕\""), "desc 同族覆盖")
+            assertTrue(symbol.contains("visibleToUser=true"), "可见约束")
+            assertTrue(symbol.contains("width<200"), "小尺寸约束")
+            // r1（matches-only）不动：避免改变匹配语义
+            assertEquals(
+                null,
+                global.rules.first { it.key == 1 }.anyMatches,
+                "matches-only 规则不追加",
+            )
+            // 幂等：重复应用不再追加
+            val reSub = RawSubscriptionParser.parse(SubscriptionJson.toJson5String(sub))
+            assertEquals(
+                2,
+                reSub.globalGroups.first().rules.first { it.key == 0 }.anyMatches?.size,
+                "sub $subsId 符号补丁幂等",
+            )
+        }
+    }
+
     @Test
     fun otherSubscriptionsPassThroughUnchanged() {
         val untouched =
@@ -108,30 +155,38 @@ class SubscriptionPatchesTest {
     }
 
     /**
-     * v8.0.10：对内置 667（上游 Lin-arm v646）真实内容核对补丁 1 的适配与幂等。
-     * v646 的 com.luna.music key=0 开屏组结构与 v644 同构（r0 双分支含「第三方应用/
-     * 扭动手机」锚点分支与无锚点结构分支、r1 纯文本跳过规则、actionMaximum:1）。
+     * v8.1.8：对内置 667（上游 Lin-arm v649）真实内容核对补丁 1/3 的适配与幂等。
+     * v649 的 com.luna.music key=0 开屏组结构与 v646 同构（r0 双分支含「第三方应用/
+     * 扭动手机」锚点分支与无锚点结构分支、r1 纯文本跳过规则、actionMaximum:1）；
+     * 全局开屏组 r0（anyMatches 形态）追加符号关闭键分支。
      */
     @Test
-    fun lunaSplashPatchAppliesToBundledV646Content() {
+    fun lunaSplashPatchAppliesToBundledV649Content() {
         val sub = RawSubscriptionParser.parse(BundledSubscriptionAssets.read(667L))
-        assertEquals(646, sub.version, "内置 667 应为上游 v646")
+        assertEquals(649, sub.version, "内置 667 应为上游 v649")
         val luna = sub.apps.first { it.id == "com.luna.music" }
         val group = luna.groups.first { it.key == 0 }
-        assertTrue(group.name.startsWith("开屏"), "v646 汽水开屏组名不变：${group.name}")
-        assertEquals(2, group.actionMaximum, "v646 内容 actionMaximum 1→2 仍生效")
+        assertTrue(group.name.startsWith("开屏"), "v649 汽水开屏组名不变：${group.name}")
+        assertEquals(2, group.actionMaximum, "v649 内容 actionMaximum 1→2 仍生效")
         val r0 = group.rules.first { it.key == 0 }
-        assertEquals(1, r0.anyMatches?.size, "v646 r0 只保留锚点分支")
+        assertEquals(1, r0.anyMatches?.size, "v649 r0 只保留锚点分支")
         assertTrue(
             r0.anyMatches!!.first().let { it.contains("第三方应用") || it.contains("扭动手机") },
-            "v646 r0 保留分支带广告文案锚点",
+            "v649 r0 保留分支带广告文案锚点",
         )
         val r1 = group.rules.first { it.key == 1 }
-        assertEquals(null, r1.matches, "v646 r1 matches 转 anyMatches")
-        assertEquals(2, r1.anyMatches?.size, "v646 r1 文本 + 穿山甲 id 兜底两分支")
+        assertEquals(null, r1.matches, "v649 r1 matches 转 anyMatches")
+        assertEquals(2, r1.anyMatches?.size, "v649 r1 文本 + 穿山甲 id 兜底两分支")
         assertTrue(
             r1.anyMatches!!.any { it.contains("tt_splash_skip_btn") },
-            "v646 r1 保留穿山甲跳过键 id 兜底",
+            "v649 r1 保留穿山甲跳过键 id 兜底",
+        )
+        // v8.1.8 补丁 3：全局开屏组 r0 追加符号关闭键
+        val global = sub.globalGroups.first { it.key == 0 && it.name.startsWith("开屏") }
+        val gr0 = global.rules.first { it.key == 0 }
+        assertTrue(
+            gr0.anyMatches.orEmpty().any { it.contains("⊕") },
+            "v649 全局开屏组 r0 含符号关闭键分支",
         )
         // 幂等：补丁后序列化再解析，行为不变
         val reparsed = RawSubscriptionParser.parse(SubscriptionJson.toJson5String(sub))
@@ -139,5 +194,11 @@ class SubscriptionPatchesTest {
         assertEquals(2, regroup.actionMaximum)
         assertEquals(1, regroup.rules.first { it.key == 0 }.anyMatches?.size)
         assertEquals(2, regroup.rules.first { it.key == 1 }.anyMatches?.size)
+        assertEquals(
+            gr0.anyMatches?.size,
+            reparsed.globalGroups.first { it.key == 0 && it.name.startsWith("开屏") }
+                .rules.first { it.key == 0 }.anyMatches?.size,
+            "全局组符号分支幂等",
+        )
     }
 }

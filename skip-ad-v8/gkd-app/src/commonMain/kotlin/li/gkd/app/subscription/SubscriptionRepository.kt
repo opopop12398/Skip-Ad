@@ -141,6 +141,43 @@ object SubscriptionRepository {
                 try {
                     val items = Db.subsItemDao.queryAll()
                     var order = items.maxOfOrNull { it.order } ?: 0
+                    // v8.1.8 择优收敛（用户指令：卫士最多保留两个订阅）：移除已淘汰种子。
+                    // 仅当 updateUrl 精确命中本应用历史种子 URL 时移除（裁决为纯函数
+                    // EmbeddedSubscriptions.shouldRemoveLegacySeed，含单测）；用户自定义
+                    // URL 的同 id 行（自行改写/重加过）永不动。
+                    EmbeddedSubscriptions.removedSeeds.forEach { removed ->
+                        val existing = items.firstOrNull { it.id == removed.id } ?: return@forEach
+                        if (!EmbeddedSubscriptions.shouldRemoveLegacySeed(removed, existing.updateUrl)) {
+                            LogUtils.w("Embedded subscription ${removed.id} kept (custom updateUrl)")
+                            return@forEach
+                        }
+                        try {
+                            SubscriptionPersistence.delete(longArrayOf(removed.id))
+                            val snapshot = snapshotFlow.value.value
+                            if (snapshot != null) {
+                                snapshotFlow.value =
+                                    Loadable.Ready(
+                                        snapshot.copy(
+                                            subscriptions = snapshot.subscriptions - removed.id,
+                                            loadErrors = snapshot.loadErrors - removed.id,
+                                            updateErrors = snapshot.updateErrors - removed.id,
+                                        ),
+                                    )
+                            }
+                            EngineEventLogWriter.log(
+                                kind = "subscription_removed",
+                                message =
+                                    "🧹 已自动移除内嵌订阅 #${removed.id}（订阅择优收敛：该源约两个月未更新" +
+                                        "且日志实证评估负载最高、跳过产出最低，v8.1.8 起卫士最多保留两个订阅源。" +
+                                        "如仍需要可在订阅页手动重新添加）",
+                            )
+                            LogUtils.i("Embedded subscription removed: id=${removed.id}")
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            LogUtils.e("Embedded subscription removal failed: ${removed.id}", e)
+                        }
+                    }
                     EmbeddedSubscriptions.seeds.forEach { seed ->
                         val content = contents[seed.id] ?: return@forEach
                         var existing = items.firstOrNull { it.id == seed.id }

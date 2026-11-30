@@ -104,7 +104,7 @@ object UserFeedback {
         }
     }
 
-    /** 订阅来源摘要：本地 667（Lin-arm…）+ 全局 86/233 版本行。 */
+    /** 订阅来源摘要：本地 + 各内嵌订阅（v8.1.8 起 667/86 两家）版本行，动态取快照。 */
     private fun subscriptionSummary(): String {
         val snapshot = SubscriptionRepository.snapshotFlow.value.value ?: return "未知（未加载）"
         return snapshot.subscriptions.values

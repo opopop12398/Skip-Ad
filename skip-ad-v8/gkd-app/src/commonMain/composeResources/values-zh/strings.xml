@@ -87,6 +87,12 @@
     <string name="action_log_open_app">查看应用</string>
     <string name="action_log_recent_prefix">最近触发: </string>
     <string name="action_log_title">触发记录</string>
+    <string name="action_log_outcome_title">跳过结果: </string>
+    <string name="action_log_outcome_confirmed">✅ 已确认广告消失</string>
+    <string name="action_log_outcome_no_effect">🔁 点击后广告疑似仍在（可能未生效）</string>
+    <string name="action_log_outcome_unknown">❔ 结果未确认</string>
+    <string name="action_log_outcome_legacy">结果未记录（旧版本数据，v8.1.1 起才有结果链）</string>
+
     <string name="action_notice">操作提示</string>
     <string name="action_ok">确定</string>
     <string name="action_open">打开</string>
@@ -1226,7 +1232,7 @@
     <string name="snapshot_node_expand">展开</string>
     <string name="snapshot_node_collapse">收起</string>
     <string name="doc_terms_title">用户协议</string>
-    <string name="doc_terms_body">开屏卫士是一个开源工具，仅供学习交流使用，禁止用于商业或非法用途。\n\n应用通过自动点击应用自身在屏幕上展示的「跳过 / 关闭」等按钮（例如开屏广告的跳过按钮）来减少重复操作。规则数据来自三个内置的第三方订阅源，由各自社区维护，不属于本应用；因规则质量造成的误点击由对应订阅维护方与使用者自行承担。\n\n使用本应用即表示同意：应用按「现状」提供，不作任何担保；开发者不对使用本应用及其规则造成的任何直接或间接损失承担责任。\n\n问题反馈请前往项目仓库的 Issues 页面。</string>
+    <string name="doc_terms_body">开屏卫士是一个开源工具，仅供学习交流使用，禁止用于商业或非法用途。\n\n应用通过自动点击应用自身在屏幕上展示的「跳过 / 关闭」等按钮（例如开屏广告的跳过按钮）来减少重复操作。规则数据来自两个内置的第三方订阅源，由各自社区维护，不属于本应用；因规则质量造成的误点击由对应订阅维护方与使用者自行承担。\n\n使用本应用即表示同意：应用按「现状」提供，不作任何担保；开发者不对使用本应用及其规则造成的任何直接或间接损失承担责任。\n\n问题反馈请前往项目仓库的 Issues 页面。</string>
     <string name="doc_privacy_title">隐私政策</string>
     <string name="doc_privacy_body">本地优先：所有规则、触发记录、设置仅存储在本机，没有账号体系，没有云端存储。\n\n无障碍数据：无障碍服务仅在内存中读取屏幕节点用于规则匹配，屏幕内容绝不上传。\n\n网络用途仅限三类：1. 更新内置订阅规则（三个社区订阅源）；2. 检查应用更新（版本清单与 APK 下载）；3. 可选的日志上传反馈（手动或定期自动）。\n\n日志上传：报告文本提交前自动脱敏，手机号、身份证号、邮箱、IP 地址会被打码；上传内容仅包含设备型号、系统版本、应用版本、触发统计与最近触发记录等技术信息，以及一个安装内稳定的随机设备号（仅用于同一设备日志归并到固定 Issue，非硬件标识，清除数据即重置）。自动上传在仓库中每台设备只维护一条 Issue 持续更新，可在设置中随时关闭。\n\n权限：不申请定位、通讯录、存储权限；通知权限仅用于前台服务状态通知。</string>
     <string name="doc_work_mode_title">自动化模式说明</string>
@@ -1248,7 +1254,7 @@
     <string name="upload_result_success">已创建 Issue #%1$s</string>
     <string name="hero_status_running">卫士守护中</string>
     <string name="hero_status_stopped">卫士已停止</string>
-    <string name="hero_action_count_label">次累计跳过</string>
+    <string name="hero_action_count_label">次累计触发</string>
     <string name="settings_reports">日志与报告</string>
     <string name="help_center_title">帮助中心</string>
     <string name="help_center_subtitle">常见问题与使用说明</string>

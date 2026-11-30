@@ -21,20 +21,31 @@ import li.gkd.app.subscription.RawSubscription.RawGlobalGroup
  * · r1 只匹配 text^="跳过"——穿山甲新形态跳过键常为纯 id 按钮（tt_splash_skip_btn），
  *   无文案时整组无匹配（静默失败）。处理：matches 转 anyMatches，追加该 id 兜底。
  *
- * 补丁 2/3（订阅 86 / 233 · 全局开屏组排除汽水音乐）：
- * 两家全局组对汽水默认生效且 actionMaximum:2，其 text*="跳过" 家族可命中
+ * 补丁 2（订阅 86 · 全局开屏组排除汽水音乐；v8.1.8 起 233 已移除不再处理）：
+ * 全局组对汽水默认生效且 actionMaximum:2，其 text*="跳过" 家族可命中
  * 「跳过领券」类广告文案节点造成二次误触。667 作者已在自家全局组显式禁用
  * 汽水（存在专用应用组）；对齐该意图，跨源同样禁用。
+ * 补丁 2/3（v8.1.8 · 667/86 全局开屏组 · 符号关闭键，用户反馈 #397/#420）：
+ * 「⊕，X，这种不能跳过」——大量开屏广告的关闭键是纯符号按钮（无「跳过」文案），
+ * 两家全局组的 r0 只匹配文案/vid/id，符号键静默失败。追加符号选择器
+ * （⊕ ✕ ✖ ⓧ ⊗ ╳ × X + desc 同族，visibleToUser + 小尺寸约束）；
+ * 组级 matchTime（9–10s）+ resetMatch:app 保证仅在开屏窗口内生效，误触面可控。
  */
 object SubscriptionPatches {
     private const val LUNA_PKG = "com.luna.music"
     private const val PANGLE_SKIP_ID = "tt_splash_skip_btn"
 
+    /** v8.1.8 补丁 3：符号关闭键选择器（单字符图形符号 + 小尺寸 + 可见约束）。 */
+    private const val SYMBOL_CLOSE_SELECTOR =
+        "[(text=\"⊕\" || text=\"✕\" || text=\"✖\" || text=\"ⓧ\" || text=\"⊗\" || " +
+            "text=\"╳\" || text=\"×\" || text=\"X\" || desc=\"⊕\" || desc=\"✕\" || " +
+            "desc=\"✖\" || desc=\"ⓧ\" || desc=\"⊗\" || desc=\"╳\" || desc=\"×\")]" +
+            "[visibleToUser=true][width<200 && height<200]"
+
     fun applyTo(subscription: RawSubscription): RawSubscription =
         when (subscription.id) {
-            667L -> patch667(subscription)
-            86L -> patchGlobalSplashExclusion(subscription)
-            233L -> patchGlobalSplashExclusion(subscription)
+            667L -> patchGlobalSplash(patch667(subscription))
+            86L -> patchGlobalSplash(subscription)
             else -> subscription
         }
 
@@ -104,17 +115,18 @@ object SubscriptionPatches {
         return group.copy(rules = rules)
     }
 
-    /** 补丁 2/3：全局开屏组（key=0 且名字含「开屏」）追加汽水音乐禁用项。 */
-    private fun patchGlobalSplashExclusion(subscription: RawSubscription): RawSubscription {
+    /** 补丁 2/3：全局开屏组（key=0 且名字含「开屏」）——符号关闭键追加 + 汽水排除（均幂等）。 */
+    private fun patchGlobalSplash(subscription: RawSubscription): RawSubscription {
         val globalGroups =
             subscription.globalGroups.map { group ->
                 if (group.key == 0 && group.name.startsWith("开屏")) {
+                    val symbolPatched = appendSymbolCloseKey(group)
                     val excluded =
-                        group.apps.orEmpty().any { it.id == LUNA_PKG && it.enable == false }
+                        symbolPatched.apps.orEmpty().any { it.id == LUNA_PKG && it.enable == false }
                     if (excluded) {
-                        group
+                        symbolPatched
                     } else {
-                        group.copy(
+                        symbolPatched.copy(
                             apps =
                                 (group.apps ?: emptyList()) +
                                     RawGlobalApp(
@@ -133,5 +145,28 @@ object SubscriptionPatches {
             }
         if (globalGroups == subscription.globalGroups) return subscription
         return subscription.copy(globalGroups = globalGroups)
+    }
+
+    /**
+     * v8.1.8 补丁 3：全局开屏组 r0（key=0）的 anyMatches 追加符号关闭键选择器。
+     * 幂等锚点：任一已有分支含「⊕」即视为已打补丁。仅当 r0 存在 anyMatches
+     * 时追加（两家源均满足）；matches-only 规则不动（避免改变匹配语义）。
+     */
+    private fun appendSymbolCloseKey(group: RawGlobalGroup): RawGlobalGroup {
+        val rules =
+            group.rules.map { rule ->
+                if (rule.key != 0) {
+                    rule
+                } else {
+                    val anyMatches = rule.anyMatches ?: return@map rule
+                    if (anyMatches.any { it.contains("⊕") }) {
+                        rule
+                    } else {
+                        rule.copy(anyMatches = anyMatches + SYMBOL_CLOSE_SELECTOR)
+                    }
+                }
+            }
+        if (rules == group.rules) return group
+        return group.copy(rules = rules)
     }
 }

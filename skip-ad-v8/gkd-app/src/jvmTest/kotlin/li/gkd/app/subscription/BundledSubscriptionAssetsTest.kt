@@ -44,8 +44,8 @@ class BundledSubscriptionAssetsTest {
 
     private val expectations =
         listOf(
+            // v8.1.8 择优收敛：卫士最多保留两个订阅（用户指令）——233 资产已随种子移除删除
             Expectation(id = 86L, minBytes = 100_000L, minApps = 70),
-            Expectation(id = 233L, minBytes = 100_000L, minApps = 600),
             Expectation(id = 667L, minBytes = 1_000_000L, minApps = 1000),
         )
 
