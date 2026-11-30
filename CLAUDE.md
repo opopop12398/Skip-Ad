@@ -64,7 +64,8 @@
 
 ## 四、Issue 涌入规整（issue-gardener，v8.1.8）
 
-- 每日 GitHub Action `.github/workflows/issue-gardener.yml` → `scripts/issue-gardener.mjs`：按设备签名分组归并 [引擎日志] open issue（保留最新，其余关闭+归并评论+升级引导）。
+- 脚本 `scripts/issue-gardener.mjs`：按设备签名分组归并 [引擎日志] open issue（保留最新，其余关闭+归并评论+升级引导）；幂等可重跑。
+- **工作流待激活**：模板在 `docs/ci-workflows/issue-gardener.yml`——当前 PAT 无 workflow scope，GitHub 对 .github/workflows/* 的一切写入通道（git push / trees API / contents API）均以 404 拒绝（2026-11-30 逐一实测）。激活路径二选一：①令牌补 workflow scope 后推入 ②网页端按模板手动添加。**激活前每轮会话必须手动跑一次 gardener**（`node scripts/issue-gardener.mjs --apply`，首轮 388→259）。
 - 新版客户端（v8.1.6+）已 72h+同设备 PATCH 归并；涌入主因是存量旧版（≤v8.1.3 每 8h 新建），gardener 兜底至旧设备全部升级。
 - 意见反馈/手动上传/E2E-TEST 永不自动关闭。
 

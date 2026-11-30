@@ -50,7 +50,8 @@
 ### P4 Issue 大量涌入（本轮落地：issue-gardener 每日归并）
 
 - 176 份/12h 全部为旧版装机产生（见核心结论一）；首轮会话内清扫：open [引擎日志] **388 → 259**（关闭 129 个重复，每组保留最新 + 归并评论 + 升级引导）
-- 长效机制：`.github/workflows/issue-gardener.yml`（每日 UTC 02:00）→ `scripts/issue-gardener.mjs`——按设备签名分组（标题「设备 xxx」> 正文「上传设备号」> 机型兜底），同组保留最新；机型兜底组仅关 24h 以上旧项（防同机型不同用户误伤）；意见反馈/手动上传/E2E 永不自动关闭
+- 长效机制：`scripts/issue-gardener.mjs` + 工作流模板 `docs/ci-workflows/issue-gardener.yml`（每日 UTC 02:00）——按设备签名分组（标题「设备 xxx」> 正文「上传设备号」> 机型兜底），同组保留最新；机型兜底组仅关 24h 以上旧项（防同机型不同用户误伤）；意见反馈/手动上传/E2E 永不自动关闭
+- ⚠ 工作流激活受限：当前 PAT 无 workflow scope——git push / trees API / contents API 对 .github/workflows/* 全部 404 拒绝（逐一实测）；模板已入库，待令牌补 scope 或网页端手动添加；激活前每轮会话手动执行 gardener
 
 ### P5 其余意见反馈处置
 
