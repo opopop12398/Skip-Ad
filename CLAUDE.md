@@ -69,21 +69,76 @@
 - 新版客户端（v8.1.6+）已 72h+同设备 PATCH 归并；涌入主因是存量旧版（≤v8.1.3 每 8h 新建），gardener 兜底至旧设备全部升级。
 - 意见反馈/手动上传/E2E-TEST 永不自动关闭。
 
-## 五、发布纪律（每轮版本迭代固定流程）
+## 五、APK 签名与版本一致性铁律（用户明令 2026-11-30 永久记录：「这个错误你都做多少次了…签名还不一样，永久记录这个问题」）
 
-1. **三轮提交**：`fix(...)`（功能修复，不含版本号）→ `release(v8): X.Y.Z`（bump 版本 + app.js CURRENT_RELEASE）→ `dist + manifest + README/CHANGELOG`。
-2. **版本号**：`skip-ad-v8/build.gradle.kts` 的 `gkdVersionName`/`gkdVersionCode`（8.1.6=88800 → 8.1.7=88900，百位递增抬码）；**同步** `skip-ad-v8/gkd-android/src/main/assets/www/app.js` 的 `CURRENT_RELEASE` 对象 + `appVer()/appCode()` 回落值（v8.1.5 起三方一致性硬闸 `scripts/check-version-record.py`）。
-3. **更新清单**：`update/latest.json`（+ `skip-ad-v8/update/` 副本）——versionName/versionCode/apkUrl/apkMirrors/apkSha256/apkSize/publishedAt 与 Release 严格同源；正文用简约一句话清单（用户指令：不长篇大论）。
-4. **测试基准**（推送前全过，只修真实问题）：
+### 5.1 签名铁律（v8.1.8 错签事故，用户手机实锤「安装失败 -7 与已安装应用签名不同」）
+
+**事故回放**：8.1.8 首发两版 APK 均为 debug 签名（证书 f475f9f0… ≠ 官方 05ada6e3…）——构建时未注入 GKD_* 属性，`GkdSigning.resolveSigningConfig` 静默回退 debug 配置。update-manifest 工作流签名闸五连红拦截（闸门全对，错在构建输入）；用户从镜像拿到错签 APK 覆盖安装失败。
+
+**铁律**：
+1. 构建 APK **必须**注入签名属性（凭据沿 v7 build.sh 既有）：
+   ```
+   cd skip-ad-v8 && GKD_STORE_FILE=../../android-app/keystore/adshield.keystore \
+     GKD_STORE_PASSWORD=adshield2026 GKD_KEY_ALIAS=adshield GKD_KEY_PASSWORD=adshield2026 \
+     ./gradlew :gkd-android:assembleGkdRelease -Dorg.gradle.workers.max=1
+   ```
+2. **上传资产前必须验签**：`python3 scripts/apk_cert.py <apk>` 输出必须等于
+   `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（官方证书，与历史全部正式版一致）。
+   任何不等 → 立即停止发布，重建。
+3. 验签不过的 APK 绝不上传 Release / dist / 清单。
+
+### 5.2 版本一致性铁律（同轮事故另一面：8.1.8-4dc70c6 后缀 + 元数据行格式）
+
+**用户手机实锤「版本：8.1.7 -> 8.1.8-4dc70c6」**——APK 在未打 tag 的提交上构建，versionName 带 git 后缀。七链必须一一对齐：
+
+| # | 项 | 要求 |
+|---|---|---|
+| 1 | APK versionName | == X.Y.Z **无 git 后缀**（构建前先把 tag 打在构建提交上，`git describe --tags --exact-match` 必须命中） |
+| 2 | APK versionCode | == 清单/正文声明值 |
+| 3 | tag 名 | == vX.Y.Z，指向含本版清单的提交（tag 树自含清单） |
+| 4 | 清单 versionName/Code | == APK（双处：update/latest.json + skip-ad-v8/update/） |
+| 5 | Release 正文 | 必须含**行首**（strip 后 startswith）的 `versionCode: N` 独立元数据行（不带「- 」列表前缀，不是「versionCode N」无冒号）——抬码模式校验红线 |
+| 6 | app.js CURRENT_RELEASE | 同名同码（check-version-record.py 硬闸） |
+| 7 | 用户看到的一切 | 更新弹窗版本/安装器版本/版本页记录 == 同一版本号 |
+
+**tag 移动副作用备忘**：删除远端 tag → 对应 Release 自动变 draft → 必须 PATCH `draft:false` 重新发布（会重新触发 release 工作流）；`releases/latest` 在 draft 期间回落旧版。
+
+### 5.3 发布前本地预检（强制，零例外）
+
+**推送任何发布物之前**，用工作流同款校验脚本本地过一遍（这不是可选项——工作流的每一道闸本地都能提前跑）：
+
+```
+python3 scripts/update_manifest.py --release-json /tmp/rel.json \
+  --apk android-app/dist/adshield-vX.Y.Z.apk \
+  --repo-manifest update/latest.json --out /tmp/latest-preflight.json
+# exit 0 = 生成成功；exit 3 = 幂等（清单已在库且内容一致）——两者都算过
+# exit 2 = 签名/同名同码/元数据行/SHA/大小任一闸拒绝 → 修完再推
+```
+（/tmp/rel.json 用 tag/name/draft:false/prerelease:false/published_at/body[含 versionCode: N 行首]/assets[name+size+digest] 构造）
+
+预检不过禁止推送 tag / 交换 Release 资产 / 发清单。**v8.1.8 事故的五次工作流失败全部可在本地预检提前拦截。**
+
+### 5.4 jsDelivr @main 缓存局限（同轮发现）
+
+purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引用 12h TTL 期间镜像仍发旧字节。防护依赖：①主源 raw/GitHub Release 恒新鲜 ②ghfast/gh-proxy 代理 Release 资产恒新鲜 ③客户端 SHA-256 完整性闸拒绝陈旧字节自动换道。验证镜像新鲜度时用总字节数判别新旧。
+
+## 六、发布纪律（每轮版本迭代固定流程）
+
+1. **三轮提交**：`fix(...)`（功能修复，不含版本号）→ `release(v8): X.Y.Z`（bump 版本 + app.js CURRENT_RELEASE）→ `dist + manifest + README/CHANGELOG`；发布事故修复追加 `fix(dist): …`。
+2. **构建时序**（v8.1.8 教训）：release 提交 → **本地先打 tag 在目标提交** → 带 GKD_* 属性构建（验签 + 验版本名无后缀）→ dist/manifest 提交 → **tag 移到最终提交**（删远端 tag 后 Release 变 draft，重新 PATCH draft:false 即重发布）→ 推送。
+3. **版本号**：`skip-ad-v8/build.gradle.kts` 的 `gkdVersionName`/`gkdVersionCode`（8.1.7=88900 → 8.1.8=89000，百位递增抬码）；**同步** `skip-ad-v8/gkd-android/src/main/assets/www/app.js` 的 `CURRENT_RELEASE` 对象 + `appVer()/appCode()` 回落值（v8.1.5 起三方一致性硬闸 `scripts/check-version-record.py`）。
+4. **更新清单**：`update/latest.json`（+ `skip-ad-v8/update/` 副本）——versionName/versionCode/apkUrl/apkMirrors/apkSha256/apkSize/publishedAt 与 Release 严格同源；正文用简约一句话清单（用户指令：不长篇大论）。
+5. **测试基准**（推送前全过，只修真实问题）：
    - v8 JVM 分批：`:gkd-app:jvmTest --tests "li.gkd.app.network.*"` 等（2 项预存基线失败允许：MatchNodeReader 并发时序 / UpdateClient 镜像回退环境敏感，零新增才可发布）；
    - `python3 scripts/test_update_manifest.py`（清单一致性 52 项）；
    - `bash scripts/secret-scan.sh`（密钥零泄漏）；
-   - `python3 scripts/check-version-record.py --expect-version X.Y.Z`（三方版本一致性）。
-5. **推送**：main → tag `vX.Y.Z`（tag 树自含本版清单）→ GitHub Release（正文与 latest.json releaseNotes 同源）→ 上传 APK → CDN 全源新鲜验证（jsDelivr 多域 + ghfast + gh-proxy，发现陈旧即手动 purge）。
-6. **同步**：README 更新说明段 + `docs/CHANGELOG.md` 新版本节 + `docs/release-evidence-v8XY.md` 发布证据归档。
-7. **时间戳核验**（用户强调）：Release publishedAt / latest.json publishedAt / CHANGELOG 日期 / app.js CURRENT_RELEASE.date 四处必须对应同一版本同一天，防混版。
+   - `python3 scripts/check-version-record.py --expect-version X.Y.Z`（三方版本一致性）；
+   - **§5.3 本地预检 + §5.1 验签（v8.1.8 起强制）**。
+6. **推送**：main → tag `vX.Y.Z`（tag 树自含本版清单）→ GitHub Release（正文与 latest.json releaseNotes 同源，含 versionCode: N 行首元数据行）→ 上传**验签过的** APK → CDN 全源新鲜验证（jsDelivr 多域 + ghfast + gh-proxy，发现陈旧即手动 purge；@main 解析层 12h 内可能不愈，见 §5.4）。
+7. **同步**：README 更新说明段 + `docs/CHANGELOG.md` 新版本节 + `docs/release-evidence-v8XY.md` 发布证据归档。
+8. **时间戳核验**（用户强调）：Release publishedAt / latest.json publishedAt / CHANGELOG 日期 / app.js CURRENT_RELEASE.date 四处必须对应同一版本同一天，防混版。
 
-## 六、用户偏好（跨会话稳定）
+## 七、用户偏好（跨会话稳定）
 
 - 版本记录**简约**：一句话清单（每条 ≤ 20 字），详细证据进 docs/ 不进记录。
 - 自动日志 72 小时一次（v8.1.6 定稿，勿回退到 8h/24h×3）。
@@ -92,9 +147,9 @@
 - 只修真实问题；合规即 NOT_NEEDED（写明证据），不为 commit 而改代码。
 - 不 force push；diff 禁含 build 产物/token/keystore。
 
-## 七、环境备忘
+## 八、环境备忘
 
 - Android SDK：`/home/z/android-sdk`（local.properties 已配）；Gradle 9.8.2 腾讯镜像；单 worker 构建（`-Dorg.gradle.workers.max=1`，低内存环境）。
-- APK 构建：`cd skip-ad-v8 && ./gradlew :gkd-android:assembleGkdRelease`（GKD_* 签名属性沿 build.sh 既有）。
+- APK 构建：**必须带 GKD_* 签名属性（§5.1，v8.1.8 错签事故教训）**，完整命令见 §5.1；构建后 `apk_cert.py` 验签 + `apk_meta.py` 验版本名无后缀。
 - 官方签名 keystore：`android-app/keystore/adshield.keystore`（证书 SHA-256 `05ada6e3…86f79`，与历史全部正式版一致）。
 - 预存测试基线详见 README「单元测试」节。
