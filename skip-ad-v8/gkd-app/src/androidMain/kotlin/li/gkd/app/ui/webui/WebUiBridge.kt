@@ -574,7 +574,7 @@ class WebUiBridge(activity: MainActivity) {
                     append("{\"ok\":true,\"hasRelease\":true")
                     append(",\"tag\":").append(WebUiState.jsonStr(v.releaseTag ?: ""))
                     append(",\"notes\":").append(WebUiState.jsonStr(v.releaseNotes ?: ""))
-                    append(",\"publishedAt\":\"\"")
+                    append(",\"publishedAt\":").append(WebUiState.jsonStr(v.publishedAt))
                     append(",\"url\":").append(WebUiState.jsonStr("https://github.com/xiaobaiba999/Skip-Ad/releases/tag/${v.releaseTag ?: ""}"))
                     append(",\"versionName\":").append(WebUiState.jsonStr(v.versionName))
                     append(",\"versionCode\":").append(v.versionCode)

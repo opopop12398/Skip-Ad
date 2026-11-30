@@ -500,6 +500,171 @@ class TestReleaseNotesPreflight(BaseCase):
         self.assertIn("releaseTag", log)
 
 
+class TestVersionRecordGate(BaseCase):
+    """scripts/check-version-record.py 版本记录三方一致性闸（v8.1.3/v8.1.4 事故防复发）。
+
+    事故形态（用户实锤「版本界面，版本记录明显不对」）：版本页版本号取
+    appVer()（APK 实时值 8.1.4），记录日期/标题/功能却取 app.js 内置
+    CURRENT_RELEASE——两版发布均停留 v8.1.2 文案（2026-11-28）。本闸把
+    「构建版本 · 页面记录 · 更新清单」三方同名同码 + 时间戳对应前置为
+    硬闸。夹具针对【当前构建配置】合成（与仓库清单状态解耦——版本升格
+    提交与清单更新提交之间的窗口期不误伤）。
+    """
+
+    GRADLE = os.path.join(ROOT, "skip-ad-v8", "build.gradle.kts")
+    GATE = os.path.join(HERE, "check-version-record.py")
+    REAL_APPJS = os.path.join(ROOT, "skip-ad-v8", "gkd-android", "src", "main", "assets", "www", "app.js")
+
+    def _gradle_versions(self):
+        import re
+        with open(self.GRADLE, encoding="utf-8") as f:
+            text = f.read()
+        vn = re.search(r'extra\["gkdVersionName"\]\s*=\s*"([^"]+)"', text).group(1)
+        vc = int(re.search(r'extra\["gkdVersionCode"\]\s*=\s*(\d+)', text).group(1))
+        return vn, vc
+
+    def _appjs_for(self, version, code, date):
+        """以真实 app.js 为底版，替换 CURRENT_RELEASE 三要素 + 浏览器回落值。"""
+        import re
+        with open(self.REAL_APPJS, encoding="utf-8") as f:
+            text = f.read()
+        cur_vn, cur_vc = self._gradle_versions()
+        cur_date = re.search(r'\bdate\s*:\s*"(\d{4}-\d{2}-\d{2})"', text).group(1)
+        text = text.replace(
+            'version: "%s",\n  versionCode: %d,\n  date: "%s",' % (cur_vn, cur_vc, cur_date),
+            'version: "%s",\n  versionCode: %d,\n  date: "%s",' % (version, code, date), 1)
+        text = text.replace('return "%s"; }' % cur_vn, 'return "%s"; }' % version, 1)
+        text = text.replace('return "%d"; }' % cur_vc, 'return "%d"; }' % code, 1)
+        p = os.path.join(self.tmp, "appjs-%s-%s.js" % (version, date))
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+        return p
+
+    def _gradle_for(self, version, code):
+        """以真实 build.gradle.kts 为底版，替换版本两行（mid-release 夹具用）。"""
+        import re
+        with open(self.GRADLE, encoding="utf-8") as f:
+            text = f.read()
+        cur_vn, cur_vc = self._gradle_versions()
+        text = text.replace('extra["gkdVersionName"] = "%s"' % cur_vn,
+                            'extra["gkdVersionName"] = "%s"' % version, 1)
+        text = text.replace('extra["gkdVersionCode"] = %d' % cur_vc,
+                            'extra["gkdVersionCode"] = %d' % code, 1)
+        p = os.path.join(self.tmp, "gradle-%s.kts" % version)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+        return p
+
+    def _manifest_for(self, version, code, published_at):
+        m = {"versionName": version, "versionCode": code,
+             "releaseTag": "v" + version, "publishedAt": published_at}
+        p = os.path.join(self.tmp, "mf-%s-%s.json" % (version, published_at))
+        write_json(m, p)
+        return p
+
+    def run_gate(self, appjs=None, manifest=None, expect=None, gradle=None):
+        cmd = [sys.executable, self.GATE]
+        if appjs:
+            cmd += ["--appjs", appjs]
+        if manifest:
+            cmd += ["--manifest", manifest]
+        if expect:
+            cmd += ["--expect-version", expect]
+        if gradle:
+            cmd += ["--gradle", gradle]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        return r.returncode, (r.stdout + r.stderr)
+
+    def test_repo_truth_passes(self):
+        # 真实仓库三方一致（发布完成态：build == appjs == manifest + 时间戳对应）
+        rc, log = self.run_gate()
+        self.assertEqual(rc, 0, log)
+        self.assertIn("三方一致性通过", log)
+
+    def test_v814_incident_replay_rejected(self):
+        # v8.1.3/v8.1.4 事故复现：记录停留 v8.1.2（2026-11-28 旧文案形态）
+        vn, vc = self._gradle_versions()
+        appjs = self._appjs_for("8.1.2", vc - 200, "2026-11-28")
+        rc, log = self.run_gate(appjs=appjs)
+        self.assertEqual(rc, 1, log)
+        self.assertIn("版本混版", log)
+
+    def test_date_manifest_mismatch_rejected(self):
+        # 版本同名同码但记录日期 != 清单 publishedAt 日期（时间戳对应——用户强调项）
+        vn, vc = self._gradle_versions()
+        appjs = self._appjs_for(vn, vc, "2026-11-28")
+        manifest = self._manifest_for(vn, vc, "2026-11-30T04:14:07Z")
+        rc, log = self.run_gate(appjs=appjs, manifest=manifest)
+        self.assertEqual(rc, 1, log)
+        self.assertIn("时间戳与版本记录不对应", log)
+
+    def test_published_state_full_correspondence(self):
+        # 发布完成态：同名同码 + releaseTag + 日期 == publishedAt → 通过
+        vn, vc = self._gradle_versions()
+        appjs = self._appjs_for(vn, vc, "2026-11-30")
+        manifest = self._manifest_for(vn, vc, "2026-11-30T09:00:00Z")
+        rc, log = self.run_gate(appjs=appjs, manifest=manifest)
+        self.assertEqual(rc, 0, log)
+        self.assertIn("时间戳与版本一一对应", log)
+
+    def test_fallback_divergence_rejected(self):
+        # appVer() 浏览器回落值与构建版本分叉（同一死因的预演形态）
+        vn, vc = self._gradle_versions()
+        appjs = self._appjs_for(vn, vc, "2026-11-30")
+        with open(appjs, encoding="utf-8") as f:
+            text = f.read()
+        text = text.replace('return "%s"; }' % vn, 'return "8.1.2"; }', 1)
+        with open(appjs, "w", encoding="utf-8") as f:
+            f.write(text)
+        rc, log = self.run_gate(appjs=appjs)
+        self.assertEqual(rc, 1, log)
+        self.assertIn("回落", log)
+
+    def test_manifest_ahead_of_build_rejected(self):
+        # 清单领先于构建 = 仓库回归（旧构建配新清单）
+        vn, vc = self._gradle_versions()
+        ahead = self._manifest_for("9.9.9", 99900, "2026-11-30T09:00:00Z")
+        rc, log = self.run_gate(manifest=ahead)
+        self.assertEqual(rc, 1, log)
+        self.assertIn("清单领先于构建", log)
+
+    def test_mid_release_state_warns_not_fails(self):
+        # bump → dist 窗口期：build 与 appjs 同步 bump、清单尚待更新 → 警告不拒
+        vn, vc = self._gradle_versions()
+        parts = vn.split(".")
+        next_vn = "%s.%s.%d" % (parts[0], parts[1], int(parts[2]) + 1)
+        gradle = self._gradle_for(next_vn, vc + 100)
+        appjs = self._appjs_for(next_vn, vc + 100, "2026-11-30")
+        older = self._manifest_for(vn, vc, "2026-11-30T04:14:07Z")
+        rc, log = self.run_gate(appjs=appjs, manifest=older, gradle=gradle)
+        self.assertEqual(rc, 0, log)
+        self.assertIn("发布中状态", log)
+
+    def test_expect_version_ready_passes(self):
+        # 发布轮：目标版本就绪（build 与 appjs 均已 bump）→ 通过
+        vn, vc = self._gradle_versions()
+        parts = vn.split(".")
+        next_vn = "%s.%s.%d" % (parts[0], parts[1], int(parts[2]) + 1)
+        gradle = self._gradle_for(next_vn, vc + 100)
+        appjs = self._appjs_for(next_vn, vc + 100, "2026-11-30")
+        rc, log = self.run_gate(appjs=appjs, gradle=gradle, expect=next_vn)
+        self.assertEqual(rc, 0, log)
+        self.assertIn("目标版本 v%s 就绪" % next_vn, log)
+
+    def test_future_date_rejected(self):
+        vn, vc = self._gradle_versions()
+        appjs = self._appjs_for(vn, vc, "2099-01-01")
+        rc, log = self.run_gate(appjs=appjs)
+        self.assertEqual(rc, 1, log)
+        self.assertIn("面向未来", log)
+
+    def test_expect_version_not_ready_rejected(self):
+        vn, vc = self._gradle_versions()
+        rc, log = self.run_gate(expect="9.9.9")
+        self.assertEqual(rc, 1, log)
+        self.assertIn("目标版本", log)
+
+
 class TestWorkflowPurgeVerifyOnIdempotentSkip(unittest.TestCase):
     """run 46269840351 事故回归：幂等路径（gen.skipped=true）不得跳过 CDN purge 与线上核验。
 

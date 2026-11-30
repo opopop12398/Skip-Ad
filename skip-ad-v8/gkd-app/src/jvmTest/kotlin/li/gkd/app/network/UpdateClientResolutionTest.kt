@@ -38,7 +38,7 @@ class UpdateClientResolutionTest {
             """"apkSize":1}"""
 
     private fun releaseApiJson(versionCode: Int) =
-        """{"tag_name":"v9.9.9","name":"release",""" +
+        """{"tag_name":"v9.9.9","name":"release","published_at":"2026-11-30T04:18:28Z",""" +
             """"body":"## 版本信息\n- versionName：9.9.9\nversionCode: $versionCode\n",""" +
             """"assets":[{"name":"adshield-v9.9.9.apk","size":42,""" +
             """"browser_download_url":"https://example.com/adshield-v9.9.9.apk",""" +
@@ -153,6 +153,9 @@ class UpdateClientResolutionTest {
                 )
             assertEquals(88000, result.versionCode)
             assertEquals("8.0.8", result.versionName)
+            // v8.1.5：清单渠道 publishedAt 透传（版本页记录自愈——桥把
+            // publishedAt 交给页面，记录日期来自本版清单时间戳）。
+            assertEquals("2026-11-27T00:00:00Z", result.publishedAt)
             // 全部主源都已被探测（陈旧源不阻断后续源）。
             assertEquals(
                 3,
@@ -327,6 +330,9 @@ class UpdateClientResolutionTest {
         assertEquals("9.9.9", parsed?.versionName)
         assertEquals("1".repeat(64), parsed?.apkSha256)
         assertEquals(42L, parsed?.apkSize)
+        // v8.1.5：发布时间透传（版本页记录自愈）——releases 的 published_at
+        // 必须解析到 NewVersion.publishedAt。
+        assertEquals("2026-11-30T04:18:28Z", parsed?.publishedAt)
         // 正文无「versionCode: N」行（7.x 历史正文）→ 通道不可用。
         assertNull(
             UpdateClient.parseGithubRelease(

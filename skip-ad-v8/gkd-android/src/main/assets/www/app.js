@@ -25,8 +25,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.2"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "88400"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.4"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "88600"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -38,22 +38,75 @@ function mascotImg(size, state, head) {
 $("#brand-logo").innerHTML = mascotImg(30, "on", true);
 
 /* ═══ v8.0.7 版本记录（7.15.14 UI × GKD 内核融合版）═══
- * versionCode 87100：跨 86400 段递增（8.0.4-8.0.6 与旧版 7.15.x 存量都收到更新提示） */
+ * versionCode 87100：跨 86400 段递增（8.0.4-8.0.6 与旧版 7.15.x 存量都收到更新提示）
+ *
+ * v8.1.5 记录同源修复：v8.1.3/v8.1.4 两版发布时本对象未随版本迭代（版本号取
+ * appVer() 实时值、记录却停留 v8.1.2 文案——用户实锤「版本记录明显不对」）。
+ * 本版起两道机械闸：①发布闸 scripts/check-version-record.py（构建版本·
+ * 更新清单·页面记录三方核对，时间戳与版本不对应即拒发布）；②运行时自愈
+ * （检查更新确认「已是最新」时以本版清单重绘记录，见 manifestRecord）。 */
 const CURRENT_RELEASE = {
-  version: "8.1.2",
-  versionCode: 88400,
-  date: "2026-11-28",
-  title: "专项修复版（开屏提示职责收敛 · 反馈入口收敛 · 检查更新修复）",
+  version: "8.1.4",
+  versionCode: 88600,
+  date: "2026-11-30",
+  title: "订阅通道大陆可达性修复 + 日志归并版（Issue 激增治理）",
   features: [
-    "开屏卫士提示彻底移除「反馈」入口：提示弹窗回归单纯职责——提示 + 状态 + 动画 + 消失；不再附加任何按钮/触摸区域/深链跳转，比 v8.1.1 更轻",
-    "意见反馈入口收敛为「我的 → 意见反馈」：底栏恢复四 Tab（首页/帮助/版本/我的），反馈页从我的页进入、可返回；7 类反馈与草稿保存全部保留",
-    "检查更新失败原因分类：DNS 解析失败 / 连接超时 / 响应超时 / 连接被重置 / TLS / HTTP 异常 / 清单解析失败逐类明示（v8.0.7「Connection reset 只显示查询失败」根治）",
-    "检查更新判定与原生链同口径：latestVersionCode 与当前 versionCode 直接比较（版本名仅显示用）；全部源失败时如实提示稍后重试，绝不伪装「已是最新」",
-    "任何旧版本（v7.x / v8.0.x / v8.1.x）检查更新都直取最新正式清单（多源合流取 versionCode 最大者）——不按当前版本找历史清单；v8.1.1 断点续传/多源下载/SHA-256 校验链全保留",
+    "内嵌订阅更新通道大陆可达性修复：12h 窗口跨 7+ 设备订阅更新失败根因（通道分流）——id=667/86 两通道切 gcore 镜像、id=233 保持；存量装机启动自动迁移历史种子通道（用户自定义 updateUrl 永不触碰）",
+    "Issue 数量激增治理：自动引擎日志按设备归并更新到同一 Issue（稳定设备短号关联），不再每次新建；手动上传/意见反馈保持每次新建",
+    "12h 反馈扫描 50 份全量：49 份引擎日志零崩溃；#346 翼支付反馈分析闭环（无代码缺陷，已回复开启指引）",
+    "核心广告跳过行为零改动；签名证书不变；v7.x / v8.0.x / v8.1.x 直接覆盖升级（versionCode 88600）",
   ],
-  summary: "v8.1.2 开屏提示职责收敛 + 反馈入口收敛 + 检查更新失败分类与 versionCode 同口径",
-  notes: "开屏反馈入口移除；我的→意见反馈；清单检查失败分类；isNewer versionCode 同口径；发布流程清单先于打 tag",
+  summary: "v8.1.4 订阅通道大陆可达性修复 + 自动日志 Issue 归并（激增治理）",
+  notes: "订阅通道 gcore 迁移；设备归并更新；零崩溃扫描闭环；版本记录同源修复见 v8.1.5",
 };
+
+/* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
+ * 背景：v8.1.3/v8.1.4 内置 CURRENT_RELEASE 未随版本选代，版本页出现
+ * 「新版本号 + 旧版本文案/日期」混版。自愈链：检查更新确认「已是最新」
+ * 且清单 versionName == 本机版本时，以清单重绘记录（发布日期 publishedAt /
+ * 标题（首个 # 标题行）/ 功能（## 小节，排除发布过程元数据节））——即使
+ * 内置记录意外过期也会自动纠正，不再依赖人工记得改。 */
+function manifestRecord(d) {
+  const lines = String((d && d.notes) || "").split("\n");
+  let title = "";
+  const feats = [];
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (/^#\s+/.test(t) && !/^##/.test(t) && !title) {
+      title = t.replace(/^#\s+/, "")
+        .replace(/^开屏卫士\s*v[\d.]+\s*[·]\s*/, "")
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`>]/g, "").trim();
+    } else if (/^##\s+/.test(t) && feats.length < 5) {
+      const s = t.replace(/^##+\s*/, "")
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`>]/g, "").trim();
+      /* 发布过程元数据节不入版本记录（用户面向的是功能，不是发布核验——
+       * 兼容「五、发布核验」带中文序号前缀的节标题形态） */
+      if (s && s.length >= 2 && !/^(?:[一二三四五六七八九十]+、)?(下载|版本信息|发布核验|SHA-256)/.test(s)) {
+        feats.push(s.length > 60 ? s.slice(0, 58) + "…" : s);
+      }
+    }
+  }
+  const dt = String((d && d.publishedAt) || "").slice(0, 10);
+  return {
+    date: /^\d{4}-\d{2}-\d{2}$/.test(dt) ? dt : "",
+    title: title || "",
+    features: feats,
+  };
+}
+
+/* v8.1.5：版本记录统一渲染（初始内置记录 / 检查更新自愈重绘共用） */
+function renderChangelog(rec) {
+  const r = rec || {};
+  const feats = (r.features && r.features.length) ? r.features : (CURRENT_RELEASE.features || []);
+  $("#changelog").innerHTML =
+    '<div class="log-item"><div class="log-v">v' + esc(appVer())
+    + (r.date ? ' · ' + esc(r.date) : '')
+    + '</div>'
+    + '<div class="log-d"><b>' + esc(r.title || CURRENT_RELEASE.title) + '</b></div>'
+    + feats.map((f, i) =>
+        '<div class="log-d">' + (i + 1) + ". " + esc(f) + '</div>').join("")
+    + '</div>';
+}
 
 /* v7.0.0 新版功能描述（规范：≤5 个标题、带序号；检查更新发现新版本时就地渲染
  * ——v7.15.7 起检查更新在「版本」页）。
@@ -833,14 +886,10 @@ $("#ver-chip").textContent = "v" + appVer();
 
 /* v7.2.0：版本记录按序号 1. 2. 3. 4. 描述功能（用户实锤）——1 个标题 +
  * 序号功能行逐条渲染（features 数组）；样式复用 log-v/log-d，历史版本归档
- * GitHub Releases。 */
-$("#changelog").innerHTML =
-  '<div class="log-item"><div class="log-v">v' + esc(appVer())
-  + ' · ' + esc(CURRENT_RELEASE.date) + '</div>'
-  + '<div class="log-d"><b>' + esc(CURRENT_RELEASE.title) + '</b></div>'
-  + (CURRENT_RELEASE.features || []).map((f, i) =>
-      '<div class="log-d">' + (i + 1) + ". " + esc(f) + '</div>').join("")
-  + '</div>';
+ * GitHub Releases。
+ * v8.1.5：渲染收口到 renderChangelog（内置记录初始渲染 + 检查更新自愈重绘
+ * 共用同一实现——杜绝「版本号一处源、记录另一处源」的分叉形态）。 */
+renderChangelog(CURRENT_RELEASE);
 
 const GH_API = "https://api.github.com/repos/xiaobaiba999/Skip-Ad";
 const UM_RAW = "https://raw.githubusercontent.com/xiaobaiba999/Skip-Ad/main/update/latest.json";
@@ -1068,6 +1117,15 @@ $("#btn-check-update").addEventListener("click", async () => {
   /* v7.0.0：检查更新当场显示新版本 ≤5 条带序号功能描述（就地渲染——
    * 就在点按钮的地方；不只弹版本号） */
   if (isNewer) renderReleaseNotes(d);
+  /* v8.1.5：版本记录自愈——清单就是本机版本（已是最新）时，以本版清单
+   * 重绘版本记录（发布日期/标题/功能全部来自本版清单；内置记录意外过期
+   * 也会在此自动纠正）。清单与本机版本不一致时不动本地记录（本地记录
+   * 描述的是本机已装版本）。 */
+  let healed = null;
+  if (!isNewer && String(d.versionName || "") === appVer()) {
+    healed = manifestRecord(d);
+    if (healed.title || healed.date || healed.features.length) renderChangelog(healed);
+  }
   if (d.apkUrl) {
     dlBtn.textContent = isNewer ? "下载 v" + latest : "重新下载 APK";
     dlBtn.dataset.phase = "download";
@@ -1077,7 +1135,7 @@ $("#btn-check-update").addEventListener("click", async () => {
     note.style.display = "";
     note.textContent = isNewer
       ? "发现新版本 v" + latest + "（功能描述如上，下载后覆盖安装即升级）"
-      : "已是最新版本 · " + CURRENT_RELEASE.title;
+      : "已是最新版本 · " + ((healed && healed.title) || CURRENT_RELEASE.title);
   }
 });
 

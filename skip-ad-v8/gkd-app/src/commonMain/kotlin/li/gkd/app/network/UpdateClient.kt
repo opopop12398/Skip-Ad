@@ -201,6 +201,8 @@ object UpdateClient {
             versionCode = versionCode,
             releaseTag = tag,
             releaseNotes = body.takeIf { it.isNotBlank() },
+            // v8.1.5：发布时间透传（版本页记录自愈——与清单渠道同语义）。
+            publishedAt = root["published_at"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             apkUrl = apkUrl,
             apkSha256 = digest,
             apkSize = size,

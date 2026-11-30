@@ -12,6 +12,12 @@ data class NewVersion(
     val versionCode: Int = 0,
     val releaseTag: String? = null,
     val releaseNotes: String? = null,
+    // v8.1.5：发布时间透传（版本页记录自愈用——检查更新确认「已是最新」时
+    // 以本版清单重绘记录，发布日期来自本字段）。清单渠道读 update/latest.json
+    // 的 publishedAt；GitHub API 渠道读 releases 的 published_at；旧清单/旧
+    // API 无此字段 → 空串（向前向后兼容，ignoreUnknownKeys 反向不适用——
+    // 缺字段取默认值）。
+    val publishedAt: String = "",
     val apkUrl: String = "",
     // v8.0.9：下载镜像链（首源失败按序回退；全部走同一 SHA-256 校验）。
     // 旧清单无此字段 → 空列表（解析默认值，向前向后兼容）。
