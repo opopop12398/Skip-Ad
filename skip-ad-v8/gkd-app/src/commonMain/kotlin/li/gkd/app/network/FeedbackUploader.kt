@@ -1,7 +1,9 @@
 package li.gkd.app.network
 
 import io.ktor.client.plugins.expectSuccess
+import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -35,6 +37,29 @@ object FeedbackUploader {
         data class Success(val url: String, val number: Int) : Result
 
         data class Failure(val message: String, val fallbackUrl: String?) : Result
+    }
+
+    /**
+     * v8.1.4 归并更新结果（自动日志通道专用）：同一设备不再新建 Issue，而是持续
+     * 更新其专属 Issue。[Gone] 表示存量 Issue 已关闭/被删——调用方应转新建。
+     */
+    sealed interface UpdateOutcome {
+        data class Updated(val url: String, val number: Int) : UpdateOutcome
+
+        data class Gone(val reason: String) : UpdateOutcome
+
+        data class Error(val message: String, val fallbackUrl: String?) : UpdateOutcome
+    }
+
+    /** GET 存量 Issue 的解析结果（纯函数 [resolveIssueLookup] 的输出）。 */
+    internal sealed interface IssueLookup {
+        data object Open : IssueLookup
+
+        data object Closed : IssueLookup
+
+        data object Missing : IssueLookup
+
+        data class Invalid(val reason: String) : IssueLookup
     }
 
     /** Decodes the built-in token in memory only; never persisted or logged. */
@@ -84,20 +109,28 @@ object FeedbackUploader {
 
     /**
      * Creates an issue. Transient network errors retry once; HTTP business errors never retry.
-     * A 15 second client-side rate gate protects against accidental duplicate submissions.
+     * A 15 second client-side rate gate protects against accidental duplicate submissions
+     * (skip via [checkRateGate]=false for the machine-driven auto channel, which has its own
+     * 8-hour throttle + content-signature dedupe and never submits twice in one pass).
      */
-    suspend fun createIssue(rawTitle: String, rawBody: String): Result {
+    suspend fun createIssue(
+        rawTitle: String,
+        rawBody: String,
+        checkRateGate: Boolean = true,
+    ): Result {
         val title = maskSensitive(rawTitle).take(128)
         val body = maskSensitive(rawBody).take(24000)
         val token = builtInToken()
         if (token.isEmpty()) {
             return Result.Failure("内置令牌不可用", fallbackUrl(title, body))
         }
-        val now = System.currentTimeMillis()
-        if (now - lastRequestAt < 15_000L) {
-            return Result.Failure("提交过于频繁，请稍候重试", fallbackUrl(title, body))
+        if (checkRateGate) {
+            val now = System.currentTimeMillis()
+            if (now - lastRequestAt < 15_000L) {
+                return Result.Failure("提交过于频繁，请稍候重试", fallbackUrl(title, body))
+            }
+            lastRequestAt = now
         }
-        lastRequestAt = now
         var networkError: Exception? = null
         for (attempt in 1..2) {
             try {
@@ -131,6 +164,129 @@ object FeedbackUploader {
         }
         return Result.Failure("网络异常：${networkError?.displayMessage()}", fallbackUrl(title, body))
     }
+
+    /**
+     * v8.1.4 归并更新：把最新报告写入本设备已有 Issue（PATCH 正文与标题），
+     * 不再新建。GET 先查存量状态——已关闭/被删返回 [UpdateOutcome.Gone] 由调用方
+     * 转新建；开放则 PATCH。自动通道自带 8 小时 + 签名去重门，跳过 15s 频控。
+     */
+    suspend fun updateIssue(
+        number: Int,
+        rawTitle: String,
+        rawBody: String,
+    ): UpdateOutcome {
+        val title = maskSensitive(rawTitle).take(128)
+        val body = maskSensitive(rawBody).take(24000)
+        val token = builtInToken()
+        if (token.isEmpty()) {
+            return UpdateOutcome.Error("内置令牌不可用", fallbackUrl(title, body))
+        }
+        if (number <= 0) {
+            return UpdateOutcome.Gone("Issue 编号无效: $number")
+        }
+        // 1) GET 存量状态（瞬态异常重试一次，与 createIssue 同口径）
+        val lookup =
+            when (val looked = lookupIssue(number, token)) {
+                is LookupNet.Error -> return UpdateOutcome.Error(looked.message, fallbackUrl(title, body))
+                is LookupNet.Result -> looked.lookup
+            }
+        when (lookup) {
+            is IssueLookup.Missing -> return UpdateOutcome.Gone("Issue #$number 不存在或已删除")
+            is IssueLookup.Closed -> return UpdateOutcome.Gone("Issue #$number 已关闭")
+            is IssueLookup.Invalid ->
+                return UpdateOutcome.Error("存量 Issue 状态异常（${lookup.reason}）", fallbackUrl(title, body))
+            IssueLookup.Open -> {}
+        }
+        // 2) PATCH 更新正文与标题
+        var networkError: Exception? = null
+        for (attempt in 1..2) {
+            try {
+                val response =
+                    NetworkClients.client.patch("$IssuesApi/$number") {
+                        header("Accept", "application/vnd.github+json")
+                        header("Authorization", "Bearer $token")
+                        header("User-Agent", "adshield-android")
+                        expectSuccess = false
+                        setBody(json.encodeToString(IssuePayload.serializer(), IssuePayload(title, body)))
+                    }
+                val status = response.status.value
+                val text = response.bodyAsText()
+                if (status in 200..299) {
+                    val data = json.parseToJsonElement(text).jsonObject
+                    val url = data["html_url"]?.jsonPrimitive?.content ?: "$IssuesPage/$number"
+                    return UpdateOutcome.Updated(url, number)
+                }
+                return when (status) {
+                    401 -> UpdateOutcome.Error("内置令牌无效（401）", fallbackUrl(title, body))
+                    403 -> UpdateOutcome.Error("触发限流或权限不足（403）", fallbackUrl(title, body))
+                    404, 410 -> UpdateOutcome.Gone("Issue #$number 更新时不存在（$status）")
+                    422 -> UpdateOutcome.Error("Issue #$number 更新被拒（422）", fallbackUrl(title, body))
+                    else -> UpdateOutcome.Error("GitHub 返回 $status", fallbackUrl(title, body))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                networkError = e
+                if (attempt == 1) delay(600)
+            }
+        }
+        return UpdateOutcome.Error("网络异常：${networkError?.displayMessage()}", fallbackUrl(title, body))
+    }
+
+    /** GET 存量 Issue 的网络封装（区分业务结果与网络失败）。 */
+    private sealed interface LookupNet {
+        data class Result(val lookup: IssueLookup) : LookupNet
+
+        data class Error(val message: String) : LookupNet
+    }
+
+    private suspend fun lookupIssue(
+        number: Int,
+        token: String,
+    ): LookupNet {
+        var networkError: Exception? = null
+        for (attempt in 1..2) {
+            try {
+                val response =
+                    NetworkClients.client.get("$IssuesApi/$number") {
+                        header("Accept", "application/vnd.github+json")
+                        header("Authorization", "Bearer $token")
+                        header("User-Agent", "adshield-android")
+                        expectSuccess = false
+                    }
+                return LookupNet.Result(resolveIssueLookup(response.status.value, response.bodyAsText()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                networkError = e
+                if (attempt == 1) delay(600)
+            }
+        }
+        return LookupNet.Error("网络异常：${networkError?.displayMessage()}")
+    }
+
+    /**
+     * 纯函数：GET 存量 Issue 的状态解析（可单测）。
+     * 200 → 按 state 字段判开放/关闭；404/410 → 不存在；其余 → 异常。
+     */
+    internal fun resolveIssueLookup(status: Int, body: String?): IssueLookup =
+        when {
+            status == 200 -> {
+                val state =
+                    body?.let {
+                        runCatching {
+                            json.parseToJsonElement(it).jsonObject["state"]?.jsonPrimitive?.content
+                        }.getOrNull()
+                    }
+                when (state) {
+                    "open" -> IssueLookup.Open
+                    "closed" -> IssueLookup.Closed
+                    else -> IssueLookup.Invalid("state 字段缺失或异常: $state")
+                }
+            }
+            status == 404 || status == 410 -> IssueLookup.Missing
+            else -> IssueLookup.Invalid("HTTP $status")
+        }
 }
 
 @kotlinx.serialization.Serializable

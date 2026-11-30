@@ -65,6 +65,10 @@ object UserFeedback {
         appendLine("## 环境上下文（自动附加）")
         input.appPackage?.takeIf { it.isNotBlank() }?.let { appendLine("- 相关应用：$it") }
         appendLine("- 开屏卫士版本：v${META.versionName} (${META.versionCode})")
+        // v8.1.4：上传设备号——与该设备的引擎日志 Issue（归并更新通道）交叉关联
+        runCatching { FeedbackLogs.shortUploadDeviceId() }.getOrNull()?.let {
+            appendLine("- 上传设备号：$it（安装内稳定随机标识，用于日志归并关联，非硬件标识）")
+        }
         appendLine("- 订阅来源与版本：${subscriptionSummary()}")
         appendLine("- 最近跳过结果：${lastSkipSnapshot() ?: "本进程暂无跳过记录"}")
         val device = runCatching { currentDeviceInfo() }.getOrNull()

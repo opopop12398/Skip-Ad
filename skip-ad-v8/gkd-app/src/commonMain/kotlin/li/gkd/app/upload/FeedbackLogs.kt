@@ -1,6 +1,7 @@
 package li.gkd.app.upload
 
 import java.security.MessageDigest
+import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -13,29 +14,54 @@ import li.gkd.app.settings.FileSettingsStorage
 import li.gkd.app.storage.appStorage
 import li.gkd.db.Db
 
-/** Shared feedback report building and auto-upload bookkeeping. */
+/**
+ * Shared feedback report building and auto-upload bookkeeping.
+ *
+ * v8.1.4 归并更新（Issue 数量激增治理）：自动日志通道不再每次新建 Issue——
+ * 同一设备（安装内稳定随机设备号）首次上传创建专属 Issue，后续有新内容时
+ * PATCH 更新该 Issue 正文与标题；Issue 被维护者关闭/删除后下一次有新内容才
+ * 重建。手动上传 / 意见反馈通道保持每次新建（每次都是独立的用户诉求）。
+ */
 object FeedbackLogs {
     const val AUTO_UPLOAD_INTERVAL_MS = 8 * 60 * 60 * 1000L
     private const val STATE_FILE = "auto_log_upload.json"
 
     /** 自动上传单次结果（「无新内容」跳过可识别：不 POST、不建空 Issue）。 */
     sealed interface AutoUploadOutcome {
-        data class Uploaded(val url: String, val number: Int) : AutoUploadOutcome
+        /**
+         * @param updated true = 归并更新了本设备既有 Issue；false = 新建了专属 Issue。
+         */
+        data class Uploaded(
+            val url: String,
+            val number: Int,
+            val updated: Boolean = false,
+        ) : AutoUploadOutcome
 
         data class Skipped(val signature: String) : AutoUploadOutcome
 
         data class Failed(val message: String) : AutoUploadOutcome
     }
 
+    /** 归并决策（纯函数 [planAutoUploadAction] 的输出，可单测）。 */
+    internal sealed interface AutoUploadAction {
+        data class UpdateExisting(val number: Int) : AutoUploadAction
+
+        data object CreateNew : AutoUploadAction
+
+        data class GiveUp(val message: String) : AutoUploadAction
+    }
+
     /**
      * v8.0.8：统一 Issue 标题（修复 v8.0.7 自动通道丢失设备信息的问题，对齐 7.15.14）。
-     * 例：`[引擎日志][v8.0.8] Xiaomi 15 Pro（8小时自动）`。
+     * v8.1.4：追加短设备号——维护者可直接在 Issue 列表识别「同一设备的专属 Issue」，
+     * 并与该设备的手动日志 / 意见反馈交叉关联。
+     * 例：`[引擎日志][v8.1.4] Xiaomi 15 Pro（8小时自动 · 设备 a1b2c3d4）`。
      */
     fun issueTitle(channel: String): String {
         val device = runCatching { currentDeviceInfo() }.getOrNull()
         val deviceText =
             if (device != null) "${device.brand} ${device.model}".trim() else "未知设备"
-        return "[引擎日志][v${META.versionName}] $deviceText（$channel）"
+        return "[引擎日志][v${META.versionName}] $deviceText（$channel · 设备 ${shortUploadDeviceId()}）"
     }
 
     private val storage by lazy { FileSettingsStorage(appStorage().store) }
@@ -52,6 +78,31 @@ object FeedbackLogs {
     private fun writeAutoUploadState(state: AutoUploadState) {
         storage.writeAtomically(STATE_FILE, stateJson.encodeToString(AutoUploadState.serializer(), state))
     }
+
+    @Volatile private var cachedUploadId: String? = null
+
+    /**
+     * 上传设备号：安装内稳定的随机 UUID（首次需要时生成并持久化）。
+     * 仅用于同一设备的日志 Issue 归并与反馈关联——不是硬件标识，不含个人信息，
+     * 清除应用数据 / 重装后重新生成（随后续上传另起一条专属 Issue）。
+     * 存储不可用时回退进程内缓存，绝不阻断上传/标题构建。
+     */
+    fun uploadDeviceId(): String {
+        cachedUploadId?.let { return it }
+        val state = runCatching { readAutoUploadState() }.getOrNull() ?: AutoUploadState()
+        state.uploadId?.let {
+            cachedUploadId = it
+            return it
+        }
+        val fresh = UUID.randomUUID().toString()
+        // 持久化失败不阻断上传：回退进程内缓存（本次进程内仍稳定）
+        runCatching { writeAutoUploadState(state.copy(uploadId = fresh)) }
+        cachedUploadId = fresh
+        return fresh
+    }
+
+    /** 标题 / 报告展示用短设备号（UUID 去连字符取前 8 位）。 */
+    fun shortUploadDeviceId(): String = uploadDeviceId().replace("-", "").take(8)
 
     val canAutoUploadNow: Boolean
         get() =
@@ -82,27 +133,89 @@ object FeedbackLogs {
         }.getOrDefault(raw.hashCode().toString())
     }
 
+    /**
+     * 纯函数：自动上传归并决策（无 IO，可单测）。
+     * 有存量 Issue → 更新它；没有 → 新建；更新阶段网络/业务失败 → 放弃本轮
+     * （下个 8 小时窗口自动重试，不误写成功时间戳）。
+     */
+    internal fun planAutoUploadAction(
+        state: AutoUploadState,
+        updateOutcome: FeedbackUploader.UpdateOutcome? = null,
+    ): AutoUploadAction =
+        when (updateOutcome) {
+            is FeedbackUploader.UpdateOutcome.Error -> AutoUploadAction.GiveUp(updateOutcome.message)
+            is FeedbackUploader.UpdateOutcome.Gone -> AutoUploadAction.CreateNew
+            is FeedbackUploader.UpdateOutcome.Updated -> AutoUploadAction.UpdateExisting(updateOutcome.number)
+            null -> {
+                val number = state.issueNumber ?: 0
+                if (number > 0) AutoUploadAction.UpdateExisting(number) else AutoUploadAction.CreateNew
+            }
+        }
+
     /** Best-effort background submission; failures are logged and never rethrown. */
     suspend fun autoUploadOnce(): AutoUploadOutcome {
         val report = build()
         val signature = reportSignature()
-        if (readAutoUploadState().lastSignature == signature) {
+        val state = readAutoUploadState()
+        if (state.lastSignature == signature) {
             LogUtils.i("无新内容,跳过自动上传")
             return AutoUploadOutcome.Skipped(signature)
         }
+        val title = issueTitle("8小时自动")
+        when (val action = planAutoUploadAction(state)) {
+            is AutoUploadAction.UpdateExisting -> {
+                when (val outcome = FeedbackUploader.updateIssue(action.number, title, report)) {
+                    is FeedbackUploader.UpdateOutcome.Updated -> {
+                        // 成功才计时：时间戳/签名/Issue 编号一起持久化
+                        writeAutoUploadState(
+                            state.copy(
+                                at = System.currentTimeMillis(),
+                                lastSignature = signature,
+                                issueNumber = outcome.number,
+                            )
+                        )
+                        LogUtils.i("auto feedback updated: #${outcome.number}")
+                        return AutoUploadOutcome.Uploaded(outcome.url, outcome.number, updated = true)
+                    }
+                    else -> {
+                        when (val next = planAutoUploadAction(state, outcome)) {
+                            is AutoUploadAction.GiveUp -> {
+                                LogUtils.w("auto feedback update failed: ${next.message}")
+                                return AutoUploadOutcome.Failed(next.message)
+                            }
+                            // Gone → 新建专属 Issue（维护者已关闭/删除旧的）
+                            AutoUploadAction.CreateNew -> {
+                                LogUtils.i("归并 Issue 不可用，转新建")
+                            }
+                            is AutoUploadAction.UpdateExisting -> {}
+                        }
+                    }
+                }
+            }
+            AutoUploadAction.CreateNew -> {}
+            is AutoUploadAction.GiveUp -> return AutoUploadOutcome.Failed(action.message)
+        }
+        // 首次上传（或存量 Issue 已不可用）：创建本设备专属 Issue
         val result =
             try {
-                FeedbackUploader.createIssue(issueTitle("8小时自动"), report)
+                // 自动通道跳过 15s 频控：机器驱动 + 8h 节流 + 签名去重已防重复
+                FeedbackUploader.createIssue(title, report, checkRateGate = false)
             } catch (e: Exception) {
                 LogUtils.e("auto feedback upload failed", e)
                 return AutoUploadOutcome.Failed(e.message ?: e.toString())
             }
         return when (result) {
             is FeedbackUploader.Result.Success -> {
-                // 成功才计时：时间戳与 lastSignature 一起持久化
-                writeAutoUploadState(AutoUploadState(System.currentTimeMillis(), signature))
+                // 成功才计时：时间戳与 lastSignature + 专属 Issue 编号一起持久化
+                writeAutoUploadState(
+                    state.copy(
+                        at = System.currentTimeMillis(),
+                        lastSignature = signature,
+                        issueNumber = result.number,
+                    )
+                )
                 LogUtils.i("auto feedback uploaded: #${result.number}")
-                AutoUploadOutcome.Uploaded(result.url, result.number)
+                AutoUploadOutcome.Uploaded(result.url, result.number, updated = false)
             }
             is FeedbackUploader.Result.Failure -> {
                 LogUtils.w("auto feedback upload failed: ${result.message}")
@@ -112,9 +225,11 @@ object FeedbackLogs {
     }
 }
 
-/** auto_log_upload.json 持久化结构：上次成功上传的时间戳 + 报告签名。 */
+/** auto_log_upload.json 持久化结构：上次成功上传的时间戳 + 报告签名 + 设备号 + 专属 Issue 编号。 */
 @Serializable
-private data class AutoUploadState(
+internal data class AutoUploadState(
     val at: Long = 0L,
     val lastSignature: String? = null,
+    val uploadId: String? = null,
+    val issueNumber: Int? = null,
 )

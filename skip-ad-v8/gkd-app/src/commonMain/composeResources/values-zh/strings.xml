@@ -1228,7 +1228,7 @@
     <string name="doc_terms_title">用户协议</string>
     <string name="doc_terms_body">开屏卫士是一个开源工具，仅供学习交流使用，禁止用于商业或非法用途。\n\n应用通过自动点击应用自身在屏幕上展示的「跳过 / 关闭」等按钮（例如开屏广告的跳过按钮）来减少重复操作。规则数据来自三个内置的第三方订阅源，由各自社区维护，不属于本应用；因规则质量造成的误点击由对应订阅维护方与使用者自行承担。\n\n使用本应用即表示同意：应用按「现状」提供，不作任何担保；开发者不对使用本应用及其规则造成的任何直接或间接损失承担责任。\n\n问题反馈请前往项目仓库的 Issues 页面。</string>
     <string name="doc_privacy_title">隐私政策</string>
-    <string name="doc_privacy_body">本地优先：所有规则、触发记录、设置仅存储在本机，没有账号体系，没有云端存储。\n\n无障碍数据：无障碍服务仅在内存中读取屏幕节点用于规则匹配，屏幕内容绝不上传。\n\n网络用途仅限三类：1. 更新内置订阅规则（三个社区订阅源）；2. 检查应用更新（版本清单与 APK 下载）；3. 可选的日志上传反馈（手动或定期自动）。\n\n日志上传：报告文本提交前自动脱敏，手机号、身份证号、邮箱、IP 地址会被打码；上传内容仅包含设备型号、系统版本、应用版本、触发统计与最近触发记录等技术信息。自动上传可在设置中随时关闭。\n\n权限：不申请定位、通讯录、存储权限；通知权限仅用于前台服务状态通知。</string>
+    <string name="doc_privacy_body">本地优先：所有规则、触发记录、设置仅存储在本机，没有账号体系，没有云端存储。\n\n无障碍数据：无障碍服务仅在内存中读取屏幕节点用于规则匹配，屏幕内容绝不上传。\n\n网络用途仅限三类：1. 更新内置订阅规则（三个社区订阅源）；2. 检查应用更新（版本清单与 APK 下载）；3. 可选的日志上传反馈（手动或定期自动）。\n\n日志上传：报告文本提交前自动脱敏，手机号、身份证号、邮箱、IP 地址会被打码；上传内容仅包含设备型号、系统版本、应用版本、触发统计与最近触发记录等技术信息，以及一个安装内稳定的随机设备号（仅用于同一设备日志归并到固定 Issue，非硬件标识，清除数据即重置）。自动上传在仓库中每台设备只维护一条 Issue 持续更新，可在设置中随时关闭。\n\n权限：不申请定位、通讯录、存储权限；通知权限仅用于前台服务状态通知。</string>
     <string name="doc_work_mode_title">自动化模式说明</string>
     <string name="doc_work_mode_body">无障碍模式：标准模式，通过系统无障碍服务读取屏幕并执行点击，所有设备可用，无需额外配置。\n\n自动化模式：需要特权服务（ADB 或 root），通过 UiAutomation 注入事件，速度更快，也能规避部分应用的无障碍检测。建议在了解其原理后再使用。\n\n可在本页面切换模式；若某些应用中无障碍模式失效，可尝试自动化模式。</string>
     <string name="doc_cookie_title">GitHub Cookie 教程</string>
@@ -1239,7 +1239,7 @@
     <string name="doc_background_body">Android 会为省电而激进冻结后台应用，服务被冻结期间规则不会触发，直到你重新打开应用。\n\n建议步骤：1. 为本应用忽略电池优化；2. 在最近任务中锁定任务卡片；3. 保持状态通知开启；4. 若系统提供自启动开关，允许自启动。\n\n保活策略页面会引导你逐项完成设置。</string>
     <string name="upload_feedback">上传日志报告</string>
     <string name="upload_feedback_auto">自动上传</string>
-    <string name="upload_feedback_auto_subtitle">24 小时最多 3 次（每 8 小时检查），提交前自动脱敏；失败不影响跳过功能</string>
+    <string name="upload_feedback_auto_subtitle">24 小时最多 3 次（每 8 小时检查），提交前自动脱敏；同一设备固定一条 Issue 持续更新，不会越建越多；失败不影响跳过功能</string>
     <string name="upload_feedback_manual_subtitle">手动上传一次脱敏诊断报告，帮助改进规则</string>
     <string name="upload_feedback_in_progress">正在上传……</string>
     <string name="upload_feedback_confirm_title">上传日志报告</string>

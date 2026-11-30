@@ -74,6 +74,11 @@ object FeedbackReport {
         appendLine("- 应用: ${META.appName} v${META.versionName} (${META.versionCode}) · 通道 ${META.channel}")
         val device = currentDeviceInfo()
         appendLine("- 设备: ${device.brand} ${device.model} (${device.device}), Android ${device.release} (SDK ${device.sdkInt})")
+        // v8.1.4：安装内稳定随机设备号——维护者据此把同一设备的自动日志（归并更新同一
+        // Issue）、手动日志与意见反馈关联起来；非硬件标识、不含个人信息、清除数据即重置
+        runCatching { FeedbackLogs.shortUploadDeviceId() }.getOrNull()?.let {
+            appendLine("- 上传设备号: $it（安装内稳定随机标识，用于日志归并关联，非硬件标识）")
+        }
         appendLine("- 引擎状态: ${engineStatusText()}")
         Hooks.foregroundAppIdProvider?.invoke()?.let { appendLine("- 上传时前台应用: $it") }
         appendLine("- 进程本次启动: 无障碍事件 ${EngineRuntimeCounters.eventCount()} · 规则扫描 ${EngineRuntimeCounters.scanCount()} · 拦截总数(累计) ${SettingsRepository.actionCount.value}")
