@@ -168,7 +168,7 @@ object FeedbackUploader {
     /**
      * v8.1.4 归并更新：把最新报告写入本设备已有 Issue（PATCH 正文与标题），
      * 不再新建。GET 先查存量状态——已关闭/被删返回 [UpdateOutcome.Gone] 由调用方
-     * 转新建；开放则 PATCH。自动通道自带 8 小时 + 签名去重门，跳过 15s 频控。
+     * 转新建；开放则 PATCH。自动通道自带 72 小时 + 签名去重门，跳过 15s 频控。
      */
     suspend fun updateIssue(
         number: Int,

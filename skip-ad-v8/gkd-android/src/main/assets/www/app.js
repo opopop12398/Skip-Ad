@@ -65,26 +65,47 @@ const CURRENT_RELEASE = {
  * 背景：v8.1.3/v8.1.4 内置 CURRENT_RELEASE 未随版本选代，版本页出现
  * 「新版本号 + 旧版本文案/日期」混版。自愈链：检查更新确认「已是最新」
  * 且清单 versionName == 本机版本时，以清单重绘记录（发布日期 publishedAt /
- * 标题（首个 # 标题行）/ 功能（## 小节，排除发布过程元数据节））——即使
- * 内置记录意外过期也会自动纠正，不再依赖人工记得改。 */
+ * 标题（首个 # 标题行）/ 功能）。即使内置记录意外过期也会自动纠正。
+ * v8.1.6 简约化（用户指令：不要一大串字）：优先取「更新内容」小节下的
+ * 短条目（每条 ≤ 30 字，最多 5 条）；旧格式清单（无该小节）回落节标题。 */
 function manifestRecord(d) {
   const lines = String((d && d.notes) || "").split("\n");
   let title = "";
   const feats = [];
+  let inUpdateSection = false;
+  const clean = (s) => s
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`>]/g, "").trim();
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].trim();
     if (/^#\s+/.test(t) && !/^##/.test(t) && !title) {
       title = t.replace(/^#\s+/, "")
         .replace(/^开屏卫士\s*v[\d.]+\s*[·]\s*/, "")
         .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`>]/g, "").trim();
-    } else if (/^##\s+/.test(t) && feats.length < 5) {
-      const s = t.replace(/^##+\s*/, "")
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`>]/g, "").trim();
+    } else if (/^##+\s+/.test(t)) {
+      const s = clean(t.replace(/^#+\s*/, ""));
+      /* 「更新内容」小节：进入短条目模式（v8.1.6 简约化记录的规范格式） */
+      if (/^(?:[一二三四五六七八九十]+、)?(更新内容|更新记录|功能更新)/.test(s)) {
+        inUpdateSection = true;
+        continue;
+      }
+      inUpdateSection = false;
       /* 发布过程元数据节不入版本记录（用户面向的是功能，不是发布核验——
        * 兼容「五、发布核验」带中文序号前缀的节标题形态） */
-      if (s && s.length >= 2 && !/^(?:[一二三四五六七八九十]+、)?(下载|版本信息|发布核验|SHA-256)/.test(s)) {
+      if (s && s.length >= 2 && feats.length < 5 &&
+          !/^(?:[一二三四五六七八九十]+、)?(下载|版本信息|发布核验|SHA-256)/.test(s)) {
         feats.push(s.length > 60 ? s.slice(0, 58) + "…" : s);
       }
+    } else if (inUpdateSection && feats.length < 5) {
+      /* 短条目行：- / * / ①-⑳ / 1. 形态，每条 ≤ 30 字 */
+      let s = null;
+      const num = t.match(/^(\d{1,2})[.、)）]\s*(.+)$/);
+      if (t.startsWith("- ") || t.startsWith("* ")) s = t.slice(2);
+      else if (num) s = num[2];
+      else if (/^[①-⑳]/.test(t)) s = t.slice(1);
+      if (!s) continue;
+      s = clean(s);
+      if (s.length < 2) continue;
+      feats.push(s.length > 30 ? s.slice(0, 29) + "…" : s);
     }
   }
   const dt = String((d && d.publishedAt) || "").slice(0, 10);
@@ -425,8 +446,17 @@ $("#btn-battery").addEventListener("click", () => {
  * 用户实锤：「保活体验太多描述一大串，优化怎么简单怎么来」——
  * 一行状态 + 只列待处理项（每项一键直达）：
  *  · 全部通过 → 一行绿字「✓ 全部通过，防护稳了」，零列表零描述；
- *  · 有待处理 → 只列待处理项，标签+一个「去设置」按钮，别的什么都不说。 */
+ *  · 有待处理 → 只列待处理项，标签+一个「去设置」按钮，别的什么都不说。
+ * v8.1.6 已处理记忆（用户实锤 #407「所有权限开启了，还是出现自启动啥的」）：
+ *  · 自启动/省电策略等厂商项系统无法自动检测——旧版永远显示「去设置」，
+ *    用户设完了还提示，看起来像设置没生效。
+ *  · 现在点过「去设置」直达即视为已处理（kv 持久化，重启不丢），不再列为
+ *    待处理；全部通过时附「重新体检」小按钮一键复位（想再核对/再直达时用）。 */
 let kaItemsCache = null;
+function kaOemAckMap() {
+  const m = store.get("kaOemAck", {});
+  return (m && typeof m === "object") ? m : {};
+}
 function renderKeepAlive() {
   if (!HAS_BRIDGE) return;
   const card = $("#ka-card");
@@ -439,18 +469,34 @@ function renderKeepAlive() {
   if (!d) {
     try { d = JSON.parse(AndroidApp.keepAliveItems()); kaItemsCache = d; } catch (e) { d = null; }
   }
+  const ack = kaOemAckMap();
   const pend = [];
   if (!running) pend.push({ label: "服务绑定", desc: "点「一键恢复」即可", action: null });
   if (!notif) pend.push({ label: "通知权限", desc: "恢复提醒收不到", action: "notif" });
   if (!batt) pend.push({ label: "电池白名单", desc: "省电策略可能杀服务", action: "battery" });
+  let oemTotal = 0, oemAcked = 0;
   if (d && d.items && d.items.length) {
-    d.items.forEach((it) => pend.push({ label: it.label, desc: "厂商设置，去确认一下", action: "oem:" + it.id, manual: true }));
+    d.items.forEach((it) => {
+      oemTotal++;
+      if (ack[it.id]) { oemAcked++; return; } /* 已处理过：不再列为待处理 */
+      pend.push({ label: it.label, desc: "厂商设置，去确认一下", action: "oem:" + it.id, manual: true });
+    });
   }
   const list = $("#ka-list");
   const chip = $("#ka-chip");
   if (!pend.length) {
-    list.innerHTML = '<div class="ka-ok-line">✓ 全部通过，防护稳了</div>';
+    let ok = '<div class="ka-ok-line">✓ 全部通过，防护稳了</div>';
+    if (oemTotal && oemAcked) {
+      ok += '<div style="margin-top:6px"><button class="link-btn" id="ka-recheck">重新体检</button></div>';
+    }
+    list.innerHTML = ok;
     if (chip) { chip.textContent = "全部通过"; chip.className = "chip ka-chip-ok"; }
+    const rb = document.getElementById("ka-recheck");
+    if (rb) rb.addEventListener("click", () => {
+      store.set("kaOemAck", {});
+      toast("已重置厂商项，重新核对一遍吧");
+      renderKeepAlive();
+    });
   } else {
     if (chip) { chip.textContent = pend.length + " 项可加固"; chip.className = "chip ka-chip-warn"; }
     list.innerHTML = "";
@@ -476,7 +522,13 @@ function renderKeepAlive() {
           if (r.action === "notif") { try { AndroidApp.openNotifSettings(); } catch (e) {} }
           else if (r.action === "battery") { try { AndroidApp.requestBatteryWhitelist(); } catch (e) {} }
           else if (r.action && r.action.indexOf("oem:") === 0) {
-            try { AndroidApp.openKeepAliveTarget(r.action.slice(4)); } catch (e) {}
+            const id = r.action.slice(4);
+            try { AndroidApp.openKeepAliveTarget(id); } catch (e) {}
+            /* 已处理记忆：直达成功即记，完成设置后此项不再提示 */
+            const m = kaOemAckMap();
+            m[id] = Date.now();
+            store.set("kaOemAck", m);
+            toast("已直达设置页：完成设置后此项不再提示");
           }
         });
         row.appendChild(btn);
@@ -810,7 +862,7 @@ function showSplashTip() {
     + '<ul class="tip-list">'
     + '<li>开屏广告<b>露头即点</b>、软件内弹窗/插屏自动关闭——日常零操作。</li>'
     + '<li>把卫士<b>固定在后台</b>（最近任务加锁 + 电池白名单）：后台被清理会导致息屏或切应用回来时第一条广告漏拦（帮助页有指引）。</li>'
-    + '<li>引擎日志每 8 小时自动提交一次（一日 3 次），也可点下方「去上传日志」立即上传。</li>'
+    + '<li>引擎日志每 72 小时自动提交一次（三天一次），也可点下方「去上传日志」立即上传。</li>'
     + '</ul>'
     /* v7.15.7 用户指令：亮字描述——每周根据日志问题至少迭代版本一次 */
     + '<div class="tip-weekly">每周根据日志问题<b>至少迭代版本一次</b>——你的日志直接驱动下一版</div>'

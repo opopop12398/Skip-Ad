@@ -1239,7 +1239,7 @@
     <string name="doc_background_body">Android 会为省电而激进冻结后台应用，服务被冻结期间规则不会触发，直到你重新打开应用。\n\n建议步骤：1. 为本应用忽略电池优化；2. 在最近任务中锁定任务卡片；3. 保持状态通知开启；4. 若系统提供自启动开关，允许自启动。\n\n保活策略页面会引导你逐项完成设置。</string>
     <string name="upload_feedback">上传日志报告</string>
     <string name="upload_feedback_auto">自动上传</string>
-    <string name="upload_feedback_auto_subtitle">24 小时最多 3 次（每 8 小时检查），提交前自动脱敏；同一设备固定一条 Issue 持续更新，不会越建越多；失败不影响跳过功能</string>
+    <string name="upload_feedback_auto_subtitle">每 72 小时自动提交一次（三天一次），提交前自动脱敏；同一设备固定一条 Issue 持续更新，不会越建越多；失败不影响跳过功能</string>
     <string name="upload_feedback_manual_subtitle">手动上传一次脱敏诊断报告，帮助改进规则</string>
     <string name="upload_feedback_in_progress">正在上传……</string>
     <string name="upload_feedback_confirm_title">上传日志报告</string>

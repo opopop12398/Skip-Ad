@@ -7,6 +7,7 @@ import li.gkd.app.data.currentDeviceInfo
 import li.gkd.app.network.FeedbackUploader
 import li.gkd.app.record.EngineSkipOutcomeTracker
 import li.gkd.app.subscription.SubscriptionRepository
+import li.gkd.db.Db
 import li.gkd.db.SubscriptionIds
 
 /**
@@ -45,6 +46,27 @@ object UserFeedback {
     fun lastSkipSnapshot(now: Long = System.currentTimeMillis()): String? =
         EngineSkipOutcomeTracker.lastSkipSnapshot(now)
 
+    /**
+     * v8.1.6：进程内无记录时回落 DB 历史（#384/#397/#420 实锤——「广告没跳过」
+     * 类反馈全部附「本进程暂无跳过记录」，因用户重启 App 后发反馈，进程内计数
+     * 清零，维护者无法区分「引擎从未跳过」与「进程刚重启」）。
+     * DB 也查不到 → 引擎从未执行过点击（比「本进程无」更强的诊断信号）。
+     */
+    private suspend fun dbSkipHistory(now: Long = System.currentTimeMillis()): String {
+        val latest =
+            runCatching { Db.actionLogDao.queryLatest(1L).firstOrNull() }.getOrNull()
+                ?: return "历史无跳过记录（引擎装好后从未执行过点击）"
+        val minutes = (now - latest.ctime) / 60000
+        val ago =
+            when {
+                minutes < 1 -> "刚刚"
+                minutes < 60 -> "${minutes}分钟前"
+                minutes < 60 * 24 -> "${minutes / 60}小时前"
+                else -> "${minutes / (60 * 24)}天前"
+            }
+        return "最近跳过（历史）：${latest.appId} · $ago · 订阅#${latest.subsId}"
+    }
+
     /** Issue 标题：`[意见反馈][v8.1.1] 广告没跳过 · 标题（设备）`。 */
     fun issueTitle(input: Input): String {
         val device =
@@ -70,7 +92,7 @@ object UserFeedback {
             appendLine("- 上传设备号：$it（安装内稳定随机标识，用于日志归并关联，非硬件标识）")
         }
         appendLine("- 订阅来源与版本：${subscriptionSummary()}")
-        appendLine("- 最近跳过结果：${lastSkipSnapshot() ?: "本进程暂无跳过记录"}")
+        appendLine("- 最近跳过结果：${lastSkipSnapshot() ?: dbSkipHistory()}")
         val device = runCatching { currentDeviceInfo() }.getOrNull()
         device?.let {
             appendLine("- 设备：${it.brand} ${it.model}，Android ${it.release} (SDK ${it.sdkInt})")

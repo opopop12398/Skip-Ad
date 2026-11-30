@@ -131,10 +131,10 @@ class FeedbackConsolidationTest {
 
     @Test
     fun issueTitleCarriesDeviceMarkerAndChannel() {
-        val title = FeedbackLogs.issueTitle("8小时自动")
+        val title = FeedbackLogs.issueTitle("72小时自动")
         assertTrue(title.startsWith("[引擎日志][v"), "标题前缀不变: $title")
         assertTrue(
-            title.endsWith("（8小时自动 · 设备 ${FeedbackLogs.shortUploadDeviceId()}）"),
+            title.endsWith("（72小时自动 · 设备 ${FeedbackLogs.shortUploadDeviceId()}）"),
             "标题必须携带通道与设备短号: $title",
         )
         val manual = FeedbackLogs.issueTitle("手动上传")

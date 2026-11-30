@@ -21,9 +21,13 @@ import li.gkd.db.Db
  * 同一设备（安装内稳定随机设备号）首次上传创建专属 Issue，后续有新内容时
  * PATCH 更新该 Issue 正文与标题；Issue 被维护者关闭/删除后下一次有新内容才
  * 重建。手动上传 / 意见反馈通道保持每次新建（每次都是独立的用户诉求）。
+ *
+ * v8.1.6 频率降噪（用户指令「24小时3次自动提交取消，72小时自动提交一次」）：
+ * 自动间隔 8 小时 → 72 小时（旧形态 12h 窗口实测 149 份 Issue 中绝大多数为
+ * 8 小时自动引擎日志）。配合 v8.1.4 归并更新，自动通道 Issue 增量双闸压制。
  */
 object FeedbackLogs {
-    const val AUTO_UPLOAD_INTERVAL_MS = 8 * 60 * 60 * 1000L
+    const val AUTO_UPLOAD_INTERVAL_MS = 72 * 60 * 60 * 1000L
     private const val STATE_FILE = "auto_log_upload.json"
 
     /** 自动上传单次结果（「无新内容」跳过可识别：不 POST、不建空 Issue）。 */
@@ -55,7 +59,7 @@ object FeedbackLogs {
      * v8.0.8：统一 Issue 标题（修复 v8.0.7 自动通道丢失设备信息的问题，对齐 7.15.14）。
      * v8.1.4：追加短设备号——维护者可直接在 Issue 列表识别「同一设备的专属 Issue」，
      * 并与该设备的手动日志 / 意见反馈交叉关联。
-     * 例：`[引擎日志][v8.1.4] Xiaomi 15 Pro（8小时自动 · 设备 a1b2c3d4）`。
+     * 例：`[引擎日志][v8.1.4] Xiaomi 15 Pro（72小时自动 · 设备 a1b2c3d4）`。
      */
     fun issueTitle(channel: String): String {
         val device = runCatching { currentDeviceInfo() }.getOrNull()
@@ -113,7 +117,7 @@ object FeedbackLogs {
      * v8.0.8：统一完整报告（与手动上传同一构建器同一口径）。
      * 内容：基本环境/最新触发记录/详细执行记录/异常与失败/统计摘要/日志说明 六节。
      */
-    suspend fun build(): String = FeedbackReport.build("8小时自动")
+    suspend fun build(): String = FeedbackReport.build("72小时自动")
 
     /**
      * 报告内容签名（稳定哈希）：触发总数:最新动作时间:详细日志条数:最新详细时间。
@@ -136,7 +140,7 @@ object FeedbackLogs {
     /**
      * 纯函数：自动上传归并决策（无 IO，可单测）。
      * 有存量 Issue → 更新它；没有 → 新建；更新阶段网络/业务失败 → 放弃本轮
-     * （下个 8 小时窗口自动重试，不误写成功时间戳）。
+     * （下个 72 小时窗口自动重试，不误写成功时间戳）。
      */
     internal fun planAutoUploadAction(
         state: AutoUploadState,
@@ -161,7 +165,7 @@ object FeedbackLogs {
             LogUtils.i("无新内容,跳过自动上传")
             return AutoUploadOutcome.Skipped(signature)
         }
-        val title = issueTitle("8小时自动")
+        val title = issueTitle("72小时自动")
         when (val action = planAutoUploadAction(state)) {
             is AutoUploadAction.UpdateExisting -> {
                 when (val outcome = FeedbackUploader.updateIssue(action.number, title, report)) {
@@ -198,7 +202,7 @@ object FeedbackLogs {
         // 首次上传（或存量 Issue 已不可用）：创建本设备专属 Issue
         val result =
             try {
-                // 自动通道跳过 15s 频控：机器驱动 + 8h 节流 + 签名去重已防重复
+                // 自动通道跳过 15s 频控：机器驱动 + 72h 节流 + 签名去重已防重复
                 FeedbackUploader.createIssue(title, report, checkRateGate = false)
             } catch (e: Exception) {
                 LogUtils.e("auto feedback upload failed", e)

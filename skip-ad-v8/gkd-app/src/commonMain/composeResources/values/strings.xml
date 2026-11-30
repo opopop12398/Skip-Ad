@@ -1246,7 +1246,7 @@
     <string name="doc_background_body">Android aggressively freezes background apps to save battery. When the service is frozen, rules stop triggering until you reopen the app.\n\nRecommended steps: 1. Ignore battery optimization for this app. 2. Lock the task card in recents. 3. Keep the status notification enabled. 4. Allow auto-start in system settings if available.\n\nThe keep-alive page guides you through each step.</string>
     <string name="upload_feedback">Upload log report</string>
     <string name="upload_feedback_auto">Auto upload</string>
-    <string name="upload_feedback_auto_subtitle">At most 3 times per 24 hours, sanitized before submission; each device keeps updating one fixed issue instead of piling up new ones; failure never affects skipping</string>
+    <string name="upload_feedback_auto_subtitle">Automatically submitted once every 72 hours (once in three days), sanitized before submission; each device keeps updating one fixed issue instead of piling up new ones; failure never affects skipping</string>
     <string name="upload_feedback_manual_subtitle">Manually submit one sanitized diagnostic report to help improve rules</string>
     <string name="upload_feedback_in_progress">Uploading…</string>
     <string name="upload_feedback_confirm_title">Upload log report</string>
