@@ -1,0 +1,21 @@
+name: 意见反馈
+description: 功能建议 / 体验反馈（非故障类）
+body:
+  - type: dropdown
+    id: feedback-type
+    attributes:
+      label: 反馈类型
+      options:
+        - 功能建议
+        - 体验反馈
+        - 订阅规则建议
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: content
+    attributes:
+      label: 反馈内容
+      description: 想要什么 / 哪里体验不好 / 期望的样子
+    validations:
+      required: true

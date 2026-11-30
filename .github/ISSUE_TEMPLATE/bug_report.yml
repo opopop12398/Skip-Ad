@@ -1,0 +1,57 @@
+name: 问题报告
+description: 跳过失败 / 误触 / 崩溃 / 下载更新失败 / 日志口径问题
+body:
+  - type: dropdown
+    id: problem-type
+    attributes:
+      label: 问题类型
+      options:
+        - 跳过失败（广告没跳过）
+        - 误触（跳过了不该跳的）
+        - 崩溃 / 闪退
+        - 下载更新失败
+        - 日志口径问题
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: target-app
+    attributes:
+      label: 目标应用
+      description: 应用名称或包名（如 喜马拉雅 / com.ximalaya.ting.android）
+      placeholder: 例：喜马拉雅
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: 开屏卫士版本
+      placeholder: 例：8.1.9
+    validations:
+      required: true
+  - type: input
+    id: android-version
+    attributes:
+      label: 安卓版本
+      placeholder: 例：Android 14
+    validations:
+      required: false
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 什么操作 → 看到什么现象 → 期望什么结果
+      placeholder: |
+        1. 打开 xx 应用
+        2. 开屏广告出现
+        3. 广告没被跳过（期望自动跳过）
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志（可选）
+      description: 可先在 设置 → 关于 → 上传日志报告 生成机器报告，再把链接或关键日志粘贴到此处
+      render: text
+    validations:
+      required: false
