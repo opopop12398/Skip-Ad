@@ -289,21 +289,62 @@ class UpdateClientResolutionTest {
     @Test
     fun earlyExitKeepsFastPathOnDiscovery() = runBlocking {
         // 发现更新立即返回：剩余源零请求（快路径语义与 8.0.x 一致）。
+        // v8.1.9 @tag 链前置：tag 链先行探测（/tag-never 计 1 次），命中
+        // 「无更新」后才轮到 @main 链——@main 首源发现更新后，@main 剩余源
+        // 与 API 链零请求。
         val s = LocalServer()
         s.json("/update", manifestJson("8.0.9", 88100, "https://example.com/u.apk"))
         s.json("/never", manifestJson("8.0.8", 88000, "https://example.com/n.apk"))
+        s.json("/tag-never", manifestJson("8.0.8", 88000, "https://example.com/tn.apk"))
         s.start()
         try {
             val result =
                 UpdateResolution.resolveLatest(
                     currentVersionCode = 88000,
                     mainChannels = listOf(s.channel("/update"), s.channel("/never")),
-                    tagChannels = listOf(s.channel("/never")),
+                    tagChannels = listOf(s.channel("/tag-never")),
                     apiChannels = listOf(s.channel("/never")),
                     fetch = { UpdateClient.fetchChannel(it) },
                 )
             assertEquals(88100, result.versionCode)
             assertEquals(0, s.counter.count("/never"), "发现更新后不得再探测剩余通道")
+            assertEquals(1, s.counter.count("/tag-never"), "@tag 链前置先行探测恰一次")
+        } finally {
+            s.stop()
+        }
+    }
+
+    /**
+     * v8.1.9 事故复现（2026-11-30 错签分发事故——「重新下载更新还是这个问题」）：
+     *
+     * jsDelivr @main 解析层缓存超长且 purge 无效：首发错签期（09:45-10:20）
+     * 的毒清单（versionCode 89000、SHA=错签 APK）被 cdn 域回放给全体用户，
+     * 快路径 89000 > 88900 立即胜出锁定，用户反复下载错签字节反复安装
+     * 失败 -7，@tag/API 链永不探测——用户侧无法自救。
+     *
+     * @tag 前置后：v8.1.8 tag 清单（发布时冻结、不可变、官方签名 SHA）
+     * 先行胜出，毒 @main 清单根本不会被采纳。
+     */
+    @Test
+    fun tagFirstChainImmuneToPoisonedMainCache() = runBlocking {
+        val s = LocalServer()
+        // 毒清单：同 versionCode 但指向错签 APK（apkUrl 区分毒/正确）。
+        s.json("/main-poisoned", manifestJson("8.1.8", 89000, "https://example.com/poisoned.apk"))
+        // @tag 清单：同版本号，指向官方重建 APK。
+        s.json("/tag-v8.1.8", manifestJson("8.1.8", 89000, "https://example.com/correct.apk"))
+        s.start()
+        try {
+            val result =
+                UpdateResolution.resolveLatest(
+                    currentVersionCode = 88900,
+                    mainChannels = listOf(s.channel("/main-poisoned")),
+                    tagChannels = listOf(s.channel("/tag-v8.1.8")),
+                    apiChannels = emptyList(),
+                    fetch = { UpdateClient.fetchChannel(it) },
+                )
+            assertEquals(89000, result.versionCode)
+            assertEquals("https://example.com/correct.apk", result.apkUrl, "必须采纳 @tag 不可变键清单，绝不被毒 @main 清单锁定")
+            assertEquals(0, s.counter.count("/main-poisoned"), "@tag 先行命中后不得再探测 @main 毒缓存")
         } finally {
             s.stop()
         }
@@ -382,7 +423,12 @@ class UpdateClientResolutionTest {
             )
             assertContentEquals(bytes, file.readBytes())
             assertEquals(1f, progress)
-            assertEquals(listOf("Update download source failed: ${s.base}/gone"), logged)
+            // v8.1.7 起下载器日志脱敏：只记域名标识（label），绝不落完整 URL
+            // （path/query 可能携带令牌）。断言与脱敏语义对齐。
+            assertEquals(
+                listOf("Update download source failed: ${s.base.substringAfter("//")}"),
+                logged,
+            )
         } finally {
             s.stop()
             dir.deleteRecursively()

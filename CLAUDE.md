@@ -122,6 +122,18 @@ python3 scripts/update_manifest.py --release-json /tmp/rel.json \
 
 purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引用 12h TTL 期间镜像仍发旧字节。防护依赖：①主源 raw/GitHub Release 恒新鲜 ②ghfast/gh-proxy 代理 Release 资产恒新鲜 ③客户端 SHA-256 完整性闸拒绝陈旧字节自动换道。验证镜像新鲜度时用总字节数判别新旧。
 
+### 5.5 分发一致性铁律（v8.1.9 事故归档：用户实锤「我现在重新下载更新还是这个问题」——安装失败 -7 复发）
+
+**事故全链（2026-11-30）**：v8.1.8 首发错签 APK 上传 Release 后又被同名替换为官方重建版——主源（Release/ghfast/gh-proxy）立即新鲜，但 jsDelivr `@main` **解析层缓存**（分支引用→commit 映射，gcore 实测 31h+ 未刷新、purge 返回 success 但各域仍回放旧字节）把「首发时刻的毒清单（SHA=错签 APK）+ 错签字节」锁定回放：客户端快路径（versionCode 89000 > 88900 即返回）采纳毒清单 → 下载同域缓存的错签字节 → SHA 与毒清单自洽（完整性闸对「同代缓存」天然失效）→ 安装失败 -7 → 用户反复重新下载反复失败，@tag/API 链永不探测。**教训：完整性闸防不了「清单与字节同为陈旧」的同代缓存锁定；CDN 对「已发布字节的原地替换」不设防。**
+
+**铁律**：
+1. **禁止同名替换已发布字节**：Release asset / dist 同名 APK 一经发布（用户已可下载）绝不再 replace——错了就**抬 versionCode 发新版**（新文件名 = 全网全新缓存键，天然免疫）。`scripts/update_manifest.py` 的同名同码闸就是这条的服务端影子。
+2. **清单镜像与 APK 镜像一律 `@tag` 锁定 URL**（`gh/user/repo@vX.Y.Z/...`）：tag 指向固定 commit，无分支解析缓存、恒新鲜。**禁用 `@main` 形式**做分发镜像（解析层缓存不可控且 purge 无效）。保留域：gcore/cdn（jsDelivr 双域实测可用）+ ghfast/gh-proxy（代理 Release 恒新鲜）；testingcf 因仓库 git pack 49.66MiB 贴近 jsDelivr 50MB 上限对新路径返回 "Package size exceeded"——**不得列入镜像**。
+3. **客户端探测序 @tag 前置**（v8.1.9 起，`UpdateResolution.resolveLatest`）：「发现更新」的结论必须出自不可变键（@tag）——@main 链降为兜底（其缓存脏至多重复「无更新」结论，无法伪造/掩盖更新）。配套测试 `tagFirstChainImmuneToPoisonedMainCache`。
+4. **发布步长连续**：相邻正式版本不得跳过 `candidateTags` 覆盖步长（下一 patch+1、下两 minor 档），否则 @tag 前置链探测不到、只能靠 @main/API 兜底。
+5. **发布后六通道抽检**（发清单后立即）：主源 + 全部镜像逐一下载验 SHA-256/签名/大小，任一通道 ≠ 清单值即事故，按第 1 条处置（抬码发新版，绝不 replace）。
+6. **jsDelivr 50MB 红线**：git pack 49.66MiB 贴线——**禁止再向仓库添加大文件**（dist 只保留测试基线 + 近 3 版 APK；v8.1.9 起清理至 8 个）。
+
 ## 六、发布纪律（每轮版本迭代固定流程）
 
 1. **三轮提交**：`fix(...)`（功能修复，不含版本号）→ `release(v8): X.Y.Z`（bump 版本 + app.js CURRENT_RELEASE）→ `dist + manifest + README/CHANGELOG`；发布事故修复追加 `fix(dist): …`。

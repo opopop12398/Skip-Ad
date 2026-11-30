@@ -42,10 +42,8 @@ internal sealed interface UpdateChannel {
  * 88000，全体用户被判「已是最新」。7.15.x 时代的 `UpdateManifest.java` 多源合流架构（取 versionCode 最大者 + @tag 不可变键探测 +
  * GitHub API 兜底）在 v8.0.x 重写时丢失——本轮恢复并传承：
  *
- * - @main 链：按序探测；首个返回 versionCode > 当前的源【立即返回】（快路径）； 任何单源返回 versionCode <= 当前都【绝不】单独构成「已是最新」结论。
- * - @tag 探测链：仅当 @main 全链未发现更新时按序探测下一版本候选 tag 的 jsDelivr
- *
- *     @tag 清单——tag 指向固定 commit、无源站分支缓存，发布即新鲜（发布流程保证 清单先于打 tag 提交，tag 树自含本版清单）。
+ * - @tag 探测链（v8.1.9 前置，不可变键优先）：tag 指向固定 commit、无源站分支缓存，发布即新鲜（发布流程保证 清单先于打 tag 提交，tag 树自含本版清单）。任何「发现更新」的结论优先出自本链——@main 缓存再脏也无法伪造或掩盖更新。
+ * - @main 链（v8.1.9 降为兜底）：按序探测；首个返回 versionCode > 当前的源【立即返回】（快路径）； 任何单源返回 versionCode <= 当前都【绝不】单独构成「已是最新」结论。
  * - GitHub Releases API 兜底：匿名 /releases/latest（versionCode 自 Release 正文 「versionCode: N」行提取——显式抬码后
  *   tag 公式不可用）。
  * - 全部通道失败 → 抛出最后一次失败（UI 显示检查失败，绝不伪装「已是最新」）。
@@ -78,7 +76,17 @@ internal object UpdateResolution {
     ): NewVersion {
         var best: NewVersion? = null
         var lastError: Exception? = null
-        for (phase in listOf(mainChannels, tagChannels, apiChannels)) {
+        // v8.1.9 @tag 不可变链前置（2026-11-30 错签分发事故结构性修复）：
+        // 此前 @main 链先行——jsDelivr 各域对 @main 的「分支引用→commit」解析层
+        // 缓存超长且 purge 无效（gcore 实测 31h+ 未刷新），发布后替换同名资产
+        // 会让 @main 链给全体用户回放「事故时刻的旧清单+旧字节」，快路径
+        // （versionCode > 当前即返回）立即锁定毒清单，@tag/API 链永不探测。
+        // @tag URL 指向固定 commit（发布流程保证 tag 树自含本版清单），
+        // jsDelivr 对 @tag 无分支解析缓存、恒新鲜——前置后「发现更新」的
+        // 结论永远来自不可变键，@main 缓存再脏也无法伪造/掩盖更新。
+        // @tag 全 404（无更新或步长外跳版）才轮到 @main 链（此时其缓存脏
+        // 也至多重复「无更新」结论，无害）与 GitHub API 兜底。
+        for (phase in listOf(tagChannels, mainChannels, apiChannels)) {
             for (channel in phase) {
                 try {
                     val manifest = fetch(channel)
