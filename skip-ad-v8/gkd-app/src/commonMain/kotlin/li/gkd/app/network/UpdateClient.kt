@@ -287,6 +287,12 @@ object UpdateClient {
      * 返回校验通过（大小 + SHA-256）并已原子落位的文件；富进度含
      * 速度/已下载/当前源/切换中/校验中状态；取消保留断点，重试从断点继续。
      *
+     * v8.1.7 缺口修复（用户实锤「之前优化过可能现在又忘了」）：
+     * ①调用方此前漏传 routeCache（缺省 null）——6h 最快线路缓存在生产从未生效，
+     * invalidate() 亦为空操作；②换线完成后缓存仍指向探测胜者——停滞/慢速换道后
+     * 该线路已不可信。现下载器经 onRouteCompleted 回报「实际完成线路 + 实测吞吐」，
+     * 此处原位回写缓存（回写失败不影响下载结果）。
+     *
      * @param routeCache 最近成功线路缓存（null = 只探测排序不缓存——独立 JVM 测试用）
      */
     suspend fun downloadResumable(
@@ -319,6 +325,21 @@ object UpdateClient {
             progress = progress,
             logFailure = { operation, e -> logNetworkFailure(operation, e) },
             logEvent = { LogUtils.i(it) },
+            // v8.1.7：实际完成线路 + 实测吞吐回写最快线路缓存——
+            // 换道完成后缓存改指向真正跑通的线路（探测胜者停滞时旧缓存已不可信）。
+            onRouteCompleted = { url, kbps ->
+                if (routeCache != null) {
+                    routeCache.write(
+                        RouteCacheEntry(
+                            url = url,
+                            throughputKbps = kbps,
+                            latencyMs = 0,
+                            measuredAt = System.currentTimeMillis(),
+                        ),
+                    )
+                    LogUtils.i("download_route_remembered: ${UpdateDownloader.label(url)} ($kbps KB/s)")
+                }
+            },
         )
     }
 }

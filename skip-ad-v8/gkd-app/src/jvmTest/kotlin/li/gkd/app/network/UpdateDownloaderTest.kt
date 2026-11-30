@@ -575,4 +575,186 @@ class UpdateDownloaderTest {
         )
         assertContains(DownloadFailures.classify(IllegalStateException("x")), "网络异常")
     }
+
+    // ── v8.1.7 慢速道：慢而未停滞（30s 窗口 < 64KB/s）→ 主动换道 + 断点续传 ──
+    // 场景：slow.host 每 16KB chunk +500ms（≈32KB/s——高于停滞闸 4.3KB/s、
+    // 低于慢速道 64KB/s）；fast.host 正常。用户指令「测试通道速度，自动切换
+    // 最优的通道」的主场景。
+    @Test
+    fun slowButNotStallingSwitchesToNextRoute() = runBlocking {
+        val bytes = ByteArray(2_000_000) { (it % 251).toByte() }
+        val dir = tempDir()
+        val clock = Clock()
+        try {
+            val target = dir.resolve("app.apk")
+            val src =
+                FakeSource(
+                    mapOf(
+                        "https://slow.host/x.apk" to Script(bytes, chunkDelayMs = 500),
+                        "https://fast.host/x.apk" to Script(bytes),
+                    ),
+                    clock,
+                )
+            val file =
+                UpdateDownloader.download(
+                    src,
+                    listOf("https://slow.host/x.apk", "https://fast.host/x.apk"),
+                    target,
+                    "f:1", sha(bytes), bytes.size.toLong(),
+                    {}, { _, _ -> },
+                    clock = { clock.now },
+                )
+            assertTrue(file.readBytes().contentEquals(bytes))
+            // 慢速换道发生：fast.host 被请求过
+            assertTrue(src.requests.any { it.first == "https://fast.host/x.apk" }, "慢而未停滞后必须换道")
+            // 且从 slow.host 的断点续传（第 61 chunk 触发 30s 窗口 → 前沿 61×16KB = 999,424B）
+            assertTrue(
+                src.requests.any { it.first == "https://fast.host/x.apk" && it.second == 999_424L },
+                "换道后从断点 Range 续传（不重下已完成字节）",
+            )
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    // ── v8.1.7 慢速道末道豁免：唯一线路慢而未停滞 → 不换道（无处可换），慢而完成 ──
+    @Test
+    fun lastRouteSlowStillCompletes() = runBlocking {
+        val bytes = ByteArray(2_000_000) { (it % 251).toByte() }
+        val dir = tempDir()
+        val clock = Clock()
+        try {
+            val target = dir.resolve("app.apk")
+            val src =
+                FakeSource(
+                    mapOf("https://slow.host/x.apk" to Script(bytes, chunkDelayMs = 500)),
+                    clock,
+                )
+            val file =
+                UpdateDownloader.download(
+                    src, listOf("https://slow.host/x.apk"), target,
+                    "f:1", sha(bytes), bytes.size.toLong(),
+                    {}, { _, _ -> },
+                    clock = { clock.now },
+                )
+            assertTrue(file.readBytes().contentEquals(bytes), "末道豁免：唯一慢线路慢而完成，绝不因慢速道断下载")
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    // ── v8.1.7 慢速换道预算：全网都慢时至多换 2 次，第 3 条线路豁免慢而完成 ──
+    @Test
+    fun slowSwitchBudgetExhaustedThenCompletes() = runBlocking {
+        val bytes = ByteArray(2_000_000) { (it % 251).toByte() }
+        val dir = tempDir()
+        val clock = Clock()
+        try {
+            val target = dir.resolve("app.apk")
+            val src =
+                FakeSource(
+                    mapOf(
+                        "https://slow1.host/x.apk" to Script(bytes, chunkDelayMs = 500),
+                        "https://slow2.host/x.apk" to Script(bytes, chunkDelayMs = 500),
+                        "https://slow3.host/x.apk" to Script(bytes, chunkDelayMs = 500),
+                    ),
+                    clock,
+                )
+            val file =
+                UpdateDownloader.download(
+                    src,
+                    listOf(
+                        "https://slow1.host/x.apk",
+                        "https://slow2.host/x.apk",
+                        "https://slow3.host/x.apk",
+                    ),
+                    target,
+                    "f:1", sha(bytes), bytes.size.toLong(),
+                    {}, { _, _ -> },
+                    clock = { clock.now },
+                )
+            assertTrue(file.readBytes().contentEquals(bytes), "预算耗尽后末道豁免，慢而完成且字节正确")
+            // 三条线路都被用过（前两条慢速换道、第三条完成）
+            assertEquals(3, src.requests.map { it.first }.distinct().size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    // ── v8.1.7 onRouteCompleted：回报「实际完成线路 + 实测吞吐」──
+    // 场景：首选线路连接重置 → 第二线路完成。回调必须指向第二条（换道后
+    // 探测胜者已不可信——缓存要记住真正跑通的线路）。
+    @Test
+    fun onRouteCompletedReportsActualRoute() = runBlocking {
+        val bytes = ByteArray(200_000) { (it % 251).toByte() }
+        val dir = tempDir()
+        try {
+            val target = dir.resolve("app.apk")
+            val src =
+                FakeSource(
+                    mapOf(
+                        "https://a.host/x.apk" to
+                            Script(bytes, throwAtChunk = 1, ex = SocketException("Connection reset")),
+                        "https://b.host/x.apk" to Script(bytes, etag = "\"b-etag\""),
+                    ),
+                )
+            var completedUrl: String? = null
+            var completedKbps = -1L
+            UpdateDownloader.download(
+                src, listOf("https://a.host/x.apk", "https://b.host/x.apk"), target,
+                "f:1", sha(bytes), bytes.size.toLong(),
+                {}, { _, _ -> },
+                onRouteCompleted = { url, kbps ->
+                    completedUrl = url
+                    completedKbps = kbps
+                },
+            )
+            assertEquals("https://b.host/x.apk", completedUrl, "回调指向实际完成线路（非首选失败线路）")
+            assertTrue(completedKbps > 0, "实测吞吐为正（KB/s）")
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    // ── v8.1.7 onRouteCompleted 回调异常不影响下载结果（缓存写失败绝不冒充下载失败）──
+    @Test
+    fun onRouteCompletedFailureDoesNotFailDownload() = runBlocking {
+        val bytes = ByteArray(80_000) { (it % 251).toByte() }
+        val dir = tempDir()
+        try {
+            val target = dir.resolve("app.apk")
+            val src = FakeSource(mapOf("https://a.host/x.apk" to Script(bytes)))
+            val file =
+                UpdateDownloader.download(
+                    src, listOf("https://a.host/x.apk"), target,
+                    "f:1", sha(bytes), bytes.size.toLong(),
+                    {}, { _, _ -> },
+                    onRouteCompleted = { _, _ -> throw IllegalStateException("cache write boom") },
+                )
+            assertTrue(file.readBytes().contentEquals(bytes), "回调抛异常时下载仍成功")
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    // ── v8.1.7 分类器：下载器自有异常不再落入兜底「网络异常（类名）」──
+    @Test
+    fun failureClassifierOwnExceptionLabels() {
+        assertContains(
+            DownloadFailures.classify(DownloadSlowException(30_000, 900_000)),
+            "已自动切换更优线路",
+        )
+        assertContains(
+            DownloadFailures.classify(DownloadStallException(15_000, 10_000)),
+            "已切换下载源",
+        )
+        assertContains(
+            DownloadFailures.classify(DownloadIntegrityException("SHA-256 校验失败（期望 aa…）")),
+            "SHA-256 校验失败",
+        )
+        assertContains(
+            DownloadFailures.classify(DownloadHttpStatusException(503)),
+            "HTTP 503",
+        )
+    }
 }

@@ -19,6 +19,31 @@ import kotlinx.serialization.json.Json
 /** 下载源返回异常 HTTP 状态（4xx/5xx）——独立类型便于日志摘要（HTTP N）与 UI 分类。 */
 class DownloadHttpStatusException(val code: Int) : IOException("HTTP $code（下载源返回异常状态）")
 
+/** 下载速度长期低于阈值的主动中止（「长时间没有进度」的治理）。 */
+class DownloadStallException(
+    val windowMs: Long,
+    val receivedInWindow: Long,
+) : IOException("下载速度过慢（${windowMs / 1000}s 内仅 ${receivedInWindow / 1024}KB），已切换下载源") {
+    override val message: String
+        get() = super.message ?: ""
+}
+
+/**
+ * v8.1.7 慢而未停滞的主动换道（用户指令「测试通道速度，自动切换最优的通道」）。
+ *
+ * 停滞闸（15s < 64KB ≈ 4.3KB/s）只能治理「几乎不动」的连接；20–60KB/s 的
+ * 「慢而未停滞」线路会拖完全程（3.7MB 要 1–3 分钟）而不触发任何治理——
+ * 这正是用户感知「测速优化没生效」的主场景。慢速道：30s 窗口均值低于
+ * 64KB/s 且仍有更优候选时主动换道（断点不丢，下一线路 Range 续传）。
+ */
+class DownloadSlowException(
+    val windowMs: Long,
+    val receivedInWindow: Long,
+) : IOException("下载速度不理想（${windowMs / 1000}s 仅 ${receivedInWindow / 1024}KB，已自动切换更优线路）") {
+    override val message: String
+        get() = super.message ?: ""
+}
+
 /**
  * v8.1.1 下载失败分类（7.7：不再把所有异常统一显示成「下载失败」）。
  *
@@ -40,6 +65,13 @@ object DownloadFailures {
     private fun labelFor(t: Throwable): String? {
         val msg = t.message.orEmpty()
         return when {
+            // v8.1.7：本下载器自有异常优先按类型给出既定中文文案——
+            // 此前这些异常一律落入兜底「网络异常（DownloadStallException）」，
+            // UI 换线原因/失败弹窗无法向用户解释发生了什么。
+            t is DownloadSlowException -> msg
+            t is DownloadStallException -> msg
+            t is DownloadIntegrityException -> msg
+            t is DownloadHttpStatusException -> "下载源返回异常（HTTP ${t.code}）"
             t is java.net.UnknownHostException -> "DNS 解析失败（当前网络无法解析下载源域名）"
             t is java.net.ConnectException -> "连接失败（下载源拒绝连接）"
             t is java.net.SocketTimeoutException -> "连接/读取超时（网络链路不通或响应过慢）"
@@ -122,15 +154,6 @@ class KtorDownloadSource(private val client: HttpClient) : DownloadSource {
 internal fun parseRangeTotal(header: String): Long? =
     header.trim().substringAfterLast('/').toLongOrNull()?.takeIf { it > 0 }
 
-/** 下载速度长期低于阈值的主动中止（「长时间没有进度」的治理）。 */
-class DownloadStallException(
-    val windowMs: Long,
-    val receivedInWindow: Long,
-) : IOException("下载速度过慢（${windowMs / 1000}s 内仅 ${receivedInWindow / 1024}KB），已切换下载源") {
-    override val message: String
-        get() = super.message ?: ""
-}
-
 /** 完整性校验失败（大小或 SHA-256 不匹配——该源提供的字节不可信）。 */
 class DownloadIntegrityException(reason: String) : IOException(reason)
 
@@ -166,11 +189,30 @@ class DownloadProgress(
  * 4. 完整性闸：大小 + SHA-256 全过才原子落位（rename），校验失败删除不可信字节；
  * 5. 取消（CancellationException）：保留 .part 供下次续传（重试从断点继续）；
  * 6. 停滞闸：15s 窗口不足 64KB 主动中止换源（时钟可注入，测试确定性）。
+ *
+ * v8.1.7 新增（用户指令「测试通道速度，自动切换最优的通道」）：
+ * 7. 慢速道：30s 窗口均值 < 64KB/s 且仍有未试候选 → 主动换道（末道豁免——
+ *    全网都慢时最后一条线路慢而完成，绝不因慢速道断下载）；每次下载至多
+ *    2 次慢速换道（预算耗尽后豁免，全网慢网络额外开销有界）；
+ * 8. onRouteCompleted：实际完成下载的线路 + 实测吞吐回报调用方——
+ *    供「最快线路缓存」在换道后改指向真正能跑通的线路（不再记住已停滞的旧线路）。
  */
 object UpdateDownloader {
     private const val STALL_WINDOW_MS = 15_000L
     private const val STALL_MIN_BYTES = 64L * 1024
     private const val PROGRESS_EMIT_MS = 250L
+
+    /** v8.1.7 慢速道观测窗口（ms）——比停滞闸长一倍，摊平 TCP 慢启动。 */
+    private const val SLOW_WINDOW_MS = 30_000L
+
+    /** v8.1.7 慢速道下限（KB/s）：窗口均值低于此值且仍有候选 → 换道。 */
+    private const val SLOW_FLOOR_KBPS = 64L
+
+    /** 慢速道窗口最低字节数 = 64KB/s × 30s（1,966,080B）。 */
+    private const val SLOW_MIN_BYTES = SLOW_FLOOR_KBPS * 1024 * SLOW_WINDOW_MS / 1000
+
+    /** 每次下载的慢速换道预算——全网都慢时有界开销，末道必不因慢速道失败。 */
+    private const val MAX_SLOW_SWITCHES = 2
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
@@ -186,6 +228,9 @@ object UpdateDownloader {
      * @param fingerprint 版本指纹（versionCode:sha:size）——.part 跨版本复用的防线
      * @param logEvent 可选脱敏事件日志（download_route_switched / download_route_completed）。
      * 默认空——既有调用方与测试零感知。
+     * @param onRouteCompleted v8.1.7：完整性全过并原子落位后回报「实际完成线路 + 实测吞吐
+     * （KB/s）」——供最快线路缓存改指向真正跑通的线路（中途换道后旧缓存线路已不可信）。
+     * 默认空操作；回调异常不影响下载结果（缓存写失败绝不冒充下载失败）。
      * @return 校验通过并已原子落位的最终文件
      * @throws CancellationException 用户取消（.part 保留供续传）
      * @throws Exception 最后一个源的失败（已分类，[DownloadFailures.classify]）
@@ -201,18 +246,24 @@ object UpdateDownloader {
         logFailure: (String, Exception) -> Unit,
         clock: () -> Long = System::currentTimeMillis,
         logEvent: (String) -> Unit = {},
+        onRouteCompleted: (url: String, throughputKbps: Long) -> Unit = { _, _ -> },
     ): File {
         require(urls.isNotEmpty()) { "no download url provided" }
         val part = File(target.path + ".part")
         val metaFile = File(target.path + ".part.meta")
         var lastError: Exception? = null
+        var slowSwitchesUsed = 0
         for (index in urls.indices) {
             val url = urls[index]
+            // v8.1.7 慢速道准入：仍有未试候选 且 预算未耗尽（末道永远豁免）
+            val allowSlowSwitch = index + 1 < urls.size && slowSwitchesUsed < MAX_SLOW_SWITCHES
             try {
-                downloadOne(
-                    source, url, index, urls.size, part, metaFile,
-                    fingerprint, expectedSha256, expectedSize, progress, clock,
-                )
+                val routeKbps =
+                    downloadOne(
+                        source, url, index, urls.size, part, metaFile,
+                        fingerprint, expectedSha256, expectedSize, progress, clock,
+                        allowSlowSwitch,
+                    )
                 verify(part, expectedSha256, expectedSize, index, urls.size, url, progress)
                 // 完整性全过 → 原子落位（同目录 rename；旧档先移除，绝无半档冒充正式文件）
                 if (target.exists()) target.delete()
@@ -222,11 +273,14 @@ object UpdateDownloader {
                 }
                 metaFile.delete()
                 logEvent("download_route_completed: ${label(url)}")
+                // v8.1.7：实际完成线路回报（缓存回写失败不冒充下载失败）
+                runCatching { onRouteCompleted(url, routeKbps) }
                 return target
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 lastError = e
+                if (e is DownloadSlowException) slowSwitchesUsed++
                 // 脱敏：日志只记域名标识，绝不落完整 URL（path/query/token）
                 logFailure("Update download source failed: ${label(url)}", e)
                 if (index + 1 < urls.size) {
@@ -256,6 +310,7 @@ object UpdateDownloader {
         throw lastError ?: IllegalStateException("no download source available")
     }
 
+    /** @return 本线路会话实测吞吐（KB/s）——供 onRouteCompleted 回写最快线路缓存。 */
     private suspend fun downloadOne(
         source: DownloadSource,
         url: String,
@@ -268,7 +323,8 @@ object UpdateDownloader {
         expectedSize: Long,
         progress: (DownloadProgress) -> Unit,
         clock: () -> Long,
-    ) {
+        slowSwitchAllowed: Boolean,
+    ): Long {
         var meta: PartMeta =
             readMeta(metaFile, fingerprint)
                 ?: run {
@@ -278,6 +334,8 @@ object UpdateDownloader {
                 }
         // 每源至多一次「续传失效 → 重新完整下载」重试（防循环）
         var restarted = false
+        // 本次成功会话的实测吞吐（RestartRequired 重下时被覆盖为新会话值）
+        var routeKbps = 0L
         while (true) {
             // 信任前沿 = .meta 记录的字节数；文件超出前沿部分不可证（进程死亡残留）→ 截断
             val offset =
@@ -310,14 +368,16 @@ object UpdateDownloader {
                         m.code / 100 == 2 -> Unit // 全新下载（offset == 0）
                         else -> throw DownloadHttpStatusException(m.code)
                     }
-                    streamToPart(
-                        part, offset, m, stream,
-                        sourceIndex, sourceCount, url, expectedSize, progress, clock,
-                    )
+                    routeKbps =
+                        streamToPart(
+                            part, offset, m, stream,
+                            sourceIndex, sourceCount, url, expectedSize, progress, clock,
+                            slowSwitchAllowed,
+                        )
                     // 流结束：记录续传锚点（ETag 证据在位）
                     writeMeta(metaFile, PartMeta(fingerprint, m.etag, url, part.length()))
                 }
-                return
+                return routeKbps
             } catch (e: RestartRequiredException) {
                 if (restarted) throw IOException("续传重试后仍不可用（${e.reason()}）")
                 restarted = true
@@ -368,6 +428,7 @@ object UpdateDownloader {
             ).joinToString("·").ifEmpty { "服务端不支持 Range 续传" }
     }
 
+    /** @return 本次会话实测吞吐（KB/s）；@param slowSwitchAllowed 慢速道准入（末道/预算耗尽为 false）。 */
     private suspend fun streamToPart(
         part: File,
         offset: Long,
@@ -379,10 +440,14 @@ object UpdateDownloader {
         expectedSize: Long,
         progress: (DownloadProgress) -> Unit,
         clock: () -> Long,
-    ) {
+        slowSwitchAllowed: Boolean,
+    ): Long {
         var received = offset
         var windowStart = clock()
         var windowBytes = 0L
+        // v8.1.7 慢速道窗口（与停滞闸独立计——观测期与阈值都不同）
+        var slowWindowStart = windowStart
+        var slowWindowBytes = 0L
         val streamStart = windowStart
         var lastEmit = 0L
         val totalBytes = meta.rangeTotal ?: expectedSize.takeIf { it > 0 } ?: 0L
@@ -393,6 +458,7 @@ object UpdateDownloader {
                 raf.write(buf, 0, n)
                 received += n
                 windowBytes += n
+                slowWindowBytes += n
                 val now = clock()
                 if (now - windowStart >= STALL_WINDOW_MS) {
                     if (windowBytes < STALL_MIN_BYTES) {
@@ -400,6 +466,17 @@ object UpdateDownloader {
                     }
                     windowStart = now
                     windowBytes = 0
+                }
+                // v8.1.7 慢速道：30s 窗口均值 < 64KB/s（慢而未停滞）且仍有更优候选
+                // → 主动换道。断点不丢（异常路径与停滞闸同一 preserveFrontier 机制，
+                // 下一线路 Range 续传）。末道（allowSlowSwitch=false）永不触发——
+                // 全网都慢时最后一条线路慢而完成，绝不因慢速道断下载。
+                if (now - slowWindowStart >= SLOW_WINDOW_MS) {
+                    if (slowSwitchAllowed && slowWindowBytes < SLOW_MIN_BYTES) {
+                        throw DownloadSlowException(now - slowWindowStart, slowWindowBytes)
+                    }
+                    slowWindowStart = now
+                    slowWindowBytes = 0
                 }
                 if (now - lastEmit >= PROGRESS_EMIT_MS) {
                     lastEmit = now
@@ -418,6 +495,9 @@ object UpdateDownloader {
                 }
             }
         }
+        // v8.1.7：会话吞吐（onRouteCompleted 回写最快线路缓存用）
+        val elapsed = (clock() - streamStart).coerceAtLeast(1)
+        return (received - offset) * 1000 / elapsed / 1024
     }
 
     /** 完整性闸：大小 + SHA-256（流式；不整文件读入内存）。 */

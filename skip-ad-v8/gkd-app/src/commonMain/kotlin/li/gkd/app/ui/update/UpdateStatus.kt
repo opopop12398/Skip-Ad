@@ -150,6 +150,9 @@ class UpdateStatus(
                     // v8.1.1：断点续传多源下载（Range + ETag + 停滞闸 + 失败自动切换；
                     // 取消保留断点，重试从断点继续；完整性全过才落位）。
                     // v8.1.x：下载前经最快线路选序（缓存优先/轻量探测/全败回退原序）。
+                    // v8.1.7：routeCache 真正接线——此前漏传（缺省 null）导致
+                    // 「6h 最快线路缓存」在生产从未生效（探测每次全量重跑、
+                    // invalidate() 空操作）；换线后由 onRouteCompleted 回写实际线路。
                     UpdateClient.downloadResumable(version, file, { p ->
                         if (transfer.isActive) {
                             if (p.verifying) {
@@ -177,7 +180,7 @@ class UpdateStatus(
                                     switchingReason = p.switchingReason,
                                 )
                         }
-                    })
+                    }, routeCache)
                 }
                 ensureActive()
                 downloaded = file
