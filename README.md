@@ -8,7 +8,7 @@
 
 在开源项目 [GKD](https://github.com/gkd-kit/gkd)（GPL-3.0，本项目基线为上游 1.13.2）核心技术基础上重构、融合与产品化开发：开屏 · 弹窗 · 信息流 · 反馈面板，无障碍事件驱动匹配，只点应用自带的「跳过 / 关闭」键。
 
-[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v8.1.8-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
+[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v8.1.9-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![最新发布](https://img.shields.io/github/v/release/xiaobaiba999/Skip-Ad?style=flat-square&label=%E6%9C%80%E6%96%B0%E5%8F%91%E5%B8%83)](https://github.com/xiaobaiba999/Skip-Ad/releases/latest)
 [![APK](https://img.shields.io/badge/APK-3.5MB-orange?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![系统](https://img.shields.io/badge/Android-8.0%2B-green?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
@@ -56,7 +56,7 @@
 | 引擎日志双通道 | 「最新」简洁触发记录 +「详细」全链路（服务连接 / 断开 / 动作执行与失败及实测耗时 / 匹配未命中汇总 / 无规则应用 / 订阅状态与更新失败 / 配置变更 / 事件处理异常）；数据库持久化（500 / 1200 条上限），异步批量写入不阻塞无障碍线程，动作与详细记录同事务关联（v8.0.8 恢复并超越 7.15.14 详细日志能力） |
 | 日志上传 GitHub Issues | 手动 + 自动（8h 节流 / 亮屏才传 / 无新内容不建空 Issue / 成功才计时）三通道统一报告（自动 / Compose 手动 / WebView 手动同一构建器同一口径）；双层脱敏（手机号 / 身份证 / 邮箱 / IPv4）；**自动通道按设备归并（v8.1.4）：每台设备固定一条 Issue 持续更新不新建，Issue 被关闭后才重建**；标题/报告/意见反馈携带设备短号便于交叉关联；上传失败保留本地可重试 |
 | 用户意见反馈 | 「我的 → 意见反馈」单入口（v8.1.2 起收敛）：7 类反馈（功能建议 / 广告没跳过 / 跳过太慢 / 误触误跳 / 更新下载问题 / 界面问题 / 其他）+ 标题 / 描述 / 相关应用包名；诊断日志默认不带（勾选才附带）；草稿自动保存、失败可重试；环境上下文（版本 / 订阅 / 最近跳过结果 / 设备）自动附加（v8.1.1） |
-| 版本更新 | 多源合流检查（jsDelivr 四域 → kilo 历史域 → raw 双仓 → @tag 不可变键探测链 → GitHub Releases API 兕底，任一新鲜源即可发现新版本）；SHA-256 + 大小双校验；下载域白名单；旧版 v7.15.x / v7.x / 8.0.x 全兼容发现 |
+| 版本更新 | 多源合流检查（**@tag 不可变键先行** → jsDelivr 四域 → kilo 历史域 → raw 双仓 → GitHub Releases API 兕底，任一新鲜源即可发现新版本）；SHA-256 + 大小双校验；下载域白名单；旧版 v7.15.x / v7.x / 8.0.x 全兼容发现 |
 | 性能与功耗设计 | 日志写入全异步化（有界队列 256 / 批 16）、内存缓存全有界（节点 LRU 4096 / 图标 LRU 160）、WebView 后台暂停 / 查询 LIMIT 下推 / 事件编码移出事件线程（v8.0.7） |
 | 稳定性与安全（v8.0.8） | 汽水音乐开屏误触根治（订阅补丁层：无锚点结构分支删除 / 穿山甲跳过键 id 兜底 / 全局组跨源排除，跨每日订阅同步持久生效）；坐标点击前目标可见性校验（陈旧节点宁可失败不误点）；启动黑屏根治（三色连续：系统启动窗 / 首帧 / WebView）；液态柔光玻璃触发提示（Logo + 正在守护）；异常兜底七项（主线程 ANR / DB 损坏自愈 / 事件循环异常隔离 / 手势回调超时 / 网络超时 / WebView 加载失败兜底 / 崩溃提醒不丢） |
 
@@ -205,15 +205,15 @@
 
 ## ⬇️ 下载与安装
 
-**当前版本 [v8.1.8](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.1.8)（2026-11-30）** · versionName 8.1.8 · versionCode 89000 · APK `adshield-v8.1.8.apk` · 3593683 字节
+**当前版本 [v8.1.9](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.1.9)（2026-11-30）** · versionName 8.1.9 · versionCode 89100 · APK `adshield-v8.1.9.apk` · 3593683 字节
 
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
-| **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v8.1.7.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.1.7/adshield-v8.1.7.apk) |
-| **ghfast.top 镜像** | GitHub Release 资产加速 | [下载 adshield-v8.1.7.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.1.7/adshield-v8.1.7.apk) |
-| **jsDelivr CDN 直链** | 国内推荐，直出仓库归档（与 Release 资产同字节） | [gcore 直链](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@main/android-app/dist/adshield-v8.1.7.apk) · [testingcf 备用](https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@main/android-app/dist/adshield-v8.1.7.apk) |
+| **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v8.1.9.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.1.9/adshield-v8.1.9.apk) |
+| **ghfast.top 镜像** | GitHub Release 资产加速 | [下载 adshield-v8.1.9.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.1.9/adshield-v8.1.9.apk) |
+| **jsDelivr CDN 直链** | 国内推荐，@tag 锁定（发布即新鲜，无分支缓存） | [gcore 直链](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.1.9/android-app/dist/adshield-v8.1.9.apk) · [cdn 备用](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.1.9/android-app/dist/adshield-v8.1.9.apk) |
 
-- **完整 SHA-256**：`a71a50eb5302ef3ab84f45eec6e6151b37d6c6201e47043610e1e0dd5413144f`
+- **完整 SHA-256**：`13cdb37adb1b498163322aedefb8a7d96dc0c4ca685820e0a1ce5699c2009ee4`
 - **签名证书 SHA-256**：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与 v7.x 全系及 v8.0.x-8.1.6 一致）
 - **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x 任何版本——**直接覆盖安装即升级**（versionCode 88900 大于旧版全部，签名一致，无障碍授权与数据保留；v8.1.4 起存量装机订阅通道自动迁移修复、v8.1.5 起版本记录与实际版本强制同源、v8.1.6 起自动日志 72 小时降噪 + 保活体检已设置项不再误提示、v8.1.7 起应用内下载更新自动测速选道 + 慢线路自动切换）；
 - **全新安装**：下载 → 允许「安装未知应用」→ 安装 → 首页开启无障碍服务；内嵌三订阅开箱即用，无需手动导入规则；
@@ -228,7 +228,7 @@
 App 内「版本页 → 检查更新」（v8.0.9 起多源合流架构）：
 
 - **更新清单**：[`update/latest.json`](update/latest.json)（GitHub raw 与 jsDelivr 四域同源）；
-- **多源合流（取最大 versionCode）**：任一新鲜源即可发现新版本——jsDelivr 四域（cdn/gcore/fastly/testingcf）→ kilo 历史域 → raw 双仓 → **@tag 不可变键探测链**（tag 指向固定 commit 零分支缓存，发布即新鲜）→ GitHub Releases API 匿名兜底；单一 CDN 陈旧缓存**不再能**让用户被判「已是最新」（v8.0.7/8.0.8 的事故根因即此）；
+- **多源合流（取最大 versionCode）**：任一新鲜源即可发现新版本——**@tag 不可变键探测链先行**（tag 指向固定 commit 零分支缓存，发布即新鲜；v8.1.9 起前置，「发现更新」结论必出自不可变键，免疫 @main 分支缓存锁定事故）→ jsDelivr 四域（cdn/gcore/fastly/testingcf）→ kilo 历史域 → raw 双仓 → GitHub Releases API 匿名兜底；单一 CDN 陈旧缓存**不再能**让用户被判「已是最新」或被锁定在事故版本（v8.0.7/8.0.8 与 v8.1.8 的事故根因即此）；
 - **诚实失败**：全部源不可达时明确报「检查更新失败：原因」，绝不伪装「已是最新」；手动检查随时可重试；
 - **双校验**：下载完成先验 SHA-256（镜像链每次尝试均走同一校验）+ 安装前签名证书预校验（与当前运行版一致才进入系统安装器）；下载域白名单外的链接一律拒绝；
 - **旧版全兼容发现**：旧版 v7.15.x 存量 versionCode 85000-86400 只按数值比较——v8.0.7 起 87100→88500 逐版显式抬码（始终高于全部历史码），v7.15.x / v7.x / 8.0.x / 8.1.x 全部能发现并覆盖升级（签名一致，无障碍授权与数据保留）；
