@@ -159,11 +159,13 @@ class SubscriptionPatchesTest {
      * v649 的 com.luna.music key=0 开屏组结构与 v646 同构（r0 双分支含「第三方应用/
      * 扭动手机」锚点分支与无锚点结构分支、r1 纯文本跳过规则、actionMaximum:1）；
      * 全局开屏组 r0（anyMatches 形态）追加符号关闭键分支。
+     * v8.2.1：内置抬版 v650（叠加拷贝漫画卡片式广告组——规则移植自 GKD 官方
+     * 订阅 v1.185，快照实证）；汽水/全局组内容与 v649 同构，补丁适配不变。
      */
     @Test
-    fun lunaSplashPatchAppliesToBundledV649Content() {
+    fun lunaSplashPatchAppliesToBundledContent() {
         val sub = RawSubscriptionParser.parse(BundledSubscriptionAssets.read(667L))
-        assertEquals(649, sub.version, "内置 667 应为上游 v649")
+        assertEquals(650, sub.version, "内置 667 应为 v8.2.1 抬版 v650（v649 + 拷贝漫画组）")
         val luna = sub.apps.first { it.id == "com.luna.music" }
         val group = luna.groups.first { it.key == 0 }
         assertTrue(group.name.startsWith("开屏"), "v649 汽水开屏组名不变：${group.name}")
@@ -187,6 +189,15 @@ class SubscriptionPatchesTest {
         assertTrue(
             gr0.anyMatches.orEmpty().any { it.contains("⊕") },
             "v649 全局开屏组 r0 含符号关闭键分支",
+        )
+        // v8.2.1：拷贝漫画卡片式广告组在场（#723 用户反馈——页内小视频广告，
+        // GKD 官方订阅 v1.185 快照实证规则移植）
+        val copymanga = sub.apps.first { it.id == "com.copymanga.app" }
+        val cardGroup = copymanga.groups.first { it.name == "局部广告-看漫画卡片式广告" }
+        assertEquals(3, cardGroup.rules.size, "拷贝漫画卡片组三条规则（快手×2 + 腾讯×1）")
+        assertTrue(
+            cardGroup.rules.any { it.matches.orEmpty().any { m -> m.contains("close_m_image_left_text_right") } },
+            "含快手图左文右卡片广告关闭键规则",
         )
         // 幂等：补丁后序列化再解析，行为不变
         val reparsed = RawSubscriptionParser.parse(SubscriptionJson.toJson5String(sub))

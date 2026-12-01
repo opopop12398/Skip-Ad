@@ -199,24 +199,24 @@
       </div>
     </section>
 
-    <!-- ───────── 反馈（v8.1.2：唯一入口收敛为「我的 → 意见反馈」；
-         v8.1.1 的开屏提示旁小按钮与底栏一级 Tab 均已移除。
+    <!-- ───────── 反馈（v8.2.1：升底栏一级 Tab——用户指令「从我的拿出来
+         单独放底栏」；v8.1.2 的「唯一入口收敛为我的二级页」方案废除。
          功能建议/广告没跳过/跳过太慢/误触误跳/更新下载/界面问题/其他；
-         诊断日志仅勾选才附带）───────── -->
+         诊断日志仅勾选才附带；标题可留空自动生成，相关应用自动预填）────── -->
     <section class="page" id="page-feedback">
 
       <div class="row-between" style="margin-bottom:2px">
-        <button class="btn btn-ghost btn-sm" id="fb-back">‹ 返回我的</button>
         <span class="sub-note">意见反馈</span>
+        <span class="sub-note" id="fb-lastskip-hint">每天都会看</span>
       </div>
 
       <div class="card">
         <div class="card-title">意见反馈</div>
         <div class="sub-note" style="margin-bottom:10px">遇到问题或有好想法，直接告诉我们——每天都会看</div>
         <div class="fb-chips" id="fb-type-chips"></div>
-        <input class="fb-input" id="fb-title" type="text" maxlength="40" placeholder="标题（一句话说清问题，如：汽水音乐开屏没跳过）" />
+        <input class="fb-input" id="fb-title" type="text" maxlength="40" placeholder="标题（可留空，自动生成；写一句更准，如：汽水音乐开屏没跳过）" />
         <textarea class="fb-input fb-textarea" id="fb-desc" maxlength="600" placeholder="详细描述（可选）：什么时候出现？做过什么操作？"></textarea>
-        <input class="fb-input" id="fb-app" type="text" maxlength="80" placeholder="相关应用包名（可选，如 com.xxx.yyy）" />
+        <input class="fb-input" id="fb-app" type="text" maxlength="80" placeholder="相关应用包名（自动填最近跳过，可改）" />
         <label class="fb-check">
           <input type="checkbox" id="fb-logs" />
           <span>附带诊断日志（引擎日志摘要，含失败原因与未命中样本）</span>
@@ -277,9 +277,6 @@
       </div>
 
       <div class="card links-card">
-        <button class="link-row" id="link-feedback">
-          <span>意见反馈</span><span class="arrow">›</span>
-        </button>
         <button class="link-row" id="link-repo">
           <span>GitHub 仓库</span><span class="arrow">›</span>
         </button>
@@ -304,6 +301,12 @@
     <button class="tabbtn" data-page="version">
       <svg viewBox="0 0 24 24" width="22" height="22"><path d="M20.6 7.3 16.7 3.4a1.2 1.2 0 0 0-1.7 0L3.9 14.5a1.2 1.2 0 0 0-.3.6l-.9 4.6a1.2 1.2 0 0 0 1.4 1.4l4.6-.9a1.2 1.2 0 0 0 .6-.3L20.6 9a1.2 1.2 0 0 0 0-1.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m14.5 5.6 3.9 3.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <span>版本</span>
+    </button>
+    <!-- v8.2.1：反馈升底栏一级 Tab（首页/帮助/版本/反馈/我的）——用户指令
+         「从我的拿出来单独放底栏」；直达提交零层级 -->
+    <button class="tabbtn" data-page="feedback">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 10h8M8 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>反馈</span>
     </button>
     <button class="tabbtn" data-page="me">
       <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.8-3.6 3.6-5.4 7-5.4s6.2 1.8 7 5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>

@@ -23,7 +23,10 @@ import li.gkd.app.appScope
 import li.gkd.app.network.DownloadFailures
 import li.gkd.app.network.FeedbackUploader
 import li.gkd.app.network.KtorDownloadSource
+import li.gkd.app.network.MirrorRoutePlanner
 import li.gkd.app.network.NetworkClients
+import li.gkd.app.network.RouteScoreStore
+import li.gkd.app.network.SettingsRouteScoreStore
 import li.gkd.app.network.UpdateCheckFailures
 import li.gkd.app.network.UpdateClient
 import li.gkd.app.network.UpdateDownloader
@@ -32,9 +35,11 @@ import li.gkd.app.upload.FeedbackReport
 import li.gkd.app.upload.UserFeedback
 import li.gkd.app.record.EngineEventLogWriter
 import li.gkd.app.service.A11yService
+import li.gkd.app.settings.FileSettingsStorage
 import li.gkd.app.settings.SettingsRepository
 import li.gkd.app.settings.SubscriptionUpdateInterval
 import li.gkd.app.storage.appStorage
+import li.gkd.app.logging.LogUtils
 import li.gkd.app.util.tryStartActivity
 import li.gkd.db.Db
 
@@ -547,7 +552,9 @@ class WebUiBridge(activity: MainActivity) {
 
     // ───────── v8.1.1 用户意见反馈（底栏入口 + 开屏提示入口共用统一仓库）─────────
 
-    /** 反馈页环境上下文：最近跳过结果 + 可选预填相关应用。 */
+    /** 反馈页环境上下文：最近跳过结果 + 可选预填相关应用。
+     *  v8.2.1：新增 lastSkipApp——最近跳过应用包名（JS 侧预填「相关应用」，用户可改），
+     *  「广告没跳过/跳过太慢」类反馈不再要求用户手打包名。 */
     @JavascriptInterface
     fun feedbackContextAsync(cb: String?) {
         val cbName = cb ?: return
@@ -555,10 +562,14 @@ class WebUiBridge(activity: MainActivity) {
             val json =
                 runCatching {
                     val snapshot = UserFeedback.lastSkipSnapshot()
+                    val lastSkipApp = snapshot?.substringBefore(" ·")
                     buildString {
                         append("{\"ok\":true")
                         append(",\"lastSkip\":").append(
                             if (snapshot == null) "null" else WebUiState.jsonStr(snapshot),
+                        )
+                        append(",\"lastSkipApp\":").append(
+                            if (lastSkipApp.isNullOrEmpty()) "null" else WebUiState.jsonStr(lastSkipApp),
                         )
                         append(",\"types\":[")
                         UserFeedback.TYPES.forEachIndexed { i, t ->
@@ -613,7 +624,13 @@ class WebUiBridge(activity: MainActivity) {
      * v8.1.1：镜像链改为【清单声明优先】（apkMirrors——服务端可控，改镜像
      * 不必发新版客户端）；清单无镜像时回退 v8.0.9 客户端本地拼装（ghfast/
      * gh-proxy 代理）。全部镜像同字节同源（仓库 dist 归档 / GitHub 代理），
-     * 下载侧 SHA-256 + 签名双闸验收。 */
+     * 下载侧 SHA-256 + 签名双闸验收。
+     *
+     * v8.2.1 镜像前置（用户实锤「点下载后一段时间没在下载」主根因）：
+     * 此前 apkUrl（github.com Release——大陆 DNS 黑洞 20.6.7.17 风险、连接
+     * 超时前零字节零反馈）居首位，健康 jsDelivr 镜像殿后——Compose 路径
+     * v8.2.0 已改（UpdateClient.downloadResumable），WebView 路径（用户
+     * 实际路径）漏改。本版对齐：镜像在前、官方殿后兜底。 */
     @JavascriptInterface
     fun netGetUpdateAsync(cb: String?) {
         val cbName = cb ?: return
@@ -623,15 +640,15 @@ class WebUiBridge(activity: MainActivity) {
                 val mirrors =
                     if (v.apkMirrors.isNotEmpty()) {
                         buildList {
-                            if (v.apkUrl.isNotEmpty()) add(v.apkUrl)
                             addAll(v.apkMirrors)
+                            if (v.apkUrl.isNotEmpty()) add(v.apkUrl)
                         }
                     } else {
                         buildList {
                             if (v.apkUrl.isNotEmpty()) {
-                                add(v.apkUrl)
                                 add("https://ghfast.top/${v.apkUrl}")
                                 add("https://gh-proxy.com/${v.apkUrl}")
+                                add(v.apkUrl)
                             }
                         }
                     }
@@ -722,7 +739,7 @@ class WebUiBridge(activity: MainActivity) {
  * 完整性闸全过后原子落位；取消/中断保留 .part 断点，重试从断点继续。
  */
 private object UpdateDownload {
-    @Volatile var state: String = "idle" // idle/running/verifying/done/failed
+    @Volatile var state: String = "idle" // idle/connecting/running/verifying/done/failed
     @Volatile var bytes: Long = 0
     @Volatile var total: Long = 0
     @Volatile var speed: Long = 0
@@ -733,11 +750,18 @@ private object UpdateDownload {
     @Volatile var switching: String = ""
     @Volatile var err: String = ""
 
+    /** v8.2.1：线路记分卡（与 Compose 路径 UpdateStatus 同一存储同文件——
+    host 键跨版本累积；WebView 路径此前完全没接，v8.2.0 记分卡只在 Compose
+    路径生效，用户实际用的 H5 路径零记忆零排序）。 */
+    private val scoreStore: RouteScoreStore by lazy {
+        SettingsRouteScoreStore(FileSettingsStorage(appStorage().store))
+    }
+
     fun targetFile(): File = File(appStorage().sharedCache, "adshield-update.apk")
 
     @Synchronized
     fun start(urlsJson: String, digest: String?, sizeBytes: Long): String {
-        if (state == "running" || state == "verifying") {
+        if (state == "running" || state == "verifying" || state == "connecting") {
             return "{\"ok\":false,\"error\":\"已有下载任务进行中\"}"
         }
         val urls =
@@ -745,13 +769,17 @@ private object UpdateDownload {
                 kotlinx.serialization.json.Json.decodeFromString<List<String>>(urlsJson)
             }.getOrNull().orEmpty().filter { it.startsWith("https://") }
         if (urls.isEmpty()) return "{\"ok\":false,\"error\":\"下载链接为空\"}"
-        state = "running"
+        // v8.2.1：接 MirrorRoutePlanner（与 Compose downloadResumable 同构）——
+        // 零网络零探测即时排序（实测 EMA 降序 + 冷却殿后 + 无数据静态先验），
+        // 成功/失败由下载器钩子回写记分卡（host 键跨版本持续累积线路认知）。
+        val ordered = MirrorRoutePlanner.order(urls, scoreStore) { LogUtils.i(it) }
+        state = "connecting"
         bytes = 0
         total = sizeBytes
         speed = 0
         sourceLabel = ""
         sourceIndex = 0
-        sourceCount = urls.size
+        sourceCount = ordered.size
         resuming = false
         switching = ""
         err = ""
@@ -761,7 +789,7 @@ private object UpdateDownload {
             try {
                 UpdateDownloader.download(
                     source = KtorDownloadSource(NetworkClients.downloadClient),
-                    urls = urls,
+                    urls = ordered,
                     target = file,
                     fingerprint = "webui:$sha:$sizeBytes",
                     expectedSha256 = sha,
@@ -786,6 +814,15 @@ private object UpdateDownload {
                         }
                     },
                     logFailure = { op, e -> logNetworkFailure(op, e) },
+                    // v8.2.1：真实下载结果回写记分卡（与 Compose 路径同一卡同一文件）
+                    onRouteCompleted = { url, kbps ->
+                        MirrorRoutePlanner.onCompleted(scoreStore, url, kbps)
+                        LogUtils.i("download_route_remembered: ${UpdateDownloader.label(url)} ($kbps KB/s)")
+                    },
+                    onRouteFailed = { url ->
+                        MirrorRoutePlanner.onFailed(scoreStore, url)
+                        LogUtils.i("download_route_demoted: ${UpdateDownloader.label(url)}")
+                    },
                 )
                 state = "done"
                 bytes = total.takeIf { it > 0 } ?: file.length()

@@ -54,6 +54,13 @@ fun addActionLog(
  * v8.0.8：动作执行失败记录（修复 v8.0.7 及以前 failed 分支不可达的缺陷——
  * queryRules 仅在 result=true 时回调 completed，失败结果此前完全无日志）。
  * 只写详细通道（无 action_log 行，不污染触发统计语义），带组名/规则名/原因/耗时。
+ *
+ * v8.2.1 同因失败熔断（12h 日志实锤）：李跳跳/轻跃等同类跳过工具的悬浮窗节点
+ * bounds 为 null → 一次触发连刷 3 条 coordinate_calculation_failed（快速查询/
+ * 兜底查询/规则三路各败一条），窗口事件再触发又来一轮——单设备 12h 58 条同因
+ * 失败。闸：同一 (appId, outcomeReason) 10s 内只落一条（首条带全量上下文，风暴
+ * 重复行零诊断增量）；不同原因/不同 App 不互相影响，成功行（action_performed）
+ * 不经过本闸。ETL 失败计数由「风暴 inflated」回归「真实事件数」。
  */
 fun logActionFailure(
     rule: ResolvedRule,
@@ -61,6 +68,13 @@ fun logActionFailure(
     actionResult: ActionResult,
     eventId: String? = null,
 ) {
+    if (!EngineRateGate.tryAcquire(
+            "action_failed:${topActivity.appId}:${actionResult.outcomeReason}",
+            10_000L,
+        )
+    ) {
+        return
+    }
     val detail =
         buildEngineDetail(rule, topActivity, actionResult, eventId)
     EngineEventLogWriter.log(

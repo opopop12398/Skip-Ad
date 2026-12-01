@@ -59,9 +59,12 @@ plugins {
 // v8.2.0：进卫士卡顿根治（白名单/state 零阻塞桥 + 启动看门狗自动重载 +
 // 预热线）+ 新版本顶部通知（进入卫士静默检查 GitHub → 精美横幅 + 每版
 // 一封邮件提醒）。
-extra["gkdVersionName"] = "8.2.0" + project.gitInfo.versionNameSuffix.orEmpty()
+// v8.2.1：下载提速（镜像前置直连 + 连接 6s/读写 12s 快换道 + 记分卡接
+// WebView 路径）+ 反馈升底栏一级页（应用自动预填/标题留空自动生成）+
+// 自身事件全量闸 + 引擎日志降噪（LRU 节流闸 + 同因失败 10s 熔断）。
+extra["gkdVersionName"] = "8.2.1" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89200
+extra["gkdVersionCode"] = 89210
 
 object Cfg {
     val compileSdk

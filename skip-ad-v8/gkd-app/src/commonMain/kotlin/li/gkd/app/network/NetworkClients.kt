@@ -73,9 +73,15 @@ object NetworkClients {
         HttpClient(OkHttp) {
             install(HttpTimeout) {
                 // 大文件下载：整体时长不设限（停滞由 UpdateDownloader 停滞闸治理）
+                // v8.2.1：连接 10s→6s、读写 20s→12s——用户实锤「点击下载后一段
+                // 时间没有下载」的死线等待主来源：死/慢镜像连接建立 + 响应头
+                // 等待各占一个完整超时窗（最坏 10s+20s 才开始换源）。收紧后
+                // 死线在最坏 ~18s 内被切走（配合镜像前置与记分卡排序，健康
+                // CDN 首源毫秒级出首块，正常路径零影响——读超时只约束
+                // 「读阻塞」，慢而流动的流不受影响）。
                 requestTimeoutMillis = Long.MAX_VALUE
-                connectTimeoutMillis = 10.seconds.inWholeMilliseconds
-                socketTimeoutMillis = 20.seconds.inWholeMilliseconds
+                connectTimeoutMillis = 6.seconds.inWholeMilliseconds
+                socketTimeoutMillis = 12.seconds.inWholeMilliseconds
             }
             engine { clientCacheSize = 0 }
         }

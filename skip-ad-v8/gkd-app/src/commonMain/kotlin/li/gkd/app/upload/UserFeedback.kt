@@ -67,19 +67,30 @@ object UserFeedback {
         return "最近跳过（历史）：${latest.appId} · $ago · 订阅#${latest.subsId}"
     }
 
-    /** Issue 标题：`[意见反馈][v8.1.1] 广告没跳过 · 标题（设备）`。 */
+    /** Issue 标题：`[意见反馈][v8.1.1] 广告没跳过 · 标题（设备）`。
+     *  v8.2.1：标题留空 → 自动生成（类型·相关应用摘要）——反馈提交
+     *  最短两步（选类型→提交，应用已预填、描述可选）。 */
     fun issueTitle(input: Input): String {
         val device =
             runCatching { currentDeviceInfo() }.getOrNull()
                 ?.let { "${it.brand} ${it.model}".trim() } ?: "未知设备"
-        return "[意见反馈][v${META.versionName}] ${input.type.take(12)} · ${input.title.take(40)}（$device）"
+        return "[意见反馈][v${META.versionName}] ${input.type.take(12)} · ${effectiveTitle(input).take(40)}（$device）"
+    }
+
+    /** v8.2.1 生效标题：用户写了用用户的；留空自动拼「类型·应用短名」
+     *  （无应用时「类型反馈”）——Issue 列表仍可读可分拣，正文保留原文口径。 */
+    internal fun effectiveTitle(input: Input): String {
+        if (input.title.isNotBlank()) return input.title.trim()
+        val app = input.appPackage?.trim()?.takeIf { it.isNotBlank() } ?: return "${input.type}反馈"
+        val short = app.removePrefix("com.").substringAfterLast('.').take(20)
+        return "${input.type}·$short"
     }
 
     /** Issue 正文：结构化反馈 + 环境上下文 +（可选）完整诊断报告。 */
     suspend fun buildBody(input: Input): String = buildString {
         appendLine("## 用户反馈")
         appendLine("- 类型：${input.type}")
-        appendLine("- 标题：${input.title}")
+        appendLine("- 标题：${effectiveTitle(input)}${if (input.title.isBlank()) "（自动生成）" else ""}")
         appendLine()
         appendLine("## 问题描述")
         appendLine(input.description.ifBlank { "（未填写）" })
@@ -118,9 +129,7 @@ object UserFeedback {
 
     /** 提交（双重脱敏 + 15s 频控由 FeedbackUploader 负责；失败不抛异常）。 */
     suspend fun submit(input: Input): FeedbackUploader.Result {
-        if (input.title.isBlank()) {
-            return FeedbackUploader.Result.Failure("标题不能为空", null)
-        }
+        // v8.2.1：标题可留空（effectiveTitle 自动生成）——不再拦截「标题不能为空」
         return try {
             FeedbackUploader.createIssue(issueTitle(input), buildBody(input))
         } catch (e: Exception) {

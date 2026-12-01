@@ -1,8 +1,8 @@
-/* 开屏卫士 v8.2.0 · 7.15.14 UI 基座 × GKD 引擎融合版
+/* 开屏卫士 v8.2.1 · 7.15.14 UI 基座 × GKD 引擎融合版
  * UI/页面/交互/文案体系 = v7.15.14 WebView 体系（原资产迁移）
  * 功能内核 = GKD 高级选择器 + 订阅引擎（Kotlin Bridge 对接）
- * v8.2.0：进卫士卡顿根治（白名单/state 零阻塞 + 启动看门狗自动重载）
- * + 进入卫士静默检查 GitHub 新版本 → 顶部精美弹窗 + 每版本一封邮件提醒 */
+ * v8.2.1：下载提速（镜像前置直连 + 超时收紧快换道 + 记分卡）+ 反馈升底栏一级页
+ * （应用自动预填/标题留空自动生成/两步提交）+ 自身事件全量闸 + 引擎日志降噪 */
 "use strict";
 
 /* ══════════ 环境 ══════════ */
@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.0"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89200"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.1"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89210"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,19 +57,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.2.0",
-  versionCode: 89200,
+  version: "8.2.1",
+  versionCode: 89210,
   date: "2026-12-01",
-  title: "进卫士卡顿根治 + 新版本通知",
+  title: "下载提速 + 反馈直达底栏",
   features: [
-    "进入卫士偶发卡顿/点不动根治",
-    "白名单后台计算零阻塞",
-    "启动看门狗页面自动恢复",
-    "新版本顶部通知横幅",
-    "新版本邮件提醒每版一封",
+    "点下载秒连镜像，死线快速换道",
+    "连接期即时反馈不再空白等待",
+    "意见反馈升底栏一级页直达",
+    "相关应用自动预填，标题可留空",
+    "自身误触根治 + 引擎日志降噪",
   ],
-  summary: "v8.2.0 卡顿根治（零阻塞桥 + 看门狗）+ 静默检查新版本顶部通知",
-  notes: "whitelist/state 零阻塞热缓存；bootOk 看门狗；进入卫士静默检查 GitHub 新版 → 顶部横幅 + issue 邮件提醒",
+  summary: "v8.2.1 下载链路提速（镜像前置+超时收紧+记分卡）+ 反馈底栏直达两步提交",
+  notes: "镜像优先直连 + 6s 连接超时快换道 + 线路记分卡；反馈独立底栏 tab、应用自动预填、标题留空自动生成；卫士自身界面永不误触；重复失败日志 10s 熔断",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -200,6 +200,9 @@ $$(".tabbtn").forEach(b => b.addEventListener("click", () => {
   const pg = b.dataset.page;
   if (pg === "home") { refreshHome(); renderWhitelist(true); }
   if (pg === "help") renderHelpDynamic();
+  /* v8.2.1：反馈升底栏一级 Tab（用户指令：从「我的」拿出来单独放底栏，
+   * 提交更直达）；进入即初始化表单 + 刷新环境上下文（最近跳过预填）。 */
+  if (pg === "feedback") initFeedbackPage();
   if (pg === "me") { renderLog(); renderReport(); } // v7.2.0：进入我的页静默刷新使用报告（饼图常驻，零 toast）；v7.15.7：版本相关已迁「版本」页
 }));
 
@@ -1095,6 +1098,15 @@ function beginChannel() {
       if (btn) { btn.textContent = "下载中…"; btn.disabled = true; }
       const wrap = $("#page-progress-wrap");
       if (wrap) wrap.style.display = "";
+      /* v8.2.1：连接期即时反馈——此前点击下载后首块到达前进度区空白/恒 0%，
+       * 用户感知「点了下载但没在下载」。原生 state=connecting 首块到达转 running
+       * （首源毫秒级出块，死源 6s 连接超时后自动换道——进度区全程有字有状态）。 */
+      const bar = $("#page-bar"), txt = $("#page-progress-text");
+      if (bar) bar.style.width = "0%";
+      if (txt) {
+        txt.style.whiteSpace = "pre-line";
+        txt.textContent = "正在连接下载源（镜像优先，连接即下载）…";
+      }
       dl.lastBytes = -1;
       startProgressPoll();
     } else {
@@ -1120,9 +1132,14 @@ function switchChannel(reason) {
 function startPageDownload(d) {
   if (!d.apkUrl) { toast("该版本没有 APK 附件"); return; }
   if (!HAS_BRIDGE) { window.open(d.apkUrl, "_blank"); return; }
-  /* v7.15.0 中国下载兜底：gcore CDN 直链优先（全日可达），GitHub 官方与
- * ghfast/gh-proxy 镜像随后自动切换（30s 无进展即换通道——既有机制） */
-  dl = { channels: (d.apkMirrors || []).concat(d.apkUrl ? [d.apkUrl] : []), idx: 0, fileName: d.apkFileName || "adshield.apk", digest: d.apkDigest || "", size: d.apkSize || 0, lastBytes: -1, lastMoveAt: Date.now() };
+  /* v8.2.1：镜像链去重去官方重复——桥侧 apkMirrors 已按「镜像在前、
+   * 官方殿后」拼好完整链（v8.2.1 前官方链首位+末位双占位，黑洞链
+   * 吃满两个连接超时窗）。JS 侧不再 concat 追加 apkUrl（重复项原生
+   * 侧 dedupe 也会去掉，但顺序语义以桥侧为准——镜像优先直达）。 */
+  const mirrors = (d.apkMirrors && d.apkMirrors.length)
+    ? d.apkMirrors.slice()
+    : [d.apkUrl];
+  dl = { channels: mirrors, idx: 0, fileName: d.apkFileName || "adshield.apk", digest: d.apkDigest || "", size: d.apkSize || 0, lastBytes: -1, lastMoveAt: Date.now() };
   beginChannel();
 }
 
@@ -1132,12 +1149,26 @@ function startProgressPoll() {
     try {
       const d = JSON.parse(AndroidApp.updateProgress());
       const bar = $("#page-bar"), txt = $("#page-progress-text");
-      /* v8.1.1：富进度——百分比/大小/速度/当前源/续传/换源/校验中 */
-      if (d.state === "running") {
+      /* v8.1.1：富进度——百分比/大小/速度/当前源/续传/换源/校验中
+       * v8.2.1：新增 connecting 态（首块到达前的连接期反馈——死源 6s
+       * 连接超时期间显示「正在连接/换源」而非沉默的 0%）。 */
+      if (d.state === "connecting") {
+        bar.style.width = "0%";
+        txt.style.whiteSpace = "pre-line";
+        txt.textContent = d.switching
+          ? d.switching
+          : "正在连接下载源（镜像优先，连接即下载）…";
+      } else if (d.state === "running") {
         bar.style.width = d.percent + "%";
         let line = d.percent + "% · " + (d.bytes / 1048576).toFixed(1) + " / " + (d.total / 1048576).toFixed(1) + " MB";
         if (d.speed > 1024) line += " · " + (d.speed / 1048576).toFixed(2) + " MB/s";
         if (d.resuming) line += " · 断点续传";
+        /* v8.2.1：换道期间优先显示换道原因（此窗口内速度/源信息已过时） */
+        if (d.switching) {
+          txt.style.whiteSpace = "pre-line";
+          txt.textContent = d.switching;
+          return;
+        }
         if (d.source) line += "\n当前源：" + d.source + (d.sourceCount > 1 ? "（" + (d.sourceIndex + 1) + "/" + d.sourceCount + "）" : "");
         txt.style.whiteSpace = "pre-line";
         txt.textContent = line;
@@ -1734,17 +1765,9 @@ function openUrl(u) {
 }
 $("#link-repo").addEventListener("click", () => openUrl("https://github.com/xiaobaiba999/Skip-Ad"));
 
-/* v8.1.2：反馈唯一入口——我的页「意见反馈」行 → 反馈页（底栏一级 Tab 已移除；
- * 开屏提示旁小按钮亦已随开屏反馈入口整体移除）。 */
-$("#link-feedback").addEventListener("click", () => {
-  $$(".tabbtn").forEach(x => x.classList.remove("active"));
-  $$(".page").forEach(p => p.classList.remove("active"));
-  const meBtn = document.querySelector('.tabbtn[data-page="me"]');
-  if (meBtn) meBtn.classList.add("active"); /* 反馈页归属「我的」——返回后 tab 状态一致 */
-  $("#page-feedback").classList.add("active");
-  initFeedbackPage();
-});
-$("#fb-back").addEventListener("click", () => gotoPage("me"));
+/* v8.2.1：反馈入口已升底栏一级 Tab（首页/帮助/版本/反馈/我的）——
+ * 我的页「意见反馈」行与反馈页「‹ 返回我的」返回键均已移除（一级页
+ * 无需返回键；v8.1.2 的「收敛为我的二级页」历史方案废除）。 */
 
 /* ══════════ Toast ══════════ */
 let toastTimer = null;
@@ -1989,12 +2012,15 @@ function fbSaveDraft() {
 }
 
 function fbRestoreDraft() {
+  /* v8.2.1：标题已可留空——只要有任一内容（描述/应用/类型非默认）
+     就恢复草稿，不再要求草稿必须有标题。 */
   const d = fbDraft();
-  if (!d || !d.title) return;
-  $("#fb-title").value = d.title || "";
+  if (!d) return;
+  if (d.title) $("#fb-title").value = d.title;
   $("#fb-desc").value = d.desc || "";
   if (d.app) $("#fb-app").value = d.app;
   $("#fb-logs").checked = !!d.logs;
+  if (d.type) fbPickType(d.type);
 }
 
 function fbPickType(t) {
@@ -2037,23 +2063,26 @@ async function refreshFbContext() {
     } else {
       box.style.display = "none";
     }
+    /* v8.2.1：相关应用自动预填（最近跳过应用包名）——仅当用户
+       没手填、草稿里也没有时才填，绝不覆盖已输入内容；
+       「广告没跳过/跳过太慢」类反馈从此零手打包名。 */
+    if (r && r.ok && r.lastSkipApp && !$("#fb-app").value.trim()) {
+      $("#fb-app").value = r.lastSkipApp;
+    }
   } catch (e) { box.style.display = "none"; }
 }
 
 async function submitFeedback() {
   if (fbSubmitting) return;
   const type = ($("#fb-type-chips .fb-chip.active") || {}).textContent || "其他";
+  /* v8.2.1：标题可留空（原生侧自动生成「类型·应用」标题）——
+     选个类型就能提交：应用自动预填、描述可选，最短两步。 */
   const title = $("#fb-title").value.trim();
   const desc = $("#fb-desc").value.trim();
   const app = $("#fb-app").value.trim();
   const logs = $("#fb-logs").checked;
   const result = $("#fb-result");
   result.style.display = "";
-  if (!title) {
-    result.className = "fb-result err";
-    result.textContent = "请先写一句标题（一句话说清问题就行）";
-    return;
-  }
   if (!HAS_BRIDGE) {
     result.className = "fb-result err";
     result.textContent = "仅 APK 内可提交——可到 GitHub Issues 页留言";
@@ -2071,7 +2100,7 @@ async function submitFeedback() {
       result.className = "fb-result ok";
       result.textContent = "提交成功（Issue #" + r.number + "）——感谢反馈，我们会跟进";
       store.set(FB_DRAFT_KEY, "");
-      $("#fb-title").value = ""; $("#fb-desc").value = ""; $("#fb-logs").checked = false;
+      $("#fb-title").value = ""; $("#fb-desc").value = ""; $("#fb-app").value = ""; $("#fb-logs").checked = false;
       showUploadDoneModal(r.number);
     } else {
       result.className = "fb-result err";

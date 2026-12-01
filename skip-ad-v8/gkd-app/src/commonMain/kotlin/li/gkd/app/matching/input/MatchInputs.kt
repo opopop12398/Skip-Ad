@@ -208,7 +208,12 @@ class MatchInputReducer(initial: ForegroundIdentity) {
                 !fullScreen
         )
             return MatchEventDecision.InputMethodEvent
-        if (key.appId == ownAppId && (key.kind == MatchEventKind.Content || !ownVisible)) {
+        // v8.2.1 自身事件全量闸：此前仅拦 Content/不可见 WindowState——可见状态下
+        // 自家 WindowState 事件放行，开屏广告-全局规则会扫描卫士自身 UI 并误点
+        // 含「跳过」文案的节点（反馈页类型 chips 等；12h 日志 15 次实锤
+        // 「点击后广告疑似仍在（com.zai.adshield）」）。卫士自身界面永远不该
+        // 被自己跳过——ownAppId 事件一律短路，任何规则（含全局组）零参与。
+        if (key.appId == ownAppId) {
             return MatchEventDecision.OwnAppEvent
         }
         if (key.kind == MatchEventKind.Content) {
