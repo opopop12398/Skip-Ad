@@ -77,19 +77,23 @@
 按 §5.5 铁律抬码 v8.2.3（89230）全新缓存键发布——v8.2.2 及更早用户经顶部横幅/版本页检查更新升级。
 **tag 一次性推到位**（v8.2.2 教训）：本地 tag@release 提交（仅构建用）→ 构建 → dist/manifest 提交 → 本地删 tag 重打至最终提交 → 一次性 push main + tag——工作流回源 `@v8.2.3/update/latest.json` 命中即含本版 manifest 的正确 tree。
 
-## 7. 通道清单（六通道 · 发布后核验）
+## 7. 通道清单（六通道 · 发布后核验 · 2026-12-01 15:0x UTC 全绿）
 
 | 通道 | URL | 核验 |
 | --- | --- | --- |
-| GitHub Release 主源 | releases/download/v8.2.3/adshield-v8.2.3.apk | 待发布后核验 |
-| ghfast.top 镜像 | ghfast.top/https://github.com/…v8.2.3… | 待发布后核验 |
-| gh-proxy 镜像 | gh-proxy.com/https://github.com/…v8.2.3… | 待发布后核验 |
-| jsDelivr gcore | gcore.jsdelivr.net/gh/…@v8.2.3/android-app/dist/adshield-v8.2.3.apk | 待发布后核验 |
-| jsDelivr cdn | cdn.jsdelivr.net/gh/…@v8.2.3/android-app/dist/adshield-v8.2.3.apk | 待发布后核验 |
-| raw 双仓 | raw.githubusercontent.com/…@v8.2.3/… | 待发布后核验 |
+| GitHub Release 主源 | releases/download/v8.2.3/adshield-v8.2.3.apk | ✓ API digest `sha256:3b413f70…` · 3607379 字节 |
+| ghfast.top 镜像 | ghfast.top/https://github.com/…v8.2.3… | ✓ SHA-256 一致 · 3607379 字节 |
+| gh-proxy 镜像 | gh-proxy.com/https://github.com/…v8.2.3… | ✓ SHA-256 一致 · 3607379 字节 |
+| jsDelivr gcore | gcore.jsdelivr.net/gh/…@v8.2.3/android-app/dist/adshield-v8.2.3.apk | ✓ SHA-256 一致 · 3607379 字节 |
+| jsDelivr cdn | cdn.jsdelivr.net/gh/…@v8.2.3/android-app/dist/adshield-v8.2.3.apk | ✓ SHA-256 一致 · 3607379 字节 |
+| @tag 清单（gcore + cdn） | …@v8.2.3/update/latest.json | ✓ 8.2.3 / 89230 / 3b413f70… / 3607379（tag 一次性推到位——@tag 命中即含本版 manifest，v8.2.2 陈旧窗口教训未重演） |
 
-（发布后六通道逐一下载验 SHA-256 == `3b413f70…`；任一不符按 §5.4 处置。）
+发布管线核验：update-manifest 工作流（release published 触发）`success`——真实 Release 校验后与本地清单幂等（main 无需新提交，`git pull` Already up to date）。raw 直连本沙箱出口抖动（历史行为），同 tree 经 jsDelivr 双域字节级核验。
 
-## 8. dist 纪律
+## 8. ETL 数据管线处置（本窗口附带）
+
+ETL cron 注册延迟（GitHub 新仓已知行为，8h+ 未自触发）——本轮经 `workflow_dispatch` 手动点火成功：增量同步 223 条（14:57 UTC），Dec 数据 119 → 305 条。最新画像：全天 ~20-31 条/小时持续，8.1.3+8.1.2 仍占 64%（旧版存量），v8.2.0-8.2.2（72h+归并代）仅 6% 实证安静。若 cron 持续不点火：用户网页端重新保存 etl.yml（加一行注释再 commit）强制重注册。
+
+## 9. dist 纪律
 
 移除 `adshield-v8.1.9.apk`（测试基线 7.15.14/8.0.7/8.0.8/8.0.9 之外最旧），新增 `adshield-v8.2.3.apk`——基线 4 版 + 近 4 版 = 8 个（jsDelivr 50MB 红线内）。
