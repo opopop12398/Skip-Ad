@@ -70,6 +70,7 @@ import li.gkd.app.record.EngineActionEffectTracker
 import li.gkd.app.record.EngineEventIds
 import li.gkd.app.record.EngineEventLogWriter
 import li.gkd.app.record.EngineMatchMissRecorder
+import li.gkd.app.record.EngineMessages
 import li.gkd.app.record.EngineRateGate
 import li.gkd.app.record.EngineSkipOutcomeTracker
 import li.gkd.app.record.MatchLatencyStats
@@ -556,10 +557,14 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             ) {
                 coordinator.diagnostics.entry("source_read", "no_rules_for_app")
                 // v8.0.8：「为什么没跳过」诊断链第一环：无规则应用节流落库（每应用每 10 分钟首条）
-                if (EngineRateGate.tryAcquire("app_no_rules:$appId", 10 * 60_000L)) {
+                // v8.2.0：系统界面静默（EngineMessages.NO_RULES_QUIET_APPS）——
+                // 12h 实测 android/systemui/fingerprintui 合计 201 行纯噪音，永不补规则。
+                if (!EngineMessages.shouldQuietNoRules(appId) &&
+                    EngineRateGate.tryAcquire("app_no_rules:$appId", 10 * 60_000L)
+                ) {
                     EngineEventLogWriter.log(
                         kind = "app_no_rules",
-                        message = "🧭 应用暂无规则（$appId）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）",
+                        message = EngineMessages.appNoRules(appId),
                         level = 0,
                         appId = appId,
                     )
@@ -946,8 +951,9 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             ) {
                 EngineEventLogWriter.log(
                     kind = "query_gated",
-                    message =
-                        "⏸️ 扫描未执行（rules_not_alive）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）",
+                    // v8.2.0：appId 入正文（此前仅 DB 列）——issue 镜像侧
+                    // 终于可直接归因（12h 窗口 2988 条此前只能靠上下文行猜）
+                    message = EngineMessages.rulesNotAlive(activityRule.topActivity.appId),
                     level = 0,
                     appId = activityRule.topActivity.appId,
                 )
@@ -1165,6 +1171,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                             activityRule.topActivity.appId,
                             status,
                             true,
+                            activityId = activityRule.topActivity.activityId,
                         )
                     } else {
                         EngineMatchMissRecorder.record(
@@ -1188,6 +1195,8 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                                 },
                             // v8.1.1：规则 identity 去重（重复轮次零字符串分配）
                             ruleIdentity = System.identityHashCode(rule),
+                            // v8.2.0：页面归因（开屏 vs 页内）——未命中窗口带首个 activityId
+                            activityId = activityRule.topActivity.activityId,
                         )
                         // v8.1.0：动作后效果追踪（同一规则+Activity 持续命中 → 代理信号）
                         if (matched || status == "ActionLimitReached" || status == "Cooldown") {

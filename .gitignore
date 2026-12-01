@@ -65,3 +65,4 @@ tool-results/
 android-app/build/
 android-app/build-tests/
 android-app/build-service-tests/
+reports/issue-parse-v820/fresh-window.json

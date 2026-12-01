@@ -1,0 +1,2753 @@
+{
+  "agg": {
+    "versions": {
+      "8.1.4": 47,
+      "8.1.9": 23,
+      "8.1.3": 97,
+      "8.1.2": 37,
+      "8.1.1": 2,
+      "8.0.9": 1,
+      "8.1.8": 3,
+      "manual": 1,
+      "8.1.5": 2
+    },
+    "noRules": {
+      "com.vivo.upslide": 160,
+      "com.vivo.systemuiplugin": 109,
+      "com.vivo.devicepower": 10,
+      "com.vivo.gamecube": 5,
+      "com.vivo.browser": 4,
+      "com.android.packageinstaller": 23,
+      "com.miui.misound": 21,
+      "miui.systemui.plugin": 113,
+      "com.android.quicksearchbox": 73,
+      "com.miui.securitycenter": 107,
+      "com.miui.personalassistant": 105,
+      "android": 148,
+      "com.miui.aod": 17,
+      "com.miui.video": 1,
+      "com.android.browser": 7,
+      "com.vivo.card": 6,
+      "com.vivo.ai.ime.nex": 8,
+      "com.vivo.nightpearl": 42,
+      "com.vivo.fingerprintui": 56,
+      "com.vivo.daemonService": 41,
+      "com.vivo.globaldragdrop": 3,
+      "com.miui.contentextension": 12,
+      "com.samsung.android.sm_cn": 1,
+      "com.samsung.android.permissioncontroller": 1,
+      "com.android.wifi.dialog": 1,
+      "com.samsung.android.packageinstaller": 1,
+      "com.vivo.permissionmanager": 11,
+      "com.iqoo.powersaving": 5,
+      "com.baidu.input_vivo": 12,
+      "com.android.notes": 5,
+      "com.vivo.vtouch": 1,
+      "com.vivo.globalsearch": 19,
+      "com.sohu.inputmethod.sogou.xiaomi": 38,
+      "com.miui.packageinstaller": 11,
+      "com.xiaomi.account": 1,
+      "com.miui.securitycore": 2,
+      "com.oplus.notificationmanager": 8,
+      "com.oplus.securitypermission": 14,
+      "com.coloros.assistantscreen": 10,
+      "com.android.vending": 1,
+      "com.android.permissioncontroller": 27,
+      "li.songe.gkd": 7,
+      "com.miui.touchassistant": 6,
+      "com.android.incallui": 2,
+      "com.miui.securityinputmethod": 1,
+      "com.xiaomi.market": 9,
+      "com.sonymobile.sidesenseapp": 5,
+      "com.sonymobile.keyguard.clock": 1,
+      "com.sonymobile.launcher": 5,
+      "com.sonymobile.gameenhancer": 5,
+      "com.bbk.facewake": 6,
+      "com.flyme.systemuitools": 6,
+      "com.meizu.battery": 1,
+      "com.meizu.assistant": 15,
+      "com.android.bbksoundrecorder": 3,
+      "com.vivo.smartshot": 3,
+      "com.android.bbkcalculator": 1,
+      "com.vivo.doubleinstance": 3,
+      "com.samsung.android.app.aodservice": 7,
+      "com.samsung.android.biometrics.app.setting": 8,
+      "com.android.nfc": 1,
+      "com.samsung.android.dynamiclock": 1,
+      "com.samsung.android.honeyboard": 1,
+      "com.sonymobile.cta": 2,
+      "com.google.android.gms": 1,
+      "com.heytap.quicksearchbox": 3,
+      "com.xiaomi.misettings": 3,
+      "com.android.updater": 1,
+      "com.vivo.ai.copilot": 3,
+      "com.vivo.hybrid": 1,
+      "com.huawei.systemmanager": 11,
+      "com.huawei.aod": 11,
+      "com.huawei.fastapp": 1,
+      "com.android.documentsui": 1,
+      "com.huawei.coauthservice": 5,
+      "com.huawei.filemanager": 3,
+      "com.huawei.distributedpasteboard": 3,
+      "com.huawei.android.internal.app": 2,
+      "com.huawei.android.instantshare": 1,
+      "com.mmbox.xbrowser.pro": 4,
+      "com.miui.securityadd": 2,
+      "com.lbe.security.miui": 2,
+      "com.vivo.smartmultiwindow": 7,
+      "com.sohu.inputmethod.sogou.vivo": 11,
+      "com.hihonor.android.totemweather": 12,
+      "com.oplus.games": 5,
+      "com.baidu.input_oppo": 7,
+      "com.vivo.weather": 3,
+      "com.vivo.floatingball": 10,
+      "com.vivo.hiboard": 7,
+      "com.vivo.timerwidget": 3,
+      "com.oplus.securitykeyboard": 1,
+      "com.bbk.account": 1,
+      "com.hihonor.hiboard": 11,
+      "com.coloros.oppoguardelf": 3,
+      "com.coloros.smartsidebar": 5,
+      "com.oplus.screenshot": 4,
+      "com.oplus.systemui.plugins": 3,
+      "com.hihonor.android.launcher": 11,
+      "com.android.systemui": 32,
+      "com.hihonor.deskclock": 1,
+      "com.baidu.input_hihonor": 9,
+      "com.hihonor.mms": 1,
+      "com.oplus.ota": 1,
+      "com.vivo.vivoconsole": 3,
+      "com.iqoo.secure": 3,
+      "com.vivo.defaultPlayer": 1,
+      "com.meizu.suggestion": 3,
+      "com.sohu.inputmethod.sogou.meizu": 8,
+      "com.vivo.sdkplugin": 1,
+      "com.huawei.android.launcher": 4,
+      "com.android.deskclock": 1,
+      "com.android.BBKCrontab": 1,
+      "com.heytap.speechassist": 1,
+      "com.unionpay.tsmservice.mi": 1,
+      "com.mmbox.xbrowser": 2,
+      "com.miui.powerkeeper": 1,
+      "com.vivo.globalanimation": 3,
+      "com.vivo.puresearch": 5,
+      "com.vivo.doubletimezoneclock": 4,
+      "com.vivo.abe": 1,
+      "com.bbk.updater": 1,
+      "com.hihonor.aod": 13,
+      "com.miui.voiceassist": 9,
+      "com.hihonor.systemmanager": 15,
+      "com.hihonor.assistant": 3,
+      "com.android.fileexplorer": 1,
+      "com.miui.cleaner": 1,
+      "com.huawei.intelligent": 21,
+      "com.huawei.secime": 4,
+      "com.huawei.gameassistant": 2,
+      "com.huawei.security.privacycenter": 5,
+      "com.huawei.search": 2,
+      "com.huawei.ohos.inputmethod": 7,
+      "com.huawei.smarthome": 1,
+      "com.zte.mifavor.launcher": 2,
+      "com.vivo.xspace": 3,
+      "com.vivo.privacylauncher": 4,
+      "com.oplus.safecenter": 7,
+      "com.oplus.battery": 5,
+      "com.sec.android.app.launcher": 1,
+      "com.sec.android.app.premiumwatch": 1,
+      "com.zte.zgesture": 1,
+      "com.vivo.ai.ime": 2,
+      "com.oplus.blacklistapp": 1,
+      "com.oplus.wirelesssettings": 1,
+      "com.android.bluetooth": 1,
+      "com.coloros.phonemanager": 2,
+      "com.coloros.codebook": 1,
+      "com.meizu.flyme.launcher": 5,
+      "com.meizu.voiceassistant": 1,
+      "com.android.intentresolver": 2,
+      "com.google.android.inputmethod.latin": 1,
+      "com.xiaomi.gamecenter.sdk.service": 1,
+      "com.hihonor.photos": 1,
+      "com.sohu.inputmethod.sogou.honor": 7,
+      "com.miui.mishare.connectivity": 1,
+      "com.oplus.appdetail": 3,
+      "mark.via": 4,
+      "com.honor.browser": 2,
+      "com.hihonor.calculator": 1,
+      "com.hihonor.ouc": 1,
+      "com.android.ztescreenshot": 1,
+      "com.meizu.connectivitysettings": 1,
+      "com.meizu.net.search": 1,
+      "com.android.mms": 2,
+      "com.vivo.health": 1,
+      "com.huawei.desktop.explorer": 1,
+      "com.huawei.android.tips": 1,
+      "com.huawei.securitymgr": 1,
+      "com.android.vpndialogs": 1,
+      "com.huawei.hwid": 2,
+      "com.huawei.hidisk": 1,
+      "com.vivo.recents": 2,
+      "com.vivo.gallery": 1,
+      "com.coloros.notificationmanager": 1,
+      "com.coloros.securitypermission": 1,
+      "com.android.settings.intelligence": 1,
+      "com.iflytek.inputmethod.oppo": 2,
+      "com.coloros.gesture": 1,
+      "com.oplus.multiapp": 1,
+      "com.sohu.inputmethod.sogou.oem": 1,
+      "com.stepos.ailauncher": 2,
+      "com.meizu.net.pedometer": 11,
+      "com.meizu.notepaper": 4,
+      "com.sohu.inputmethod.sogouoem": 3,
+      "com.vivo.SmartKey": 1,
+      "com.xiaomi.barrage": 1,
+      "com.google.android.documentsui": 1,
+      "com.vivo.appfilter": 1,
+      "com.vivo.cipherchain": 1,
+      "com.android.filemanager": 2,
+      "com.google.android.googlequicksearchbox": 5,
+      "com.sec.android.gallery3d": 1,
+      "com.osp.app.signin": 1,
+      "com.samsung.android.samsungpass": 1,
+      "com.hihonor.videoeditor": 1
+    },
+    "notMatched": {
+      "com.smile.gifmaker": {
+        "reports": 99,
+        "scans": 9102,
+        "query_child_unavailable": 40,
+        "not_matched": 558,
+        "MatchTimeout": 8486,
+        "MatchDelay": 2,
+        "node_unavailable": 16
+      },
+      "com.xunmeng.pinduoduo": {
+        "reports": 268,
+        "scans": 74397,
+        "not_matched": 13245,
+        "MatchDelay": 93,
+        "node_unavailable": 282,
+        "query_child_unavailable": 198,
+        "MatchTimeout": 60539
+      },
+      "com.netease.cloudmusic": {
+        "reports": 63,
+        "scans": 2446,
+        "not_matched": 931,
+        "MatchTimeout": 1347,
+        "query_child_unavailable": 32,
+        "node_unavailable": 119,
+        "MatchDelay": 15
+      },
+      "com.sankuai.meituan": {
+        "reports": 40,
+        "scans": 7556,
+        "not_matched": 2902,
+        "MatchDelay": 79,
+        "node_unavailable": 107,
+        "MatchTimeout": 4420,
+        "query_child_unavailable": 22
+      },
+      "com.zentrix.cashvio17": {
+        "reports": 2,
+        "scans": 128,
+        "not_matched": 94,
+        "MatchTimeout": 32,
+        "node_unavailable": 2
+      },
+      "com.android.providers.media.module": {
+        "reports": 2,
+        "scans": 200,
+        "not_matched": 174,
+        "MatchDelay": 26
+      },
+      "com.tencent.mm": {
+        "reports": 162,
+        "scans": 7541,
+        "not_matched": 6766,
+        "query_child_unavailable": 61,
+        "node_unavailable": 569,
+        "MatchTimeout": 132
+      },
+      "com.vivo.hiboard": {
+        "reports": 19,
+        "scans": 1265,
+        "not_matched": 1200,
+        "MatchDelay": 24,
+        "node_unavailable": 28,
+        "query_child_unavailable": 13
+      },
+      "com.jeevbecg.v1123.tqhrho": {
+        "reports": 13,
+        "scans": 2536,
+        "not_matched": 2159,
+        "MatchTimeout": 44,
+        "node_unavailable": 281,
+        "MatchDelay": 52
+      },
+      "com.eg.android.AlipayGphone": {
+        "reports": 51,
+        "scans": 4454,
+        "query_child_unavailable": 65,
+        "not_matched": 2832,
+        "MatchDelay": 73,
+        "MatchTimeout": 1109,
+        "node_unavailable": 283
+      },
+      "com.ss.android.ugc.aweme": {
+        "reports": 1219,
+        "scans": 176350,
+        "MatchTimeout": 133968,
+        "not_matched": 39197,
+        "MatchDelay": 951,
+        "node_unavailable": 1187,
+        "query_child_unavailable": 892
+      },
+      "com.bbk.appstore": {
+        "reports": 3,
+        "scans": 71,
+        "not_matched": 57,
+        "query_child_unavailable": 10,
+        "node_unavailable": 4
+      },
+      "com.okcam.ookcam": {
+        "reports": 1,
+        "scans": 118,
+        "not_matched": 78,
+        "node_unavailable": 21,
+        "MatchTimeout": 19
+      },
+      "com.huluxia.gametools": {
+        "reports": 16,
+        "scans": 1922,
+        "not_matched": 1450,
+        "MatchDelay": 45,
+        "node_unavailable": 64,
+        "query_child_unavailable": 5,
+        "MatchTimeout": 355
+      },
+      "com.baidu.netdisk": {
+        "reports": 21,
+        "scans": 4114,
+        "not_matched": 1236,
+        "MatchDelay": 33,
+        "node_unavailable": 164,
+        "query_child_unavailable": 20,
+        "MatchTimeout": 2655
+      },
+      "com.xs.fm": {
+        "reports": 68,
+        "scans": 53080,
+        "MatchTimeout": 47661,
+        "not_matched": 5393,
+        "MatchDelay": 26
+      },
+      "com.dragon.read": {
+        "reports": 212,
+        "scans": 82304,
+        "not_matched": 10802,
+        "MatchDelay": 36,
+        "node_unavailable": 211,
+        "MatchTimeout": 71234,
+        "query_child_unavailable": 18
+      },
+      "com.kuaishou.nebula": {
+        "reports": 169,
+        "scans": 34326,
+        "not_matched": 2609,
+        "MatchTimeout": 31668,
+        "node_unavailable": 46,
+        "MatchDelay": 3
+      },
+      "com.tencent.tmgp.dfm": {
+        "reports": 34,
+        "scans": 1535,
+        "not_matched": 919,
+        "MatchDelay": 16,
+        "MatchTimeout": 600
+      },
+      "com.alibaba.android.rimet": {
+        "reports": 2,
+        "scans": 513,
+        "query_child_unavailable": 13,
+        "not_matched": 415,
+        "MatchDelay": 8,
+        "MatchTimeout": 77
+      },
+      "com.ai.marki": {
+        "reports": 34,
+        "scans": 18067,
+        "MatchTimeout": 14454,
+        "not_matched": 3600,
+        "node_unavailable": 13
+      },
+      "com.luna.music": {
+        "reports": 66,
+        "scans": 18248,
+        "MatchTimeout": 8692,
+        "not_matched": 9548,
+        "query_child_unavailable": 4,
+        "node_unavailable": 4
+      },
+      "com.larus.nova": {
+        "reports": 63,
+        "scans": 32028,
+        "not_matched": 6746,
+        "MatchTimeout": 25138,
+        "MatchDelay": 24,
+        "node_unavailable": 113,
+        "query_child_unavailable": 3
+      },
+      "com.ct.client": {
+        "reports": 7,
+        "scans": 1382,
+        "MatchTimeout": 953,
+        "not_matched": 256,
+        "MatchDelay": 7
+      },
+      "com.phoenix.read": {
+        "reports": 254,
+        "scans": 104782,
+        "MatchTimeout": 85504,
+        "not_matched": 19258,
+        "MatchDelay": 20
+      },
+      "com.quark.browser": {
+        "reports": 157,
+        "scans": 33246,
+        "not_matched": 6299,
+        "MatchTimeout": 26639,
+        "node_unavailable": 189,
+        "MatchDelay": 86,
+        "query_child_unavailable": 13
+      },
+      "hello.litiaotiao.app": {
+        "reports": 1,
+        "scans": 63,
+        "not_matched": 54,
+        "MatchDelay": 3,
+        "node_unavailable": 6
+      },
+      "com.coloros.weather2": {
+        "reports": 4,
+        "scans": 398,
+        "not_matched": 352,
+        "MatchDelay": 8,
+        "node_unavailable": 14,
+        "MatchTimeout": 20
+      },
+      "com.tencent.mobileqq": {
+        "reports": 123,
+        "scans": 18476,
+        "not_matched": 10871,
+        "node_unavailable": 69,
+        "MatchTimeout": 7536
+      },
+      "com.realtech.xiaocan": {
+        "reports": 7,
+        "scans": 4241,
+        "not_matched": 652,
+        "MatchTimeout": 3589
+      },
+      "li.songe.gkd": {
+        "reports": 1,
+        "scans": 120,
+        "not_matched": 98,
+        "MatchDelay": 5,
+        "node_unavailable": 9,
+        "query_child_unavailable": 8
+      },
+      "com.chinamobile.mcloud": {
+        "reports": 26,
+        "scans": 6306,
+        "MatchTimeout": 5377,
+        "not_matched": 801,
+        "node_unavailable": 123,
+        "MatchDelay": 3,
+        "query_child_unavailable": 2
+      },
+      "com.ss.android.ugc.aweme.lite": {
+        "reports": 122,
+        "scans": 70686,
+        "MatchTimeout": 62265,
+        "not_matched": 8343,
+        "node_unavailable": 77,
+        "MatchDelay": 1
+      },
+      "com.xunlei.downloadprovider": {
+        "reports": 19,
+        "scans": 5066,
+        "MatchTimeout": 4262,
+        "not_matched": 642,
+        "node_unavailable": 158,
+        "MatchDelay": 4
+      },
+      "com.android.providers.downloads.ui": {
+        "reports": 4,
+        "scans": 328,
+        "not_matched": 302,
+        "MatchDelay": 26
+      },
+      "com.qdlrpn.bfcmg": {
+        "reports": 11,
+        "scans": 11166,
+        "not_matched": 2086,
+        "MatchTimeout": 9080
+      },
+      "com.xingin.xhy": {
+        "reports": 22,
+        "scans": 5440,
+        "MatchTimeout": 4430,
+        "not_matched": 1010
+      },
+      "com.sina.weibo": {
+        "reports": 47,
+        "scans": 22853,
+        "MatchTimeout": 19183,
+        "not_matched": 3669,
+        "MatchDelay": 1
+      },
+      "com.taobao.taobao": {
+        "reports": 152,
+        "scans": 47416,
+        "not_matched": 9513,
+        "MatchDelay": 75,
+        "query_child_unavailable": 686,
+        "MatchTimeout": 36954,
+        "node_unavailable": 171
+      },
+      "com.cainiao.wireless": {
+        "reports": 3,
+        "scans": 270,
+        "MatchTimeout": 240,
+        "not_matched": 30
+      },
+      "com.jmbbs2025": {
+        "reports": 2,
+        "scans": 1012,
+        "MatchTimeout": 828,
+        "not_matched": 184
+      },
+      "com.lingan.yunqi": {
+        "reports": 1,
+        "scans": 108,
+        "not_matched": 19,
+        "MatchTimeout": 89
+      },
+      "com.dahua.leapmotor": {
+        "reports": 2,
+        "scans": 225,
+        "not_matched": 177,
+        "query_child_unavailable": 16,
+        "node_unavailable": 12,
+        "MatchTimeout": 20
+      },
+      "com.taobao.idlefish": {
+        "reports": 148,
+        "scans": 35344,
+        "not_matched": 7648,
+        "query_child_unavailable": 114,
+        "node_unavailable": 466,
+        "MatchTimeout": 26981,
+        "MatchDelay": 128
+      },
+      "com.ss.android.lark": {
+        "reports": 1,
+        "scans": 110,
+        "MatchTimeout": 90,
+        "not_matched": 20
+      },
+      "com.tencent.qqlive": {
+        "reports": 2,
+        "scans": 229,
+        "not_matched": 189,
+        "MatchDelay": 6,
+        "node_unavailable": 14,
+        "MatchTimeout": 20
+      },
+      "tv.danmaku.bili": {
+        "reports": 490,
+        "scans": 82872,
+        "not_matched": 13854,
+        "query_child_unavailable": 16,
+        "node_unavailable": 131,
+        "MatchTimeout": 68240,
+        "MatchDelay": 46
+      },
+      "com.follow.clash": {
+        "reports": 1,
+        "scans": 248,
+        "not_matched": 192,
+        "MatchDelay": 5,
+        "node_unavailable": 48
+      },
+      "org.telegram.messenger": {
+        "reports": 10,
+        "scans": 700,
+        "not_matched": 529,
+        "MatchDelay": 16,
+        "node_unavailable": 40,
+        "MatchTimeout": 102,
+        "query_child_unavailable": 11
+      },
+      "com.coolapk.market": {
+        "reports": 53,
+        "scans": 13722,
+        "not_matched": 4551,
+        "query_child_unavailable": 102,
+        "MatchDelay": 71,
+        "node_unavailable": 174,
+        "MatchTimeout": 8821
+      },
+      "com.deepseek.chat": {
+        "reports": 17,
+        "scans": 2315,
+        "MatchDelay": 13,
+        "node_unavailable": 27,
+        "not_matched": 389,
+        "query_child_unavailable": 11,
+        "MatchTimeout": 1872
+      },
+      "com.twitter.android": {
+        "reports": 85,
+        "scans": 11262,
+        "MatchTimeout": 7017,
+        "not_matched": 3427,
+        "MatchDelay": 134,
+        "query_child_unavailable": 419,
+        "node_unavailable": 249
+      },
+      "com.miui.weather2": {
+        "reports": 9,
+        "scans": 492,
+        "not_matched": 364,
+        "MatchDelay": 22,
+        "node_unavailable": 52,
+        "MatchTimeout": 54
+      },
+      "com.xmcy.hykb": {
+        "reports": 20,
+        "scans": 16447,
+        "MatchTimeout": 13781,
+        "not_matched": 2644,
+        "MatchDelay": 18,
+        "query_child_unavailable": 4
+      },
+      "com.yinyan.yxx.app": {
+        "reports": 4,
+        "scans": 99,
+        "MatchTimeout": 81,
+        "not_matched": 18
+      },
+      "com.xingin.xhs": {
+        "reports": 118,
+        "scans": 18305,
+        "not_matched": 2784,
+        "MatchDelay": 41,
+        "query_child_unavailable": 41,
+        "node_unavailable": 114,
+        "MatchTimeout": 15313
+      },
+      "com.yandex.browser": {
+        "reports": 1,
+        "scans": 22,
+        "MatchTimeout": 18,
+        "not_matched": 4
+      },
+      "com.huawei.appmarket": {
+        "reports": 21,
+        "scans": 962,
+        "not_matched": 938,
+        "node_unavailable": 24
+      },
+      "com.jingdong.app.mall": {
+        "reports": 58,
+        "scans": 23365,
+        "not_matched": 6563,
+        "query_child_unavailable": 31,
+        "MatchDelay": 43,
+        "MatchTimeout": 16151,
+        "node_unavailable": 82
+      },
+      "com.kylin.read": {
+        "reports": 242,
+        "scans": 93284,
+        "not_matched": 6544,
+        "MatchTimeout": 86683,
+        "MatchDelay": 13,
+        "node_unavailable": 44
+      },
+      "com.autonavi.minimap": {
+        "reports": 42,
+        "scans": 6370,
+        "MatchTimeout": 5337,
+        "not_matched": 985,
+        "MatchDelay": 7,
+        "node_unavailable": 31,
+        "query_child_unavailable": 7
+      },
+      "com.miaoda.appdlx65cja8npd": {
+        "reports": 1,
+        "scans": 17,
+        "not_matched": 14,
+        "MatchDelay": 1,
+        "query_child_unavailable": 2
+      },
+      "com.android.intentresolver": {
+        "reports": 1,
+        "scans": 14,
+        "not_matched": 13,
+        "MatchDelay": 1
+      },
+      "com.ss.android.article.news": {
+        "reports": 162,
+        "scans": 42325,
+        "MatchTimeout": 38171,
+        "not_matched": 4061,
+        "MatchDelay": 6,
+        "node_unavailable": 87
+      },
+      "com.xiaoboluo.d2r": {
+        "reports": 4,
+        "scans": 115,
+        "not_matched": 105,
+        "MatchDelay": 10
+      },
+      "com.huicunjun.bbrowser": {
+        "reports": 11,
+        "scans": 396,
+        "MatchTimeout": 324,
+        "not_matched": 72
+      },
+      "com.ss.android.yumme.video": {
+        "reports": 22,
+        "scans": 3623,
+        "MatchTimeout": 2707,
+        "not_matched": 857,
+        "query_child_unavailable": 14,
+        "node_unavailable": 41,
+        "MatchDelay": 4
+      },
+      "com.fulibaNew.cert": {
+        "reports": 2,
+        "scans": 218,
+        "not_matched": 188,
+        "MatchDelay": 11,
+        "node_unavailable": 19
+      },
+      "com.tencent.hunyuan.app.chat": {
+        "reports": 5,
+        "scans": 664,
+        "not_matched": 582,
+        "MatchDelay": 22,
+        "node_unavailable": 24,
+        "MatchTimeout": 36
+      },
+      "cn.cyberIdentity.certification": {
+        "reports": 1,
+        "scans": 133,
+        "not_matched": 125,
+        "node_unavailable": 8
+      },
+      "com.wnyd.newyyds": {
+        "reports": 35,
+        "scans": 1485,
+        "MatchTimeout": 1215,
+        "not_matched": 270
+      },
+      "com.colorfulweather": {
+        "reports": 1,
+        "scans": 55,
+        "not_matched": 11,
+        "MatchTimeout": 44
+      },
+      "cn.TuHu.android": {
+        "reports": 1,
+        "scans": 22,
+        "not_matched": 22
+      },
+      "com.zhiliaoapp.musically": {
+        "reports": 102,
+        "scans": 21801,
+        "MatchTimeout": 20954,
+        "not_matched": 825,
+        "MatchDelay": 14,
+        "query_child_unavailable": 8
+      },
+      "com.facebook.orca": {
+        "reports": 10,
+        "scans": 4247,
+        "not_matched": 1267,
+        "MatchDelay": 11,
+        "MatchTimeout": 2969
+      },
+      "com.adguard.android": {
+        "reports": 11,
+        "scans": 1395,
+        "not_matched": 583,
+        "MatchDelay": 13,
+        "node_unavailable": 6,
+        "MatchTimeout": 782
+      },
+      "cn.soulapp.android": {
+        "reports": 35,
+        "scans": 7453,
+        "not_matched": 1622,
+        "node_unavailable": 13,
+        "MatchTimeout": 5774,
+        "MatchDelay": 37,
+        "query_child_unavailable": 7
+      },
+      "com.tmall.wireless": {
+        "reports": 1,
+        "scans": 157,
+        "not_matched": 37,
+        "query_child_unavailable": 14,
+        "MatchTimeout": 106
+      },
+      "com.bilibili.app.in": {
+        "reports": 13,
+        "scans": 3574,
+        "MatchTimeout": 2909,
+        "not_matched": 665
+      },
+      "com.hihonor.keychain": {
+        "reports": 1,
+        "scans": 13,
+        "not_matched": 12,
+        "MatchDelay": 1
+      },
+      "android.zhibo8": {
+        "reports": 13,
+        "scans": 7167,
+        "not_matched": 1425,
+        "MatchTimeout": 5742
+      },
+      "com.xbrowser.play": {
+        "reports": 1,
+        "scans": 264,
+        "MatchTimeout": 216,
+        "not_matched": 48
+      },
+      "com.yueme.itv": {
+        "reports": 2,
+        "scans": 255,
+        "MatchTimeout": 54,
+        "not_matched": 198,
+        "MatchDelay": 3
+      },
+      "com.unionpay": {
+        "reports": 2,
+        "scans": 691,
+        "not_matched": 510,
+        "MatchTimeout": 174,
+        "MatchDelay": 7
+      },
+      "com.tencent.token": {
+        "reports": 2,
+        "scans": 508,
+        "not_matched": 498,
+        "MatchDelay": 10
+      },
+      "com.changan.uni": {
+        "reports": 2,
+        "scans": 44,
+        "MatchTimeout": 36,
+        "not_matched": 8
+      },
+      "com.douban.frodo": {
+        "reports": 2,
+        "scans": 2190,
+        "MatchTimeout": 1780,
+        "not_matched": 136
+      },
+      "com.eastmoney.android.berlin": {
+        "reports": 9,
+        "scans": 2601,
+        "not_matched": 604,
+        "MatchDelay": 9,
+        "query_child_unavailable": 14,
+        "MatchTimeout": 1970,
+        "node_unavailable": 4
+      },
+      "cn.com.sina.finance": {
+        "reports": 1,
+        "scans": 21,
+        "not_matched": 3,
+        "MatchTimeout": 18
+      },
+      "tv.danmaku.bilj": {
+        "reports": 14,
+        "scans": 6026,
+        "MatchTimeout": 5559,
+        "not_matched": 467
+      },
+      "com.baidu.tieba": {
+        "reports": 40,
+        "scans": 18282,
+        "MatchTimeout": 16030,
+        "not_matched": 2069,
+        "node_unavailable": 54,
+        "query_child_unavailable": 23,
+        "MatchDelay": 1
+      },
+      "com.mytv.mymusic": {
+        "reports": 2,
+        "scans": 1024,
+        "not_matched": 395,
+        "MatchTimeout": 624,
+        "MatchDelay": 5
+      },
+      "com.huawei.health": {
+        "reports": 44,
+        "scans": 9918,
+        "not_matched": 1725,
+        "MatchTimeout": 8162,
+        "node_unavailable": 15,
+        "MatchDelay": 16
+      },
+      "com.aliyun.tongyi": {
+        "reports": 25,
+        "scans": 8374,
+        "not_matched": 2103,
+        "MatchDelay": 7,
+        "MatchTimeout": 6264
+      },
+      "com.tuya.smartiot": {
+        "reports": 5,
+        "scans": 1597,
+        "MatchTimeout": 1007,
+        "not_matched": 584,
+        "MatchDelay": 6
+      },
+      "com.cmri.universalapp": {
+        "reports": 8,
+        "scans": 2996,
+        "not_matched": 643,
+        "MatchTimeout": 2319,
+        "node_unavailable": 32,
+        "MatchDelay": 2
+      },
+      "com.miHoYo.hkrpg": {
+        "reports": 2,
+        "scans": 294,
+        "MatchTimeout": 234,
+        "not_matched": 60
+      },
+      "com.android.chrome": {
+        "reports": 12,
+        "scans": 1840,
+        "not_matched": 1509,
+        "node_unavailable": 64,
+        "MatchTimeout": 180,
+        "MatchDelay": 71,
+        "query_child_unavailable": 10
+      },
+      "com.qiyi.video": {
+        "reports": 161,
+        "scans": 8069,
+        "MatchTimeout": 7959,
+        "node_unavailable": 106,
+        "not_matched": 4
+      },
+      "com.tencent.wework": {
+        "reports": 14,
+        "scans": 4069,
+        "MatchTimeout": 1807,
+        "not_matched": 2231,
+        "MatchDelay": 31
+      },
+      "com.zhihu.android": {
+        "reports": 46,
+        "scans": 8865,
+        "MatchTimeout": 6408,
+        "not_matched": 2376,
+        "node_unavailable": 68,
+        "MatchDelay": 13
+      },
+      "com.sinovatech.unicom.ui": {
+        "reports": 1,
+        "scans": 48,
+        "MatchTimeout": 42,
+        "not_matched": 6
+      },
+      "ctrip.android.view": {
+        "reports": 1,
+        "scans": 515,
+        "not_matched": 58,
+        "MatchTimeout": 457
+      },
+      "com.MobileTicket": {
+        "reports": 1,
+        "scans": 54,
+        "MatchTimeout": 36,
+        "not_matched": 12
+      },
+      "com.glgjing.thor": {
+        "reports": 1,
+        "scans": 88,
+        "MatchTimeout": 72,
+        "not_matched": 16
+      },
+      "flar2.devcheck": {
+        "reports": 1,
+        "scans": 15,
+        "not_matched": 14
+      },
+      "bubei.tingshu": {
+        "reports": 12,
+        "scans": 3739,
+        "MatchTimeout": 2939,
+        "not_matched": 778,
+        "node_unavailable": 22
+      },
+      "com.android.incallui": {
+        "reports": 6,
+        "scans": 784,
+        "not_matched": 695,
+        "MatchDelay": 17,
+        "MatchTimeout": 72
+      },
+      "info.muge.appshare": {
+        "reports": 13,
+        "scans": 7350,
+        "not_matched": 1250,
+        "query_child_unavailable": 7,
+        "MatchTimeout": 6057,
+        "MatchDelay": 9,
+        "node_unavailable": 27
+      },
+      "com.tencent.wetype": {
+        "reports": 1,
+        "scans": 122,
+        "not_matched": 105,
+        "MatchDelay": 2,
+        "query_child_unavailable": 1,
+        "node_unavailable": 11
+      },
+      "com.babyrecord.app": {
+        "reports": 1,
+        "scans": 121,
+        "MatchTimeout": 99,
+        "not_matched": 22
+      },
+      "com.chinatelecom.bestpayclient": {
+        "reports": 14,
+        "scans": 5014,
+        "MatchTimeout": 4079,
+        "not_matched": 924,
+        "node_unavailable": 1,
+        "MatchDelay": 10
+      },
+      "com.greenpoint.android.mc10086.activity": {
+        "reports": 4,
+        "scans": 381,
+        "MatchTimeout": 304,
+        "not_matched": 77
+      },
+      "com.legado.app.release": {
+        "reports": 46,
+        "scans": 2277,
+        "not_matched": 1053,
+        "MatchDelay": 14,
+        "node_unavailable": 135,
+        "MatchTimeout": 1075
+      },
+      "com.taobao.live": {
+        "reports": 28,
+        "scans": 11044,
+        "not_matched": 2434,
+        "MatchTimeout": 8599,
+        "MatchDelay": 11
+      },
+      "com.tbieg.tbg.wjapp": {
+        "reports": 2,
+        "scans": 250,
+        "not_matched": 99,
+        "MatchTimeout": 151
+      },
+      "moe.shizuku.privileged.api": {
+        "reports": 4,
+        "scans": 339,
+        "not_matched": 273,
+        "MatchDelay": 16,
+        "node_unavailable": 21,
+        "query_child_unavailable": 2,
+        "MatchTimeout": 18
+      },
+      "com.bbk.theme": {
+        "reports": 1,
+        "scans": 25,
+        "not_matched": 25
+      },
+      "com.huawei.browser": {
+        "reports": 16,
+        "scans": 637,
+        "not_matched": 519,
+        "node_unavailable": 19,
+        "MatchTimeout": 84,
+        "query_child_unavailable": 3
+      },
+      "com.qingbian.jz": {
+        "reports": 1,
+        "scans": 78,
+        "not_matched": 58,
+        "MatchDelay": 4,
+        "node_unavailable": 16
+      },
+      "com.dianping.v1": {
+        "reports": 14,
+        "scans": 10003,
+        "not_matched": 1999,
+        "MatchDelay": 4,
+        "node_unavailable": 20,
+        "MatchTimeout": 7977
+      },
+      "com.icbc": {
+        "reports": 1,
+        "scans": 109,
+        "MatchTimeout": 90,
+        "not_matched": 19
+      },
+      "cmb.pb": {
+        "reports": 7,
+        "scans": 1561,
+        "not_matched": 523,
+        "MatchTimeout": 1037,
+        "MatchDelay": 1
+      },
+      "com.github.metacubex.clash.meta": {
+        "reports": 7,
+        "scans": 448,
+        "not_matched": 373,
+        "MatchDelay": 56,
+        "node_unavailable": 15
+      },
+      "com.geely.consumer": {
+        "reports": 3,
+        "scans": 590,
+        "MatchTimeout": 485,
+        "not_matched": 105
+      },
+      "yangjibao.app": {
+        "reports": 7,
+        "scans": 143,
+        "not_matched": 66,
+        "MatchDelay": 5,
+        "MatchTimeout": 72
+      },
+      "cn.partialy.pm": {
+        "reports": 35,
+        "scans": 13837,
+        "not_matched": 2934,
+        "MatchTimeout": 10894,
+        "MatchDelay": 9
+      },
+      "com.w2a.c88u": {
+        "reports": 28,
+        "scans": 11913,
+        "not_matched": 2646,
+        "MatchDelay": 8,
+        "MatchTimeout": 9259
+      },
+      "com.mfashiongallery.emag": {
+        "reports": 3,
+        "scans": 156,
+        "not_matched": 103,
+        "MatchDelay": 6,
+        "node_unavailable": 27,
+        "MatchTimeout": 20
+      },
+      "com.ss.android.auto": {
+        "reports": 66,
+        "scans": 23322,
+        "MatchTimeout": 22807,
+        "not_matched": 513,
+        "MatchDelay": 2
+      },
+      "com.wang.ssts": {
+        "reports": 7,
+        "scans": 2333,
+        "not_matched": 869,
+        "MatchTimeout": 1458,
+        "MatchDelay": 6
+      },
+      "com.tdx.AndroidNew": {
+        "reports": 4,
+        "scans": 462,
+        "not_matched": 216,
+        "MatchDelay": 2,
+        "node_unavailable": 31,
+        "query_child_unavailable": 13,
+        "MatchTimeout": 200
+      },
+      "com.dengtacj.stock": {
+        "reports": 9,
+        "scans": 862,
+        "not_matched": 707,
+        "MatchDelay": 27,
+        "node_unavailable": 73,
+        "MatchTimeout": 52
+      },
+      "com.hexin.plat.android": {
+        "reports": 2,
+        "scans": 100,
+        "not_matched": 77,
+        "MatchTimeout": 9,
+        "node_unavailable": 3,
+        "MatchDelay": 3,
+        "query_child_unavailable": 8
+      },
+      "com.eastmoney.android.gubaproj": {
+        "reports": 1,
+        "scans": 73,
+        "not_matched": 64,
+        "MatchDelay": 5,
+        "query_child_unavailable": 4
+      },
+      "com.shuyin.shuyin_fm": {
+        "reports": 2,
+        "scans": 342,
+        "not_matched": 293,
+        "MatchDelay": 7,
+        "node_unavailable": 22,
+        "MatchTimeout": 20
+      },
+      "com.yxim.ant": {
+        "reports": 1,
+        "scans": 104,
+        "not_matched": 100,
+        "MatchDelay": 4
+      },
+      "com.webank.wemoney": {
+        "reports": 1,
+        "scans": 98,
+        "not_matched": 86,
+        "MatchDelay": 4,
+        "node_unavailable": 7,
+        "query_child_unavailable": 1
+      },
+      "jp.naver.line.android": {
+        "reports": 1,
+        "scans": 9,
+        "MatchTimeout": 8,
+        "not_matched": 1
+      },
+      "com.joshua.jptt": {
+        "reports": 17,
+        "scans": 8767,
+        "MatchTimeout": 6964,
+        "not_matched": 1803
+      },
+      "com.google.android.googlequicksearchbox": {
+        "reports": 1,
+        "scans": 179,
+        "not_matched": 164,
+        "MatchDelay": 15
+      },
+      "io.legado.play.release": {
+        "reports": 9,
+        "scans": 277,
+        "MatchTimeout": 225,
+        "not_matched": 52
+      },
+      "com.superrhino.rarering": {
+        "reports": 1,
+        "scans": 11,
+        "MatchTimeout": 9,
+        "not_matched": 2
+      },
+      "org.gushiwen.gushiwen": {
+        "reports": 1,
+        "scans": 129,
+        "not_matched": 113,
+        "MatchDelay": 8,
+        "node_unavailable": 8
+      },
+      "com.achievo.vipshop": {
+        "reports": 2,
+        "scans": 16,
+        "node_unavailable": 14,
+        "MatchDelay": 2
+      },
+      "com.cn21.ecloud": {
+        "reports": 2,
+        "scans": 270,
+        "not_matched": 232,
+        "MatchDelay": 10,
+        "node_unavailable": 28
+      },
+      "com.netease.uuremote": {
+        "reports": 17,
+        "scans": 2230,
+        "not_matched": 1324,
+        "MatchDelay": 35,
+        "node_unavailable": 248,
+        "query_child_unavailable": 41,
+        "MatchTimeout": 582
+      },
+      "com.jd.waimai": {
+        "reports": 1,
+        "scans": 8,
+        "node_unavailable": 8
+      },
+      "com.dd373.app": {
+        "reports": 1,
+        "scans": 102,
+        "not_matched": 80,
+        "MatchDelay": 7,
+        "node_unavailable": 5,
+        "query_child_unavailable": 10
+      },
+      "com.jd.jrapp": {
+        "reports": 22,
+        "scans": 9715,
+        "not_matched": 2149,
+        "MatchDelay": 14,
+        "query_child_unavailable": 54,
+        "MatchTimeout": 7489,
+        "node_unavailable": 9
+      },
+      "dark.prjiT.LkZmC": {
+        "reports": 61,
+        "scans": 5408,
+        "MatchTimeout": 4333,
+        "not_matched": 1075
+      },
+      "com.byyoung.setting": {
+        "reports": 4,
+        "scans": 618,
+        "not_matched": 344,
+        "MatchDelay": 7,
+        "MatchTimeout": 267
+      },
+      "com.wandoujia.phoenix2": {
+        "reports": 1,
+        "scans": 437,
+        "not_matched": 430,
+        "MatchDelay": 7
+      },
+      "com.copymanga.app": {
+        "reports": 27,
+        "scans": 2527,
+        "MatchTimeout": 1764,
+        "not_matched": 760,
+        "MatchDelay": 3
+      },
+      "com.hotmanga.hotapp": {
+        "reports": 4,
+        "scans": 297,
+        "MatchTimeout": 243,
+        "not_matched": 54
+      },
+      "com.picacomic.fregata": {
+        "reports": 1,
+        "scans": 8,
+        "MatchTimeout": 5,
+        "not_matched": 2
+      },
+      "com.huawei.android.totemweather": {
+        "reports": 4,
+        "scans": 244,
+        "not_matched": 230,
+        "MatchTimeout": 4,
+        "node_unavailable": 10
+      },
+      "com.tapblitz.speedtap": {
+        "reports": 12,
+        "scans": 1534,
+        "MatchTimeout": 1023,
+        "not_matched": 503,
+        "MatchDelay": 8
+      },
+      "com.tmri.app.main": {
+        "reports": 4,
+        "scans": 568,
+        "not_matched": 487,
+        "MatchDelay": 14,
+        "node_unavailable": 33,
+        "MatchTimeout": 34
+      },
+      "com.zte.cn.doubleapp": {
+        "reports": 1,
+        "scans": 88,
+        "not_matched": 80,
+        "MatchDelay": 8
+      },
+      "com.duokan.reader": {
+        "reports": 16,
+        "scans": 3877,
+        "not_matched": 774,
+        "MatchTimeout": 3103
+      },
+      "com.yue.tool": {
+        "reports": 1,
+        "scans": 219,
+        "MatchTimeout": 180,
+        "not_matched": 39
+      },
+      "com.lcw.easydownload": {
+        "reports": 1,
+        "scans": 184,
+        "not_matched": 180,
+        "MatchDelay": 4
+      },
+      "com.heytap.market": {
+        "reports": 5,
+        "scans": 191,
+        "not_matched": 190,
+        "node_unavailable": 1
+      },
+      "com.coloros.securepay": {
+        "reports": 1,
+        "scans": 66,
+        "MatchTimeout": 54,
+        "not_matched": 12
+      },
+      "com.heytap.yoli": {
+        "reports": 1,
+        "scans": 155,
+        "not_matched": 96,
+        "MatchTimeout": 59
+      },
+      "com.kwai.theater": {
+        "reports": 1,
+        "scans": 561,
+        "not_matched": 102,
+        "MatchTimeout": 459
+      },
+      "me.ele": {
+        "reports": 2,
+        "scans": 139,
+        "not_matched": 88,
+        "MatchDelay": 6,
+        "node_unavailable": 6,
+        "MatchTimeout": 39
+      },
+      "com.ximalaya.ting.android": {
+        "reports": 9,
+        "scans": 2836,
+        "not_matched": 353,
+        "node_unavailable": 27,
+        "MatchTimeout": 2456
+      },
+      "com.pingan.paces.ccms": {
+        "reports": 5,
+        "scans": 221,
+        "not_matched": 138,
+        "MatchDelay": 11,
+        "MatchTimeout": 72
+      },
+      "com.alibaba.wireless": {
+        "reports": 5,
+        "scans": 1517,
+        "MatchTimeout": 1216,
+        "not_matched": 301
+      },
+      "com.heytap.browser": {
+        "reports": 1,
+        "scans": 2,
+        "query_child_unavailable": 1,
+        "not_matched": 1
+      },
+      "com.hpbr.bosszhipin": {
+        "reports": 5,
+        "scans": 1835,
+        "not_matched": 333,
+        "MatchTimeout": 1502
+      },
+      "cn.samsclub.app": {
+        "reports": 2,
+        "scans": 340,
+        "not_matched": 211,
+        "query_child_unavailable": 3,
+        "MatchTimeout": 126
+      },
+      "com.xiaomi.smarthome": {
+        "reports": 31,
+        "scans": 5695,
+        "MatchTimeout": 3801,
+        "not_matched": 1875,
+        "query_child_unavailable": 17,
+        "MatchDelay": 2
+      },
+      "com.redsoft.appkiller": {
+        "reports": 2,
+        "scans": 363,
+        "not_matched": 285,
+        "MatchDelay": 6,
+        "MatchTimeout": 72
+      },
+      "com.UCMobile": {
+        "reports": 1,
+        "scans": 48,
+        "not_matched": 45,
+        "MatchDelay": 3
+      },
+      "com.android.permissioncontroller": {
+        "reports": 2,
+        "scans": 8,
+        "not_matched": 8
+      },
+      "gov.pianzong.androidnga": {
+        "reports": 2,
+        "scans": 192,
+        "not_matched": 180,
+        "MatchDelay": 12
+      },
+      "w2a.app7881.com": {
+        "reports": 1,
+        "scans": 353,
+        "not_matched": 337,
+        "MatchDelay": 16
+      },
+      "com.samsung.agc.gcam84": {
+        "reports": 11,
+        "scans": 1129,
+        "not_matched": 905,
+        "node_unavailable": 83,
+        "MatchTimeout": 53,
+        "MatchDelay": 58,
+        "query_child_unavailable": 21
+      },
+      "com.lonelycatgames.Xplore": {
+        "reports": 2,
+        "scans": 243,
+        "not_matched": 191,
+        "MatchTimeout": 23,
+        "MatchDelay": 2,
+        "query_child_unavailable": 27
+      },
+      "com.duokan.phone.remotecontroller": {
+        "reports": 3,
+        "scans": 432,
+        "not_matched": 366,
+        "MatchDelay": 14,
+        "node_unavailable": 27,
+        "MatchTimeout": 21
+      },
+      "com.tencent.ima": {
+        "reports": 3,
+        "scans": 891,
+        "MatchTimeout": 729,
+        "not_matched": 162
+      },
+      "com.videogo": {
+        "reports": 1,
+        "scans": 241,
+        "MatchTimeout": 198,
+        "not_matched": 43
+      },
+      "com.hamibot.hamibot": {
+        "reports": 3,
+        "scans": 472,
+        "not_matched": 273,
+        "MatchTimeout": 196,
+        "MatchDelay": 3
+      },
+      "com.xhey.xcamera": {
+        "reports": 7,
+        "scans": 729,
+        "not_matched": 177,
+        "MatchTimeout": 552
+      },
+      "cn.wps.moffice_eng": {
+        "reports": 9,
+        "scans": 1543,
+        "not_matched": 1078,
+        "MatchDelay": 36,
+        "node_unavailable": 47,
+        "MatchTimeout": 382
+      },
+      "com.magicalstory.cleaner": {
+        "reports": 2,
+        "scans": 145,
+        "not_matched": 122,
+        "MatchDelay": 5,
+        "MatchTimeout": 18
+      },
+      "com.larus.doubaom": {
+        "reports": 14,
+        "scans": 1529,
+        "not_matched": 1383,
+        "MatchDelay": 41,
+        "query_child_unavailable": 31,
+        "MatchTimeout": 74
+      },
+      "com.moecloud.helper": {
+        "reports": 3,
+        "scans": 460,
+        "not_matched": 408,
+        "MatchDelay": 5,
+        "MatchTimeout": 47
+      },
+      "com.android.packageinstaller": {
+        "reports": 2,
+        "scans": 136,
+        "not_matched": 136
+      },
+      "com.microsoft.emmx": {
+        "reports": 4,
+        "scans": 1190,
+        "not_matched": 534,
+        "MatchDelay": 11,
+        "node_unavailable": 14,
+        "MatchTimeout": 631
+      },
+      "com.xtc.watch": {
+        "reports": 1,
+        "scans": 478,
+        "not_matched": 116,
+        "MatchTimeout": 358,
+        "node_unavailable": 4
+      },
+      "app.revanced.android.gms": {
+        "reports": 1,
+        "scans": 44,
+        "not_matched": 44
+      },
+      "com.duowan.kiwi": {
+        "reports": 2,
+        "scans": 259,
+        "not_matched": 203,
+        "MatchDelay": 4,
+        "node_unavailable": 28,
+        "MatchTimeout": 24
+      },
+      "com.hupu.games": {
+        "reports": 19,
+        "scans": 6634,
+        "not_matched": 1210,
+        "node_unavailable": 102,
+        "MatchTimeout": 5322
+      },
+      "com.look.mbox20261122": {
+        "reports": 3,
+        "scans": 197,
+        "MatchTimeout": 162,
+        "not_matched": 35
+      },
+      "com.haier.uhome.uplus": {
+        "reports": 1,
+        "scans": 135,
+        "MatchTimeout": 120,
+        "not_matched": 15
+      },
+      "com.pdd.pdd_a103": {
+        "reports": 15,
+        "scans": 4561,
+        "MatchTimeout": 3413,
+        "not_matched": 1141,
+        "MatchDelay": 7
+      },
+      "com.iboxtrade.hzg": {
+        "reports": 3,
+        "scans": 492,
+        "not_matched": 231,
+        "MatchTimeout": 258,
+        "MatchDelay": 3
+      },
+      "com.w2a.euom": {
+        "reports": 1,
+        "scans": 298,
+        "not_matched": 291,
+        "MatchDelay": 7
+      },
+      "me.ele.napos": {
+        "reports": 8,
+        "scans": 2643,
+        "not_matched": 656,
+        "MatchDelay": 8,
+        "MatchTimeout": 1979
+      },
+      "com.miui.screenshot": {
+        "reports": 4,
+        "scans": 555,
+        "not_matched": 509,
+        "MatchDelay": 46
+      },
+      "com.koudai.weishop": {
+        "reports": 1,
+        "scans": 22,
+        "not_matched": 20,
+        "MatchDelay": 2
+      },
+      "org.telegram.messenger.web": {
+        "reports": 8,
+        "scans": 1256,
+        "MatchTimeout": 901,
+        "not_matched": 334,
+        "MatchDelay": 4,
+        "node_unavailable": 14,
+        "query_child_unavailable": 2
+      },
+      "com.taptap": {
+        "reports": 8,
+        "scans": 1173,
+        "node_unavailable": 25,
+        "not_matched": 801,
+        "MatchTimeout": 300,
+        "MatchDelay": 35,
+        "query_child_unavailable": 6
+      },
+      "com.mi.health": {
+        "reports": 1,
+        "scans": 135,
+        "MatchTimeout": 120,
+        "not_matched": 15
+      },
+      "com.miui.notes": {
+        "reports": 1,
+        "scans": 44,
+        "not_matched": 38,
+        "MatchTimeout": 6
+      },
+      "com.miui.mediaeditor": {
+        "reports": 1,
+        "scans": 20,
+        "MatchDelay": 5,
+        "node_unavailable": 3,
+        "not_matched": 9
+      },
+      "com.hb.exchange": {
+        "reports": 4,
+        "scans": 103,
+        "not_matched": 81,
+        "MatchDelay": 7,
+        "query_child_unavailable": 2,
+        "node_unavailable": 13
+      },
+      "web1n.stopapp": {
+        "reports": 2,
+        "scans": 197,
+        "not_matched": 158,
+        "MatchDelay": 6,
+        "query_child_unavailable": 8,
+        "MatchTimeout": 22
+      },
+      "dev.fable.companion": {
+        "reports": 8,
+        "scans": 1037,
+        "not_matched": 967,
+        "MatchDelay": 42,
+        "node_unavailable": 14,
+        "query_child_unavailable": 7
+      },
+      "com.okinc.okex.gp": {
+        "reports": 2,
+        "scans": 445,
+        "not_matched": 440,
+        "MatchDelay": 5
+      },
+      "nk.gfg.nml.xt": {
+        "reports": 5,
+        "scans": 206,
+        "MatchTimeout": 171,
+        "not_matched": 35
+      },
+      "com.vivo.moodcube": {
+        "reports": 11,
+        "scans": 2759,
+        "not_matched": 2522,
+        "MatchDelay": 66,
+        "query_child_unavailable": 9,
+        "node_unavailable": 31,
+        "MatchTimeout": 131
+      },
+      "com.antutu.ABenchMark": {
+        "reports": 1,
+        "scans": 144,
+        "not_matched": 91,
+        "MatchTimeout": 53
+      },
+      "com.m4399.gamecenter": {
+        "reports": 2,
+        "scans": 186,
+        "MatchTimeout": 153,
+        "not_matched": 33
+      },
+      "com.suning.mobile.epa": {
+        "reports": 17,
+        "scans": 1749,
+        "MatchTimeout": 1693,
+        "not_matched": 56
+      },
+      "com.huati": {
+        "reports": 32,
+        "scans": 16828,
+        "MatchTimeout": 13770,
+        "not_matched": 3058
+      },
+      "cn.xiaochuankeji.tieba": {
+        "reports": 3,
+        "scans": 1502,
+        "MatchTimeout": 1250,
+        "not_matched": 252
+      },
+      "com.android.bankabc": {
+        "reports": 7,
+        "scans": 1068,
+        "not_matched": 387,
+        "node_unavailable": 5,
+        "MatchTimeout": 343
+      },
+      "com.mygolbs.mybus": {
+        "reports": 1,
+        "scans": 157,
+        "not_matched": 119,
+        "MatchDelay": 2,
+        "node_unavailable": 36
+      },
+      "com.manmanbuy.bijia": {
+        "reports": 5,
+        "scans": 351,
+        "not_matched": 254,
+        "MatchDelay": 4,
+        "query_child_unavailable": 23,
+        "node_unavailable": 20,
+        "MatchTimeout": 50
+      },
+      "com.yjllq.kito": {
+        "reports": 4,
+        "scans": 350,
+        "not_matched": 283,
+        "MatchDelay": 15,
+        "node_unavailable": 23,
+        "MatchTimeout": 22
+      },
+      "com.asterlink.app": {
+        "reports": 3,
+        "scans": 242,
+        "not_matched": 207,
+        "MatchDelay": 4,
+        "node_unavailable": 28
+      },
+      "bin.mt.plus": {
+        "reports": 2,
+        "scans": 156,
+        "MatchDelay": 2,
+        "node_unavailable": 12,
+        "not_matched": 114,
+        "MatchTimeout": 16
+      },
+      "com.pokerking.table3d": {
+        "reports": 2,
+        "scans": 117,
+        "not_matched": 63,
+        "MatchDelay": 4,
+        "node_unavailable": 34,
+        "MatchTimeout": 12
+      },
+      "vip.wqby.pro": {
+        "reports": 1,
+        "scans": 7,
+        "not_matched": 7
+      },
+      "io.legado.app.release": {
+        "reports": 1,
+        "scans": 12,
+        "not_matched": 9,
+        "MatchDelay": 3
+      },
+      "com.coloros.calculator": {
+        "reports": 1,
+        "scans": 196,
+        "not_matched": 181,
+        "MatchDelay": 15
+      },
+      "com.coloros.safecenter": {
+        "reports": 1,
+        "scans": 58,
+        "not_matched": 53,
+        "MatchDelay": 5
+      },
+      "com.cmss.cloudcomputer": {
+        "reports": 1,
+        "scans": 44,
+        "MatchTimeout": 36,
+        "not_matched": 8
+      },
+      "io.github.ccch1mneyyy.dsh_app": {
+        "reports": 1,
+        "scans": 7,
+        "query_child_unavailable": 3,
+        "not_matched": 3,
+        "MatchDelay": 1
+      },
+      "com.quark.clouddrive": {
+        "reports": 1,
+        "scans": 24,
+        "not_matched": 22,
+        "MatchDelay": 2
+      },
+      "com.aurora.cleanup": {
+        "reports": 9,
+        "scans": 1015,
+        "not_matched": 186,
+        "MatchTimeout": 829
+      },
+      "com.sq.dldll.dlt": {
+        "reports": 7,
+        "scans": 1212,
+        "not_matched": 932,
+        "MatchDelay": 19,
+        "node_unavailable": 195,
+        "query_child_unavailable": 3,
+        "MatchTimeout": 63
+      },
+      "com.omarea.vtools": {
+        "reports": 1,
+        "scans": 14,
+        "not_matched": 12,
+        "MatchDelay": 2
+      },
+      "com.taobao.etao": {
+        "reports": 27,
+        "scans": 4276,
+        "not_matched": 3770,
+        "MatchDelay": 78,
+        "query_child_unavailable": 16,
+        "node_unavailable": 96,
+        "MatchTimeout": 316
+      },
+      "com.bclsapp.download": {
+        "reports": 1,
+        "scans": 55,
+        "not_matched": 47,
+        "MatchTimeout": 8
+      },
+      "com.oppo.store": {
+        "reports": 30,
+        "scans": 12696,
+        "not_matched": 2135,
+        "MatchDelay": 16,
+        "query_child_unavailable": 5,
+        "MatchTimeout": 10538,
+        "node_unavailable": 2
+      },
+      "com.mylove.ironchat": {
+        "reports": 2,
+        "scans": 77,
+        "MatchTimeout": 63,
+        "not_matched": 14
+      },
+      "com.pknmm1.zbjaxzsu": {
+        "reports": 6,
+        "scans": 2165,
+        "not_matched": 534,
+        "MatchDelay": 2,
+        "MatchTimeout": 1629
+      },
+      "com.waruan123.app": {
+        "reports": 5,
+        "scans": 941,
+        "not_matched": 175,
+        "MatchTimeout": 766
+      },
+      "com.example.uzn": {
+        "reports": 1,
+        "scans": 22,
+        "MatchTimeout": 18,
+        "not_matched": 4
+      },
+      "com.cnspeedtest.globalspeed": {
+        "reports": 1,
+        "scans": 60,
+        "MatchTimeout": 54,
+        "not_matched": 6
+      },
+      "com.miui.cleanmaster": {
+        "reports": 1,
+        "scans": 32,
+        "not_matched": 15,
+        "node_unavailable": 4,
+        "MatchTimeout": 13
+      },
+      "ai.x.grok": {
+        "reports": 1,
+        "scans": 325,
+        "not_matched": 302,
+        "MatchDelay": 7,
+        "node_unavailable": 15
+      },
+      "com.kd.ironman": {
+        "reports": 1,
+        "scans": 162,
+        "MatchTimeout": 134,
+        "not_matched": 28
+      },
+      "cnpc.zyrf.zyygb": {
+        "reports": 1,
+        "scans": 8,
+        "not_matched": 8
+      },
+      "com.asjdhjhd.mgd.p3": {
+        "reports": 3,
+        "scans": 473,
+        "not_matched": 229,
+        "MatchTimeout": 244
+      },
+      "com.android.bbklog": {
+        "reports": 1,
+        "scans": 22,
+        "not_matched": 20,
+        "MatchDelay": 2
+      },
+      "com.chaozh.iReader": {
+        "reports": 1,
+        "scans": 36,
+        "not_matched": 33,
+        "MatchDelay": 3
+      },
+      "com.vivo.appfilter": {
+        "reports": 1,
+        "scans": 142,
+        "not_matched": 132,
+        "MatchDelay": 10
+      },
+      "com.vivo.frameworkui": {
+        "reports": 1,
+        "scans": 88,
+        "not_matched": 82,
+        "MatchDelay": 6
+      },
+      "com.netease.race": {
+        "reports": 1,
+        "scans": 77,
+        "MatchTimeout": 63,
+        "not_matched": 14
+      },
+      "com.tencent.tgclub": {
+        "reports": 1,
+        "scans": 33,
+        "MatchTimeout": 27,
+        "not_matched": 6
+      },
+      "com.midi3.app3": {
+        "reports": 1,
+        "scans": 66,
+        "MatchTimeout": 54,
+        "not_matched": 12
+      },
+      "com.leiting.slcb2": {
+        "reports": 12,
+        "scans": 772,
+        "MatchTimeout": 636,
+        "not_matched": 136
+      },
+      "com.baidu.BaiduMap": {
+        "reports": 70,
+        "scans": 11907,
+        "MatchTimeout": 11907
+      },
+      "com.pilipala.marcomovie": {
+        "reports": 2,
+        "scans": 14,
+        "not_matched": 4,
+        "MatchTimeout": 10
+      },
+      "com.dsmtv.app": {
+        "reports": 2,
+        "scans": 176,
+        "MatchTimeout": 144,
+        "not_matched": 32
+      },
+      "com.kmxs.reader": {
+        "reports": 12,
+        "scans": 313,
+        "not_matched": 219,
+        "MatchDelay": 2,
+        "node_unavailable": 23,
+        "query_child_unavailable": 11,
+        "MatchTimeout": 58
+      },
+      "com.coloros.filemanager": {
+        "reports": 2,
+        "scans": 110,
+        "not_matched": 100,
+        "MatchDelay": 10
+      },
+      "com.czb.chezhubang": {
+        "reports": 7,
+        "scans": 2482,
+        "not_matched": 481,
+        "MatchTimeout": 2001
+      },
+      "com.seetong.app.seetong": {
+        "reports": 3,
+        "scans": 179,
+        "not_matched": 172,
+        "MatchDelay": 7
+      },
+      "com.oasisfeng.greenify": {
+        "reports": 1,
+        "scans": 23,
+        "not_matched": 23
+      },
+      "com.nexgen.client": {
+        "reports": 3,
+        "scans": 895,
+        "not_matched": 565,
+        "MatchDelay": 16,
+        "MatchTimeout": 314
+      },
+      "com.openai.chatgpt": {
+        "reports": 2,
+        "scans": 732,
+        "not_matched": 375,
+        "query_child_unavailable": 2,
+        "MatchDelay": 3,
+        "MatchTimeout": 352
+      },
+      "com.buguiling.bz": {
+        "reports": 46,
+        "scans": 11650,
+        "not_matched": 596,
+        "node_unavailable": 11,
+        "MatchDelay": 1,
+        "MatchTimeout": 11042
+      },
+      "com.baidu.netdisk.samsung": {
+        "reports": 6,
+        "scans": 579,
+        "not_matched": 512,
+        "MatchDelay": 31,
+        "node_unavailable": 16,
+        "MatchTimeout": 20
+      },
+      "com.tongcheng.android": {
+        "reports": 1,
+        "scans": 219,
+        "not_matched": 180,
+        "MatchDelay": 4,
+        "node_unavailable": 34,
+        "query_child_unavailable": 1
+      },
+      "com.Zero.legado.cn.lite.World": {
+        "reports": 1,
+        "scans": 114,
+        "not_matched": 108,
+        "MatchDelay": 5,
+        "query_child_unavailable": 1
+      },
+      "bin.mt.plus.canary": {
+        "reports": 5,
+        "scans": 820,
+        "not_matched": 729,
+        "MatchDelay": 18,
+        "node_unavailable": 20,
+        "MatchTimeout": 50
+      },
+      "com.cxinventor.file.explorer": {
+        "reports": 3,
+        "scans": 315,
+        "not_matched": 252,
+        "MatchTimeout": 47,
+        "query_child_unavailable": 3,
+        "MatchDelay": 3,
+        "node_unavailable": 10
+      },
+      "com.kugou.android.lite": {
+        "reports": 12,
+        "scans": 11912,
+        "not_matched": 2403,
+        "query_child_unavailable": 3,
+        "MatchTimeout": 9506
+      },
+      "com.liuguang.down": {
+        "reports": 1,
+        "scans": 22,
+        "MatchTimeout": 18,
+        "not_matched": 4
+      },
+      "cn.com.hkgt.gasapp": {
+        "reports": 1,
+        "scans": 205,
+        "not_matched": 167,
+        "MatchTimeout": 38
+      },
+      "cn.kuwo.player": {
+        "reports": 30,
+        "scans": 15554,
+        "not_matched": 2887,
+        "MatchTimeout": 12665,
+        "MatchDelay": 2
+      },
+      "com.immomo.momo": {
+        "reports": 14,
+        "scans": 3412,
+        "not_matched": 3205,
+        "MatchDelay": 64,
+        "query_child_unavailable": 11,
+        "MatchTimeout": 132
+      },
+      "com.hihonor.appmarket": {
+        "reports": 2,
+        "scans": 81,
+        "not_matched": 81
+      },
+      "com.cpic.sxbxxe": {
+        "reports": 3,
+        "scans": 811,
+        "MatchTimeout": 665,
+        "not_matched": 146
+      }
+    },
+    "disabledGroups": {
+      "功能类-自动允许网易云音乐共享整个屏幕": 521,
+      "功能类-自动允许白描共享整个屏幕": 521,
+      "功能类-自动允许QQ音乐共享整个屏幕 等5组": 521,
+      "功能类-选默认USB连接方式": 95,
+      "分段广告-朋友圈广告": 283,
+      "功能类-微信设备快捷登录": 280,
+      "功能类-自动授权登录 等59组": 28,
+      "分段广告-首页推荐卡片广告": 2,
+      "更新提示": 240,
+      "局部广告-右下角悬浮窗 等9组": 1,
+      "全屏广告-弹窗广告": 153,
+      "局部广告-横幅广告": 27,
+      "局部广告-悬浮广告 等25组": 8,
+      "分段广告-导出界面底部广告": 1,
+      "局部广告-选择素材界面上方广告": 1,
+      "功能类-恢复创作": 1,
+      "分段广告-卡片广告": 27,
+      "全屏广告-视频播放时的广告 等8组": 1,
+      "全屏广告-VIP弹窗": 22,
+      "功能类-全自动看广告领VIP 等10组": 4,
+      "功能类-免流提示": 4,
+      "局部广告-天气详情页面": 4,
+      "功能类-自动安装应用": 29,
+      "功能类-授权本次安装": 24,
+      "功能类-继续安装高风险应用 等7组": 7,
+      "局部广告-卡片广告": 60,
+      "更新提示 等10组": 6,
+      "功能类-自动授权登录 等80组": 252,
+      "局部广告-首页右侧悬浮广告": 16,
+      "全屏广告 等26组": 14,
+      "全屏广告-朋友推荐弹窗": 10,
+      "全屏广告": 43,
+      "全屏广告-个人主页弹窗 等10组": 10,
+      "局部广告": 186,
+      "分段广告": 37,
+      "功能类-设备登录授权 等56组": 11,
+      "功能类-app无响应-关闭": 33,
+      "功能类-VIVO-继续使用VPN": 33,
+      "局部广告-消息列表上方广告": 2,
+      "功能类-文件即将过期提示": 2,
+      "功能类-自动点击原图 等15组": 2,
+      "全屏广告-弹窗广告 等4组": 2,
+      "局部广告-关闭[个性推荐开启提示": 6,
+      "功能类-交互池-微信扫码": 12,
+      "功能类-全自动看广告领VIP 等12组": 15,
+      "功能类-自动创建新对话": 9,
+      "功能类-软件更新": 3,
+      "安装后的用户引导": 3,
+      "全屏广告-浮窗广告 等15组": 2,
+      "更新提示-关闭更新弹窗": 145,
+      "功能类-自动[查看原图": 145,
+      "功能类-[上滑": 20,
+      "分段广告-文件界面-卡片广告": 4,
+      "分段广告-小说阅读页面-卡片广告": 4,
+      "分段广告-小说阅读页面-视频广告 等5组": 4,
+      "功能类-USB安装应用,自动点击[继续安装": 33,
+      "其他-设置默认浏览器提示": 13,
+      "全屏广告-弹窗广告 等8组": 12,
+      "功能类-跳过安全使用协议": 1,
+      "全屏广告-跳过安全使用协议": 1,
+      "评价提示-订单调查弹窗 等19组": 9,
+      "局部广告-悬浮广告 等48组": 20,
+      "分段广告-信息流广告": 40,
+      "权限提示-通知权限": 71,
+      "其他-请求添加桌面快捷方式弹窗 等6组": 5,
+      "更新提示 等20组": 11,
+      "局部广告-悬浮广告 等36组": 17,
+      "全屏广告-热门应用推荐": 5,
+      "全屏广告-弹窗广告 等15组": 7,
+      "其他-番茄免费小说-添加至桌面": 51,
+      "功能类-设备登录授权 等57组": 19,
+      "功能类-放弃开启安全守护": 11,
+      "功能类-自动安装": 11,
+      "更新应用": 11,
+      "功能类-自动允许应用安装软件 等18组": 11,
+      "功能类-签到成功弹窗": 1,
+      "权限提示-定位权限 等5组": 4,
+      "局部广告-购物车页面砸金蛋": 14,
+      "局部广告-悬浮广告": 16,
+      "权限提示-通知权限 等22组": 3,
+      "功能类-Play保护机制弹窗": 1,
+      "功能类-不开启生物识别支付 等7组": 1,
+      "功能类-删除快照二次提示": 3,
+      "权限提示-定位权限": 44,
+      "权限提示-vivo-指定媒体内容": 25,
+      "功能类-功能体验邀请弹窗": 7,
+      "局部广告-打招呼表情 等17组": 7,
+      "局部广告-悬浮广告 等9组": 3,
+      "更新提示 等12组": 5,
+      "功能类-接通话时自动[录音": 2,
+      "功能类-忽略升级 等18组": 9,
+      "局部广告-悬浮广告 等38组": 19,
+      "权限提示-定位权限 等32组": 6,
+      "更新提示 等18组": 3,
+      "功能类-继续安装高风险应用 等8组": 17,
+      "权限提示-手机信息权限": 15,
+      "全屏广告-关闭花呗升级弹窗": 12,
+      "权限提示-通知权限 等44组": 11,
+      "功能类-桌面端登录确认": 1,
+      "功能类-自动查看原图": 1,
+      "功能类-自动发送原图 等6组": 1,
+      "全屏广告-视频播放时的广告 等14组": 3,
+      "局部广告-顶部卡片广告": 3,
+      "更新提示 等9组": 1,
+      "局部广告-评论区顶部公告横幅": 13,
+      "分段广告-动态推荐卡片广告": 13,
+      "功能类-自动[展开": 13,
+      "功能类-节点自动测延迟": 1,
+      "局部广告-顶部横幅提示": 2,
+      "权限提示-通讯录权限 等5组": 2,
+      "功能类-谷歌填充密码自动授权": 1,
+      "权限提示-通知权限 等13组": 7,
+      "功能类-自动折叠思考过程": 3,
+      "功能类-思考完成后自动折叠思考过程": 3,
+      "功能类-选中快速模式时自动切换至专家模式": 3,
+      "功能类-USB安装时自动继续安装": 1,
+      "功能类-禁止获取定位": 1,
+      "功能类-使用返回退出时直接点击[退出": 1,
+      "功能类-登录自动授权": 3,
+      "功能类-自动领取红包 等80组": 3,
+      "全屏广告-兴趣领域推荐": 1,
+      "全屏广告-精选博主推荐": 1,
+      "局部广告-博文内容区与评论区中间卡片式广告 等32组": 1,
+      "分段广告-主页信息流广告": 9,
+      "全屏广告-关闭[开启个性化广告": 2,
+      "功能类-不开启自动更新": 1,
+      "功能类-流量更新点击继续下载": 1,
+      "功能类-不开启流量自动更新 等5组": 1,
+      "功能类-删除时勾选[同时从云端删除": 3,
+      "更新提示 等4组": 6,
+      "分段广告-信息流广告 等23组": 4,
+      "分段广告-支付完成界面卡片广告": 3,
+      "局部广告-右侧悬浮广告": 3,
+      "权限提示-定位权限 等18组": 3,
+      "功能类-允许第三方应用访问文件夹": 1,
+      "功能类-使用此文件夹": 1,
+      "功能类-自动选择排序方式 等5组": 1,
+      "功能类-应用更新页面-点击[查看更多": 12,
+      "功能类-全自动续听书时长": 3,
+      "全屏广告-首页-红包弹窗": 3,
+      "局部广告-首页-右侧悬浮广告 等8组": 3,
+      "功能类-自动允许打开外部App": 6,
+      "局部广告-广告卡片 等4组": 1,
+      "评价提示": 7,
+      "全屏广告-弹窗广告 等26组": 3,
+      "分段广告-为什么不希望看到这条推广": 3,
+      "局部广告-miui-为什么不希望看到这条推广": 3,
+      "全屏广告-miui-为什么不希望看到这条推广": 3,
+      "全屏广告-游戏加速弹窗广告": 1,
+      "全屏广告-游戏广告弹窗": 1,
+      "全屏广告-游戏加速广告弹窗": 1,
+      "局部广告-卡片式广告": 4,
+      "全屏广告-首页弹窗广告": 19,
+      "权限提示-通知权限 等16组": 8,
+      "功能类-[不": 50,
+      "局部广告-浮窗广告": 16,
+      "权限提示-通知权限 等27组": 15,
+      "功能类-设备登录授权 等38组": 2,
+      "局部广告-底部产品广告": 2,
+      "局部广告-右下角广告悬浮卡片": 4,
+      "全屏广告 等4组": 2,
+      "全屏广告-广告弹窗 等4组": 1,
+      "全屏广告-优惠券弹窗": 3,
+      "全屏广告-主页推荐关注弹窗": 5,
+      "局部广告-关闭[签到开红包": 5,
+      "局部广告-悬浮广告 等4组": 2,
+      "功能类-自动开启保护": 1,
+      "局部广告-广场页卡片广告": 8,
+      "评价提示-app评分": 8,
+      "功能类-自动关闭闹钟提示": 9,
+      "权限提示-通知权限 等6组": 3,
+      "评价提示-评论区满意度评价": 3,
+      "评价提示-APP评分": 3,
+      "通知提示-订阅感兴趣的通知 等10组": 3,
+      "权限提示-通知权限 等4组": 2,
+      "青少年模式": 10,
+      "分段广告-关闭用户推荐": 10,
+      "全屏广告-关闭朋友推荐弹窗 等44组": 10,
+      "全屏广告-首页悬浮窗广告": 1,
+      "局部广告-应用升级界面顶部广告横幅": 1,
+      "局部广告-首页、推荐列表顶部卡片广告 等32组": 5,
+      "更新提示 等23组": 9,
+      "权限提示-通知权限 等31组": 4,
+      "全屏广告-小说推荐弹窗": 3,
+      "全屏广告-支付宝提现弹窗广告 等9组": 1,
+      "权限提示-通知权限 等5组": 5,
+      "局部广告-推荐流广告": 9,
+      "功能类-重复[刷新": 1,
+      "功能类-截屏分享": 5,
+      "局部广告-首页上方消息提醒 等18组": 4,
+      "其他-个性化推荐弹窗": 4,
+      "局部广告 等9组": 4,
+      "功能类-文件可能有害-点击[仍然下载": 6,
+      "权限提示-通知权限 等32组": 6,
+      "功能类-自动领红包": 16,
+      "分段广告-顶部卡片广告": 16,
+      "权限提示-悬浮窗": 16,
+      "全屏广告-连接WiFi后弹出的广告": 2,
+      "功能类-加速成功后自动点击返回 等6组": 1,
+      "功能类-自动签到": 3,
+      "分段广告 等10组": 2,
+      "局部广告-悬浮窗小广告 等9组": 1,
+      "全屏广告-免流提示": 3,
+      "全屏广告-推广弹窗": 3,
+      "功能类-[添加主题卡片至桌面": 3,
+      "全屏广告-开启资讯通知弹窗": 5,
+      "全屏广告-红包弹窗": 6,
+      "局部广告-首页左侧红包悬浮控件": 6,
+      "功能类-推荐关注 等14组": 5,
+      "局部广告-首页活动悬浮广告": 3,
+      "功能类-代理页面自动点击延迟测试": 5,
+      "功能类-自动[启动": 5,
+      "功能类-自动禁止应用跳转": 10,
+      "分段广告-列表卡片广告": 2,
+      "分段广告-列表卡片广告 等5组": 1,
+      "局部广告-右下角悬浮窗 等16组": 1,
+      "权限提示-通知权限 等10组": 5,
+      "权限提示-通知权限 等19组": 1,
+      "功能类-自动点击[查看翻译": 1,
+      "分段广告-收件箱顶部广告": 1,
+      "局部广告-列表卡片广告": 1,
+      "全屏广告-开启通知提醒 等5组": 1,
+      "全屏广告-Gemini-个性化Tip": 1,
+      "局部广告-Gemini-试用新功能": 1,
+      "功能类-Gemini-对话连接中断重试 等4组": 1,
+      "分段广告-弹窗广告": 1,
+      "局部广告-悬浮广告 等5组": 1,
+      "分段广告-下拉搜索横幅广告": 2,
+      "局部广告-搜索框下广告": 2,
+      "局部广告-首页上方消息提醒 等13组": 1,
+      "权限提示-通知提示": 4,
+      "评价提示-满意度打分弹窗 等6组": 1,
+      "功能类-忽略授权提示": 1,
+      "功能类-每日自动签到": 1,
+      "权限提示-忽略授权提示": 1,
+      "全屏广告-关闭赞助提示 等10组": 2,
+      "局部广告-顶部广告条": 2,
+      "功能类-确认退出": 2,
+      "更新提示 等6组": 2,
+      "局部广告-小说页广告 等9组": 2,
+      "全屏广告-版本更新": 3,
+      "局部广告-首页-浮窗广告 等9组": 2,
+      "其他-风险应用提示 等4组": 1,
+      "局部广告-播放页广告": 3,
+      "青少年模式 等20组": 3,
+      "全屏广告-首页-弹窗广告": 2,
+      "分段广告-评论区卡片广告": 2,
+      "更新提示-内测体验弹窗 等13组": 1,
+      "分段广告-帖子详情页、搜索页信息流广告": 6,
+      "分段广告-用户资料页信息流广告 等24组": 6,
+      "局部广告-底部横幅广告": 1,
+      "权限提示-系统位置服务未打开 等4组": 1,
+      "更新提示-设备固件升级提示弹窗": 3,
+      "局部广告-顶部横幅 等6组": 3,
+      "局部广告-首页-推荐-卡片广告": 4,
+      "局部广告-话题-帖子列表广告": 4,
+      "局部广告-社区-顶部广告 等9组": 4,
+      "功能类-加速成功后自动点击返回 等5组": 1,
+      "权限提示-通知权限 等37组": 1,
+      "局部广告-底部横幅广告 等5组": 1,
+      "分段广告-主页广告": 2,
+      "全屏广告-主页广告": 1,
+      "分段广告-首页文档列表广告": 1,
+      "更新提示 等22组": 1,
+      "功能类-安装中高风险应用": 3,
+      "其他-风险应用提示": 1,
+      "功能类-自动[确认": 4,
+      "功能类-[关闭所有标签？": 2,
+      "局部广告-直播间悬浮广告": 2,
+      "全屏广告-弹窗广告 等12组": 2,
+      "局部广告-底部卡片广告": 1,
+      "权限提示-通知权限 等21组": 1,
+      "功能类-推荐关注 等10组": 1,
+      "其他-添加生日提示": 1,
+      "权限提示-通讯录权限 等6组": 1,
+      "全屏广告-页面中间跳出广告": 2,
+      "全屏广告-[升级云空间": 1,
+      "局部广告-右下角悬浮窗广告 等6组": 1,
+      "局部广告-右侧悬浮广告 等6组": 1,
+      "全屏广告-广告弹窗": 2,
+      "全屏广告-弹窗广告 等29组": 2,
+      "全屏广告-[看广告免费听歌": 3,
+      "局部广告-顶栏小广告 等5组": 1,
+      "功能类-从剪贴板查历史价-拒绝": 1,
+      "通知提示-优惠活动弹窗": 1,
+      "分段广告-我的页面-右侧悬浮反馈图标": 2,
+      "更新提示 等7组": 7,
+      "局部广告-直播悬浮窗 等6组": 2,
+      "全屏广告-浮窗广告 等10组": 1,
+      "分段广告-游戏浏览页面推荐广告": 1,
+      "青少年模式-首页顶部横幅提示 等4组": 1,
+      "其他-[保级成功": 1,
+      "功能类-发生错误自动重试": 1,
+      "分段广告-阅读页面广告": 6,
+      "全屏广告-阅读结束后显示的广告": 6,
+      "全屏广告-签到弹窗 等17组": 6,
+      "全屏广告 等25组": 2,
+      "功能类-授权第三方应用访问文件夹": 3,
+      "通知提示-充值Plus提示": 1,
+      "功能类-ban话题提前阻断屏蔽": 1,
+      "局部广告 等7组": 1,
+      "分段广告 等8组": 1,
+      "评价提示 等5组": 1,
+      "全屏广告-酷我会员日弹窗": 2,
+      "局部广告-悬浮窗小广告": 1,
+      "权限提示-通知权限 等12组": 1
+    },
+    "triggers": {
+      "com.antutu.ABenchMark": 69,
+      "com.mobike.ttxxdsf": 25,
+      "com.luna.music": 61,
+      "com.miui.systemAdSolution": 53,
+      "com.huluxia.gametools": 55,
+      "com.autonavi.minimap": 16,
+      "com.mfrjk.yjmf": 2,
+      "com.app.xztrjk110": 3,
+      "com.iss.rizhaobank": 2,
+      "com.android.bankabc": 6,
+      "com.jingdong.app.mall": 9,
+      "com.greenpoint.android.mc10086.activity": 28,
+      "com.ct.client": 15,
+      "com.baidu.netdisk": 39,
+      "sf.tiaotiaohu.app": 18,
+      "com.chaoxing.mobile": 3,
+      "com.mshd.tools.electrician.simulation": 1,
+      "com.tencent.qqlive": 14,
+      "com.zjwh.android_wh_physicalfitness": 2,
+      "tv.danmaku.bili": 71,
+      "com.tencent.mtt": 16,
+      "fenghub13og.beiscope1005.taogate1800": 10,
+      "enzy.yzdzm2owzjdkn.tzhy2yw": 4,
+      "com.okcam.ookcam": 12,
+      "com.tencent.mm": 58,
+      "com.sinovatech.unicom.ui": 7,
+      "com.yitong.mbank.psbc": 5,
+      "com.asjdhjhd.mgd.p3": 6,
+      "com.heytap.browser": 9,
+      "cn.hsa.app": 4,
+      "com.sina.weibo": 46,
+      "com.realtech.xiaocan": 9,
+      "cn.wenyu.bodian": 2,
+      "com.chinamobile.mcloud": 9,
+      "io.github.ccch1mneyyy.dsh_app": 13,
+      "com.kugou.android.lite": 6,
+      "com.android.vivo.tws.vivotws": 1,
+      "com.seculink.app": 6,
+      "com.skyworthdigital.picamera": 4,
+      "com.sm.healthkit": 4,
+      "com.vivo.space": 2,
+      "com.zach.gbzz.td": 6,
+      "com.jd.jrapp": 2,
+      "com.lemon.lv": 3,
+      "com.dushikeji.zhongnongsj.yann": 14,
+      "com.ygkj.chelaile.standard": 2,
+      "com.hupu.shihuo": 11,
+      "cn.com.yunma.school.app": 2,
+      "com.ximalaya.ting.android": 17,
+      "com.MobileTicket": 4,
+      "com.coolapk.market": 27,
+      "com.tencent.tgclub": 3,
+      "com.kwai.videoeditor": 1,
+      "com.spdbccc.app": 3,
+      "com.ddyc.lotterytool": 12,
+      "com.alibaba.wireless": 2,
+      "cn.yingmi.qieman.hermione": 2,
+      "com.taobao.idlefish": 3,
+      "com.sankuai.meituan": 5,
+      "com.huati": 13,
+      "com.baidu.BaiduMap": 21,
+      "com.yinyan.yxx.app": 4,
+      "com.netease.cloudmusic": 9,
+      "com.danlan.xiaolan": 2,
+      "com.chinaath.szxd": 1,
+      "com.generalcomp.luowice": 1,
+      "com.zxbyrk.xszi.xszd": 2,
+      "com.xiaomi.smarthome": 4,
+      "com.taobao.taobao": 18,
+      "com.glodon.drawingexplorer": 1,
+      "com.cainiao.wireless": 23,
+      "com.xhey.xcamera": 5,
+      "com.mfcloudcalculate.networkdisk": 43,
+      "com.liuguang.down": 14,
+      "com.jooan.taisiwei": 3,
+      "com.ss.android.yumme.video": 2,
+      "com.android.packageinstaller": 1,
+      "com.bjcgx.yutang": 2,
+      "cn.soulapp.android": 1,
+      "com.ai.marki": 2,
+      "com.leixun.taofen8": 6,
+      "com.n_add.android": 1,
+      "com.zai.adshield": 56,
+      "com.citiccard.mobilebank": 2,
+      "com.ai.obc.cbn.app": 4,
+      "android.zhibo8": 14,
+      "com.immomo.momo": 24,
+      "com.pingan.carowner": 5,
+      "com.yueme.itv": 2,
+      "com.finshell.wallet": 2,
+      "com.icbc.elife": 3,
+      "com.csii.zybk.ui": 2,
+      "com.xiaomi.vipaccount": 2,
+      "cc.jxjdib.ydlioihd": 2,
+      "air.tv.douyu.android": 3,
+      "com.douban.frodo": 1,
+      "com.hupu.games": 5,
+      "com.ximalaya.ting.lite": 26,
+      "com.eastmoney.android.berlin": 1,
+      "com.netease.newsreader.activity": 10,
+      "com.tencent.qqmusic": 16,
+      "com.UCMobile": 3,
+      "com.zhihu.android": 8,
+      "com.baidu.tieba": 42,
+      "com.wttec.printpaper": 2,
+      "cn.wp2app.aFrame": 7,
+      "com.ss.android.article.lite": 1,
+      "com.lltskb.lltskb": 5,
+      "com.hihanhan.one.rt45": 1,
+      "com.TTTaaa": 37,
+      "com.qiyi.video": 3,
+      "com.example.w.xVideos": 1,
+      "com.tencent.djcity": 2,
+      "com.cmcc.cmvideo": 26,
+      "com.shizhuang.duapp": 2,
+      "bjvjzm.pgapmr.qcgkhka": 2,
+      "com.weico.international": 3,
+      "com.hujiang.cctalk": 4,
+      "com.lofter.android": 4,
+      "ctrip.android.view": 1,
+      "com.baidu.youavideo": 3,
+      "com.xunmeng.pinduoduo": 3,
+      "bubei.tingshu": 4,
+      "com.juanvision.EseeNetProj": 4,
+      "com.meitu.meiyancamera": 2,
+      "com.snda.wifilocating": 3,
+      "com.kdxq.app": 6,
+      "com.kmxs.reader": 50,
+      "com.qidian.QDReader": 2,
+      "com.steamsy.gamebox": 13,
+      "com.qsreod.bqgcjb": 3,
+      "com.dragon.read": 3,
+      "info.muge.appshare": 14,
+      "com.babyrecord.app": 9,
+      "com.cgbchina.xpt": 4,
+      "com.bankcomm.maidanba": 4,
+      "com.unionpay": 2,
+      "com.ydtx.camera": 16,
+      "com.baidu.searchbox": 6,
+      "zhongxinjiantou.szkingdom.android.newphone": 3,
+      "com.sdu.didi.psnger": 4,
+      "com.xingin.xhs": 11,
+      "cn.damai": 2,
+      "com.binance.dev": 2,
+      "cmb.pb": 3,
+      "com.alibaba.android.rimet": 4,
+      "af.shizuku.plus.api": 4,
+      "cn.longniu.pages": 9,
+      "com.cubic.autohome": 1,
+      "zed.rainxch.githubstore": 4,
+      "com.yqjc.look": 51,
+      "com.bydark.traditional.chinese.acupuncture": 2,
+      "com.tencent.workbuddy.app": 1,
+      "com.ss.android.auto": 3,
+      "com.tplink.ipc": 4,
+      "com.baidu.duer.superapp": 5,
+      "com.zxscnew": 3,
+      "com.ilike.cartoon": 4,
+      "com.google.android.youtube": 1,
+      "com.superrhino.rarering": 1,
+      "com.cssweb.android.main": 3,
+      "com.lanjinger.choiassociatedpress": 8,
+      "com.cs_credit_bank": 4,
+      "com.hoperun.intelligenceportal": 1,
+      "com.kugou.android": 4,
+      "com.picacomic.fregata": 2,
+      "com.larus.nova": 4,
+      "com.sankuai.meituan.takeoutnew": 9,
+      "com.nursinghome.monitor": 1,
+      "com.miaoda.appdlx65cja8npd": 3,
+      "com.tencent.wemeet.tv": 1,
+      "pingan.guard": 1,
+      "com.mivglu.ywy": 2,
+      "com.mtD4667251001.t142048": 1,
+      "com.videogo": 13,
+      "com.smile.gifmaker": 14,
+      "com.icbc": 1,
+      "com.cnki.android.nlc": 3,
+      "com.upin.app": 1,
+      "com.skyjos.apps.fileexplorer": 3,
+      "com.xcloudtech.xiaojian": 15,
+      "com.ecellsz.watch.guard": 3,
+      "com.zhuji.calendartools": 2,
+      "com.lingxi.jump": 2,
+      "com.nowcasting.activity": 2,
+      "com.duowan.kiwi": 7,
+      "com.huya.kiwi": 1,
+      "com.wyj.guadong": 9,
+      "com.flatter.app.kuafu": 8,
+      "com.edujia.weimai": 1,
+      "com.snrjc.app": 4,
+      "com.yongshang.mq": 1,
+      "vz.com": 2,
+      "com.android.skip": 6,
+      "com.jooan.qiaoanzhilian": 1,
+      "com.hichip.campro": 1,
+      "com.yoosee": 1,
+      "com.zdb.shahe": 2,
+      "com.xiaofeiji.app.disk": 4,
+      "com.ynkj.jdb4c.android": 12,
+      "com.sheepskip.app": 6,
+      "com.xunlei.downloadprovider": 2,
+      "com.excean.splay": 2,
+      "love.nairain.hook": 4,
+      "com.krscripts.app": 2,
+      "com.baidu.input": 2,
+      "com.waimaiii.waimaiii": 7,
+      "ai.x.grok": 2,
+      "cn.com.livelab": 5,
+      "com.sankuai.movie": 1,
+      "com.rocket.e3683eca3113cc8": 1,
+      "com.vivo.game": 1,
+      "com.dongqiudi.news": 1,
+      "com.niudian.yun.cordova.koudai": 1,
+      "com.miui.player": 1,
+      "com.lion.market": 2,
+      "com.p1.mobile.putong": 8,
+      "com.oh.brop": 2,
+      "com.pdd.pdd_a102": 3,
+      "com.google.android.apps.authenticator2": 1,
+      "com.google.android.gm": 1,
+      "com.baidu.netdisk.samsung": 4,
+      "com.qihoo.contents": 6,
+      "com.rjkapp.ddfxk10": 1,
+      "com.rjllo": 4,
+      "com.rjkapp.ddfxk9": 2,
+      "com.rjkd.ruanku": 2,
+      "com.jmbbs2025": 5,
+      "com.youku.phone": 1
+    },
+    "rulesNotAlive": 2988,
+    "interceptTotal": 2648,
+    "engineOff": 9,
+    "manualFeedback": [
+      "#723 [意见反馈][v8.1.9] 广告没跳过 · 拷贝漫画，看漫画是跳广告（Redmi 23113RKC6C）"
+    ],
+    "scanStats": {
+      "reported": 6985,
+      "totalScanRounds": 1639741
+    }
+  },
+  "statusAgg": {
+    "query_child_unavailable": 3329,
+    "not_matched": 336563,
+    "MatchTimeout": 1285280,
+    "MatchDelay": 3840,
+    "node_unavailable": 8215
+  },
+  "ts": "2026-12-01T03:09:01.894Z"
+}

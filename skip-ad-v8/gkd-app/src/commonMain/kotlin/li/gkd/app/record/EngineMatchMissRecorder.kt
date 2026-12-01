@@ -25,6 +25,10 @@ import li.gkd.db.SubscriptionIds
  * · 【热路径瘦身】同窗口内同一规则的重复轮次不再重复构建组名字符串与样本
  *   （identity 去重）——广告动画期的高频评估轮次不再产生每轮字符串分配。
  *
+ * v8.2.0：窗口记 firstActivityId（v8.1.9 后 12h 日志分析实锤——未命中归因
+ * 缺页面维度，无法区分「开屏未命中」与「页内评估」；detail 字段序即 JSON 序，
+ * activityId 前置防报告渲染截断）。
+ *
  * 写入经 EngineEventLogWriter（非阻塞有界队列），绝不影响匹配主链路。
  */
 object EngineMatchMissRecorder {
@@ -46,6 +50,11 @@ object EngineMatchMissRecorder {
         var startMs = 0L
         var scans = 0
         var lastAppId: String? = null
+
+        // v8.2.0：窗口首个 activityId（页面归因：开屏 vs 页内）；窗口跨页面时
+        // 保留首个（广告未命中场景页面通常未切换）。
+        var firstActivityId: String? = null
+
         val statuses = LinkedHashMap<String, Int>()
         val groups = LinkedHashSet<String>()
 
@@ -56,10 +65,11 @@ object EngineMatchMissRecorder {
         var sampleRule: String? = null
         var sampleSelector: String? = null
 
-        fun reset(now: Long, appId: String?) {
+        fun reset(now: Long, appId: String?, activityId: String? = null) {
             startMs = now
             scans = 0
             lastAppId = appId
+            firstActivityId = activityId
             statuses.clear()
             groups.clear()
             seenRules.clear()
@@ -83,6 +93,7 @@ object EngineMatchMissRecorder {
         sampleSelector: String? = null,
         ruleIdentity: Int? = null,
         nowMs: Long = System.currentTimeMillis(),
+        activityId: String? = null,
     ) {
         val key = appId ?: return
         val now = nowMs
@@ -101,11 +112,11 @@ object EngineMatchMissRecorder {
             }
             val window =
                 windows.getOrPut(key) {
-                    Window().also { it.reset(now, key) }
+                    Window().also { it.reset(now, key, activityId) }
                 }
             if (now - window.startMs >= WINDOW_MS) {
                 flushLocked(key, window)
-                window.reset(now, key)
+                window.reset(now, key, activityId)
             }
             window.scans++
             window.statuses.merge(status, 1, Int::plus)
@@ -149,6 +160,8 @@ object EngineMatchMissRecorder {
             detail = json.encodeToString(
                 MatchMissDetail.serializer(),
                 MatchMissDetail(
+                    // v8.2.0：activityId 前置——报告渲染截断时优先保活（页面归因）
+                    activityId = w.firstActivityId,
                     windowStartMs = w.startMs,
                     scans = w.scans,
                     statuses = w.statuses,
@@ -177,6 +190,8 @@ object EngineMatchMissRecorder {
 
 @Serializable
 private data class MatchMissDetail(
+    // v8.2.0：字段序即 JSON 序——activityId 前置保证截断保活
+    val activityId: String? = null,
     val windowStartMs: Long,
     val scans: Int,
     val statuses: Map<String, Int>,
