@@ -1,5 +1,22 @@
 # 变更记录
 
+## v8.2.0 · 2026-12-01 · 进卫士卡顿根治 + 新版本通知版（versionCode 89200）
+
+> 用户三项指令：①修复「偶发进入卫士卡顿/冻结，界面空白（显示 v?），无法操作，只能退出重进」；②扫描 GitHub 项目，有新版本时进入卫士顶部弹窗提示（UI 精美流畅）；③新版本邮箱消息通知。详细证据见 [release-evidence-v820.md](release-evidence-v820.md)。
+
+### 更新内容
+
+- **进卫士卡顿根治（①）**：白名单/状态桥改零阻塞——`whitelistJson` 冷启动瞬时返 computing 占位 + 后台重算经 `__wlCb` 推送（代际计数防旧算覆盖）；`kvGet("state")` stale-while-revalidate（过期后台刷新）；启动看门狗（JS 8 秒未亮 bootOk 自动 reload，最多 2 次——「只能退出重进」由 App 代办）；预热线（state/白名单 memo 页面装载窗口内暖机）；顶栏版本号首帧落位（v? 残留终结）。
+- **新版本顶部通知（②）**：进入卫士 1.4s 后异步桥静默检查 GitHub——发现新版本顶部弹出精美横幅（弹簧高度动画 + 微光扫过 + 呼吸点 + 版本胶囊），一键更新直达页内多镜像下载链；与开屏提示弹窗互斥（v7.0.0 双提示教训不重演）；手动「检查更新」路径不变。
+- **新版本邮件提醒（③）**：App 发现新版本当日经 GitHub issue 通知通道发一封邮件（同一版本仅一次，tipUpdVer 版本钉）；下载页（web）新增邮箱订阅卡（Prisma 存储，发布时经 GitHub 通知通道送达）。
+- **安全**：kvSet 键形状闸 + value 上限 + tipUpdVer 短值钉（沿 v7.3.0 语义的形状闸版）。
+
+### 构建与环境（本环境真实执行）
+
+- `:gkd-android:assembleGkdRelease`（单 worker + Kotlin 编译进程分离 `-Pkotlin.compiler.execution.strategy=daemon -Pkotlin.daemon.jvmargs=-Xmx1500m`——4GB cgroup 下 in-process 编译会触发 cgroup OOM kill，分离策略实测稳定）
+- 闸门：apk_cert（05ada6e3 ✓）· apk_meta（8.2.0 无后缀 / 89200 ✓）· update_manifest.py EXIT=0 · check-version-record.py 三方同名同码 ✓ · check-appjs.sh 11 符号 ✓
+- dist 纪律：android-app/dist 维持「测试基线 5 版 + 近 3 版」（移除 8.1.6/8.1.7，新增 8.2.0）；13MB 原始窗口镜像不入库（50MB 红线）
+
 ## v8.1.9 · 2026-11-30 · 更新通道免疫缓存锁版（versionCode 89100）
 
 > 用户实锤「我现在重新下载更新还是这个问题」（v8.1.8 更新安装失败 -7 复发）。事故全链：jsDelivr @main 解析层缓存把「首发错签毒清单 + 错签字节」锁定回放给全体用户，客户端快路径采纳毒清单、SHA 与同代缓存自洽（完整性闸对同代缓存天然失效）、@tag/API 链永不探测——用户反复重下反复 -7 无法自救。purge 实测无效（返回 success 仍回放旧字节；gcore 解析层 31h+ 未刷新）。
