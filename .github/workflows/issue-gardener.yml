@@ -1,0 +1,32 @@
+name: issue-gardener
+
+# v8.1.8：引擎日志 Issue 归并规整（每日）。
+# 背景：存量旧版客户端（≤v8.1.3）仍每 8 小时新建 [引擎日志] Issue；新版已 72h+归并，
+# 但旧版设备升级周期内会持续涌入。本工作流每日按设备签名分组归并（保留最新，
+# 其余关闭并留归并评论 + 升级引导），把 open 列表压缩到每设备/机型一条。
+# 脚本：scripts/issue-gardener.mjs（含完整安全边界说明；意见反馈/手动上传不动）。
+
+on:
+  schedule:
+    - cron: "0 2 * * *" # UTC 02:00 = 北京 10:00
+  workflow_dispatch: {}
+
+concurrency:
+  group: issue-gardener
+  cancel-in-progress: false
+
+permissions:
+  issues: write
+
+jobs:
+  garden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/issue-gardener.mjs --apply
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
