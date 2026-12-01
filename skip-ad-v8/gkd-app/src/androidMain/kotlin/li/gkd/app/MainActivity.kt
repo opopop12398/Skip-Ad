@@ -261,6 +261,7 @@ class MainActivity : ComponentActivity() {
                             loadUrl("file:///android_asset/www/index.html")
                             this@MainActivity.webView = this
                             // v8.2.0 启动看门狗：JS 线程卡死/启动未完成时自动重载页面
+                            this@MainActivity.markPageLoaded()
                             this@MainActivity.scheduleBootWatchdog(8000)
                         }
                     },
@@ -282,17 +283,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onPause() {
-        // 后台功耗：退后台暂停 WebView 布局与全局 JS 定时器（首页 5s/3s setInterval 不再唤醒 CPU）
-        webView?.onPause()
-        webView?.pauseTimers()
-        super.onPause()
-    }
+    @Volatile private var resumedNow = false
 
     override fun onResume() {
+        resumedNow = true
         webView?.resumeTimers()
         webView?.onResume()
         super.onResume()
+    }
+
+    override fun onPause() {
+        // 后台功耗：退后台暂停 WebView 布局与全局 JS 定时器（首页 5s/3s setInterval 不再唤醒 CPU）。
+        // v8.2.3：同步标记退后台——看门狗仅在前台执法（后台 JS 定时器被冻结、
+        // 心跳断流属预期，绝不误判误 reload）。
+        resumedNow = false
+        webView?.onPause()
+        webView?.pauseTimers()
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -324,28 +331,70 @@ class MainActivity : ComponentActivity() {
         webView = null
     }
 
-    /* ═══ v8.2.0 启动看门狗（「只能退出重进」自动化）═══
-     * 病理：JS 线程被同步桥阻塞（或渲染异常）→ 初始化永不完成 → 界面停在
-     * 「v?/检查中」且点不动——历史上用户只能划掉重进。
-     * 对策：页面初始化完成时调一次 AndroidApp.bootOk()（时间戳）；本看门狗
-     * 只需查该标志——JS 卡死时 bootOk 永不抵达 → 8 秒后自动 reload 页面
-     * （最多 2 次，防循环）。reload（导航）由浏览器进程驱动，不受卡死的
-     * JS 线程影响——即系统级「页面无响应→重新加载」，App 替用户按下。
+    /* ═══ v8.2.0 启动看门狗 → v8.2.3 周期存活性看门狗（「界面冻死」全场景自愈）═══
+     * 病理：JS 线程被同步桥调用阻塞（或渲染异常）→ 界面冻死点不动（顶栏停
+     * 「v?」/首页停「检查中」/点击零响应）——历史上用户只能划掉重进。
+     * v8.2.0 形态缺口（用户实锤「点暂停防护后整个界面动也不能动」）：看门狗
+     * 仅在启动后 8s 检查一次、预算 2 次 reload——启动期健康过一次就永久退岗，
+     * 运行中任意时刻的 JS 冻死（如暂停防护瞬间桥线程被拖住）无人接管。
+     * v8.2.3 对策（与 app.js 心跳升级配套）：
+     *  · JS 侧 bootOk 由「初始化一次」升级为持续心跳（初始化 + 5s 轮询 +
+     *    visibilitychange 回前台），WebUiBoot.healthy() 语义随之升级为
+     *    「JS 线程活着且在前 25s 内报到过」；
+     *  · 本看门狗改为周期执法（每 10s 一检，常驻不停）：前台在岗 + 页面
+     *    加载满 10s + 心跳断流（!healthy）→ 自动 reload（浏览器进程驱动，
+     *    不受卡死的 JS 线程影响）；
+     *  · 防抖三闸：两次 reload 至少隔 15s（页面重载需时间重新报到）；
+     *    10 分钟滑窗内最多 5 次（病理性反复冻死也不会无限重启风暴）；
+     *    仅前台执法（后台心跳断流属 pauseTimers 预期，不误判）。
      * 重载后 memo 已热，二次启动即快。（与 index.html 的 5s 保险丝文案
      * 「正在自动恢复」联动，用户零操作。） */
     private var bootReloads = 0
+    private var watchdogPending = false
+    private var lastReloadAt = 0L
+    private var pageLoadedAt = 0L
+    private val reloadHistory = java.util.ArrayDeque<Long>()
+
+    /** 页面导航时刻登记（WebView 创建 / reload 前调用——看门狗的加载宽限基准） */
+    private fun markPageLoaded() {
+        pageLoadedAt = System.currentTimeMillis()
+    }
 
     private fun scheduleBootWatchdog(delayMs: Long) {
+        if (watchdogPending) return
+        watchdogPending = true
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             // SAM(Runnable) lambda 内禁用 label return——条件链等价表达
-            val wv = webView
-            if (wv != null && !isFinishing && !WebUiBoot.healthy() && bootReloads < 2) {
+            watchdogPending = false
+            val stillAlive = !isDestroyed && !isFinishing
+            val wv = if (stillAlive) webView else null
+            val now = System.currentTimeMillis()
+            // 加载宽限（与 v8.2.0 首检 8s 对齐）：页面刚导航过（创建/reload）
+            // 给足 8s 重新报到，不误杀
+            val pageAgeOk = pageLoadedAt == 0L || now - pageLoadedAt >= 8_000L
+            // 防抖闸 1：两次 reload 至少隔 15s
+            val reloadSpacingOk = now - lastReloadAt >= 15_000L
+            // 防抖闸 2：10 分钟滑窗内最多 5 次（病理性反复冻死不致重启风暴）
+            while (reloadHistory.isNotEmpty() && now - reloadHistory.first() > 600_000L) {
+                reloadHistory.removeFirst()
+            }
+            val reloadBudgetOk = reloadHistory.size < 5
+            if (wv != null && resumedNow && pageAgeOk &&
+                !WebUiBoot.healthy() && reloadSpacingOk && reloadBudgetOk
+            ) {
                 bootReloads++
+                lastReloadAt = now
+                reloadHistory.addLast(now)
                 try {
+                    markPageLoaded()
                     wv.reload()
-                    scheduleBootWatchdog(8000)
                 } catch (_: Throwable) {
                 }
+            }
+            // 常驻周期执法（活动已销毁则链条终止防泄漏；WebView 已释放则
+            // 条件全 false 自然空转，零开销）
+            if (stillAlive) {
+                scheduleBootWatchdog(10_000L)
             }
         }, delayMs)
     }

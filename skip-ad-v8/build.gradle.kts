@@ -66,9 +66,14 @@ plugins {
 // 仍 display:none 时测 offsetHeight 得 0，高度卡死 0px 仅剩 padding+border
 // 的 30px 条；改为先显式化再测量 + 强制回流 + 高度回交自适应（transitionend
 // 只认 height + 超时兑底），收起移除 380→440ms 消除残留跳变。
-extra["gkdVersionName"] = "8.2.2" + project.gitInfo.versionNameSuffix.orEmpty()
+// v8.2.3：用户三项实锤修复——①「点击版本底栏上移」根治（底栏 sticky→fixed
+// + 切页一律回顶）；②「点暂停防护后整个界面动也不能动」根治（桥线程全部
+// 同步调用加 3s 限时 + bootOk 升级持续心跳 + 启动看门狗升级周期自愈看门狗）；
+// ③日志 Issue 激增治理（自动上传尝试预占 1h 防在途被杀重传风暴——ETL 实锤
+// 同设备 5 分钟连建两条）。
+extra["gkdVersionName"] = "8.2.3" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89220
+extra["gkdVersionCode"] = 89230
 
 object Cfg {
     val compileSdk

@@ -28,6 +28,13 @@ import li.gkd.db.Db
  */
 object FeedbackLogs {
     const val AUTO_UPLOAD_INTERVAL_MS = 72 * 60 * 60 * 1000L
+
+    /** v8.2.3 上传尝试预占窗（1 小时）：上传中途进程被杀（激进省电/后台清理）时，
+     *  旧版因「成功才写时间戳」在下一进程立刻重传——Issue 激增窗口实测单设备
+     *  每 1-2 小时一条连发（ETL #737-#756 实锤：同设备 5 分钟内连建两条）。
+     *  尝试前先落 at = now-72h+1h：成功/跳过覆盖为完整 72h；失败 1 小时后才
+     *  重试（不再每 30 分钟风暴，也不必等完整 72h）。 */
+    private const val AUTO_RETRY_FLOOR_MS = 60 * 60 * 1000L
     private const val STATE_FILE = "auto_log_upload.json"
 
     /** 自动上传单次结果（「无新内容」跳过可识别：不 POST、不建空 Issue）。 */
@@ -156,12 +163,18 @@ object FeedbackLogs {
             }
         }
 
-    /** Best-effort background submission; failures are logged and never rethrown. */
+    /** Best-effort background submission; failures are logged and never rethrown.
+     *  v8.2.3：进入即预占尝试窗（见 [AUTO_RETRY_FLOOR_MS]）——成功/跳过覆盖为
+     *  完整 72h 计时；失败留在 1h 重试地板。跳过也计时（无新内容时不再每
+     *  30 分钟空转重建报告）。 */
     suspend fun autoUploadOnce(): AutoUploadOutcome {
+        val state = readAutoUploadState()
+        claimAutoUploadAttempt(state)
         val report = build()
         val signature = reportSignature()
-        val state = readAutoUploadState()
         if (state.lastSignature == signature) {
+            // 无新内容：本窗口结清（at 前移，跳过路径不再重复触发重构建）
+            writeAutoUploadState(state.copy(at = System.currentTimeMillis()))
             LogUtils.i("无新内容,跳过自动上传")
             return AutoUploadOutcome.Skipped(signature)
         }
@@ -225,6 +238,18 @@ object FeedbackLogs {
                 LogUtils.w("auto feedback upload failed: ${result.message}")
                 AutoUploadOutcome.Failed(result.message)
             }
+        }
+    }
+
+    /**
+     * v8.2.3 尝试预占（纯函数式落盘）：at = now - 72h + 1h——比当前 at 新才写
+     * （不回拨已结清的窗口）。网络在途被杀不再触发立即重传风暴；失败路径
+     * 1 小时后自然重试。
+     */
+    private fun claimAutoUploadAttempt(state: AutoUploadState) {
+        val claimedAt = System.currentTimeMillis() - AUTO_UPLOAD_INTERVAL_MS + AUTO_RETRY_FLOOR_MS
+        if (claimedAt > state.at) {
+            runCatching { writeAutoUploadState(state.copy(at = claimedAt)) }
         }
     }
 }

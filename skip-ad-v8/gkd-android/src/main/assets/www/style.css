@@ -70,8 +70,11 @@ body {
 .pn-item { font-size: 12.5px; color: #33564a; line-height: 1.65; }
 .pn-item b { color: #0B7A5C; font-weight: 700; margin-right: 2px; }
 
-/* ───────── 主体 ───────── */
-#main { flex: 1; padding: 14px 16px 24px; }
+/* ───────── 主体 ─────────
+ * v8.2.3：底栏改 fixed 后，#main 底部让出固定栏高度（按钮 9+8+图标 22+
+ * 文字 ~13 ≈ 56px + 分隔线，取 72px 冗余 + 手势条安全区）——内容底部
+ * 不被固定栏遮挡，滚到底完整可见。 */
+#main { flex: 1; padding: 14px 16px calc(72px + env(safe-area-inset-bottom)); }
 
 .page { display: none; animation: fade .18s ease; }
 .page.active { display: block; }
@@ -280,10 +283,20 @@ body {
 }
 .progress-text { font-size: 12px; color: var(--sub); margin-top: 6px; text-align: center; }
 
-/* ───────── 底部导航 ───────── */
+/* ───────── 底部导航 ─────────
+ * v8.2.3 根治「点击版本底栏上移」：sticky → fixed（底栏钉死视口底边，
+ * 与文档高度/滚动钳制时序/WebView 视口 resize 竞态彻底解耦——sticky 形态
+ * 在切页瞬间文档高度骤变时经历「自然位随文档末端上移→再被钳制」的中途
+ * 帧，WebView 双帧合成下肉眼可见跳动；fixed 则几何位置恒定，任何页面
+ * 切换/键盘弹出/系统栏进出都不再移动）。#main 底部让出固定栏高度
+ * （含手势条安全区），内容可完整滚到底不被遮挡。 */
 .tabbar {
-  position: sticky;
+  position: fixed;
   bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
   display: flex;
   background: rgba(255, 255, 255, .95);
   backdrop-filter: blur(12px);

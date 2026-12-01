@@ -13,9 +13,11 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import li.gkd.app.MainActivity
 import li.gkd.app.META
 import li.gkd.app.app
@@ -114,6 +116,28 @@ class WebUiBridge(activity: MainActivity) {
     } catch (_: Throwable) {
         false
     }
+
+    /**
+     * v8.2.3 桥线程限时保护：所有同步桥方法的 runBlocking 一律经此包裹
+     * （默认 3s 上界）。JavaBridge 是 WebView 唯一的 JS 桥线程——任何一处
+     * 无界阻塞（DB 争用/IO 挂起）都会把 JS 线程拖死：页面所有点击无响应、
+     * 顶栏停在「v?」、用户只能划掉重进（用户实锤「点暂停防护后整个界面
+     * 动也不能动」，小概率但极烦）。超时即返回 [fallback] 释放桥线程——
+     * JS 侧全部调用点本就有 try/catch + 字段缺省，空形态零影响。
+     * 被超时放弃的协程在 IO 线程自然结束（查询本身短小），不累积泄漏。
+     */
+    private fun <T> runBridge(
+        fallback: T,
+        timeoutMs: Long = 3000L,
+        block: suspend () -> T,
+    ): T =
+        try {
+            runBlocking { withTimeout(timeoutMs) { block() } }
+        } catch (_: TimeoutCancellationException) {
+            fallback
+        } catch (_: Throwable) {
+            fallback
+        }
 
     // ───────── 版本 ─────────
 
@@ -280,7 +304,7 @@ class WebUiBridge(activity: MainActivity) {
     // ───────── 订阅状态（帮助页/使用报告/日志画像共用）─────────
 
     @JavascriptInterface
-    fun subState(): String = runBlocking { WebUiState.subState() }
+    fun subState(): String = runBridge("{}") { WebUiState.subState() }
 
     // ───────── 应用白名单（GKD 不匹配应用列表）─────────
 
@@ -325,21 +349,23 @@ class WebUiBridge(activity: MainActivity) {
     @JavascriptInterface
     fun whitelistAdd(pkg: String?): Boolean {
         if (pkg.isNullOrBlank()) return false
-        runBlocking {
+        val ok = runBridge(false) {
             SettingsRepository.updateBlockMatchAppList { it + pkg }
+            true
         }
         WebUiState.invalidateWhitelist()
-        return true
+        return ok
     }
 
     @JavascriptInterface
     fun whitelistRemove(pkg: String?): Boolean {
         if (pkg.isNullOrBlank()) return false
-        runBlocking {
+        val ok = runBridge(false) {
             SettingsRepository.updateBlockMatchAppList { it - pkg }
+            true
         }
         WebUiState.invalidateWhitelist()
-        return true
+        return ok
     }
 
     // ───────── 白名单图标（批量 data URL · LRU 缓存 · 负缓存防重试）─────────
@@ -481,16 +507,18 @@ class WebUiBridge(activity: MainActivity) {
     fun crashDump(): String = WebUiState.crashDump()
 
     @JavascriptInterface
-    fun energyStats(): String = runBlocking { WebUiState.energyStats() }
+    fun energyStats(): String = runBridge("{}") { WebUiState.energyStats() }
 
     // ───────── 引擎日志（详细通道，v8.0.6）─────────
 
-    /** 详细引擎日志 JSON：[{t,level,kind,msg,app?,aid?,d?}]（时间倒序，默认 200 条上限） */
+    /** 详细引擎日志 JSON：[{t,level,kind,msg,app?,aid?,d?}]（时间倒序，默认 200 条上限）。
+     *  v8.2.3：DB 查询经 runBridge 限时——详细日志表在引擎高频写入争用下偶发
+     *  秒级阻塞，绝不因此拖死桥线程（超时返回 []，页面显示空列表）。 */
     @JavascriptInterface
     fun engineLogDetailJson(limit: Int): String {
         val n = if (limit in 1..400) limit else 200
         val rows =
-            runBlocking {
+            runBridge(emptyList()) {
                 withContext(Dispatchers.IO) {
                     runCatching { Db.engineEventLogDao.queryLatest(n) }.getOrDefault(emptyList())
                 }
@@ -519,10 +547,12 @@ class WebUiBridge(activity: MainActivity) {
     /**
      * v8.0.8：统一完整报告构建（与自动上传/Compose 手动上传同一构建器同一口径）。
      * WebView 手动上传经此获取 body，消除三条上传路径内容不一致的问题。
+     * v8.2.3：runBridge 限时（drain 屏障 2s + 聚合查询，3.5s 上界）——超时
+     * 返回空串，JS 回退旧拼装路径（仍能上传基础信息），桥线程绝不挂死。
      */
     @JavascriptInterface
     fun buildLogReport(channel: String?): String =
-        runBlocking {
+        runBridge("", timeoutMs = 3500L) {
             withContext(Dispatchers.IO) {
                 runCatching { FeedbackReport.build(channel ?: "手动上传") }
                     .getOrElse { "报告构建失败：${it.message ?: it.javaClass.simpleName}" }

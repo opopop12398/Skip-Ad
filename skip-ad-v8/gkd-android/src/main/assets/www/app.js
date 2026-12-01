@@ -1,8 +1,8 @@
-/* 开屏卫士 v8.2.1 · 7.15.14 UI 基座 × GKD 引擎融合版
+/* 开屏卫士 v8.2.3 · 7.15.14 UI 基座 × GKD 引擎融合版
  * UI/页面/交互/文案体系 = v7.15.14 WebView 体系（原资产迁移）
  * 功能内核 = GKD 高级选择器 + 订阅引擎（Kotlin Bridge 对接）
- * v8.2.1：下载提速（镜像前置直连 + 超时收紧快换道 + 记分卡）+ 反馈升底栏一级页
- * （应用自动预填/标题留空自动生成/两步提交）+ 自身事件全量闸 + 引擎日志降噪 */
+ * v8.2.3：用户三项实锤修复——底栏上移根治（fixed + 切页回顶）/ 界面冻死
+ * 自愈（桥限时 + bootOk 持续心跳 + 周期看门狗）/ 自动上传预占防风暴 */
 "use strict";
 
 /* ══════════ 环境 ══════════ */
@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.2"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89220"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.3"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89230"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,16 +57,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.2.2",
-  versionCode: 89220,
+  version: "8.2.3",
+  versionCode: 89230,
   date: "2026-12-01",
-  title: "顶部更新通知修复",
+  title: "底栏跳动与界面冻死双根治",
   features: [
-    "新版本横幅半截截断根治",
-    "横幅开合动画更稳不卡定高",
+    "点版本底栏上移根治（钉死底部）",
+    "切页一律回顶不再残留滚动",
+    "偶发界面冻死自动秒级自愈",
+    "暂停防护不再卡死整个界面",
+    "日志上传风暴防护加固",
   ],
-  summary: "v8.2.2 修复顶部新版本通知横幅被裁剪只剩一条的问题",
-  notes: "修复横幅高度动画在隐藏容器下测量为 0 导致仅剩 30px 条的缺陷；关闭收起动画时序对齐",
+  summary: "v8.2.3 修复底栏跳动与偶发界面冻死，并加固日志上传",
+  notes: "底栏改固定定位 + 切页回顶；桥调用全部限时 + 持续心跳 + 周期看门狗自动重载；自动日志上传尝试预占防在途中断重传风暴",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -195,6 +198,11 @@ $$(".tabbtn").forEach(b => b.addEventListener("click", () => {
   $$(".page").forEach(p => p.classList.remove("active"));
   $("#page-" + b.dataset.page).classList.add("active");
   const pg = b.dataset.page;
+  /* v8.2.3：切页一律回顶（移动端 Tab 标准语义）。根治「从长页（首页白
+   * 名单展开态）切到短页（版本/反馈）时保留旧滚动位」——sticky 底栏时代
+   * 该残留在 WebView 滚动钳制时序下表现为底栏上移跳动（底栏现已改
+   * fixed 双保险，此处再消掉内容跳变的另一半）。 */
+  try { window.scrollTo(0, 0); } catch (e) {}
   if (pg === "home") { refreshHome(); renderWhitelist(true); }
   if (pg === "help") renderHelpDynamic();
   /* v8.2.1：反馈升底栏一级 Tab（用户指令：从「我的」拿出来单独放底栏，
@@ -1967,6 +1975,9 @@ window.__updMailCb = () => {}; // 静默：邮件送达由 GitHub 通知保证�
     if (document.visibilityState === "visible") {
       refreshHome();
       renderKeepAlive();
+      /* v8.2.3：回前台即心跳（后台期 JS 定时器被 pauseTimers 冻结，心跳
+       * 断流属预期——原生看门狗仅在 resumed 时执法，不会误判后台冻结）。 */
+      try { if (HAS_BRIDGE && AndroidApp.bootOk) AndroidApp.bootOk(); } catch (e) {}
       if (tipDue() && !updBannerActive) showSplashTip();
     }
   });
@@ -1978,7 +1989,12 @@ window.__updMailCb = () => {}; // 静默：邮件送达由 GitHub 通知保证�
   setTimeout(silentUpdateCheck, 1400);
   // 每 5s 刷新首页状态（首次进入最关心）
   // v8.0.7 性能守卫：后台期间暂停轮询（visibilitychange 回前台即刷新，无空转）
+  // v8.2.3：轮询兼作存活性心跳（bootOk 持续续期——原生看门狗由「仅启动期
+  // 一次性检查」升级为周期执法：JS 线程任何时候被同步桥调用卡死（如暂停
+  // 防护瞬间 DB 争用），心跳断流 >25s 且前台在岗时 App 自动 reload 自愈，
+  // 「点了暂停后整个界面动也不能动」由用户划掉重进改为 App 代办恢复）。
   setInterval(() => {
+    try { if (HAS_BRIDGE && AndroidApp.bootOk) AndroidApp.bootOk(); } catch (e) {}
     if (document.hidden) return;
     if ($("#page-home").classList.contains("active")) {
       refreshHome();

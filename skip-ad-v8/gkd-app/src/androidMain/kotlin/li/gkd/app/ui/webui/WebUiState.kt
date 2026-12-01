@@ -108,7 +108,10 @@ object WebUiState {
      *  memo 过期时后台刷新（陈旧上界 ≈ 一个轮询周期），无 memo 才同步兑底
      *  （首帧由 MainActivity 预热线提前暖机，正常首次调用即命中热缓存）。
      *  原路径 runBlocking 冷重建（DB 查询）堵塞 JS 主线程 = 进卫士偶发
-     *  卡顿病灶之一，此处根除。 */
+     *  卡顿病灶之一，此处根除。
+     *  v8.2.3：冷路径兑底加 3s 上界（withTimeout）——预热竞态落败时（页面
+     *  比 warmup 先到）DB 争用不再无界占用桥线程；超时返回最小合法 state
+     *  （全 0 + 空日志），JS 全字段缺省兼容，下轮 5s 心跳自然重取。 */
     fun stateFast(): String {
         val m = stateMemo
         if (m != null) {
@@ -117,7 +120,14 @@ object WebUiState {
             }
             return m.second
         }
-        return runBlocking { snapshotState() }
+        return try {
+            kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeout(3000L) { snapshotState() }
+            }
+        } catch (_: Throwable) {
+            "{\"popupShield\":true,\"learning\":true,\"stats\":{\"auto\":0,\"popup\":0," +
+                "\"feed\":0,\"back\":0,\"feedback\":0,\"manual\":0,\"byApp\":{}},\"log\":[],\"statsBySub\":{}}"
+        }
     }
 
     /** v8.2.0：启动预热（MainActivity 后台线程调用）——state/白名单 memo
