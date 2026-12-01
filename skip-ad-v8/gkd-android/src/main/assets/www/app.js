@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.1"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89210"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.2"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89220"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,19 +57,16 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.2.1",
-  versionCode: 89210,
+  version: "8.2.2",
+  versionCode: 89220,
   date: "2026-12-01",
-  title: "下载提速 + 反馈直达底栏",
+  title: "顶部更新通知修复",
   features: [
-    "点下载秒连镜像，死线快速换道",
-    "连接期即时反馈不再空白等待",
-    "意见反馈升底栏一级页直达",
-    "相关应用自动预填，标题可留空",
-    "自身误触根治 + 引擎日志降噪",
+    "新版本横幅半截截断根治",
+    "横幅开合动画更稳不卡定高",
   ],
-  summary: "v8.2.1 下载链路提速（镜像前置+超时收紧+记分卡）+ 反馈底栏直达两步提交",
-  notes: "镜像优先直连 + 6s 连接超时快换道 + 线路记分卡；反馈独立底栏 tab、应用自动预填、标题留空自动生成；卫士自身界面永不误触；重复失败日志 10s 熔断",
+  summary: "v8.2.2 修复顶部新版本通知横幅被裁剪只剩一条的问题",
+  notes: "修复横幅高度动画在隐藏容器下测量为 0 导致仅剩 30px 条的缺陷；关闭收起动画时序对齐",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -1849,20 +1846,34 @@ function showUpdateBanner(d, latest) {
     + '<button class="ub-close" id="ub-close" aria-label="关闭更新提示">✕</button>'
     + '<div class="ub-shine"></div>';
   wrap.appendChild(el);
-  // 高度动画（实测高度 → 0 过渡到目标；内容自然推下，无跳变）
+  /* v8.2.2 修复横幅半截截断（v8.2.0/8.2.1 实锤）：旧序在 wrap 仍 display:none
+   * 时测量 → h=0 → 高度动画 0→0 空转 → height 永卡 0px，仅剩 padding+border
+   * 撑出的 30px 条，文字/图标下半被裁。正确序：先显式化 wrap → 再测真实高度。*/
+  wrap.style.display = "";
   const h = el.offsetHeight;
   el.style.height = "0px";
   el.style.opacity = "0";
   el.style.transform = "translateY(-12px)";
-  wrap.style.display = "";
+  void el.offsetHeight; // 强制回流：塌缩态落成计算值，保证 0→h 过渡真实发生
   requestAnimationFrame(() => {
     el.style.height = h + "px";
     el.style.opacity = "1";
     el.style.transform = "translateY(0)";
-    el.addEventListener("transitionend", function once() {
+    // 高度回交自适应：只认 height 过渡的 transitionend + 超时兑底——
+    // 过渡被跳过/中断（reduced-motion、无过渡、收起中）也绝不卡在定高。
+    let handed = false;
+    const handBack = () => {
+      if (handed || !el.isConnected) return;
+      if (el.style.height === "0px") return; // 正在收起，不接手
+      handed = true;
+      el.style.height = ""; // 交回自适应（后续文案换行不裁剪）
+    };
+    el.addEventListener("transitionend", function once(ev) {
+      if (ev && ev.propertyName && ev.propertyName !== "height") return;
       el.removeEventListener("transitionend", once);
-      if (el.style.height !== "0px") el.style.height = ""; // 交回自适应（后续文案换行不裁剪）
+      handBack();
     });
+    setTimeout(handBack, 640);
   });
   $("#ub-close").addEventListener("click", (ev) => { ev.stopPropagation(); dismissUpdateBanner(); });
   $("#ub-go").addEventListener("click", () => {
@@ -1899,7 +1910,7 @@ function dismissUpdateBanner(keepQuiet) {
     el.remove();
     if (wrap && !wrap.children.length) wrap.style.display = "none";
     if (!keepQuiet) toast("稍后可在「版本」页手动检查更新");
-  }, 380);
+  }, 440); // ≥ 420ms 收起过渡全程，残留高度归零后再移除（v8.2.2：380ms 早移除致 4px 跳变）
 }
 
 /* v8.2.0 新版本邮件提醒：同一版本仅一封（tipUpdVer 版本钉，kvSet 已放行）；
