@@ -56,12 +56,18 @@
 
 | 通道 | URL | 核验 |
 | --- | --- | --- |
-| GitHub Release 主源 | releases/download/v8.2.2/adshield-v8.2.2.apk | 发布后实测 |
-| ghfast.top 镜像 | ghfast.top/https://github.com/…v8.2.2… | 发布后实测 |
-| gh-proxy 镜像 | gh-proxy.com/https://github.com/…v8.2.2… | 发布后实测 |
-| gcore jsDelivr @tag | gcore.jsdelivr.net/gh/…@v8.2.2/android-app/dist/… | tag 移动后实测 |
-| cdn jsDelivr @tag | cdn.jsdelivr.net/gh/…@v8.2.2/android-app/dist/… | tag 移动后实测 |
-| 清单链 | update/latest.json（主仓 + skip-ad-v8 双处） | test_update_manifest 52/52 |
+| GitHub Release 主源 | releases/download/v8.2.2/adshield-v8.2.2.apk | ✓ SHA 一致（3605603 字节） |
+| ghfast.top 镜像 | ghfast.top/https://github.com/…v8.2.2… | ✓ SHA 一致 |
+| gh-proxy 镜像 | gh-proxy.com/https://github.com/…v8.2.2… | ✓ SHA 一致 |
+| gcore jsDelivr @tag APK | gcore.jsdelivr.net/gh/…@v8.2.2/android-app/dist/… | ✓ SHA 一致 |
+| cdn jsDelivr @tag APK | cdn.jsdelivr.net/gh/…@v8.2.2/android-app/dist/… | ✓ SHA 一致（首轮脚本误报，独立复验通过） |
+| 清单链 | update/latest.json（主仓 + skip-ad-v8 双处） | ✓ test_update_manifest 52/52 |
+
+**@tag manifest 陈旧窗口（tag 移动副作用，v8.2.1 同款历史）**：发布时序为 tag 先推 @release 提交（构建需 exact-match）→ dist 提交后 delete+re-push tag @最终提交。窗口期（本次 ~6 分钟）内工作流回源 `@v8.2.2/update/latest.json` 命中 release 提交 tree（manifest=8.2.1）→ jsDelivr 双域文件缓存锁定陈旧清单；purge 回执 success 但边缘回放（v8.1.9 同款行为）。**影响面可控**（客户端快路径语义为 versionCode>当前 才返回，非「命中即返回」）：
+- v8.2.1 用户：@tag 陈旧 8.2.1（89210 不> 89210，不返回）→ main 链 raw 源（立即新鲜 8.2.2）→ 正常拿到 v8.2.2 ✓；raw 不可达时 API 链兜底（releases/latest = v8.2.2 实测）✓
+- v8.2.0 用户：@tag candidateTags 命中 @v8.2.1 → 引导升 8.2.1（相邻步长设计内行为）→ 升级后走上一条路径拿 8.2.2 ✓
+- 自愈：jsDelivr 文件缓存 12h TTL 后 @v8.2.2 全新鲜，快路径恢复
+- **教训固化**：构建用本地 tag（不 push）；dist 提交完成后重打 tag 至最终提交**一次性 push**——工作流回源窗口命中的即含正确 manifest 的 tree，杜绝同类陈旧窗口。v8.2.1 tag 同样指向 dist 提交（历史同款时序，当时未被察觉）。
 
 ## 8. dist 纪律
 

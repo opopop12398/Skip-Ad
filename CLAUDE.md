@@ -139,8 +139,9 @@ purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引�
 2. **清单镜像与 APK 镜像一律 `@tag` 锁定 URL**（`gh/user/repo@vX.Y.Z/...`）：tag 指向固定 commit，无分支解析缓存、恒新鲜。**禁用 `@main` 形式**做分发镜像（解析层缓存不可控且 purge 无效）。保留域：gcore/cdn（jsDelivr 双域实测可用）+ ghfast/gh-proxy（代理 Release 恒新鲜）；testingcf 因仓库 git pack 49.66MiB 贴近 jsDelivr 50MB 上限对新路径返回 "Package size exceeded"——**不得列入镜像**。
 3. **客户端探测序 @tag 前置**（v8.1.9 起，`UpdateResolution.resolveLatest`）：「发现更新」的结论必须出自不可变键（@tag）——@main 链降为兜底（其缓存脏至多重复「无更新」结论，无法伪造/掩盖更新）。配套测试 `tagFirstChainImmuneToPoisonedMainCache`。
 4. **发布步长连续**：相邻正式版本不得跳过 `candidateTags` 覆盖步长（下一 patch+1、下两 minor 档），否则 @tag 前置链探测不到、只能靠 @main/API 兜底。
-5. **发布后六通道抽检**（发清单后立即）：主源 + 全部镜像逐一下载验 SHA-256/签名/大小，任一通道 ≠ 清单值即事故，按第 1 条处置（抬码发新版，绝不 replace）。
-6. **jsDelivr 50MB 红线**：git pack 49.66MiB 贴线——**禁止再向仓库添加大文件**（dist 只保留测试基线 + 近 3 版 APK；v8.1.9 起清理至 8 个）。
+5. **tag 一次性推到位（v8.2.2 教训）**：严禁「push tag@release 提交 → dist 提交后 delete+re-push tag@最终提交」的两段式推送——窗口期（分钟级）GitHub Actions 工作流回源 `@tag/update/latest.json` 会命中 release 提交 tree（manifest=上一版）→ jsDelivr 文件缓存锁定陈旧清单 ~12h（purge 回执 success 但边缘回放，v8.1.9 同款）。**正确时序**：本地 tag@release 提交（仅构建用，不 push）→ 构建 → dist/manifest 提交 → 本地删 tag 重打至最终提交 → **一次性 push main + tag**（工作流回源命中的即含本版 manifest 的正确 tree）。客户端无卡死风险（快路径语义 versionCode>当前 才返回，陈旧 @tag 不拦截 raw/API 兜底链），但会拖慢相邻版本引导速度。v8.2.1/v8.2.2 两版均踩此坑（前者未被察觉）。
+6. **发布后六通道抽检**（发清单后立即）：主源 + 全部镜像逐一下载验 SHA-256/签名/大小，任一通道 ≠ 清单值即事故，按第 1 条处置（抬码发新版，绝不 replace）。
+7. **jsDelivr 50MB 红线**：git pack 49.66MiB 贴线——**禁止再向仓库添加大文件**（dist 只保留测试基线 + 近 3 版 APK；v8.1.9 起清理至 8 个）。
 
 ## 六、发布纪律（每轮版本迭代固定流程）
 
