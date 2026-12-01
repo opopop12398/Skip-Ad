@@ -1,5 +1,25 @@
 # 变更记录
 
+## v8.2.2 · 2026-12-01 · 顶部更新通知修复版（versionCode 89220）
+
+> 单缺陷修复：用户实锤截图反馈 v8.2.1 顶部「发现新版本」横幅只剩 30px 半截条、文字图标按钮下半全被裁。详细证据见 [release-evidence-v822.md](release-evidence-v822.md)。
+
+### 更新内容
+
+- **根因**：`showUpdateBanner` 在 `#upd-banner-wrap` 仍 `display:none` 时测量 `offsetHeight` 恒得 0——高度动画 0→0 空转后 `height` 永卡 `0px`，横幅仅剩 padding+border 撑出的 30px 条（v8.2.0 引入、v8.2.1 原样继承；浏览器 412px 视口复现 offsetH=30 / scrollH=139 / clipped=true）。
+- **修复三件套**：①时序纠正——先显式化 wrap 再测量（拿到真实高度）+ 塌缩态强制回流保证 0→h 过渡真实发生；②高度回交自适应加固——transitionend 只认 `propertyName==height` + 640ms 超时兜底（reduced-motion/过渡中断也绝不卡定高，后续文案换行不裁剪）；③收起移除 380→440ms 覆盖 420ms 过渡全程，消除残留 4px 跳变。
+- **发布形态说明**：按 §5.5 铁律不覆盖 v8.2.1 已发布字节（jsDelivr 同名缓存锁定 + 已装 8.2.1 用户同码收不到更新），以 v8.2.2 抬码（89220）全新缓存键发布——v8.2.0/8.2.1 用户顶部横幅/版本页检查更新即可收到。
+
+### 构建与测试
+
+- `:gkd-android:assembleGkdRelease`：签名 05ada6e3 ✓ · versionName 8.2.2 无后缀（tag 先行 exact-match）· versionCode 89220 · 3605603 字节 · SHA-256 1bf666aa84894243…
+- jvmTest：network/input/record 137/0 + subscription/upload 80/0（与 v8.2.1 基线一致，零新增失败）；test_update_manifest 夹具换防 v8.2.2 后 52/52
+- 闸门：check-appjs 11 符号 ✓ · check-version-record 三方 v8.2.2/89220 发布完成态 ✓ · secret-scan 零泄漏 ✓
+- 浏览器全路径实测（412px 视口）：展开满高（clientH=scrollH=139, clipped=false）· 关闭收起 · 二次唤起 · 动画中关闭 · 控制台零错误
+- dist 纪律：移除 8.1.8（近 3 版外最旧非基线），新增 8.2.2（基线 4 版 + 近 4 版 = 8 个）
+
+# 变更记录
+
 ## v8.2.1 · 2026-12-01 · 下载提速 + 反馈直达底栏版（versionCode 89210）
 
 > 用户指令三项：①版本更新点下载后一段时间没实际下载（整体慢）；②意见反馈从「我的」移出单独放底栏 + 提交更顺滑；③扫描 12h 日志结合 GKD 源码文档持续优化。详细证据见 [release-evidence-v821.md](release-evidence-v821.md)。
