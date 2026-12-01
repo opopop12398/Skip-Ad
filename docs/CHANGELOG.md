@@ -1,5 +1,24 @@
 # 变更记录
 
+## v8.2.1 · 2026-12-01 · 下载提速 + 反馈直达底栏版（versionCode 89210）
+
+> 用户指令三项：①版本更新点下载后一段时间没实际下载（整体慢）；②意见反馈从「我的」移出单独放底栏 + 提交更顺滑；③扫描 12h 日志结合 GKD 源码文档持续优化。详细证据见 [release-evidence-v821.md](release-evidence-v821.md)。
+
+### 更新内容
+
+- **下载提速（①）**：WebView 路径镜像前置（apkUrl 官方链居首 → 镜像在前官方殿后——v8.2.0 只改了 Compose 路径，用户实际使用的 H5 路径漏改，此为本版主根因）；下载客户端超时收紧（连接 10s→6s、读写 20s→12s——死线最坏 ~18s 内换道）；H5 下载路径接线路记分卡（与 Compose 同一存储，host 键跨版本累积——此前 H5 路径零记忆零排序）；新增 connecting 态（点下载即显「正在连接下载源」，死线期间不再沉默 0%）。
+- **反馈升底栏一级页（②）**：底栏五 Tab（首页/帮助/版本/反馈/我的）零层级直达；相关应用自动预填（最近跳过应用包名，可改）；标题可留空（原生侧自动生成「类型·应用短名」，正文标注自动生成）；草稿恢复放宽（任一内容即恢复）。
+- **12h 日志整改（③，窗口 11-30 21:10Z – 12-01 ~09:15Z，229 份 #705–#933）**：EngineRateGate FIFO→LRU + 64→256 槽（节流窗被淘汰截断，实测「规则未参与评估」3.5 分钟重发）；logActionFailure 同因 10s 熔断（李跳跳等竞品悬浮窗 null bounds 三路连刷 coordinate_calculation_failed，12h 58 条）；MatchInputs 自身事件全量闸（ownAppId 可见 WindowState 放行致反馈页误点 15 次实锤）；内置 667 订阅 v649→v650——拷贝漫画「局部广告-看漫画卡片式广告」组（#723 页内小视频广告，规则移植 GKD 官方订阅 v1.185，快照实证）。
+
+### 构建与测试
+
+- `:gkd-android:assembleGkdRelease`：签名 05ada6e3 ✓ · versionName 8.2.1 无后缀（tag 先行 exact-match）· versionCode 89210 · 3605211 字节 · SHA-256 cdc85cd944719bee…
+- jvmTest：input/record/network 137/0 + subscription/upload 80/0（SubscriptionPatchesTest 基线 v649→v650 + copymanga 三规则断言；test_update_manifest 夹具换防 v8.2.1 后 52/52）
+- 闸门：check-appjs 11 符号 ✓ · check-version-record 三方 v8.2.1/89210 发布完成态 ✓ · secret-scan 零泄漏 ✓
+- dist 纪律：移除 8.1.3（基线位换防），新增 8.2.1（测试基线 5 版 + 近 3 版不变）
+
+# 变更记录
+
 ## v8.2.0 · 2026-12-01 · 进卫士卡顿根治 + 新版本通知版（versionCode 89200）
 
 > 用户三项指令：①修复「偶发进入卫士卡顿/冻结，界面空白（显示 v?），无法操作，只能退出重进」；②扫描 GitHub 项目，有新版本时进入卫士顶部弹窗提示（UI 精美流畅）；③新版本邮箱消息通知。详细证据见 [release-evidence-v820.md](release-evidence-v820.md)。

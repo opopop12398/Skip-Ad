@@ -180,20 +180,20 @@ class TestLegitimateVersions(BaseCase):
         self._assert_manifest_fields(out, rel, 88100, "8.0.9", apk)
 
     def test_v8_1_3_lifted_path(self):
-        """v8.1.3 → 88500：抬码路径（vs 88400 线上基线）——run 36 失败场景根治复验。"""
-        rel, apk = load_release("v8.1.3"), apk_path("adshield-v8.1.3.apk")
+        """抬码路径（v8.2.1 → 89210，vs 88400 线上基线）——run 36 失败场景根治复验（v8.2.1 起夹具换防）。"""
+        rel, apk = load_release("v8.2.1"), apk_path("adshield-v8.2.1.apk")
         out = os.path.join(self.tmp, "out-813.json")
         rc, log = self.run_gen(rel, apk, repo_manifest=make_repo_manifest(88400, "8.1.2"), out=out)
         self.assertEqual(rc, EXIT_OK, log)
         self.assertIn("显式抬码", log)
         self.assertIn("签名闸", log)
-        self._assert_manifest_fields(out, rel, 88500, "8.1.3", apk)
+        self._assert_manifest_fields(out, rel, 89210, "8.2.1", apk)
 
     def test_v8_1_3_idempotent_current_state(self):
-        """幂等（v8.1.3 当前线上态）：同码同内容 → exit 3 SKIP（dispatch 重跑即绿）。"""
-        rel, apk = load_release("v8.1.3"), apk_path("adshield-v8.1.3.apk")
+        """幂等（v8.2.1 当前线上态）：同码同内容 → exit 3 SKIP（dispatch 重跑即绿）。"""
+        rel, apk = load_release("v8.2.1"), apk_path("adshield-v8.2.1.apk")
         asset = [a for a in rel["assets"] if a["name"].endswith(".apk")][0]
-        same = make_repo_manifest(88500, "8.1.3",
+        same = make_repo_manifest(89210, "8.2.1",
                                   sha=asset["digest"].split(":", 1)[1],
                                   url=asset["browser_download_url"])
         rc, log = self.run_gen(rel, apk, repo_manifest=same)
@@ -300,12 +300,13 @@ class TestIllegalRejections(BaseCase):
 
     def test_v8_1_3_incident_list_marker_notes_line(self):
         """v8.1.3 事故回归（Actions run 46265799933）：正文版本行列表符格式
-        （- versionCode: 88500）→ 抬码闸读到 0 拒绝——APK 本身正确也必须拒绝。"""
-        rel = load_release("v8.1.3")
+        （- versionCode: 88500）→ 抬码闸读到 0 拒绝——APK 本身正确也必须拒绝。
+        v8.2.1 起夹具换防：同构改造于 v8.2.1 线上态（8.1.3 APK 已按 dist 纪律移除）。"""
+        rel = load_release("v8.2.1")
         rel["body"] = (rel.get("body") or "").replace(
-            "\nversionCode: 88500", "\n- versionCode: 88500")
-        self.assertIn("- versionCode: 88500", rel["body"])
-        rc, log = self.run_gen(rel, apk_path("adshield-v8.1.3.apk"))
+            "\nversionCode: 89210", "\n- versionCode: 89210")
+        self.assertIn("- versionCode: 89210", rel["body"])
+        rc, log = self.run_gen(rel, apk_path("adshield-v8.2.1.apk"))
         self.assertEqual(rc, EXIT_INVALID, log)
         self.assertIn("元数据行", log)
         self.assertIn("实为 0", log)
@@ -381,7 +382,8 @@ class TestRealApkMetadata(unittest.TestCase):
             "adshield-v8.0.7.apk": ("8.0.7", 87100),
             "adshield-v8.0.8.apk": ("8.0.8", 88000),
             "adshield-v8.0.9.apk": ("8.0.9", 88100),
-            "adshield-v8.1.3.apk": ("8.1.3", 88500),
+            # v8.2.1 dist 纪律：8.1.3 归档移除（测试基线 5 版 + 近 3 版），基线位由 v8.2.1 顶替元数据核对
+            "adshield-v8.2.1.apk": ("8.2.1", 89210),
         }
         for name, (vn, vc) in expect.items():
             p = apk_path(name)

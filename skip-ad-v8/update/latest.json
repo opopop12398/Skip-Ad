@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
-  "versionName": "8.2.0",
-  "versionCode": 89200,
-  "releaseTag": "v8.2.0",
-  "releaseName": "v8.2.0 · 进卫士卡顿根治 + 新版本通知",
-  "releaseNotes": "# 开屏卫士 v8.2.0 · 进卫士卡顿根治 + 新版本通知\n\n## 更新内容\n\n- 偶发进入卫士卡顿/「界面 v? 点不动」根治（白名单/状态零阻塞桥）\n- 启动看门狗：页面万一卡死 8 秒自动恢复，无需退出重进\n- 新版本顶部通知：进入卫士发现新版即弹精美横幅，一键更新直达\n- 新版本邮件提醒：每版本一封（GitHub 通知通道），不开 App 也能知道\n\n## 兼容性\n\n- v7.x / v8.0.x / v8.1.x 直接覆盖升级；签名证书不变\n\n## 版本信息\n\nversionCode: 89200\n\n详版记录见 Release 页",
-  "publishedAt": "2026-12-01T06:05:00Z",
-  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.0/adshield-v8.2.0.apk",
-  "apkFileName": "adshield-v8.2.0.apk",
-  "apkSha256": "c4bff2ef9b78b08caf1b28319e32b19903808e052a3d03393204148c1e286aa0",
-  "apkSize": 3598247,
+  "versionName": "8.2.1",
+  "versionCode": 89210,
+  "releaseTag": "v8.2.1",
+  "releaseName": "v8.2.1 · 下载提速 + 反馈直达底栏",
+  "releaseNotes": "# 开屏卫士 v8.2.1 · 下载提速 + 反馈直达底栏\n\n## 更新内容\n\n- 点下载秒连镜像：镜像优先直连，死线 18 秒内自动换道\n- 连接期即时反馈：下载不再「点了没反应」空白等待\n- 意见反馈升底栏一级页：首页/帮助/版本/反馈/我的，零层级直达\n- 相关应用自动预填 + 标题可留空：选个类型就能提交（两步）\n- 看漫画页内小视频广告规则（拷贝漫画，#723）\n- 卫士自身界面永不误触 + 重复失败日志 10s 熔断降噪\n\n## 兼容性\n\n- v7.x / v8.0.x / v8.1.x / v8.2.0 直接覆盖升级；签名证书不变\n\n## 版本信息\n\nversionCode: 89210\n\n详版记录见仓库 docs/release-evidence-v821.md\n",
+  "publishedAt": "2026-12-01T10:09:09Z",
+  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.1/adshield-v8.2.1.apk",
+  "apkFileName": "adshield-v8.2.1.apk",
+  "apkSha256": "cdc85cd944719beea41c1a906c427f90e2775a4328227a7943a57ab0d0aefcac",
+  "apkSize": 3605211,
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-01T06:05:00Z",
+  "manifestUpdatedAt": "2026-12-01T10:09:09Z",
   "apkMirrors": [
-    "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.0/android-app/dist/adshield-v8.2.0.apk",
-    "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.0/android-app/dist/adshield-v8.2.0.apk",
-    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.0/adshield-v8.2.0.apk",
-    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.0/adshield-v8.2.0.apk"
+    "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.1/android-app/dist/adshield-v8.2.1.apk",
+    "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.1/android-app/dist/adshield-v8.2.1.apk",
+    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.1/adshield-v8.2.1.apk",
+    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.1/adshield-v8.2.1.apk"
   ]
 }
