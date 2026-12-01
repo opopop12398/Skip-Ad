@@ -62,9 +62,13 @@ plugins {
 // v8.2.1：下载提速（镜像前置直连 + 连接 6s/读写 12s 快换道 + 记分卡接
 // WebView 路径）+ 反馈升底栏一级页（应用自动预填/标题留空自动生成）+
 // 自身事件全量闸 + 引擎日志降噪（LRU 节流闸 + 同因失败 10s 熔断）。
-extra["gkdVersionName"] = "8.2.1" + project.gitInfo.versionNameSuffix.orEmpty()
+// v8.2.2：顶部新版本通知横幅半截截断修复（用户实锤截图）——旧序在 wrap
+// 仍 display:none 时测 offsetHeight 得 0，高度卡死 0px 仅剩 padding+border
+// 的 30px 条；改为先显式化再测量 + 强制回流 + 高度回交自适应（transitionend
+// 只认 height + 超时兑底），收起移除 380→440ms 消除残留跳变。
+extra["gkdVersionName"] = "8.2.2" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89210
+extra["gkdVersionCode"] = 89220
 
 object Cfg {
     val compileSdk
