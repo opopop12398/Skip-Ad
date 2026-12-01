@@ -38,6 +38,22 @@ import li.gkd.app.storage.appStorage
 import li.gkd.app.util.tryStartActivity
 import li.gkd.db.Db
 
+/** v8.2.0 启动心跳（JS init 完成 → bridge.bootOk()；MainActivity 看门狗
+ *  据此判定页面是否卡死——卡死时自动 reload，「只能退出重进」由 App 代办） */
+object WebUiBoot {
+    @Volatile var bootOkAt: Long = 0L
+        private set
+
+    fun ok() {
+        bootOkAt = System.currentTimeMillis()
+    }
+
+    fun healthy(): Boolean {
+        val at = bootOkAt
+        return at > 0 && System.currentTimeMillis() - at < 25_000L
+    }
+}
+
 /**
  * 7.15.14 H5 UI × GKD 内核桥接层（v8.0.5）
  * ─────────────────────────────────────────────
@@ -57,6 +73,9 @@ import li.gkd.db.Db
 @Suppress("unused")
 class WebUiBridge(activity: MainActivity) {
     private val activityRef = WeakReference(activity)
+
+    /** v8.2.0：kvSet 键形状闸（合法键全集：state / tip* 系列 / kaOemAck） */
+    private val KEY_SHAPE = Regex("^[A-Za-z0-9_-]+$")
 
     // ───────── WebView 回调工具 ─────────
 
@@ -109,13 +128,24 @@ class WebUiBridge(activity: MainActivity) {
         if (key == "state") {
             // 7.15.14 语义：state = 服务内存快照（stats/log/开关）；
             // v8.0.5 数据源 = GKD RuleTriggerStats + ActionLog + Settings 实时聚合
-            return runBlocking { WebUiState.snapshotState() }
+            // v8.2.0：零阻塞读（stale-while-revalidate）——原 runBlocking 冷重建
+            // （DB 查询，被引擎写入争用时秒级阻塞）堵塞 JS 主线程 = 进卫士偶发
+            // 卡顿病灶之一，此处根除（详见 WebUiState.stateFast）。
+            return WebUiState.stateFast()
         }
         return kvPrefs().getString(key, null)
     }
 
     @JavascriptInterface
     fun kvSet(key: String?, value: String?) {
+        /* v8.2.0 安全（沿 7.15.14 v7.3.0 语义的形状闸版）：key 形状白名单 +
+         * value 长度上限——防 prefs 膨胀/DoS；页面合法键（state/tip* 系列/
+         * kaOemAck）全部命中形状闸。Kotlin 侧 subUrl/subCache 等敏感字段
+         * 不经此通道（存于 Settings/Db），无注入面。新增 tipUpdVer（新版本
+         * 邮件提醒的版本钉——同一新版本只发一封，值恒为短版本号）。 */
+        if (key.isNullOrBlank() || key.length > 32 || !KEY_SHAPE.matches(key)) return
+        if (value != null && value.length > 262144) return
+        if (key == "tipUpdVer" && value != null && value.length > 16) return
         kvPrefs().edit().putString(key, value).apply()
     }
 
@@ -250,7 +280,42 @@ class WebUiBridge(activity: MainActivity) {
     // ───────── 应用白名单（GKD 不匹配应用列表）─────────
 
     @JavascriptInterface
-    fun whitelistJson(): String = runBlocking { WebUiState.whitelistPayload().second }
+    fun whitelistJson(): String {
+        /* v8.2.0 卡顿根治：热 memo（30s）直返；冷启动瞬时返 computing 占位
+         * （桥线程零秒级占用——原 runBlocking 冷算是进卫士卡顿主病灶），
+         * 后台重算完成后经 __wlCb 推送全量（JS 侧配合重渲染）。 */
+        WebUiState.wlMemoFreshJson()?.let { return it }
+        startWlCompute()
+        return WebUiState.whitelistComputingJson()
+    }
+
+    /** v8.2.0：后台重算白名单（在途互斥）+ 完成后推 window.__wlCb */
+    private fun startWlCompute() {
+        WebUiState.computeWhitelistBackground { json ->
+            pushRawJs("window.__wlCb && window.__wlCb(${WebUiState.jsonStr(json)})")
+        }
+    }
+
+    /** v8.2.0：UI 线程裸 JS 推送（页面未就绪/未注册 __wlCb 时为无害空操作） */
+    private fun pushRawJs(js: String) {
+        val a = activityRef.get() ?: return
+        a.runOnUiThread {
+            a.webViewOrNull()?.let { wv ->
+                if (a.webViewOrNull() === wv) {
+                    try {
+                        wv.evaluateJavascript(js, null)
+                    } catch (_: IllegalStateException) {
+                    }
+                }
+            }
+        }
+    }
+
+    /** v8.2.0：JS 初始化完成心跳（MainActivity 启动看门狗的解除信号） */
+    @JavascriptInterface
+    fun bootOk() {
+        WebUiBoot.ok()
+    }
 
     @JavascriptInterface
     fun whitelistAdd(pkg: String?): Boolean {

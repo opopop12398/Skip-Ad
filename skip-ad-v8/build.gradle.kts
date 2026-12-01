@@ -56,9 +56,12 @@ plugins {
 // 通道，这次永久记住」）——测速选道缓存真正接线（此前漏传 routeCache 从未
 // 生效）+ 慢而未停滞线路 30s 窗口主动换道（末道豁免/预算 2 次）+ 换道后
 // 实际完成线路回写缓存；下载失败分类补全（停滞/慢速/完整性/HTTP 自有文案）。
-extra["gkdVersionName"] = "8.1.9" + project.gitInfo.versionNameSuffix.orEmpty()
+// v8.2.0：进卫士卡顿根治（白名单/state 零阻塞桥 + 启动看门狗自动重载 +
+// 预热线）+ 新版本顶部通知（进入卫士静默检查 GitHub → 精美横幅 + 每版
+// 一封邮件提醒）。
+extra["gkdVersionName"] = "8.2.0" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89100
+extra["gkdVersionCode"] = 89200
 
 object Cfg {
     val compileSdk

@@ -628,3 +628,156 @@ body {
   margin-top: 10px; font-size: 12px; color: var(--sub); line-height: 1.6;
   background: #F6FAF7; border-radius: 10px; padding: 8px 11px;
 }
+
+/* ───────── v8.2.0 新版本顶部通知横幅（进入卫士发现新版即滑入）─────────
+ * 设计要点：绿色品牌系（--brand 渐变）+ 弹簧滑入 + 微光扫过 + 版本号
+ * 胶囊呼吸点；高度动画由 app.js 驱动（0 → 实测高度），内容自然推下。 */
+#upd-banner-wrap {
+  max-width: 480px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 0 12px;
+}
+
+.upd-banner {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 10px 0 4px;
+  padding: 14px 40px 14px 14px;
+  background: linear-gradient(135deg, #ffffff 0%, #f3fbf6 58%, #e8f7ee 100%);
+  border: 1px solid #bfe3cc;
+  border-radius: 16px;
+  box-shadow: 0 2px 6px rgba(12, 32, 21, .05), 0 10px 30px -10px rgba(5, 150, 105, .22);
+  transition: height .42s cubic-bezier(.22, 1.18, .36, 1),
+              opacity .3s ease,
+              transform .42s cubic-bezier(.22, 1.18, .36, 1);
+  will-change: height, transform;
+}
+.upd-banner:active { transform: scale(.995); }
+
+/* 微光扫过（入场后一次性高光，2.8s 后停住——常驻动画耗电红线） */
+.ub-shine {
+  position: absolute;
+  top: 0; left: -60%;
+  width: 45%; height: 100%;
+  background: linear-gradient(105deg, transparent 0%, rgba(16, 185, 129, .10) 45%, rgba(255, 255, 255, .5) 50%, rgba(16, 185, 129, .10) 55%, transparent 100%);
+  transform: skewX(-18deg);
+  animation: ubShine 1.6s cubic-bezier(.4, 0, .2, 1) 2;
+  pointer-events: none;
+}
+@keyframes ubShine { to { left: 130%; } }
+
+.ub-icon {
+  flex: 0 0 46px;
+  width: 46px; height: 46px;
+  border-radius: 13px;
+  background: linear-gradient(160deg, #ecfdf5 0%, #d1fae5 100%);
+  border: 1px solid #a7e3c0;
+  display: flex; align-items: center; justify-content: center;
+  animation: ubBounce .6s cubic-bezier(.28, 1.4, .4, 1) .12s both;
+}
+@keyframes ubBounce { from { transform: scale(.4); opacity: 0; } }
+
+.ub-body { flex: 1; min-width: 0; }
+
+.ub-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  line-height: 1.35;
+}
+.ub-ver {
+  display: inline-block;
+  padding: 1px 10px 2px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--brand) 0%, #10B981 100%);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .2px;
+  box-shadow: 0 2px 8px -2px rgba(5, 150, 105, .55);
+}
+.ub-size {
+  font-size: 11.5px;
+  color: var(--sub);
+  background: #eef5f0;
+  border-radius: 999px;
+  padding: 1px 8px 2px;
+  font-weight: 600;
+}
+.ub-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #10B981;
+  animation: ubPulse 1.6s ease-in-out infinite;
+}
+@keyframes ubPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, .45); }
+  50% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
+}
+
+.ub-notes {
+  margin-top: 5px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--sub);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ub-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ub-btn {
+  border: 0;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 18px;
+  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.ub-btn:active { transform: scale(.96); }
+.ub-btn-main {
+  background: linear-gradient(135deg, var(--brand-deep) 0%, var(--brand) 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px -4px rgba(4, 120, 87, .55);
+}
+.ub-btn-main:active { box-shadow: 0 2px 8px -3px rgba(4, 120, 87, .5); }
+.ub-btn-ghost {
+  background: #fff;
+  color: var(--brand-deep);
+  border: 1.5px solid #a7dfc2;
+}
+
+.ub-close {
+  position: absolute;
+  top: 8px; right: 8px;
+  width: 30px; height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #8aa393;
+  font-size: 14px;
+  line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .16s ease, color .16s ease;
+}
+.ub-close:active { background: #e3ede6; color: var(--ink); }
+
+/* 深色系统字重下的可读性兜底 */
+@media (prefers-reduced-motion: reduce) {
+  .ub-shine, .ub-dot, .ub-icon { animation: none; }
+  .upd-banner { transition: none; }
+}

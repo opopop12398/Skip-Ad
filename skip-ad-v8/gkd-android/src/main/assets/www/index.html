@@ -18,8 +18,10 @@
     <span class="ver-chip" id="ver-chip">v?</span>
   </header>
 
-  <!-- v7.0.0：顶部更新横幅已整体移除（用户实锤：每次检查更新出现两个提示信息——
-       只保留我的页手动「检查更新」一条路径，下载也只能从它发起）。 -->
+  <!-- v8.2.0：新版本顶部通知横幅容器（app.js 发现新版本时滑入；JS 高度动画
+       平滑推下内容，不遮挡不跳变）——静默检查走异步桥，进入卫士零卡顿。
+       v7.0.0 的双提示教训不重演：横幅与开屏提示互斥，且只在确有新版本时出现。 -->
+  <div id="upd-banner-wrap" style="display:none;overflow:hidden"></div>
 
   <main id="main">
 
@@ -318,9 +320,11 @@ setTimeout(function () {
   var t = document.getElementById("hero-title");
   var s = document.getElementById("hero-sub");
   var p = document.getElementById("hero-tip");
+  var v = document.getElementById("ver-chip");
   if (t) t.textContent = "界面初始化未完成";
-  if (s) s.textContent = "从最近任务划掉卫士后重开（数据不受影响）";
-  if (p) p.textContent = "若仍无效：重新安装 APK 即可恢复（无需卸载，覆盖安装）";
+  if (s) s.textContent = "卫士正在自动恢复（v8.2.0 新增自愈，无需退出重进）";
+  if (p) p.textContent = "若 10 秒后仍未恢复：从最近任务划掉卫士后重开即可（数据不受影响）";
+  if (v && v.textContent === "v?") v.textContent = "…";
 }, 5000);
 </script>
 <script src="app.js"></script>

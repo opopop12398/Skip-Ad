@@ -3,6 +3,7 @@ package li.gkd.app.ui.webui
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import li.gkd.app.META
 import li.gkd.app.app
@@ -48,7 +49,9 @@ object WebUiState {
     }
 
     // ───────── 短缓存（高频轮询防抖：首页每 5s 拉一次 state/subState）─────────
-    private var stateMemo: Pair<Long, String>? = null
+    // v8.2.0：state/wl memo 加 @Volatile——桥线程（JavaBridge）与 IO 线程
+    // 交叉读写，可见性由 volatile 保证（Pair 不可变，发布即安全）。
+    @Volatile private var stateMemo: Pair<Long, String>? = null
     private var subMemo: Pair<Long, String>? = null
     private var energyMemo: Pair<Long, String>? = null
 
@@ -99,6 +102,35 @@ object WebUiState {
         val json = withContext(Dispatchers.IO) { buildStateJson() }
         stateMemo = System.currentTimeMillis() to json
         return json
+    }
+
+    /** v8.2.0：state 零阻塞读（stale-while-revalidate）——桥线程瞬时返回；
+     *  memo 过期时后台刷新（陈旧上界 ≈ 一个轮询周期），无 memo 才同步兑底
+     *  （首帧由 MainActivity 预热线提前暖机，正常首次调用即命中热缓存）。
+     *  原路径 runBlocking 冷重建（DB 查询）堵塞 JS 主线程 = 进卫士偶发
+     *  卡顿病灶之一，此处根除。 */
+    fun stateFast(): String {
+        val m = stateMemo
+        if (m != null) {
+            if (System.currentTimeMillis() - m.first >= STATE_TTL) {
+                appScope.launch { runCatching { snapshotState() } }
+            }
+            return m.second
+        }
+        return runBlocking { snapshotState() }
+    }
+
+    /** v8.2.0：启动预热（MainActivity 后台线程调用）——state/白名单 memo
+     *  提前暖机，页面装载窗口内完成冷 IO，JS 首问即命中热缓存。 */
+    fun warmup() {
+        try {
+            runBlocking { snapshotState() }
+        } catch (_: Throwable) {
+        }
+        try {
+            computeWhitelistBackground {}
+        } catch (_: Throwable) {
+        }
     }
 
     private suspend fun buildStateJson(): String {
@@ -335,9 +367,66 @@ object WebUiState {
 
     // ══════════ 白名单聚合（known 上限 500，与 7.15.14 语义一致）══════════
 
-    private var wlMemo: Pair<Long, Pair<Set<String>, String>>? = null
+    @Volatile private var wlMemo: Pair<Long, Pair<Set<String>, String>>? = null
     const val WL_TTL = 30_000L
     @Volatile private var lastSnapshotReady = false
+
+    /* ══════════ v8.2.0 白名单零阻塞（进卫士卡顿根治）══════════
+     * 死因：whitelistJson 桥调用 runBlocking 冷算（DB 查询 + 500 项排序 +
+     * 8KB JSON 构建，DB 被引擎写入争用时秒级阻塞）——JS 主线程同步等待
+     * = 界面「v?/点不动」直到算完。现三路（与 JS 侧 window.__wlCb 配套）：
+     * ① memo 热（30s 内）→ 直返；
+     * ② memo 冷 → 瞬时返 computing 占位（零阻塞），后台重算；
+     * ③ 算完经 UI 线程 evaluateJavascript 推 window.__wlCb(json)。
+     * 代际计数防「在途旧算结果覆盖增删后的 memo」。 */
+    private val wlGate = Any()
+    @Volatile private var wlComputing = false
+    @Volatile private var wlGen = 0L
+
+    /** v8.2.0：热 memo 快照（WL_TTL 内直返；白名单桥零阻塞热路径） */
+    fun wlMemoFreshJson(): String? {
+        wlMemo?.let { (at, v) ->
+            if (System.currentTimeMillis() - at < WL_TTL) return v.second
+        }
+        return null
+    }
+
+    /** v8.2.0：冷启动瞬时占位（零阻塞）——仅当前白名单 + computing:true，
+     *  known 空（JS 侧走既有「加载中」链 + __wlCb 到达即整表到位） */
+    fun whitelistComputingJson(): String {
+        val blocked = SettingsRepository.blockMatchAppList.value
+        val sb = StringBuilder(256)
+        sb.append("{\"computing\":true,\"snapshotReady\":false,\"list\":[")
+        var first = true
+        for (pkg in blocked) {
+            if (!first) sb.append(",")
+            first = false
+            sb.append(jsonStr(pkg))
+        }
+        sb.append("],\"known\":[]}")
+        return sb.toString()
+    }
+
+    /** v8.2.0：后台重算（在途互斥；完成回调 onReady——由桥推 __wlCb；
+     *  供预热线程与冷启动桥路径共同触发，重复触发仅首个真正干活）。 */
+    fun computeWhitelistBackground(onReady: (String) -> Unit) {
+        synchronized(wlGate) {
+            if (wlComputing) return
+            wlComputing = true
+        }
+        val gen = wlGen
+        appScope.launch(Dispatchers.IO) {
+            val payload = try {
+                whitelistPayload()
+            } catch (_: Throwable) {
+                null
+            } finally {
+                synchronized(wlGate) { wlComputing = false }
+            }
+            // 代际比对：增删白名单后旧算作废（防在途旧结果覆盖新 memo）
+            if (payload != null && gen == wlGen) onReady(payload.second)
+        }
+    }
 
     suspend fun whitelistPayload(force: Boolean = false): Pair<Set<String>, String> {
         wlMemo?.let { (at, v) ->
@@ -399,6 +488,7 @@ object WebUiState {
 
     fun invalidateWhitelist() {
         wlMemo = null
+        wlGen++ // v8.2.0：代际推进（在途旧算作废）
     }
 
     // ══════════ 崩溃堆栈（上传日志附带，读后即清——7.15.14 语义）══════════

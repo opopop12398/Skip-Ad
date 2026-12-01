@@ -1,6 +1,8 @@
-/* 开屏卫士 v8.0.7 · 7.15.14 UI 基座 × GKD 引擎融合版
+/* 开屏卫士 v8.2.0 · 7.15.14 UI 基座 × GKD 引擎融合版
  * UI/页面/交互/文案体系 = v7.15.14 WebView 体系（原资产迁移）
- * 功能内核 = GKD 高级选择器 + 订阅引擎（Kotlin Bridge 对接） */
+ * 功能内核 = GKD 高级选择器 + 订阅引擎（Kotlin Bridge 对接）
+ * v8.2.0：进卫士卡顿根治（白名单/state 零阻塞 + 启动看门狗自动重载）
+ * + 进入卫士静默检查 GitHub 新版本 → 顶部精美弹窗 + 每版本一封邮件提醒 */
 "use strict";
 
 /* ══════════ 环境 ══════════ */
@@ -25,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.1.9"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89100"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.0"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89200"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -36,6 +38,11 @@ function mascotImg(size, state, head) {
 }
 
 $("#brand-logo").innerHTML = mascotImg(30, "on", true);
+/* v8.2.0：版本号最早落位（顶栏 v? 残留根治）——任何重活（白名单/state
+ * 聚合/保活体检）之前先把 chip 钉上真版本，首帧即正确；即使后续初始化
+ * 异常，顶栏也不再停留在「v?」。 */
+try { $("#ver-chip").textContent = "v" + appVer(); } catch (e) {}
+try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
 
 /* ═══ v8.0.7 版本记录（7.15.14 UI × GKD 内核融合版）═══
  * versionCode 87100：跨 86400 段递增（8.0.4-8.0.6 与旧版 7.15.x 存量都收到更新提示）
@@ -50,18 +57,19 @@ $("#brand-logo").innerHTML = mascotImg(30, "on", true);
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.1.9",
-  versionCode: 89100,
-  date: "2026-11-30",
-  title: "更新通道免疫缓存锁版",
+  version: "8.2.0",
+  versionCode: 89200,
+  date: "2026-12-01",
+  title: "进卫士卡顿根治 + 新版本通知",
   features: [
-    "更新检查改用不可变 tag 源",
-    "免疫 CDN 陈旧缓存锁定事故",
-    "下载镜像锁定发布 tag 恒新鲜",
-    "安装失败 -7 复发问题终结",
+    "进入卫士偶发卡顿/点不动根治",
+    "白名单后台计算零阻塞",
+    "启动看门狗页面自动恢复",
+    "新版本顶部通知横幅",
+    "新版本邮件提醒每版一封",
   ],
-  summary: "v8.1.9 @tag 前置免疫毒清单 + 镜像 @tag 锁定",
-  notes: "resolveLatest @tag 前置；tagFirstChainImmune 测试；镜像去 testingcf/fastly 改 @v8.1.9 锁定",
+  summary: "v8.2.0 卡顿根治（零阻塞桥 + 看门狗）+ 静默检查新版本顶部通知",
+  notes: "whitelist/state 零阻塞热缓存；bootOk 看门狗；进入卫士静默检查 GitHub 新版 → 顶部横幅 + issue 邮件提醒",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -570,7 +578,10 @@ function loadWhitelist() {
   }
   try {
     const d = JSON.parse(AndroidApp.whitelistJson());
-    wlCache = { list: new Set(d.list || []), known: d.known || [], ready: d.snapshotReady !== false };
+    /* v8.2.0：桥冷启动时瞬时返 computing:true（Kotlin 后台算好后经
+     * window.__wlCb 推送）——桥线程零秒级占用（进卫士卡顿主病灶根治）。
+     * known 为空 + ready:false 走既有「加载中」重试链，__wlCb 到达即整表到位。 */
+    wlCache = { list: new Set(d.list || []), known: d.known || [], ready: d.computing === true ? false : d.snapshotReady !== false, computing: d.computing === true };
   } catch (e) {
     /* v8.0.7：瞬时读桥失败不再清空 wl.list/known（否则已勾选状态会被整表清掉）——
      * 保留上一份缓存继续展示；仅首读失败才回落空态走「加载中」重试 */
@@ -580,6 +591,17 @@ function loadWhitelist() {
   }
   return wlCache;
 }
+
+/* v8.2.0：Kotlin 后台算完推送入口——白名单全量列表到达即重渲染（
+ * 用户感知：先看到当前白名单与「应用列表加载中」占位，几百毫秒后
+ * 完整列表滑入；期间页面全程可点，绝不卡死）。 */
+window.__wlCb = (d) => {
+  try {
+    if (!d) return;
+    wlCache = { list: new Set(d.list || []), known: d.known || [], ready: d.snapshotReady !== false };
+    renderWhitelist(false);
+  } catch (e) {}
+};
 
 function wlTotalRow() {
   if (wlTotalEl && wlTotalEl.parentNode) return wlTotalEl;
@@ -657,7 +679,7 @@ function renderWhitelist(force) {
   const ready = wl.ready !== false;
   const knownAll = wl.known || [];
   const totalRow = wlTotalRow();
-  if (totalRow) totalRow.textContent = ready ? "共 " + knownAll.length + " 款应用" : "应用列表加载中…";
+  if (totalRow) totalRow.textContent = ready ? "共 " + knownAll.length + " 款应用" : (wl.computing ? "正在读取全部应用…（后台计算，页面不卡）" : "应用列表加载中…");
   // 白名单里的排前面，其余中文序（v7.15.6：搜索过滤已随搜索框移除→v8.0.6 恢复搜索）
   const known = knownAll.slice().sort((a, b) => {
     const wa = wl.list.has(a.pkg) ? 0 : 1, wb = wl.list.has(b.pkg) ? 0 : 1;
@@ -937,8 +959,7 @@ function gotoPage(pg) {
 }
 
 /* ══════════ 版本页（v7.15.7：底栏新增——当前版本/版本记录从我的页抽出）══════════ */
-$("#ver-cur").textContent = "v" + appVer();
-$("#ver-chip").textContent = "v" + appVer();
+/* v8.2.0：ver-cur/ver-chip 已提前到脚本头部首帧落位（v? 根治）；此处不再重复绑定。 */
 
 /* v7.2.0：版本记录按序号 1. 2. 3. 4. 描述功能（用户实锤）——1 个标题 +
  * 序号功能行逐条渲染（features 数组）；样式复用 log-v/log-d，历史版本归档
@@ -1752,11 +1773,148 @@ function toast(msg) {
   }, 2200);
 }
 
+/* ══════════ v8.2.0 新版本顶部通知（进入卫士静默检查 + 精美弹窗）══════════
+ * 需求（用户指令）：扫描 GitHub 项目，若有新版本，进入卫士时在顶部提示
+ * ——弹窗 UI 精美流畅。实现三原则：
+ *  · 零阻塞：走既有异步桥 netGetUpdateAsync（Kotlin 多源链后台执行）——
+ *    检查期间页面全程可点，绝不复现 v7.x 启动检查卡死；
+ *  · 零重复打扰：只在「确有新版本」时出现；与开屏提示弹窗互斥（横幅
+ *    在场时本次进入不再弹开屏提示——v7.0.0 双提示教训不重演）；手动
+ *    「检查更新」路径完全不变；
+ *  · 一键直达：立即更新 → 直接走页内下载链（多镜像自动切换 + SHA-256
+ *    校验）；查看详情 → 跳版本页就地渲染功能描述。 */
+let entryUpdateChecked = false;
+let updBannerActive = false;
+
+/* 进入卫士首次静默检查（延迟 1.4s：让出首帧渲染与保活拉活窗口） */
+async function silentUpdateCheck() {
+  if (entryUpdateChecked || !HAS_BRIDGE) return;
+  entryUpdateChecked = true;
+  try {
+    const d = await netCall("netGetUpdateAsync");
+    if (!d || !d.ok || !d.hasRelease) return;
+    const latest = String(d.tag || "").replace(/^v/, "");
+    if (!latest || cmpVer(latest, appVer()) <= 0) return;
+    showUpdateBanner(d, latest);
+    notifyUpdateByEmail(d, latest);
+  } catch (e) {}
+}
+
+function showUpdateBanner(d, latest) {
+  const wrap = $("#upd-banner-wrap");
+  if (!wrap || $("#upd-banner")) return;
+  updBannerActive = true;
+  const heads = notesToHeadlines(d, 2);
+  const el = document.createElement("div");
+  el.id = "upd-banner";
+  el.className = "upd-banner";
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-label", "发现新版本 v" + latest);
+  el.innerHTML =
+    '<div class="ub-icon">' + mascotImg(40, "on", true) + '</div>'
+    + '<div class="ub-body">'
+    + '<div class="ub-title">发现新版本 <span class="ub-ver">v' + esc(latest) + '</span>'
+    + (d.apkMB ? '<span class="ub-size">' + esc(String(d.apkMB)) + ' MB</span>' : '')
+    + '<span class="ub-dot"></span></div>'
+    + (heads.length
+      ? '<div class="ub-notes">' + heads.map(h => esc(h)).join('<br>') + '</div>'
+      : '<div class="ub-notes">优化与修复已就绪，覆盖安装即升级</div>')
+    + '<div class="ub-actions">'
+    + '<button class="ub-btn ub-btn-main" id="ub-go">立即更新</button>'
+    + '<button class="ub-btn ub-btn-ghost" id="ub-detail">查看详情</button>'
+    + '</div></div>'
+    + '<button class="ub-close" id="ub-close" aria-label="关闭更新提示">✕</button>'
+    + '<div class="ub-shine"></div>';
+  wrap.appendChild(el);
+  // 高度动画（实测高度 → 0 过渡到目标；内容自然推下，无跳变）
+  const h = el.offsetHeight;
+  el.style.height = "0px";
+  el.style.opacity = "0";
+  el.style.transform = "translateY(-12px)";
+  wrap.style.display = "";
+  requestAnimationFrame(() => {
+    el.style.height = h + "px";
+    el.style.opacity = "1";
+    el.style.transform = "translateY(0)";
+    el.addEventListener("transitionend", function once() {
+      el.removeEventListener("transitionend", once);
+      if (el.style.height !== "0px") el.style.height = ""; // 交回自适应（后续文案换行不裁剪）
+    });
+  });
+  $("#ub-close").addEventListener("click", (ev) => { ev.stopPropagation(); dismissUpdateBanner(); });
+  $("#ub-go").addEventListener("click", () => {
+    latestRelease = d;
+    startPageDownload(d);
+    gotoPage("version");
+    toast("已开始下载 v" + latest + "（多镜像自动切换，完成后一键安装）");
+  });
+  $("#ub-detail").addEventListener("click", () => {
+    latestRelease = d;
+    gotoPage("version");
+    renderReleaseNotes(d);
+    const dlBtn = $("#page-dl-btn");
+    const note = $("#page-dl-note");
+    if (dlBtn) { dlBtn.textContent = "下载 v" + latest; dlBtn.dataset.phase = "download"; dlBtn.disabled = false; dlBtn.style.display = ""; }
+    if (note) { note.className = "fb-result"; note.style.display = ""; note.textContent = "发现新版本 v" + latest + "（顶部横幅同步提示，下载后覆盖安装即升级）"; }
+    dismissUpdateBanner(true);
+  });
+}
+
+function dismissUpdateBanner(keepQuiet) {
+  const wrap = $("#upd-banner-wrap");
+  const el = $("#upd-banner");
+  if (!el) { updBannerActive = false; return; }
+  updBannerActive = false;
+  const h = el.offsetHeight;
+  el.style.height = h + "px";
+  requestAnimationFrame(() => {
+    el.style.height = "0px";
+    el.style.opacity = "0";
+    el.style.transform = "translateY(-12px)";
+  });
+  setTimeout(() => {
+    el.remove();
+    if (wrap && !wrap.children.length) wrap.style.display = "none";
+    if (!keepQuiet) toast("稍后可在「版本」页手动检查更新");
+  }, 380);
+}
+
+/* v8.2.0 新版本邮件提醒：同一版本仅一封（tipUpdVer 版本钉，kvSet 已放行）；
+ * GitHub issue 创建 → 仓库通知邮件直达邮箱（同引擎日志通道，零新增协议）。
+ * 静默 fire-and-forget：失败不打扰（下次新版本仍会提醒）。 */
+function notifyUpdateByEmail(d, latest) {
+  if (!HAS_BRIDGE || !AndroidApp.netPostIssueAsync) return;
+  try {
+    const pinned = String(store.get("tipUpdVer", ""));
+    if (pinned === latest) return; // 该版本已提醒过
+    store.set("tipUpdVer", latest);
+    let dev = {};
+    try { dev = JSON.parse(AndroidApp.deviceInfo()); } catch (e) {}
+    const title = "[新版本通知][v" + latest + "] 开屏卫士可更新（顶部横幅已提示）";
+    const body = "## 新版本通知（自动）\n"
+      + "- 发现版本：v" + latest + "（当前 v" + appVer() + "）\n"
+      + "- 触发：进入卫士顶部通知链路（同一版本仅通知一次）\n"
+      + "- 设备：" + (dev.brand || "--") + " " + (dev.model || "") + " · " + (dev.os || "") + "\n"
+      + "- 更新方式：应用内顶部横幅「立即更新」（多镜像自动切换 + SHA-256 校验），或 GitHub Releases 手动下载\n\n"
+      + "> 本 Issue 由新版本检测通道自动创建（向仓库所有者发送邮件提醒）。";
+    AndroidApp.netPostIssueAsync(title, body, "__updMailCb");
+  } catch (e) {}
+}
+window.__updMailCb = () => {}; // 静默：邮件送达由 GitHub 通知保证；结果不弹窗
+
 /* ══════════ 启动 ══════════ */
 (async function init() {
+  // v8.2.0 启动顺序硬化：快桥渲染首屏 → 立即亮哨兵（看门狗解除）；
+  // 重活（白名单/保活体检）让出首帧，延后 250ms 执行。
   refreshHome();
-  renderWhitelist(true);
-  renderKeepAlive();
+  window.__appBootOk = true; // 核心首屏就绪（此前重活同執行会拖住哨兵——看门狗误判源）
+  /* v8.2.0：Kotlin 启动看门狗心跳——桥线程卡死时 bootOk 永不抵达，Kotlin 侧
+   * 8 秒后自动 reload 页面（「只能退出重进」由 App 代办）。 */
+  try { if (HAS_BRIDGE && AndroidApp.bootOk) AndroidApp.bootOk(); } catch (e) {}
+  setTimeout(() => {
+    renderWhitelist(true);
+    renderKeepAlive();
+  }, 250);
   // v4.4.0 零触摸自愈：打开 App 即发现服务掉线（设置仍登记）→ 自动深度拉活，
   // 用户连「一键恢复」都不用点（点按钮跳系统设置看 10 秒警告的历史遗留痛点
   // 从入口上消灭）。每次页面加载最多自动尝试一次，不循环打扰。
@@ -1770,16 +1928,20 @@ function toast(msg) {
   // v5.2.0：从系统设置返回（开完开关/配完自启动）即刻刷新——
   // 用户回 App 的瞬间就能看到「守护中」，不用等 5s 轮询
   // v7.15.0：切回 App（进入）时也重新评估开屏提示弹窗（12h 窗/版本钉——v7.15.4 由 24h 收紧）
+  // v8.2.0：开屏提示与新版本横幅互斥（横幅在场时本次不弹开屏提示——双提示教训）
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       refreshHome();
       renderKeepAlive();
-      if (tipDue()) showSplashTip();
+      if (tipDue() && !updBannerActive) showSplashTip();
     }
   });
   // 通知权限（Android 13+，保活提醒需要）
   // v7.0.0：启动静默更新检查已移除（顶部更新横幅整体取消——只有手动
   // 点击「检查更新」才查询/下载，启动零网络零提示）。
+  // v8.2.0（用户指令）：进入卫士静默检查 GitHub——发现新版本在顶部弹窗提示
+  // （仅确有新版本时出现；手动「检查更新」路径不变，双提示不重演）。
+  setTimeout(silentUpdateCheck, 1400);
   // 每 5s 刷新首页状态（首次进入最关心）
   // v8.0.7 性能守卫：后台期间暂停轮询（visibilitychange 回前台即刷新，无空转）
   setInterval(() => {
@@ -1790,9 +1952,12 @@ function toast(msg) {
     }
   }, 5000);
   // v7.15.0：进入 App 即弹开屏提示（三按钮——12 小时窗口 + 升级重新提醒）
-  setTimeout(() => { if (tipDue()) showSplashTip(); }, 450);
+  // v8.2.0：新版本横幅优先（更紧急）——横幅在场时本次进入不再弹开屏提示
+  setTimeout(() => { if (tipDue() && !updBannerActive) showSplashTip(); }, 1600);
   // v7.0.0：初始化完成哨兵（index.html 内联保险丝在 5s 后检查——
   // app.js 早期崩溃时不再「检查中/加载中」永久占位，给出可操作指引）
+  // v8.2.0：哨兵已提前至首屏渲染后（重活延后不拖哨兵）；Kotlin 侧启动看门狗
+  // 与此哨兵双保险——JS 卡死时 App 自动 reload 页面（无需退出重进）。
   window.__appBootOk = true;
 })();
 

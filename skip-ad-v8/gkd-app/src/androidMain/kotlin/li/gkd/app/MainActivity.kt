@@ -42,8 +42,10 @@ import li.gkd.app.ui.createMainViewModel
 import li.gkd.app.ui.share.ActivityImeController
 import li.gkd.app.ui.share.ActivityResultRequests
 import li.gkd.app.ui.theme.installThemedSplashScreen
+import li.gkd.app.ui.webui.WebUiBoot
 import li.gkd.app.ui.webui.WebUiBridge
 import li.gkd.app.ui.webui.WebViewRelease
+import li.gkd.app.ui.webui.WebUiState
 import li.gkd.app.util.AndroidTarget
 import li.gkd.app.util.ToastUtils
 import li.gkd.app.util.mapState
@@ -57,6 +59,12 @@ import org.jetbrains.compose.resources.getString
  * · 桥接：AndroidApp JS 桥（WebUiBridge）对接 GKD 功能内核（订阅/规则/日志/更新）
  * · URL 白名单：仅放行 file:///android_asset 内页；http(s) 外链一律系统浏览器
  * · 权限/ActivityResult 宿主与 GKD 服务生命周期（StatusService.autoStart）全保留
+ *
+ * · v8.2.0 进卫士卡顿根治（用户实锤：偶发进入卫士「界面 v?、不能动、只能
+ *   退出重进」）：①桥侧白名单/state 改零阻塞热缓存（WebUiState/见桥）；
+ *   ②启动看门狗：JS 8 秒未亮 bootOk（桥阻塞/渲染异常）→ 自动 reload
+ *   页面（最多 2 次）——「只能退出重进」由 App 代办；③预热线：state/
+ *   白名单 memo 提前暖机（页面装载窗口内完成冷 IO，JS 首问即命中）。
  */
 class MainActivity : ComponentActivity() {
     val mainVm by
@@ -139,6 +147,15 @@ class MainActivity : ComponentActivity() {
             MainActivityIntents.consume(this)
         }
         StatusService.autoStart()
+        /* v8.2.0 预热线：state/白名单 memo 提前暖机——页面装载的 0.5~1.5s
+         * 窗口内把冷 IO（DB 查询/排序/JSON 构建）做完，JS 首问即命中热缓存
+         * （进入卫士首帧零阻塞的配套）。 */
+        Thread({
+            try {
+                WebUiState.warmup()
+            } catch (_: Throwable) {
+            }
+        }, "boot-warmup").start()
         setContent {
             // v8.0.8：首帧底色兑底（与 windowBackground / WebView 底色三色一致 #F2F7F3）——
             // WebView 首个合成帧异步就绪前，Compose 首帧即绘制品牌底色，窗口不再真空闪黑
@@ -243,6 +260,8 @@ class MainActivity : ComponentActivity() {
                             }
                             loadUrl("file:///android_asset/www/index.html")
                             this@MainActivity.webView = this
+                            // v8.2.0 启动看门狗：JS 线程卡死/启动未完成时自动重载页面
+                            this@MainActivity.scheduleBootWatchdog(8000)
                         }
                     },
                     onRelease = { view ->
@@ -303,6 +322,32 @@ class MainActivity : ComponentActivity() {
         } catch (_: Throwable) {
         }
         webView = null
+    }
+
+    /* ═══ v8.2.0 启动看门狗（「只能退出重进」自动化）═══
+     * 病理：JS 线程被同步桥阻塞（或渲染异常）→ 初始化永不完成 → 界面停在
+     * 「v?/检查中」且点不动——历史上用户只能划掉重进。
+     * 对策：页面初始化完成时调一次 AndroidApp.bootOk()（时间戳）；本看门狗
+     * 只需查该标志——JS 卡死时 bootOk 永不抵达 → 8 秒后自动 reload 页面
+     * （最多 2 次，防循环）。reload（导航）由浏览器进程驱动，不受卡死的
+     * JS 线程影响——即系统级「页面无响应→重新加载」，App 替用户按下。
+     * 重载后 memo 已热，二次启动即快。（与 index.html 的 5s 保险丝文案
+     * 「正在自动恢复」联动，用户零操作。） */
+    private var bootReloads = 0
+
+    private fun scheduleBootWatchdog(delayMs: Long) {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            // SAM(Runnable) lambda 内禁用 label return——条件链等价表达
+            val wv = webView
+            if (wv != null && !isFinishing && !WebUiBoot.healthy() && bootReloads < 2) {
+                bootReloads++
+                try {
+                    wv.reload()
+                    scheduleBootWatchdog(8000)
+                } catch (_: Throwable) {
+                }
+            }
+        }, delayMs)
     }
 
     private fun fixTransparentNavigationBar() {
