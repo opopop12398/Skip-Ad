@@ -205,7 +205,7 @@
 
 ## ⬇️ 下载与安装
 
-**当前版本 [v8.2.3](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.2.3)（2026-12-01）** · versionName 8.2.3 · versionCode 89230 · APK `adshield-v8.2.3.apk` · 3604219 字节
+**当前版本 [v8.2.3](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.2.3)（2026-12-01）** · versionName 8.2.3 · versionCode 89230 · APK `adshield-v8.2.3.apk` · 3607379 字节
 
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
