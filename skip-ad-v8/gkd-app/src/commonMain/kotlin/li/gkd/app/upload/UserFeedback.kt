@@ -86,8 +86,21 @@ object UserFeedback {
         return "${input.type}·$short"
     }
 
-    /** Issue 正文：结构化反馈 + 环境上下文 +（可选）完整诊断报告。 */
+    /** Issue 正文：机器区记录头（schema v2，type=feedback——ETL 零 Markdown 解析）
+     *  + 结构化反馈 + 环境上下文 +（可选）完整诊断报告。 */
     suspend fun buildBody(input: Input): String = buildString {
+        // v8.2.7 记录规范化：反馈类记录头（隔离白名单成员之一；通知类永不建 Issue）
+        appendLine(
+            FeedbackRecord.header(
+                type = FeedbackRecord.TYPE_FEEDBACK,
+                channel = "意见反馈",
+                extra = buildList {
+                    add("fbType" to input.type)
+                    input.appPackage?.takeIf { it.isNotBlank() }?.let { add("app" to it) }
+                },
+            ),
+        )
+        appendLine()
         appendLine("## 用户反馈")
         appendLine("- 类型：${input.type}")
         appendLine("- 标题：${effectiveTitle(input)}${if (input.title.isBlank()) "（自动生成）" else ""}")

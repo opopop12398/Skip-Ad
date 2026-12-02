@@ -32,12 +32,33 @@ import li.gkd.db.SubscriptionIds
  * 本构建器为唯一事实来源：自动上传、Compose 手动上传、WebView 手动上传全部
  * 走 [build]，结构对齐 7.15.14 的详细日志能力并增强关联（actionLogId）。
  * 空数据与读取失败显式标注；查询经 runCatching，任何段落失败不拖垮整份报告。
+ *
+ * v8.2.7 记录规范化：本构建器只产「人类区」正文（§1-6）；机器区记录头与
+ * §0 批次历史由调用方（FeedbackLogs / UserFeedback / WebUiBridge）在 Issue
+ * 正文组装时前置（见 [FeedbackRecord]——schema v2，正文六节结构不变）。
  */
 object FeedbackReport {
     private const val LATEST_ACTIONS = 30
     private const val DETAIL_ROWS = 120
     private const val ROW_MESSAGE_LIMIT = 200
     private const val TOP_APPS = 5
+
+    /**
+     * v8.2.7 报告关键计数（批次历史事务日志的数据源——§5 统计口径的机器
+     * 可读压缩形态：四元计数）。触发≠跳过口径与正文一致（§三 铁律）。
+     */
+    data class ReportStats(
+        val actionOk: Int,
+        val dismissed: Int,
+        val matchMiss: Int,
+        val actionFailed: Int,
+    )
+
+    /** 构建结果：正文 + 关键计数（自动通道据此写批次历史）。 */
+    data class ReportResult(
+        val body: String,
+        val stats: ReportStats,
+    )
 
     private val timestampFormat =
         DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(ZoneId.systemDefault())
@@ -51,7 +72,10 @@ object FeedbackReport {
         @Volatile var foregroundAppIdProvider: (() -> String?)? = null
     }
 
-    suspend fun build(channel: String): String {
+    suspend fun build(channel: String): String = buildWithStats(channel).body
+
+    /** v8.2.7：带关键计数的构建（计数与 §5 同源同口径，不为历史单独查库）。 */
+    suspend fun buildWithStats(channel: String): ReportResult {
         // 冲刷未到期的匹配未命中窗口：上传前必须能看到最近一次未命中
         runCatching { EngineMatchMissRecorder.flushAll() }
         // v8.1.1：跳过结果状态机冲刷（在途 splash_dismissed / result_unknown 先落库）
@@ -59,15 +83,20 @@ object FeedbackReport {
         // v8.1.0：落库屏障——确保刚冲刷的窗口（及在途批次）已写库后再查询，
         // 修复「上传报告里缺最近一次未命中」的竞态（最长等待 2s，超时不阻塞上传）。
         runCatching { EngineEventLogWriter.drain() }
-        return buildString {
+        val statsHolder = StatsHolder()
+        val body = buildString {
             section1Environment(channel)
             section2LatestActions()
             section3DetailLog()
             section4Exceptions()
-            section5Summary()
+            section5Summary(statsHolder)
             section6Notes()
         }
+        return ReportResult(body, statsHolder.value ?: ReportStats(0, 0, 0, 0))
     }
+
+    /** §5 与返回值之间的计数管道（§5 读取失败时回退全 0，不拖垮上传）。 */
+    private class StatsHolder(@Volatile var value: ReportStats? = null)
 
     // ───────── 1. 基本环境 ─────────
 
@@ -230,7 +259,7 @@ object FeedbackReport {
 
     // ───────── 5. 统计摘要 ─────────
 
-    private suspend fun StringBuilder.section5Summary() {
+    private suspend fun StringBuilder.section5Summary(statsOut: StatsHolder) {
         appendLine("## 5. 统计摘要")
         val result =
             runCatching {
@@ -239,6 +268,9 @@ object FeedbackReport {
                 val matchMiss = kindCounts["match_miss"] ?: 0
                 val actionFailed = kindCounts["action_failed"] ?: 0
                 val actionOk = kindCounts["action_performed"] ?: 0
+                // v8.2.7：四元计数回写（批次历史数据源；读取失败时保持全 0）
+                val dismissedCount = kindCounts["splash_dismissed"] ?: 0
+                statsOut.value = ReportStats(actionOk, dismissedCount, matchMiss, actionFailed)
                 // v8.1.0：新增诊断类的可见性（失败原因分类链）
                 val filtered = kindCounts["rule_filtered"] ?: 0
                 val noEffect = kindCounts["action_no_effect"] ?: 0

@@ -122,9 +122,42 @@ object FeedbackLogs {
 
     /**
      * v8.0.8：统一完整报告（与手动上传同一构建器同一口径）。
-     * 内容：基本环境/最新触发记录/详细执行记录/异常与失败/统计摘要/日志说明 六节。
+     * v8.2.7 记录规范化（schema v2）：Issue 正文 = 机器区记录头 + §0 批次历史
+     * （本设备上传事务日志，容量上限 [FeedbackRecord.HISTORY_CAP]）+ §1-6 正文。
+     * 归并更新（PATCH）语义不变——每设备一 Issue，正文每次整体重写为最新行状态。
+     * （internal：参数类型 AutoUploadState 为 internal——自动通道生产入口是
+     *  autoUploadOnce，本函数供测试/诊断组装预览。）
      */
-    suspend fun build(): String = FeedbackReport.build("72小时自动")
+    internal suspend fun build(state: AutoUploadState = readAutoUploadState()): String {
+        val result = FeedbackReport.buildWithStats("72小时自动")
+        return assembleAutoBody(result, state)
+    }
+
+    /** v8.2.7：正文组装（记录头 + 批次历史 + 报告）；[buildWithStats] 供
+     *  autoUploadOnce 拿到同一次构建的计数写事务日志（不重复构建）。 */
+    internal fun assembleAutoBody(
+        result: FeedbackReport.ReportResult,
+        state: AutoUploadState,
+        at: Long = System.currentTimeMillis(),
+    ): String {
+        val entry = currentHistoryEntry(result, at)
+        return FeedbackRecord.header(FeedbackRecord.TYPE_ENGINE_LOG, "72小时自动", at) +
+            "\n\n" +
+            FeedbackRecord.historySection(entry, state.history) +
+            result.body
+    }
+
+    /** 本次批次的事务日志条目。 */
+    internal fun currentHistoryEntry(
+        result: FeedbackReport.ReportResult,
+        at: Long = System.currentTimeMillis(),
+    ): FeedbackRecord.HistoryEntry =
+        FeedbackRecord.HistoryEntry(
+            at = at,
+            ver = META.versionName,
+            code = META.versionCode,
+            line = FeedbackRecord.historyLine(result.stats),
+        )
 
     /**
      * 报告内容签名（稳定哈希）：触发总数:最新动作时间:详细日志条数:最新详细时间。
@@ -166,11 +199,13 @@ object FeedbackLogs {
     /** Best-effort background submission; failures are logged and never rethrown.
      *  v8.2.3：进入即预占尝试窗（见 [AUTO_RETRY_FLOOR_MS]）——成功/跳过覆盖为
      *  完整 72h 计时；失败留在 1h 重试地板。跳过也计时（无新内容时不再每
-     *  30 分钟空转重建报告）。 */
+     *  30 分钟空转重建报告）。
+     *  v8.2.7：成功路径把本次批次写入事务日志（state.history，容量上限
+     *  [FeedbackRecord.HISTORY_CAP]）；失败不写——事务日志只记成功批次。 */
     suspend fun autoUploadOnce(): AutoUploadOutcome {
         val state = readAutoUploadState()
         claimAutoUploadAttempt(state)
-        val report = build()
+        val built = FeedbackReport.buildWithStats("72小时自动")
         val signature = reportSignature()
         if (state.lastSignature == signature) {
             // 无新内容：本窗口结清（at 前移，跳过路径不再重复触发重构建）
@@ -178,17 +213,20 @@ object FeedbackLogs {
             LogUtils.i("无新内容,跳过自动上传")
             return AutoUploadOutcome.Skipped(signature)
         }
+        val batchAt = System.currentTimeMillis()
+        val body = assembleAutoBody(built, state, batchAt)
         val title = issueTitle("72小时自动")
         when (val action = planAutoUploadAction(state)) {
             is AutoUploadAction.UpdateExisting -> {
-                when (val outcome = FeedbackUploader.updateIssue(action.number, title, report)) {
+                when (val outcome = FeedbackUploader.updateIssue(action.number, title, body)) {
                     is FeedbackUploader.UpdateOutcome.Updated -> {
-                        // 成功才计时：时间戳/签名/Issue 编号一起持久化
+                        // 成功才计时：时间戳/签名/Issue 编号 + 事务日志一起持久化
                         writeAutoUploadState(
                             state.copy(
-                                at = System.currentTimeMillis(),
+                                at = batchAt,
                                 lastSignature = signature,
                                 issueNumber = outcome.number,
+                                history = appendHistory(state, built, batchAt),
                             )
                         )
                         LogUtils.i("auto feedback updated: #${outcome.number}")
@@ -216,19 +254,20 @@ object FeedbackLogs {
         val result =
             try {
                 // 自动通道跳过 15s 频控：机器驱动 + 72h 节流 + 签名去重已防重复
-                FeedbackUploader.createIssue(title, report, checkRateGate = false)
+                FeedbackUploader.createIssue(title, body, checkRateGate = false)
             } catch (e: Exception) {
                 LogUtils.e("auto feedback upload failed", e)
                 return AutoUploadOutcome.Failed(e.message ?: e.toString())
             }
         return when (result) {
             is FeedbackUploader.Result.Success -> {
-                // 成功才计时：时间戳与 lastSignature + 专属 Issue 编号一起持久化
+                // 成功才计时：时间戳与 lastSignature + 专属 Issue 编号 + 事务日志一起持久化
                 writeAutoUploadState(
                     state.copy(
-                        at = System.currentTimeMillis(),
+                        at = batchAt,
                         lastSignature = signature,
                         issueNumber = result.number,
+                        history = appendHistory(state, built, batchAt),
                     )
                 )
                 LogUtils.i("auto feedback uploaded: #${result.number}")
@@ -252,13 +291,25 @@ object FeedbackLogs {
             runCatching { writeAutoUploadState(state.copy(at = claimedAt)) }
         }
     }
+
+    /** v8.2.7 事务日志追加（成功批次才写；容量上限，最新在前）。 */
+    internal fun appendHistory(
+        state: AutoUploadState,
+        built: FeedbackReport.ReportResult,
+        at: Long,
+    ): List<FeedbackRecord.HistoryEntry> =
+        (listOf(currentHistoryEntry(built, at)) + state.history)
+            .sortedByDescending { it.at }
+            .take(FeedbackRecord.HISTORY_CAP)
 }
 
-/** auto_log_upload.json 持久化结构：上次成功上传的时间戳 + 报告签名 + 设备号 + 专属 Issue 编号。 */
+/** auto_log_upload.json 持久化结构：上次成功上传的时间戳 + 报告签名 + 设备号 +
+ *  专属 Issue 编号 + 批次事务日志（v8.2.7，容量上限见 [FeedbackRecord.HISTORY_CAP]）。 */
 @Serializable
 internal data class AutoUploadState(
     val at: Long = 0L,
     val lastSignature: String? = null,
     val uploadId: String? = null,
     val issueNumber: Int? = null,
+    val history: List<FeedbackRecord.HistoryEntry> = emptyList(),
 )

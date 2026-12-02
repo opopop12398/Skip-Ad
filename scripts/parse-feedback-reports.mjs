@@ -141,6 +141,21 @@ async function fetchIssues(state) {
 // ---------------------------------------------------------------------------
 // 报告格式识别 + 报告头解析
 // ---------------------------------------------------------------------------
+// v8.2.7+ 机器区记录头（Skip-Ad Issue Record Schema v2，docs/ISSUE-SCHEMA.md）：
+// `<!-- skip-ad-record:{"schema":2,"type":"engine-log",...} -->`
+// 优先级最高的结构化字段源（零 Markdown 启发式）；旧 Issue 无此头 → 回落既有启发式。
+function parseRecordHeader(body) {
+  const m = body.match(/<!--\s*skip-ad-record:\s*(\{[^>]*?\})\s*-->/);
+  if (!m) return null;
+  try {
+    const h = JSON.parse(m[1]);
+    if (!h || typeof h !== "object" || Number(h.schema) !== 2) return null;
+    return h;
+  } catch {
+    return null;
+  }
+}
+
 function detectFormat(body, title) {
   if (title.includes("[反馈]") || body.includes("## 问题描述")) return "non_report";
   if (/^## 1\. 基本环境/m.test(body)) return "v8_six_section";
@@ -426,8 +441,14 @@ function parseLogLine(rawLine) {
 function parseIssue(iss) {
   const { year, ymd } = cstYearAndDate(iss.created_at);
   const format = detectFormat(iss.body, iss.title);
-  const version = extractVersion(iss.title, iss.body);
-  const device = parseDeviceInfo(iss.body);
+  // v8.2.7+：机器区记录头优先（schema v2）——设备/版本/通道/型号/时间从结构化
+  // JSON 直读；无记录头的旧 Issue回落下方启发式（历史数据兼容，诚实统计原则不变）
+  const rec = parseRecordHeader(iss.body || "");
+  const version = rec?.ver || extractVersion(iss.title, iss.body);
+  const devInfo = parseDeviceInfo(iss.body);
+  const device = rec?.model
+    ? { model: rec.model, android: rec.android || devInfo.android, sdk: rec.sdk || devInfo.sdk }
+    : devInfo;
   const subs = collectSubscriptions(iss.body);
   const header = parseHeaderStats(iss.body);
   const isE2E = /E2E/i.test(iss.title);
@@ -439,9 +460,13 @@ function parseIssue(iss) {
     createdAt: iss.created_at,
     format,
     isE2E,
+    recordHeader: rec, // v8.2.7+：机器区记录头（schema v2；旧 Issue 为 null）
+    recordType: rec?.type || null, // engine-log / feedback
     version,
     versionFamily: versionFamily(version),
-    uploadChannel: detectUploadChannel(iss.title, iss.body),
+    uploadChannel: rec?.ch
+      ? (/手动/.test(rec.ch) ? "manual" : /72/.test(rec.ch) ? "72h_auto" : rec.ch)
+      : detectUploadChannel(iss.title, iss.body),
     engineChannel: detectEngineChannel(iss.body, version),
     device: device.model,
     android: device.android,

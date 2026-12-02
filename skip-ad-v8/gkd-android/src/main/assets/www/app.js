@@ -244,6 +244,10 @@ function refreshHome() {
   let popupOn = st.popupShield === true;
   $("#toggle-popup").checked = popupOn;
   $("#toggle-learning").checked = st.learning !== false;
+  /* v8.2.7 后台隐藏：与真实设置同步（state 快照来自 SettingsRepository——
+   * 唯一数据源，H5 永不自行缓存防回弹）。 */
+  const hrEl = $("#toggle-hide-recent");
+  if (hrEl) hrEl.checked = st.hideRecents === true;
 
   let running = false;
   let enabledInSettings = false;
@@ -585,6 +589,11 @@ function renderKeepAlive() {
 
 bindToggle("toggle-popup", "popupShield", "弹窗屏蔽已开启", "弹窗屏蔽已关闭");
 bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅自动同步已暂停");
+/* v8.2.7 后台隐藏（excludeFromRecents——GKD 原生能力接线到 H5 开关）：
+ * 12h 反馈 #1346/#1329/#1256 三位用户同名请求「像李跳跳/GKD 一样
+ * 后台隐藏」——最近任务不再显示卫士卡片，防手滑清后台；服务照常
+ * 常驻（无障碍服务不受影响）。 */
+bindToggle("toggle-hide-recent", "hideRecents", "后台隐藏已开启（最近任务不再显示卡片）", "后台隐藏已关闭");
 
 /* ══════════ v4.3.0 应用白名单 · v8.0.6 名称/图标/搜索/就绪态 ══════════ */
 let wlCache = null; // {list:Set, known:[{pkg,label}], ready:bool}
@@ -876,13 +885,14 @@ function renderHelpDynamic() {
  * 三按钮：知道了（本次关闭）/ 12 小时不再提示 / 去上传日志（直达
  * 我的页引擎日志并自动发起上传）。
  * v7.15.7 用户指令双落地：
- *  · 亮字承诺——「每周根据日志问题至少迭代版本一次」（tip-weekly
- *   品牌绿高亮行：用户日志驱动迭代节奏的公开承诺）；
- *  · 观闸（v7.15.8 用户指令升级：3 秒 → 强制观看 5 秒）——至少观看
- *   5 秒才可操作三按钮（按钮禁用 + 倒计时行，遮罩点击同期让路；
+ *  · 亮字承诺（v8.2.7 按用户指令改写——去除「每周至少迭代一次」承诺，
+ *   只强调日志与反馈直接驱动下一版——迭代节奏由上传的真实数据决定，
+ *   不预设周期）；
+ *  · 观闸（v8.2.7 用户指令：强制观看 5 秒 → 3 秒）——至少观看
+ *   3 秒才可操作三按钮（按钮禁用 + 倒计时行，遮罩点击同期让路；
  *   到点自动解锁，绝不永久卡死）。 */
 const TIP_12H_MS = 12 * 60 * 60 * 1000;
-const TIP_HOLD_MS = 5000; // v7.15.8（用户指令）：强制观看 5 秒才可操作（v7.15.7 为 3 秒）
+const TIP_HOLD_MS = 3000; // v8.2.7（用户指令）：强制观看 3 秒才可操作（v7.15.8~8.2.6 为 5 秒）
 /* ═══ v8.0.9 观闸计时纯函数（绝对时间基准，与 DOM/定时器解耦）═══
  * 根因：原实现 interval 递减计数——MainActivity.onPause →
  * pauseTimers() 冻结页面全部 JS 定时器，用户在观闸期内退出 App
@@ -920,21 +930,22 @@ function showSplashTip() {
     + '<li>把卫士<b>固定在后台</b>（最近任务加锁 + 电池白名单）：后台被清理会导致息屏或切应用回来时第一条广告漏拦（帮助页有指引）。</li>'
     + '<li>引擎日志每 72 小时自动提交一次（三天一次），也可点下方「去上传日志」立即上传。</li>'
     + '</ul>'
-    /* v7.15.7 用户指令：亮字描述——每周根据日志问题至少迭代版本一次 */
-    + '<div class="tip-weekly">每周根据日志问题<b>至少迭代版本一次</b>——你的日志直接驱动下一版</div>'
-    + '<div class="tip-hold" id="tip-hold" aria-live="polite">请阅读提示（5s）</div>'
+    /* v8.2.7（用户指令）：去除「每周至少迭代一次」承诺——只强调上传的
+     * 日志与反馈直接驱动下一次版本迭代与修复（节奏由真实数据决定） */
+    + '<div class="tip-weekly">你上传的<b>日志和反馈</b>直接驱动下一次版本迭代与修复</div>'
+    + '<div class="tip-hold" id="tip-hold" aria-live="polite">请阅读提示（3s）</div>'
     + '<div class="tip-btns">'
     + '<button data-act="ok" class="tip-btn" disabled>知道了</button>'
     + '<button data-act="mute" class="tip-btn tip-btn-mute" disabled>12 小时不再提示</button>'
     + '<button data-act="upload" class="tip-btn tip-btn-go" disabled>去上传日志</button>'
     + '</div></div>';
   document.body.appendChild(wrap);
-  /* ═══ v7.15.7 观闸 / v7.15.8 强制 5 秒：三按钮禁用 + 倒计时行，到点解锁 ═══
+  /* ═══ v7.15.7 观闸 / v8.2.7 强制 3 秒：三按钮禁用 + 倒计时行，到点解锁 ═══
    * v8.0.9：计时改绝对时间基准（见 tipUnlockAt/tipHoldLeftMs 注释）——
    * interval 只负责刷新显示，倒计时不再随 pauseTimers 冻结；
    * visibilitychange 回前台立即重算（已到 0 则立即解锁）；
    * 节点移除后回调零副作用（detached 节点上 remove/disable 均无害）；
-   * 观闸期内遮罩点击同样让路（所有关闭通道封 5 秒——「强制观看」语义）。 */
+   * 观闸期内遮罩点击同样让路（所有关闭通道封 3 秒——「强制观看」语义）。 */
   const holdEl = wrap.querySelector("#tip-hold");
   const btns = wrap.querySelectorAll(".tip-btn");
   let holdDone = false;
@@ -952,6 +963,7 @@ function showSplashTip() {
     if (holdEl) holdEl.textContent = "请阅读提示（" + Math.ceil(leftMs / 1000) + "s）";
   };
   const holdTimer = setInterval(refreshHold, 1000);
+  refreshHold(); // v8.2.7：立即刷一次——初始静态文案与真实剩余秒数零窗口同步
   /* v8.0.9：回前台立即重算剩余并刷新按钮态（观闸期内退 App 再回来，
    * 不再依赖被冻结的 interval——若已到 0 立即解锁） */
   const onVisChange = () => {
@@ -1917,7 +1929,6 @@ async function silentUpdateCheck() {
     } else if (!updBannerActive && cmpVer(updBannerActedVer, latest) < 0) {
       showUpdateBanner(d, latest);
     }
-    notifyUpdateByEmail(d, latest);
   } catch (e) { updRetryKick(); }
 }
 
@@ -1983,7 +1994,7 @@ function showUpdateBanner(d, latest) {
       el.removeEventListener("transitionend", once);
       handBack();
     });
-    setTimeout(handBack, 640);
+    setTimeout(handBack, 460); // v8.2.7：随入场提速 640→460ms（≥ .26s 过渡全程即兑底）
   });
   /* v8.2.6 动作即收起（用户实锤「点击下载和查看弹窗都还在」双根因修复）：
    * ①三按钮任一 → 先钉 updBannerActedVer 再收起（堵死同版本迟到检查
@@ -2037,31 +2048,15 @@ function dismissUpdateBanner(keepQuiet) {
     el.remove();
     if (wrap && !wrap.children.length) wrap.style.display = "none";
     if (!keepQuiet) toast("稍后可在「版本」页手动检查更新");
-  }, 440); // ≥ 420ms 收起过渡全程，残留高度归零后再移除（v8.2.2：380ms 早移除致 4px 跳变）
+  }, 320); // v8.2.7：随收起过渡提速 440→320ms（≥ .26s 全程，残留高度归零后再移除；v8.2.2 教训：早移除致 4px 跳变）
 }
 
-/* v8.2.0 新版本邮件提醒：同一版本仅一封（tipUpdVer 版本钉，kvSet 已放行）；
- * GitHub issue 创建 → 仓库通知邮件直达邮箱（同引擎日志通道，零新增协议）。
- * 静默 fire-and-forget：失败不打扰（下次新版本仍会提醒）。 */
-function notifyUpdateByEmail(d, latest) {
-  if (!HAS_BRIDGE || !AndroidApp.netPostIssueAsync) return;
-  try {
-    const pinned = String(store.get("tipUpdVer", ""));
-    if (pinned === latest) return; // 该版本已提醒过
-    store.set("tipUpdVer", latest);
-    let dev = {};
-    try { dev = JSON.parse(AndroidApp.deviceInfo()); } catch (e) {}
-    const title = "[新版本通知][v" + latest + "] 开屏卫士可更新（顶部横幅已提示）";
-    const body = "## 新版本通知（自动）\n"
-      + "- 发现版本：v" + latest + "（当前 v" + appVer() + "）\n"
-      + "- 触发：进入卫士顶部通知链路（同一版本仅通知一次）\n"
-      + "- 设备：" + (dev.brand || "--") + " " + (dev.model || "") + " · " + (dev.os || "") + "\n"
-      + "- 更新方式：应用内顶部横幅「立即更新」（多镜像自动切换 + SHA-256 校验），或 GitHub Releases 手动下载\n\n"
-      + "> 本 Issue 由新版本检测通道自动创建（向仓库所有者发送邮件提醒）。";
-    AndroidApp.netPostIssueAsync(title, body, "__updMailCb");
-  } catch (e) {}
-}
-window.__updMailCb = () => {}; // 静默：邮件送达由 GitHub 通知保证；结果不弹窗
+/* ═══ v8.2.7 [新版本通知] Issue 通道永久移除 ═══
+ * v8.2.0 引入「发现新版本→建 Issue 邮件提醒维护者」：每台设备×每个版本各建一条，
+ * v8.2.4~8.2.6 三连发期间 12h 实测 100 条垃圾 Issue（占当期 Issue 总量 35%）。
+ * 维护者发布版本时本来就知道有新版本——该通道纯噪声，永久删除。
+ * 铁律（CLAUDE.md §十二）：任何「通知类」信息绝不通过建 Issue 发达——
+ * Issue 只承载日志与反馈两类记录；通知走 App 内 UI/通知栏。 */
 
 /* ══════════ 启动 ══════════ */
 (async function init() {
@@ -2094,10 +2089,7 @@ window.__updMailCb = () => {}; // 静默：邮件送达由 GitHub 通知保证�
    * 数据来源 = 上次会话桥侧 validated 过的清单，下载仍过 SHA-256 完整性闸。 */
   try {
     const cached = updCacheRead();
-    if (cached) {
-      showUpdateBanner(cached.d, cached.latest);
-      notifyUpdateByEmail(cached.d, cached.latest);
-    }
+    if (cached) showUpdateBanner(cached.d, cached.latest);
   } catch (e) {}
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
@@ -2119,7 +2111,10 @@ window.__updMailCb = () => {}; // 静默：邮件送达由 GitHub 通知保证�
   // v8.2.0（用户指令）：进入卫士静默检查 GitHub——发现新版本在顶部弹窗提示
   // （仅确有新版本时出现；手动「检查更新」路径不变，双提示不重演）。
   // v8.2.4：1.4s→600ms（缓存直弹承担即时性，本检查负责刷新/纠偏）。
-  setTimeout(silentUpdateCheck, 600);
+  // v8.2.7：600ms→300ms（用户指令「优化提速版本更新后的弹窗」——首帧由
+  // refreshHome 同步渲染 + __appBootOk 即时亮哨兵保护，300ms 已让出首帧；
+  // 缓存直弹零层不变，本检查只让「无缓存首见」场景的横幅再快一倍到場）。
+  setTimeout(silentUpdateCheck, 300);
   // 每 5s 刷新首页状态（首次进入最关心）
   // v8.0.7 性能守卫：后台期间暂停轮询（visibilitychange 回前台即刷新，无空转）
   // v8.2.3：轮询兼作存活性心跳（bootOk 持续续期——原生看门狗由「仅启动期
@@ -2136,7 +2131,9 @@ window.__updMailCb = () => {}; // 静默：邮件送达由 GitHub 通知保证�
   }, 5000);
   // v7.15.0：进入 App 即弹开屏提示（三按钮——12 小时窗口 + 升级重新提醒）
   // v8.2.0：新版本横幅优先（更紧急）——横幅在场时本次进入不再弹开屏提示
-  setTimeout(() => { if (tipDue() && !updBannerActive) showSplashTip(); }, 1600);
+  // v8.2.7：1600ms→800ms（提速——零层横幅在 0ms 已就位，互斥判定不再需要
+  // 长等待；首屏重活均已让出，800ms 弹出体感「进 app 即弹」）
+  setTimeout(() => { if (tipDue() && !updBannerActive) showSplashTip(); }, 800);
   // v7.0.0：初始化完成哨兵（index.html 内联保险丝在 5s 后检查——
   // app.js 早期崩溃时不再「检查中/加载中」永久占位，给出可操作指引）
   // v8.2.0：哨兵已提前至首屏渲染后（重活延后不拖哨兵）；Kotlin 侧启动看门狗

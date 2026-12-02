@@ -125,7 +125,7 @@ object WebUiState {
                 kotlinx.coroutines.withTimeout(3000L) { snapshotState() }
             }
         } catch (_: Throwable) {
-            "{\"popupShield\":true,\"learning\":true,\"stats\":{\"auto\":0,\"popup\":0," +
+            "{\"popupShield\":true,\"learning\":true,\"hideRecents\":false,\"stats\":{\"auto\":0,\"popup\":0," +
                 "\"feed\":0,\"back\":0,\"feedback\":0,\"manual\":0,\"byApp\":{}},\"log\":[],\"statsBySub\":{}}"
         }
     }
@@ -172,6 +172,8 @@ object WebUiState {
         sb.append("{")
         sb.append("\"popupShield\":").append(settings.enableMatch)
         sb.append(",\"learning\":").append(settings.updateSubsInterval != SubscriptionUpdateInterval.Paused)
+        // v8.2.7 后台隐藏开关（H5 #toggle-hide-recent 与设置本体同步用）
+        sb.append(",\"hideRecents\":").append(settings.excludeFromRecents)
         sb.append(",\"stats\":{\"auto\":").append(auto)
             .append(",\"popup\":").append(popup)
             .append(",\"feed\":").append(feed)

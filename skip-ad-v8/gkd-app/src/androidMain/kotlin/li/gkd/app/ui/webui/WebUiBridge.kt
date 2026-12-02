@@ -34,6 +34,7 @@ import li.gkd.app.network.UpdateCheckFailures
 import li.gkd.app.network.UpdateClient
 import li.gkd.app.network.UpdateDownloader
 import li.gkd.app.network.logNetworkFailure
+import li.gkd.app.upload.FeedbackRecord
 import li.gkd.app.upload.FeedbackReport
 import li.gkd.app.upload.UserFeedback
 import li.gkd.app.record.EngineEventLogWriter
@@ -213,12 +214,17 @@ class WebUiBridge(activity: MainActivity) {
                     else SubscriptionUpdateInterval.Paused,
                 )
             }
+            // v8.2.7 后台隐藏（excludeFromRecents）：H5 开关 → 设置本体；
+            // MainActivity 对该设置的 collect 会即时把当前任务标记为
+            // excludeFromRecents（退到后台后最近任务不再显示卡片）。
+            "hideRecents" -> SettingsRepository.updateSettings { it.copy(excludeFromRecents = value) }
         }
         if (key != null) {
             val label =
                 when (key) {
                     "popupShield" -> "弹窗广告屏蔽"
                     "learning" -> "订阅自动同步"
+                    "hideRecents" -> "后台隐藏"
                     else -> key
                 }
             EngineEventLogWriter.log(
@@ -562,13 +568,18 @@ class WebUiBridge(activity: MainActivity) {
      * WebView 手动上传经此获取 body，消除三条上传路径内容不一致的问题。
      * v8.2.3：runBridge 限时（drain 屏障 2s + 聚合查询，3.5s 上界）——超时
      * 返回空串，JS 回退旧拼装路径（仍能上传基础信息），桥线程绝不挂死。
+     * v8.2.7 记录规范化：正文前置机器区记录头（type=engine-log，手动通道
+     * 每次新建 Issue 故无批次历史节——schema 见 [FeedbackRecord]）。
      */
     @JavascriptInterface
     fun buildLogReport(channel: String?): String =
         runBridge("", timeoutMs = 3500L) {
             withContext(Dispatchers.IO) {
-                runCatching { FeedbackReport.build(channel ?: "手动上传") }
-                    .getOrElse { "报告构建失败：${it.message ?: it.javaClass.simpleName}" }
+                runCatching {
+                    val ch = channel ?: "手动上传"
+                    FeedbackRecord.header(FeedbackRecord.TYPE_ENGINE_LOG, ch) + "\n\n" +
+                        FeedbackReport.build(ch)
+                }.getOrElse { "报告构建失败：${it.message ?: it.javaClass.simpleName}" }
             }
         }
 

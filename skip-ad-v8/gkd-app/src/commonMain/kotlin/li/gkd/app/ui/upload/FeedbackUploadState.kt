@@ -15,6 +15,7 @@ import li.gkd.app.resources.*
 import li.gkd.app.ui.component.GkAlertDialog
 import li.gkd.app.ui.share.launchUi
 import li.gkd.app.upload.FeedbackLogs
+import li.gkd.app.upload.FeedbackRecord
 import li.gkd.app.upload.FeedbackReport
 import org.jetbrains.compose.resources.stringResource
 
@@ -39,7 +40,9 @@ class FeedbackUploadState(private val scope: CoroutineScope) {
                     FeedbackUploader.createIssue(
                         // v8.0.8：与自动上传同格式的统一标题（含设备信息与版本）
                         FeedbackLogs.issueTitle("手动上传"),
-                        FeedbackReport.build("手动上传"),
+                        // v8.2.7 记录规范化：手动通道正文前置机器区记录头（schema v2）
+                        FeedbackRecord.header(FeedbackRecord.TYPE_ENGINE_LOG, "手动上传") + "\n\n" +
+                            FeedbackReport.build("手动上传"),
                     )
                 resultFlow.value = result
             } catch (e: CancellationException) {
