@@ -200,17 +200,20 @@
         <div class="sub-note" style="margin-top:8px">历史版本归档 GitHub Releases（我的页「GitHub 仓库」可直达）</div>
       </div>
 
-      <!-- v7.15.7（用户指令）：亮字承诺——每周根据日志问题至少迭代版本一次 -->
+      <!-- v7.15.7：亮字承诺；v8.2.10 纠偏：v8.2.7 用户指令「把每周至少迭代一次
+           去除」时只改了开屏提示文案，本卡漏改——复发错误，永久修正为
+           「日志反馈直接驱动下一版」的周期无关表述（CLAUDE.md §十四）。 -->
       <div class="card">
         <div class="card-title">迭代节奏</div>
-        <div class="iter-promise">每周根据日志问题<b>至少迭代版本一次</b>——你上传的引擎日志直接驱动下一版修复（未命中样本越具体，补规则越快）。</div>
+        <div class="iter-promise">你上传的<b>日志和反馈</b>直接驱动<b>下一次版本的迭代与修复</b>——未命中样本越具体，补规则越快。</div>
       </div>
     </section>
 
     <!-- ───────── 反馈（v8.2.1：升底栏一级 Tab——用户指令「从我的拿出来
-         单独放底栏」；v8.1.2 的「唯一入口收敛为我的二级页」方案废除。
-         功能建议/广告没跳过/跳过太慢/误触误跳/更新下载/界面问题/其他；
-         诊断日志仅勾选才附带；标题可留空自动生成，相关应用自动预填）────── -->
+         单独放底栏」；功能建议/广告没跳过/跳过太慢/误触误跳/更新下载/
+         界面问题/其他；v8.2.10：诊断日志固定附带（用户指令，不再让用户
+         选择）——对齐 Sentry/GitHub 反馈主流实践：上下文默认随反馈上送；
+         标题可留空自动生成，相关应用自动预填）────── -->
     <section class="page" id="page-feedback">
 
       <div class="row-between" style="margin-bottom:2px">
@@ -225,11 +228,13 @@
         <input class="fb-input" id="fb-title" type="text" maxlength="40" placeholder="标题（可留空，自动生成；写一句更准，如：汽水音乐开屏没跳过）" />
         <textarea class="fb-input fb-textarea" id="fb-desc" maxlength="600" placeholder="详细描述（可选）：什么时候出现？做过什么操作？"></textarea>
         <input class="fb-input" id="fb-app" type="text" maxlength="80" placeholder="相关应用包名（自动填最近跳过，可改）" />
-        <label class="fb-check">
-          <input type="checkbox" id="fb-logs" />
-          <span>附带诊断日志（引擎日志摘要，含失败原因与未命中样本）</span>
-        </label>
-        <div class="fb-privacy">隐私说明：仅上传反馈内容与引擎诊断摘要（版本/订阅来源/最近跳过结果）；手机号/身份证/邮箱/IPv4 自动脱敏；不采集屏幕内容、不采集账号密码、不采集聊天内容；未勾选则绝不上传诊断日志。</div>
+        <!-- v8.2.10：诊断日志固定附带（用户指令）——复选框移除，改为静态徽标：
+             反馈提交最短两步（选类型→提交），诊断信息默认随行。 -->
+        <div class="fb-auto-log">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>已自动附带最近诊断日志（引擎摘要·失败原因·未命中样本）——帮我们更快定位</span>
+        </div>
+        <div class="fb-privacy">隐私说明：反馈附带引擎诊断摘要（版本/订阅来源/最近跳过结果/失败样本）；手机号/身份证/邮箱/IPv4 自动脱敏；不采集屏幕内容、不采集账号密码、不采集聊天内容。</div>
         <button class="btn btn-primary btn-block" id="fb-submit" style="margin-top:12px">提交反馈</button>
         <div class="fb-result" id="fb-result" style="display:none"></div>
         <div class="fb-context" id="fb-context" style="display:none"></div>

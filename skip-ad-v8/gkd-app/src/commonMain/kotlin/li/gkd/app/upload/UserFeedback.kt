@@ -39,7 +39,9 @@ object UserFeedback {
         val title: String,
         val description: String,
         val appPackage: String? = null,
-        val includeDiagnosticLogs: Boolean = false,
+        // v8.2.10：默认 true（用户指令「固定附带诊断日志，不需用户选择」）
+        // ——字段保留仅向后兼容，JS 侧恒传 true，旧版漏传时也默认附带。
+        val includeDiagnosticLogs: Boolean = true,
     )
 
     /** 最近一次跳过快照（开屏提示入口直达反馈页时预填 + 上下文）。 */
@@ -123,7 +125,7 @@ object UserFeedback {
         }
         if (input.includeDiagnosticLogs) {
             appendLine()
-            appendLine("## 诊断日志（用户已明确授权附带）")
+            appendLine("## 诊断日志（已自动附带）")
             appendLine(FeedbackReport.build("意见反馈"))
         }
     }

@@ -60,15 +60,15 @@ const CURRENT_RELEASE = {
   version: "8.2.9",
   versionCode: 89290,
   date: "2026-12-02",
-  title: "启动暂停按钮根治与弹窗免打扰",
+  title: "通知进总日志与反馈简化",
   features: [
-    "暂停按钮状态即时同步",
-    "首页卡死根因彻底修复",
-    "更新横幅只留查看详情",
-    "下载中弹窗绝不打扰",
+    "新版本通知并入总日志",
+    "反馈自动附带诊断日志",
+    "更新弹窗到场再快一倍",
+    "误触反馈一键止损引导",
   ],
-  summary: "v8.2.9：暂停/恢复按钮点击即时反馈（乐观渲染+原生推送+回读三层同步）；首页卡死根因根治（桥线程零阻塞）；更新横幅只留查看详情，下载期间绝不自动弹出（含重进接续场景）",
-  notes: "暂停/恢复防护按钮点击瞬间即变（原生推送实时纠偏，无需切页等待）；首页启动/暂停偶发卡死的根因彻底修复（同步桥调用全部零阻塞化）；版本更新横幅只保留「查看详情」，下载与检测期间（含退出重进）任何弹窗都不再打断你",
+  summary: "v8.2.9：发现新版本改记为引擎日志（随总日志上传，不再独立建 Issue）；反馈固定自动附带诊断日志（无需勾选）；更新横幅检查与动画再提速；误触类反馈提交后给白名单止损引导",
+  notes: "新版本发现记录并入你的总日志（不再产生独立通知 Issue）；意见反馈自动附带诊断日志（少一步勾选，定位更快）；更新弹窗到场速度再快一倍；误触误跳反馈提交后附一键止损指引；「迭代节奏」承诺文案纠偏（不再出现每周至少一次）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -2090,7 +2090,7 @@ function showUpdateBanner(d, latest) {
       el.removeEventListener("transitionend", once);
       handBack();
     });
-    setTimeout(handBack, 460); // v8.2.7：随入场提速 640→460ms（≥ .26s 过渡全程即兑底）
+    setTimeout(handBack, 400); // v8.2.10：随入场提速 460→400ms（≥ .2s 过渡全程即兑底）
   });
   /* v8.2.6 动作即收起 + v8.2.8 钉持久化：
    * ①任一按钮 → 先钉 updBannerActedVer（会话）+ kv[updActedVer]（安装级，
@@ -2220,7 +2220,10 @@ function dismissUpdateBanner(keepQuiet) {
   // v8.2.7：600ms→300ms（用户指令「优化提速版本更新后的弹窗」——首帧由
   // refreshHome 同步渲染 + __appBootOk 即时亮哨兵保护，300ms 已让出首帧；
   // 缓存直弹零层不变，本检查只让「无缓存首见」场景的横幅再快一倍到場）。
-  setTimeout(silentUpdateCheck, 300);
+  // v8.2.10：300ms→120ms（用户指令再提速）——检查全程异步（netGetUpdateAsync
+  // 后台执行，零同步桥等待），bootOk 哨兵与首帧均已先行，120ms 仅让出
+  // 首帧渲染提交窗口；无缓存首见横幅到场再快一倍。
+  setTimeout(silentUpdateCheck, 120);
   // 每 5s 刷新首页状态（首次进入最关心）
   // v8.0.7 性能守卫：后台期间暂停轮询（visibilitychange 回前台即刷新，无空转）
   // v8.2.3：轮询兼作存活性心跳（bootOk 持续续期——原生看门狗由「仅启动期
@@ -2264,12 +2267,12 @@ function fbDraft() {
 }
 
 function fbSaveDraft() {
+  /* v8.2.10：logs 字段退役（诊断日志固定附带，用户指令）——草稿不再含该字段。 */
   const d = {
     type: ($("#fb-type-chips .fb-chip.active") || {}).textContent || FB_TYPES[0],
     title: $("#fb-title").value.trim(),
     desc: $("#fb-desc").value,
     app: $("#fb-app").value.trim(),
-    logs: $("#fb-logs").checked,
   };
   if (d.title || d.desc) store.set(FB_DRAFT_KEY, JSON.stringify(d));
   else store.set(FB_DRAFT_KEY, "");
@@ -2283,7 +2286,6 @@ function fbRestoreDraft() {
   if (d.title) $("#fb-title").value = d.title;
   $("#fb-desc").value = d.desc || "";
   if (d.app) $("#fb-app").value = d.app;
-  $("#fb-logs").checked = !!d.logs;
   if (d.type) fbPickType(d.type);
 }
 
@@ -2308,7 +2310,6 @@ function initFeedbackPage() {
     ["#fb-title", "#fb-desc", "#fb-app"].forEach(sel => {
       $(sel).addEventListener("input", fbSaveDraft);
     });
-    $("#fb-logs").addEventListener("change", fbSaveDraft);
     fbRestoreDraft();
     $("#fb-submit").addEventListener("click", () => { void submitFeedback(); });
   }
@@ -2340,11 +2341,12 @@ async function submitFeedback() {
   if (fbSubmitting) return;
   const type = ($("#fb-type-chips .fb-chip.active") || {}).textContent || "其他";
   /* v8.2.1：标题可留空（原生侧自动生成「类型·应用」标题）——
-     选个类型就能提交：应用自动预填、描述可选，最短两步。 */
+     选个类型就能提交：应用自动预填、描述可选，最短两步。
+     v8.2.10（用户指令）：诊断日志固定附带（includeLogs 恒 true，复选框
+     退役）——原生侧默认值同步改 true，双保险不漏附。 */
   const title = $("#fb-title").value.trim();
   const desc = $("#fb-desc").value.trim();
   const app = $("#fb-app").value.trim();
-  const logs = $("#fb-logs").checked;
   const result = $("#fb-result");
   result.style.display = "";
   if (!HAS_BRIDGE) {
@@ -2358,13 +2360,19 @@ async function submitFeedback() {
   btn.textContent = "提交中…";
   fbSaveDraft();
   try {
-    const payload = JSON.stringify({ type: type, title: title, description: desc, appPackage: app || null, includeLogs: logs });
+    const payload = JSON.stringify({ type: type, title: title, description: desc, appPackage: app || null, includeLogs: true });
     const r = await netCall("submitFeedbackAsync", payload);
     if (r && r.ok) {
       result.className = "fb-result ok";
-      result.textContent = "提交成功（Issue #" + r.number + "）——感谢反馈，我们会跟进";
+      /* v8.2.10：成功文案升级——①明示日志已自动附带；②误触类反馈给即时
+       * 止损引导（白名单立即不误点，规则修复后可移除）。 */
+      let okMsg = "提交成功（Issue #" + r.number + "）——诊断日志已自动附带，感谢反馈，我们会跟进";
+      if (type === "误触误跳" && app) {
+        okMsg += "；临时止损：把「" + shortPkgName(app) + "」加入首页「应用白名单」即不再误点（规则修复后可移除）";
+      }
+      result.textContent = okMsg;
       store.set(FB_DRAFT_KEY, "");
-      $("#fb-title").value = ""; $("#fb-desc").value = ""; $("#fb-app").value = ""; $("#fb-logs").checked = false;
+      $("#fb-title").value = ""; $("#fb-desc").value = ""; $("#fb-app").value = "";
       showUploadDoneModal(r.number);
     } else {
       result.className = "fb-result err";

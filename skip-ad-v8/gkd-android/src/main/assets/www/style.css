@@ -628,11 +628,15 @@ body {
 .fb-input:focus { outline: none; border-color: var(--brand); }
 .fb-input::placeholder { color: #9FBCAA; }
 .fb-textarea { min-height: 96px; resize: vertical; line-height: 1.6; }
-.fb-check {
-  display: flex; align-items: center; gap: 8px; margin-top: 12px;
-  font-size: 13px; color: var(--text); cursor: pointer;
+/* v8.2.10：诊断日志固定附带徽标（复选框退役——用户指令，Sentry/GitHub
+ * 反馈主流实践：上下文默认随反馈上送，静态告知而非让用户选择）。 */
+.fb-auto-log {
+  display: flex; align-items: flex-start; gap: 7px; margin-top: 12px;
+  font-size: 12.5px; line-height: 1.55; color: #3D6B4F;
+  background: linear-gradient(135deg, #F0FAF3 0%, #E6F5EB 100%);
+  border: 1px solid #BFE3CC; border-radius: 10px; padding: 9px 11px;
 }
-.fb-check input { width: 17px; height: 17px; accent-color: var(--brand); margin: 0; }
+.fb-auto-log svg { flex: 0 0 14px; margin-top: 2px; color: #10B981; }
 .fb-privacy {
   margin-top: 10px; font-size: 11.5px; line-height: 1.7; color: #86988D;
   background: #F3F9F4; border-radius: 10px; padding: 9px 11px;
@@ -665,10 +669,11 @@ body {
   border-radius: 16px;
   box-shadow: 0 2px 6px rgba(12, 32, 21, .05), 0 10px 30px -10px rgba(5, 150, 105, .22);
   /* v8.2.7：入场提速（用户指令「优化提速版本更新后的弹窗」）——.42s/.3s 收紧
-   * 到 .26s/.18s：横幅到场感知减半，弹性曲线保留（缓出 + 轻微过冲不丢质感）。 */
-  transition: height .26s cubic-bezier(.22, 1.18, .36, 1),
-              opacity .18s ease,
-              transform .26s cubic-bezier(.22, 1.18, .36, 1);
+   * 到 .26s/.18s；v8.2.10 再收紧到 .2s/.14s（用户指令再提速）：横幅到场
+   * 感知继续减半，弹性曲线保留（缓出 + 轻微过冲不丢质感）。 */
+  transition: height .2s cubic-bezier(.22, 1.18, .36, 1),
+              opacity .14s ease,
+              transform .2s cubic-bezier(.22, 1.18, .36, 1);
   will-change: height, transform;
 }
 .upd-banner:active { transform: scale(.995); }

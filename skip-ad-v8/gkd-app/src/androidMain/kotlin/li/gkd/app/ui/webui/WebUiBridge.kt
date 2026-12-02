@@ -734,6 +734,11 @@ class WebUiBridge(activity: MainActivity) {
         appScope.launch {
             val json = try {
                 val v = UpdateClient.fetchUpdate()
+                /* v8.2.10：发现新版本事件进引擎总日志（用户指令「把[新版本通知]
+                 * 放到每个用户的总日志去」）——不再独立建 Issue，改为一条引擎
+                 * 事件日志，随该设备的归并总日志 Issue（72h 自动/手动上传）
+                 * 送达；每版本每安装只记一次（kv updLogVer 钉，防日志膨胀）。 */
+                runCatching { logUpdateFoundOnce(v) }
                 val mirrors =
                     if (v.apkMirrors.isNotEmpty()) {
                         buildList {
@@ -787,6 +792,19 @@ class WebUiBridge(activity: MainActivity) {
             }
             netCb(cbName, json)
         }
+    }
+
+    /** v8.2.10：发现新版本 → 引擎日志一条（每版本每安装一次；进总日志非独立 Issue）。 */
+    private fun logUpdateFoundOnce(v: li.gkd.app.network.NewVersion) {
+        val ver = v.versionName
+        if (ver.isBlank() || v.versionCode <= META.versionCode) return
+        val prefs = kvPrefs()
+        if (prefs.getString("updLogVer", null) == ver) return
+        prefs.edit().putString("updLogVer", ver).apply()
+        EngineEventLogWriter.log(
+            kind = "update_found",
+            message = "🔔 发现新版本 v$ver（顶部横幅已提示，下载见「版本」页）",
+        )
     }
 
     /** 页内下载（v8.1.1：多源断点续传引擎；urls 为 JSON 数组）。 */
