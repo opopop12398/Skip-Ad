@@ -16,6 +16,8 @@ import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -102,7 +104,16 @@ internal object UpdateResolution {
                         try {
                             Probe(manifest = fetch(ch))
                         } catch (e: CancellationException) {
-                            throw e
+                            // 两类取消必须区分（v8.2.5 加固——弱网单域名挂死不再炸整相）：
+                            // ① 作用域级（调用方放弃 / 兄弟发现更新取消本通道）——
+                            //    协程已不在岗，如实重抛（正常取消语义）；
+                            // ② 通道级（Ktor HttpTimeout 的 requestTimeout 内部即
+                            //    withTimeout，抛 TimeoutCancellationException 家族——
+                            //    jsDelivr 被污染域名「连得上但 6s 不出块」的真实形态）
+                            //    ——本协程仍活着，降级为本通道失败记录，绝不扩散。
+                            if (!currentCoroutineContext().isActive) throw e
+                            logFailure(ch, e)
+                            Probe(error = e)
                         } catch (e: Exception) {
                             logFailure(ch, e)
                             Probe(error = e)

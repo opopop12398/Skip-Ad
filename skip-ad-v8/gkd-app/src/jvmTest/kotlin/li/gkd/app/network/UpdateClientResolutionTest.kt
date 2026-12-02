@@ -374,6 +374,55 @@ class UpdateClientResolutionTest {
     }
 
     /**
+     * v8.2.5 通道级超时不炸相（弱网真实形态：域名连得上但 6s 不出块）。
+     * Ktor HttpTimeout 的 requestTimeout 内部即 withTimeout——抛出的
+     * TimeoutCancellationException 是 CancellationException 家族；若不区分
+     * 「作用域取消」与「通道超时」，单个挂死域名会炸掉整个 probePhase
+     * （coroutineScope 子失败即整体失败），用户侧表现为「检查更新失败」
+     * 而非拿到健康源的结论。本测试以 withTimeout 复刻 Ktor 超时语义
+     * （协程仍活着 + CancellationException 家族异常），断言：挂死通道降级
+     * 为失败记录，健康源的「暂无更新」结论照常得出。
+     */
+    @Test
+    fun channelLevelTimeoutDoesNotKillPhase() = runBlocking {
+        val s = LocalServer()
+        s.json("/fresh-no-update", manifestJson("8.0.8", 88000, "https://example.com/n.apk"))
+        s.start()
+        val failures = mutableListOf<Pair<String, Exception>>()
+        try {
+            val result =
+                UpdateResolution.resolveLatest(
+                    currentVersionCode = 88000,
+                    mainChannels =
+                        listOf(
+                            UpdateChannel.Manifest("hang", "https://hang.invalid/latest.json"),
+                            s.channel("/fresh-no-update"),
+                        ),
+                    tagChannels = emptyList(),
+                    apiChannels = emptyList(),
+                    fetch = { ch ->
+                        if (ch.id == "hang") {
+                            // 复刻 Ktor requestTimeout：withTimeout 到点抛
+                            // TimeoutCancellationException（本协程未被取消）
+                            kotlinx.coroutines.withTimeout(300) {
+                                kotlinx.coroutines.delay(10_000)
+                                error("unreachable")
+                            }
+                            @Suppress("UNREACHABLE_CODE")
+                            error("never")
+                        }
+                        UpdateClient.fetchChannel(ch)
+                    },
+                    logFailure = { ch, e -> failures.add(ch.id to e) },
+                )
+            assertEquals(88000, result.versionCode, "挂死通道不得阻止健康源给出「暂无更新」结论")
+            assertTrue(failures.any { it.first == "hang" }, "挂死通道必须落失败记录（可诊断）")
+        } finally {
+            s.stop()
+        }
+    }
+
+    /**
      * v8.1.9 事故复现（2026-11-30 错签分发事故——「重新下载更新还是这个问题」）：
      *
      * jsDelivr @main 解析层缓存超长且 purge 无效：首发错签期（09:45-10:20）
