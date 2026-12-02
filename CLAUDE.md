@@ -194,6 +194,7 @@ purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引�
 2. **清单链相内并行**（`UpdateResolution.probePhase`）：@tag/@main/API 三相**相间串行、相内全并发**——任一通道发现更新立即取消兄弟返回。旧串行链（16 通道逐个 6s 超时）弱网下 48s+ 才有结论 = 横幅迟到/全链失败不弹的根因。@tag 前置语义（§5.5.3）不变。OkHttp Dispatcher 同域上限已放宽（16/域）——收窄回默认会让并行退化成伪串行。
 3. **失败必重试**：检查失败（网络抖动/解锁瞬间网络未就绪）不得永久放弃本会话——回前台重试（≤3 次）。
 4. **@main 链含 ghfast/gh-proxy 代理 raw 源**（`AppLinks.StableUpdateGhfast/GhProxy`）：jsDelivr 全域污染时大陆用户「暂无更新」结论仍有可靠来源。
+5. **相内并行的通道级超时隔离铁律（v8.2.5 · 「还是慢、老是在检测通道」残余根因）**：Ktor `HttpTimeout` 的 `TimeoutCancellationException` 属 CancellationException 家族但**不代表作用域取消**——async 并行边界的 catch 必须以 `currentCoroutineContext().isActive` 判别：`isActive == false`（调用方放弃/兄弟取消）如实重抛；`isActive == true`（通道级超时——「连得上但不出块」的挂死域名）降级为本通道失败记录。无差别 `catch (CancellationException) { throw e }` = 单个挂死域名炸掉整个 probePhase、健康源结论被吞、用户侧「检查更新失败」（v8.2.4 遗留缺口，v8.2.5 根治，测试 `channelLevelTimeoutDoesNotKillPhase` 防回归）。今后任何 select/async 并行探测结构照此模板实现。
 
 ## 十、桥回调超时兜底铁律（v8.2.4 · 12h 反馈 #1126「点一键恢复没反应、一直在恢复中」）
 
