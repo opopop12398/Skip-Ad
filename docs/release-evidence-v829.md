@@ -44,9 +44,9 @@ fix 提交 7ade4e2 → release 提交 b9d8b96（本地 tag v8.2.9@release 提交
 
 | 通道 | 结果 | 证据 |
 |---|---|---|
-| GitHub Release 资产 | 待回填 | releases/latest → v8.2.9 · digest vs 本地 `01b4aa4b…` |
-| ghfast.top 镜像 | 待回填 | SHA-256 逐字节比对 |
-| gh-proxy.com 镜像 | 待回填 | SHA-256 逐字节比对 |
-| main 双清单 | 待回填 | API 读回 8.2.9/89290 · apkSha256 匹配 |
-| jsDelivr @v8.2.9 清单 | 待回填 | 小文件通道 |
-| update-manifest 工作流 | 待回填 | run 状态 |
+| GitHub Release 资产 | ✓ | releases/latest → v8.2.9 · 资产 digest（服务端计算）`sha256:01b4aa4b…` == 本地逐字节一致 · 官方直下 3617527 字节 SHA 一致 |
+| ghfast.top 镜像 | ✓ | 3617527 字节 · SHA-256 `01b4aa4b…` 逐字节一致 |
+| gh-proxy.com 镜像 | ✓ | 3617527 字节 · SHA-256 `01b4aa4b…` 逐字节一致 |
+| main 双清单 | ✓ | API 读回均 8.2.9/89290 · apkSha256 匹配（raw @main 边缘缓存短暂滞后——客户端 @tag 前置链不受影响，§5.5.3） |
+| jsDelivr @v8.2.9 清单 | ✓ | 8.2.9/89290 · apkSha256 匹配 |
+| update-manifest 工作流 | ✓ | v8.2.9 run completed/success |
