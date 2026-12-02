@@ -79,16 +79,18 @@ Ktor `HttpTimeout` 的 `requestTimeout` 内部实现即 `withTimeout`——超�
   **一次性推送**（工作流回源 @tag 命中含本版清单的正确 tree）
 - GitHub Release 正文与 latest.json releaseNotes 同源（含行首
   `versionCode: 89250` 元数据行）
-- 发布后六通道抽检（§5.5.6）：见下表（发布后回填）
+- 发布后六通道抽检（§5.5.6，2026-12-02 04:00–04:04Z 实测）：
 
 | 通道 | 结果 |
 | --- | --- |
-| GitHub Release 资产 | 待发布后核验 |
-| ghfast.top | 待发布后核验 |
-| gh-proxy.com | 待发布后核验 |
-| gcore.jsdelivr.net(@tag) | 待发布后核验（tag 推送后新鲜） |
-| cdn.jsdelivr.net(@tag) | 待发布后核验（tag 推送后新鲜） |
-| update_manifest 工作流 | 待发布后核验 |
+| GitHub releases/latest API | ✓ tag v8.2.5 · digest sha256:abde8a5c… == 本地 · versionCode 行首元数据在场 |
+| ghfast.top | ✓ 全量下载 SHA-256 逐字节一致（Range 206 · 全量 3,610,899B） |
+| gh-proxy.com | ✓ 全量下载 SHA-256 逐字节一致 |
+| gcore.jsdelivr.net @tag | ✓ 清单 89250 + APK 全量下载 SHA 一致（@tag 不可变链——客户端「发现更新」权威源） |
+| cdn.jsdelivr.net @tag | ✓ APK 全量下载 SHA 一致 |
+| update-manifest 工作流 | ✓ v8.2.5 run 04:00:47Z completed/success |
+
+补充：@main 解析层 gcore/testingcf 仍回放 89230（12h TTL 已知局限 §5.4，purge 文件层已执行、cdn/fastly@main 已刷新 89250；ghfast/gh-proxy 代理 raw 恒新鲜 89250）——@tag 前置链已保证「发现更新」结论恒新鲜，@main 陈旧至多重复「无更新」结论，无害（§5.5.3）。
 
 ## 七、永久教训（CLAUDE.md 已有铁律不动，本条补强）
 
