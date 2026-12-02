@@ -2170,16 +2170,10 @@ function dismissUpdateBanner(keepQuiet) {
   // 用户回 App 的瞬间就能看到「守护中」，不用等 5s 轮询
   // v7.15.0：切回 App（进入）时也重新评估开屏提示弹窗（12h 窗/版本钉——v7.15.4 由 24h 收紧）
   // v8.2.0：开屏提示与新版本横幅互斥（横幅在场时本次不弹开屏提示——双提示教训）
-  /* v8.2.4 零层：缓存的新版本直弹（0ms——进 app 横幅即刻在场，不等网络）。
-   * 数据来源 = 上次会话桥侧 validated 过的清单，下载仍过 SHA-256 完整性闸。
-   * v8.2.8：过四闸闸门（updAutoAllowed）——本安装已处置过同版本（查看
-   * 详情/关闭的持久化钉）、下载进行中、版本页前台时不再自动弹。 */
-  try {
-    const cached = updCacheRead();
-    if (cached && updAutoAllowed(cached.latest)) showUpdateBanner(cached.d, cached.latest);
-  } catch (e) {}
   /* v8.2.8：在途下载接续（看门狗 reload/退出重进后）——原生引擎仍在
-   * 下载时恢复进度轮询 + updDlActive 标记（横幅/开屏提示让路，不打断）。 */
+   * 下载时恢复进度轮询 + updDlActive 标记（横幅/开屏提示让路，不打断）。
+   * 顺序铁律：必须在零层缓存直弹之前执行——否则恢复尚未置位 updDlActive，
+   * 0ms 直弹即过闸弹出，把「下载中不弹」闸整个架空（E2E T8 补验实锤）。 */
   try {
     if (HAS_BRIDGE && AndroidApp.updateProgress) {
       const p = JSON.parse(AndroidApp.updateProgress());
@@ -2192,6 +2186,14 @@ function dismissUpdateBanner(keepQuiet) {
         startProgressPoll();
       }
     }
+  } catch (e) {}
+  /* v8.2.4 零层：缓存的新版本直弹（0ms——进 app 横幅即刻在场，不等网络）。
+   * 数据来源 = 上次会话桥侧 validated 过的清单，下载仍过 SHA-256 完整性闸。
+   * v8.2.8：过四闸闸门（updAutoAllowed）——本安装已处置过同版本（查看
+   * 详情/关闭的持久化钉）、下载进行中、版本页前台时不再自动弹。 */
+  try {
+    const cached = updCacheRead();
+    if (cached && updAutoAllowed(cached.latest)) showUpdateBanner(cached.d, cached.latest);
   } catch (e) {}
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
