@@ -35,3 +35,10 @@
 
 - `v7.16.0` → 9303572（v8.3.0 发布提交，树内清单 8.3.0/89400）：7.15.x 存量跳板（该 tag 名从未存在过，零 CDN 缓存风险）
 - `v6.0.1` → 9303572：v6.0.0 存量跳板（同上）
+
+
+## 五、发布日事故与恢复实录（诚实归档 · 根因已固化 CLAUDE.md §十九）
+
+- **事故**：GitHub 历史收口脚本按 versionName 元组序筛选待删 tag（`< (7,15,0)`）——重启线两侧版本名空间重叠（v2.1.0/v6.0.1 均 < 7.15.0），把刚发布的 **v2.1.0 tag 与救援 tag v6.0.1 误删**；git refs API 删 tag 连根删除了 v2.1.0 Release（非转 draft）。
+- **恢复**：本地 tag 重推（v2.1.0 → 216ff06 · v6.0.1 → 9303572）→ Release 重建（published 2026-12-02T14:56:51Z，同日合规）→ APK 重传（digest `sha256:b6f8de36…4bd6` 复核一致）→ update-manifest 工作流重跑 success → 六通道复验（API digest ✓ · ghfast/gh-proxy 字节级 ✓ · @tag 清单三枚全新鲜 ✓ · releases/latest = v2.1.0 ✓；官方直连在沙箱网络下偶发截断，镜像与 API digest 恒一致）。
+- **教训固化**：CLAUDE.md §十九 版本名元组比较禁令（当天第三处同根因：app.js → check-version-record.py → 清理脚本）。
