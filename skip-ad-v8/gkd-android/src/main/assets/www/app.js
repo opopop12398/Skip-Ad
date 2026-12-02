@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.5"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89250"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.6"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89260"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,18 +57,18 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.2.5",
-  versionCode: 89250,
+  version: "8.2.6",
+  versionCode: 89260,
   date: "2026-12-02",
-  title: "弱网检测链加固",
+  title: "版本横幅直达收起",
   features: [
-    "挂死检测域名不再炸整链",
-    "弱网检查结论不再误报失败",
-    "健康源结论照常秒出",
-    "下载主线保持 ghfast 快道",
+    "横幅点击直达下载并收起",
+    "迟到检查不再重弹横幅",
+    "同版本绝不二次打扰",
+    "发现更新版本仍会提醒",
   ],
-  summary: "v8.2.5 弱网加固：单个挂死检测通道只记自身失败不再拖垮整链，检查更新结论不丢，下载保持 ghfast 固定快道",
-  notes: "更新检查遇单个挂死域名（连得上但不出数据）只记该通道失败，健康源结论照常得出；弱网下不再误报「检查更新失败」；下载主线保持 ghfast 固定快道不变",
+  summary: "v8.2.6 横幅交互修复：点击立即更新/查看详情/关闭任一即收起横幅再执行动作，弱网下迟到的检查结果不再把已收起的横幅重新弹出",
+  notes: "顶部横幅点击「立即更新」或「查看详情」后直接跳转版本页下载并收起横幅；弱网下迟到的更新检查不再重新弹出已收起的同版本横幅；发现更新的版本仍会提醒；下载主线保持 ghfast 固定快道",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。

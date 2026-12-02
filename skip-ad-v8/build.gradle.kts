@@ -71,9 +71,13 @@ plugins {
 // 同步调用加 3s 限时 + bootOk 升级持续心跳 + 启动看门狗升级周期自愈看门狗）；
 // ③日志 Issue 激增治理（自动上传尝试预占 1h 防在途被杀重传风暴——ETL 实锤
 // 同设备 5 分钟连建两条）。
-extra["gkdVersionName"] = "8.2.5" + project.gitInfo.versionNameSuffix.orEmpty()
+// v8.2.6（2026-12-02）：用户实锤「点击下载和查看弹窗都还在」双根因修复——
+// ①「立即更新」链 v8.2.0 引入时就漏写收起（点击后横幅继续挂在顶部）；
+// ②弱网下静默检查在途回队时 !updBannerActive 即重弹（用户刚收起又被怼回）。
+// 修复：三按钮动作即收起（Material Design Banner 规范）+ acted 版本钉。
+extra["gkdVersionName"] = "8.2.6" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89250
+extra["gkdVersionCode"] = 89260
 
 object Cfg {
     val compileSdk
