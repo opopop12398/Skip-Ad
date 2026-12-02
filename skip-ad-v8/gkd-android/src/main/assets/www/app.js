@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.10"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89300"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.3.0"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89400"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,18 +57,18 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.2.10",
-  versionCode: 89300,
+  version: "8.3.0",
+  versionCode: 89400,
   date: "2026-12-02",
-  title: "通知进总日志与反馈简化",
+  title: "白名单根治与版本号重启准备",
   features: [
-    "新版本通知并入总日志",
-    "反馈自动附带诊断日志",
-    "更新弹窗到场再快一倍",
-    "误触反馈一键止损引导",
+    "白名单可搜全部系统应用",
+    "白名单搜索去空格匹配",
+    "反馈应用可搜索选择",
+    "反馈类型就地引导+速答",
   ],
-  summary: "v8.2.10：发现新版本改记为引擎日志（随总日志上传，不再独立建 Issue）；反馈固定自动附带诊断日志（无需勾选）；更新横幅检查与动画再提速；误触类反馈提交后给白名单止损引导",
-  notes: "新版本发现记录并入你的总日志（不再产生独立通知 Issue）；意见反馈自动附带诊断日志（少一步勾选，定位更快）；更新弹窗到场速度再快一倍；误触误跳反馈提交后附一键止损指引；「迭代节奏」承诺文案纠偏（不再出现每周至少一次）",
+  summary: "v8.3.0：应用白名单「搜不到/检测不到」根治（可启动系统应用全部可见可选，上限 500→800，搜索去空格）；反馈模块三升级（应用选择器可搜可选、类型即引导、常见问题速答）；版本号重启桥接（下一版起新 v2 系列，更新链码优先不断链）",
+  notes: "应用白名单现在能搜到并选到全部已装应用（含厂商系统应用——浏览器/视频/商店等广告重灾区；搜索时空格可有可无）；反馈页：相关应用可输入搜索从已装列表选（不再误附最近跳过应用）、选中类型就地给对口引导、新增常见问题速答；下一版起版本号重启为 v2.1.0（不是降级：安装包码持续递增，直接覆盖安装即升级，更新链已码优先不断链）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -2418,6 +2418,8 @@ function initFeedbackPage() {
       $(sel).addEventListener("input", fbSaveDraft);
     });
     fbRestoreDraft();
+    /* v8.3.0：默认/草稿恢复类型的提示即时在场（不等用户再点一次） */
+    fbPickType(($("#fb-type-chips .fb-chip.active") || {}).textContent || FB_TYPES[0]);
     $("#fb-submit").addEventListener("click", () => { void submitFeedback(); });
   }
   /* 每次进入：刷新环境上下文（最近跳过结果）+ 应用选择器选项（v8.3.0） */
