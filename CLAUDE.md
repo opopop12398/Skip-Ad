@@ -165,6 +165,10 @@ purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引�
 5. **测试基准**（推送前全过，只修真实问题）：
    - v8 JVM 分批：`:gkd-app:jvmTest --tests "li.gkd.app.network.*"` 等（2 项预存基线失败允许：MatchNodeReader 并发时序 / UpdateClient 镜像回退环境敏感，零新增才可发布）；
    - `python3 scripts/test_update_manifest.py`（清单一致性 52 项）；
+     **dist 轮换必须同步测试夹具**（`test_v8_1_3_incident_list_marker_notes_line`
+     的 APK/夹具对 + `test_dist_apks_metadata_and_signature` 的 expect 表——
+     v8.2.6 发布树实测坏例：先跑测试后删 APK = 发布树里测试不可复现还声称
+     52/52；正确序：dist 轮换提交 → 改夹具 → 复跑至全绿）；
    - `bash scripts/secret-scan.sh`（密钥零泄漏）；
    - `python3 scripts/check-version-record.py --expect-version X.Y.Z`（三方版本一致性）；
    - **§5.3 本地预检 + §5.1 验签（v8.1.8 起强制）**。

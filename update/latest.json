@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
-  "versionName": "8.2.6",
-  "versionCode": 89260,
-  "releaseTag": "v8.2.6",
-  "releaseName": "开屏卫士 v8.2.6 · 版本横幅直达收起",
-  "releaseNotes": "# 开屏卫士 v8.2.6 · 版本横幅直达收起\n\n## 更新内容\n\n- 横幅点击「立即更新」直达下载并收起\n- 「查看详情」跳版本页并收起横幅\n- 迟到的检查不再重弹已收起的横幅\n- 发现更新的版本仍会提醒\n\n## 兼容性\n\n- v7.x / v8.0.x / v8.1.x / v8.2.x 直接覆盖升级；签名证书不变\n\n## 版本信息\n\nversionCode: 89260\n\n详版记录见仓库 docs/release-evidence-v826.md",
-  "publishedAt": "2026-12-02T05:20:00Z",
-  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.6/adshield-v8.2.6.apk",
-  "apkFileName": "adshield-v8.2.6.apk",
-  "apkSha256": "bccddddfb8525b59b142dd4160717caaed1625964bf46550a856760cf65226f3",
-  "apkSize": 3611727,
+  "versionName": "8.2.7",
+  "versionCode": 89270,
+  "releaseTag": "v8.2.7",
+  "releaseName": "开屏卫士 v8.2.7 · 日志反馈规范化与后台隐藏",
+  "releaseNotes": "# 开屏卫士 v8.2.7 · 日志反馈规范化与后台隐藏\n\n## 更新内容\n\n- 日志反馈像数据库一样存取\n- 新增后台隐藏开关\n- 开屏提醒观看5秒改3秒\n- 版本弹窗到场再快一倍\n- 通知类垃圾Issue全清\n\n## 兼容性\n\n- v7.x / v8.0.x / v8.1.x / v8.2.x 直接覆盖升级；签名证书不变\n\n## 版本信息\n\nversionCode: 89270\n\n详版记录见仓库 docs/release-evidence-v827.md",
+  "publishedAt": "2026-12-02T05:56:20Z",
+  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.7/adshield-v8.2.7.apk",
+  "apkFileName": "adshield-v8.2.7.apk",
+  "apkSha256": "f6c48c9ca1efd64f6550972d8b925c31b80fdaca34d80d4aa5cce6c884383283",
+  "apkSize": 3612855,
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-02T05:20:00Z",
+  "manifestUpdatedAt": "2026-12-02T05:56:20Z",
   "apkMirrors": [
-    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.6/adshield-v8.2.6.apk",
-    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.6/adshield-v8.2.6.apk",
-    "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.6/android-app/dist/adshield-v8.2.6.apk",
-    "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.6/android-app/dist/adshield-v8.2.6.apk"
+    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.7/adshield-v8.2.7.apk",
+    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.7/adshield-v8.2.7.apk",
+    "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.7/android-app/dist/adshield-v8.2.7.apk",
+    "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.7/android-app/dist/adshield-v8.2.7.apk"
   ]
 }
