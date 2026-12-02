@@ -303,16 +303,16 @@ class TestIllegalRejections(BaseCase):
     def test_v8_1_3_incident_list_marker_notes_line(self):
         """v8.1.3 事故回归（Actions run 46265799933）：正文版本行列表符格式
         （- versionCode: 88500）→ 抬码闸读到 0 拒绝——APK 本身正确也必须拒绝。
-        夹具换防史：8.1.3 → v8.2.2（dist 纪律轮换）→ v8.2.7 起换 v8.2.4
-        （8.2.2/8.2.3 已按 dist 纪律移除；同构改造，断言语义不变——
-        **每轮 dist 轮换后必须同步本夹具**（v8.2.6 发布树里本测试实际是坏的——
-        证据文件 52/52 声称不可复现，教训：跑测试必须在 dist 提交之后、
-        或轮换时同步改夹具）。"""
-        rel = load_release("v8.2.4")
+        夹具换防史：8.1.3 → v8.2.2（dist 纪律轮换）→ v8.2.7 起换 v8.2.4 →
+        v8.2.9 起换 v8.2.5（8.2.4 已按 dist 纪律移除；同构改造，断言语义
+        不变——**每轮 dist 轮换后必须同步本夹具**（v8.2.6 发布树里本测试
+        实际是坏的——证据文件 52/52 声称不可复现，教训：跑测试必须在 dist
+        提交之后、或轮换时同步改夹具）。"""
+        rel = load_release("v8.2.5")
         rel["body"] = (rel.get("body") or "").replace(
-            "\nversionCode: 89240", "\n- versionCode: 89240")
-        self.assertIn("- versionCode: 89240", rel["body"])
-        rc, log = self.run_gen(rel, apk_path("adshield-v8.2.4.apk"))
+            "\nversionCode: 89250", "\n- versionCode: 89250")
+        self.assertIn("- versionCode: 89250", rel["body"])
+        rc, log = self.run_gen(rel, apk_path("adshield-v8.2.5.apk"))
         self.assertEqual(rc, EXIT_INVALID, log)
         self.assertIn("元数据行", log)
         self.assertIn("实为 0", log)
@@ -388,14 +388,14 @@ class TestRealApkMetadata(unittest.TestCase):
             "adshield-v7.15.14.apk": ("7.15.14", 86400),
             "adshield-v8.0.8.apk": ("8.0.8", 88000),
             "adshield-v8.0.9.apk": ("8.0.9", 88100),
-            # v8.2.8 dist 纪律（基线 + 近 6 版 = 8 个）：8.0.7→8.2.7 依次
+            # v8.2.9 dist 纪律（基线 + 近 5 版 = 8 个）：8.0.7→8.2.4 依次
             # 轮换移除，在场版本全量元数据钉死（每轮 dist 轮换必须同步本表——
             # 同名替换/错签在此全量拦截）
-            "adshield-v8.2.4.apk": ("8.2.4", 89240),
             "adshield-v8.2.5.apk": ("8.2.5", 89250),
             "adshield-v8.2.6.apk": ("8.2.6", 89260),
             "adshield-v8.2.7.apk": ("8.2.7", 89270),
             "adshield-v8.2.8.apk": ("8.2.8", 89280),
+            "adshield-v8.2.9.apk": ("8.2.9", 89290),
         }
         for name, (vn, vc) in expect.items():
             p = apk_path(name)

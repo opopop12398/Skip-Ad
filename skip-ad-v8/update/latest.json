@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "versionName": "8.2.8",
-  "versionCode": 89280,
-  "releaseTag": "v8.2.8",
-  "releaseName": "开屏卫士 v8.2.8 · 启动暂停按钮根治与弹窗免打扰",
-  "releaseNotes": "# 开屏卫士 v8.2.8 · 启动暂停按钮根治与弹窗免打扰\n\n## 更新内容\n\n- 暂停按钮状态即时同步\n- 首页卡死根因彻底修复\n- 更新横幅只留查看详情\n- 下载中弹窗绝不打扰\n\n## 兼容性\n\n- v7.x / v8.0.x / v8.1.x / v8.2.x 直接覆盖升级；签名证书不变\n\n## 版本信息\n\nversionCode: 89280\n\n详版记录见仓库 docs/release-evidence-v828.md",
-  "publishedAt": "2026-12-02T07:10:00Z",
-  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.8/adshield-v8.2.8.apk",
-  "apkFileName": "adshield-v8.2.8.apk",
-  "apkSha256": "2362bcc1f52fdf9efb2500efed918857e6c6c70bc1a029815cbd353b1b703e76",
-  "apkSize": 3617403,
+  "versionName": "8.2.9",
+  "versionCode": 89290,
+  "releaseTag": "v8.2.9",
+  "releaseName": "开屏卫士 v8.2.9 · 启动暂停按钮根治与弹窗免打扰",
+  "releaseNotes": "# 开屏卫士 v8.2.9 · 启动暂停按钮根治与弹窗免打扰\n\n## 更新内容\n\n- 暂停按钮状态即时同步\n- 首页卡死根因彻底修复\n- 更新横幅只留查看详情\n- 下载中弹窗绝不打扰\n\n## 兼容性\n\n- v7.x / v8.0.x / v8.1.x / v8.2.x 直接覆盖升级；签名证书不变\n\n## 版本信息\n\nversionCode: 89290\n\n详版记录见仓库 docs/release-evidence-v829.md",
+  "publishedAt": "2026-12-02T07:55:00Z",
+  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.9/adshield-v8.2.9.apk",
+  "apkFileName": "adshield-v8.2.9.apk",
+  "apkSha256": "01b4aa4bf11beb38e4fd7f6e22973d147910840a0d7cfae9d1db6103a371bf1d",
+  "apkSize": 3617527,
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-02T07:10:00Z",
+  "manifestUpdatedAt": "2026-12-02T07:55:00Z",
   "apkMirrors": [
-    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.8/adshield-v8.2.8.apk",
-    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.8/adshield-v8.2.8.apk"
+    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.9/adshield-v8.2.9.apk",
+    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.9/adshield-v8.2.9.apk"
   ]
 }
