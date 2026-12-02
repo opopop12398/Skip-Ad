@@ -1848,10 +1848,15 @@ function toast(msg) {
  *    在场时本次进入不再弹开屏提示——v7.0.0 双提示教训不重演）；手动
  *    「检查更新」路径完全不变；
  *  · 一键直达：立即更新 → 直接走页内下载链（多镜像自动切换 + SHA-256
- *    校验）；查看详情 → 跳版本页就地渲染功能描述。 */
+ *    校验）；查看详情 → 跳版本页就地渲染功能描述。
+ *  · 动作即收起（v8.2.6 用户实锤「点击下载和查看弹窗都还在」）：三按钮
+ *    任一点击 → 先收起横幅再执行动作（Material Design Banner 规范——
+ *    执行横幅推荐任务或关闭横幅后横幅消失，VS Code 更新通知同款交互）；
+ *    acted 版本钉同步根治迟到检查重弹竞态（详见 silentUpdateCheck）。 */
 let entryUpdateChecked = false;
 let updBannerActive = false;
 let updBannerVer = "";
+let updBannerActedVer = ""; // v8.2.6：用户已处置版本钉（三按钮任一——同版本迟到检查绝不重弹）
 let updRetryCount = 0;
 
 /* v8.2.4 缓存优先秒弹（用户实锤「进 app 不弹或得好大一会才弹」）：
@@ -1899,11 +1904,17 @@ async function silentUpdateCheck() {
     }
     updCacheWrite(d);
     /* 在弹横幅已是同版本 → 不动（避免重动画打扰）；发现更新比它新的版本
-     * （缓存陈旧）→ 静默换新横幅。 */
-    if (updBannerActive && updBannerVer !== latest) {
+     * （缓存陈旧）→ 静默换新横幅（v8.2.6 改 cmpVer 严格更新才换——CDN
+     * 陈旧回低版本不再把在弹横幅换旧）。
+     * v8.2.6 acted 版本钉（用户实锤「点击下载和查看弹窗都还在」竞态根治）：
+     * 横幅不在场时，若用户本会话已对同版本横幅动过手（立即更新/查看详情/
+     * 关闭任一）→ 迟到的检查结果绝不重弹同版本横幅（弱网下检查在途时
+     * 用户已点击收起，返回即重弹 = 「弹窗还在」根因）；仅发现比 acted
+     * 更新的版本才重新提示。缓存照写（下会话零层秒弹用，§九.1 不变）。 */
+    if (updBannerActive && cmpVer(updBannerVer, latest) < 0) {
       dismissUpdateBanner(true);
       setTimeout(() => showUpdateBanner(d, latest), 500);
-    } else if (!updBannerActive) {
+    } else if (!updBannerActive && cmpVer(updBannerActedVer, latest) < 0) {
       showUpdateBanner(d, latest);
     }
     notifyUpdateByEmail(d, latest);
@@ -1974,22 +1985,39 @@ function showUpdateBanner(d, latest) {
     });
     setTimeout(handBack, 640);
   });
-  $("#ub-close").addEventListener("click", (ev) => { ev.stopPropagation(); dismissUpdateBanner(); });
+  /* v8.2.6 动作即收起（用户实锤「点击下载和查看弹窗都还在」双根因修复）：
+   * ①三按钮任一 → 先钉 updBannerActedVer 再收起（堵死同版本迟到检查
+   *   重弹竞态——弱网下 silentUpdateCheck 在途时用户已点击，返回即重弹
+   *   = 旧版「弹窗还在」）；
+   * ②收起先于跳转/下载执行（防御序——后续任何 DOM 操作异常都吞不掉
+   *   收起调用；旧版「查看详情」收起在链尾，链中异常即漏收起）；
+   * ③「立即更新」= 收起 + 页内下载链直达 + 跳版本页看进度（keepQuiet
+   *   ——toast 已说明，不叠加「稍后可在版本页检查」）。
+   * 根因甲：v8.2.0 引入横幅时「立即更新」链就漏写收起——点击后横幅
+   * 继续挂在顶部；根因乙：迟到检查重弹（见 silentUpdateCheck acted 钉）。 */
+  $("#ub-close").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    updBannerActedVer = latest;
+    dismissUpdateBanner();
+  });
   $("#ub-go").addEventListener("click", () => {
+    updBannerActedVer = latest;
+    dismissUpdateBanner(true);
     latestRelease = d;
     startPageDownload(d);
     gotoPage("version");
     toast("已开始下载 v" + latest + "（多镜像自动切换，完成后一键安装）");
   });
   $("#ub-detail").addEventListener("click", () => {
+    updBannerActedVer = latest;
+    dismissUpdateBanner(true);
     latestRelease = d;
     gotoPage("version");
     renderReleaseNotes(d);
     const dlBtn = $("#page-dl-btn");
     const note = $("#page-dl-note");
     if (dlBtn) { dlBtn.textContent = "下载 v" + latest; dlBtn.dataset.phase = "download"; dlBtn.disabled = false; dlBtn.style.display = ""; }
-    if (note) { note.className = "fb-result"; note.style.display = ""; note.textContent = "发现新版本 v" + latest + "（顶部横幅同步提示，下载后覆盖安装即升级）"; }
-    dismissUpdateBanner(true);
+    if (note) { note.className = "fb-result"; note.style.display = ""; note.textContent = "发现新版本 v" + latest + "（点下方按钮立即下载，覆盖安装即升级）"; }
   });
 }
 
