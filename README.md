@@ -8,7 +8,7 @@
 
 在开源项目 [GKD](https://github.com/gkd-kit/gkd)（GPL-3.0，本项目基线为上游 1.13.2）核心技术基础上重构、融合与产品化开发：开屏 · 弹窗 · 信息流 · 反馈面板，无障碍事件驱动匹配，只点应用自带的「跳过 / 关闭」键。
 
-[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v8.2.3-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
+[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v8.2.4-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![最新发布](https://img.shields.io/github/v/release/xiaobaiba999/Skip-Ad?style=flat-square&label=%E6%9C%80%E6%96%B0%E5%8F%91%E5%B8%83)](https://github.com/xiaobaiba999/Skip-Ad/releases/latest)
 [![APK](https://img.shields.io/badge/APK-3.5MB-orange?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![系统](https://img.shields.io/badge/Android-8.0%2B-green?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
@@ -205,17 +205,17 @@
 
 ## ⬇️ 下载与安装
 
-**当前版本 [v8.2.3](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.2.3)（2026-12-01）** · versionName 8.2.3 · versionCode 89230 · APK `adshield-v8.2.3.apk` · 3607379 字节
+**当前版本 [v8.2.4](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.2.4)（2026-12-02）** · versionName 8.2.4 · versionCode 89240 · APK `adshield-v8.2.4.apk` · 3610847 字节
 
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
-| **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v8.2.3.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.3/adshield-v8.2.3.apk) |
-| **ghfast.top 镜像** | GitHub Release 资产加速 | [下载 adshield-v8.2.3.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.3/adshield-v8.2.3.apk) |
-| **jsDelivr CDN 直链** | 国内推荐，@tag 锁定（发布即新鲜，无分支缓存） | [gcore 直链](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.3/android-app/dist/adshield-v8.2.3.apk) · [cdn 备用](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.3/android-app/dist/adshield-v8.2.3.apk) |
+| **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v8.2.4.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.4/adshield-v8.2.4.apk) |
+| **ghfast.top 镜像** | GitHub Release 资产加速 | [下载 adshield-v8.2.4.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.4/adshield-v8.2.4.apk) |
+| **jsDelivr CDN 直链** | 国内推荐，@tag 锁定（发布即新鲜，无分支缓存） | [gcore 直链](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.4/android-app/dist/adshield-v8.2.4.apk) · [cdn 备用](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.4/android-app/dist/adshield-v8.2.4.apk) |
 
 - **完整 SHA-256**：`1bf666aa848942435d33aaa51469db0f5ece604442bd5806aa243c4435c0b068`
 - **签名证书 SHA-256**：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与 v7.x 全系及 v8.0.x-8.2.1 一致）
-- **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x / 8.2.x 任何版本——**直接覆盖安装即升级**（versionCode 89230 大于旧版全部，签名一致，无障碍授权与数据保留）；v8.2.0 起新版本顶部通知；v8.2.1 起下载提速 + 反馈底栏直达；v8.2.2 顶部新版本通知横幅半截截断修复；v8.2.3 底栏跳动根治 + 界面冻死自动恢复 + 日志上传防风暴；
+- **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x / 8.2.x 任何版本——**直接覆盖安装即升级**（versionCode 89240 大于旧版全部，签名一致，无障碍授权与数据保留）；v8.2.0 起新版本顶部通知；v8.2.1 起下载提速 + 反馈底栏直达；v8.2.2 顶部新版本通知横幅半截截断修复；v8.2.3 底栏跳动根治 + 界面冻死自动恢复 + 日志上传防风暴；v8.2.4 页内安装弹窗根治 + 更新通知秒弹 + 下载通道固化 + 一键恢复超时自愈；
 - **全新安装**：下载 → 允许「安装未知应用」→ 安装 → 首页开启无障碍服务；内嵌三订阅开箱即用，无需手动导入规则；
 - **系统要求**：Android 8.0+（minSdk 26）；
 - 任一通道下载的 APK 与 Release 资产**同字节、同 SHA-256**，App 更新链安装前会自动做 SHA-256 + 大小双校验。

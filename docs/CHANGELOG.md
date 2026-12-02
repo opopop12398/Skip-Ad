@@ -1,5 +1,23 @@
 # 变更记录
 
+## v8.2.4 · 2026-12-02 · 页内安装弹窗根治与更新秒达版（versionCode 89240）
+
+> 12h 日志/反馈扫描三实锤 + 用户两项指令：①反馈 #1227「无法弹出安装 8.2.3」（HONOR Android 10）；②反馈 #1126「一键恢复点了没反应、一直在恢复中」（vivo Android 16）；③用户指令「更新下载还是慢，老是在检测通道，直接定义一个稳定速度快的通道」；④用户指令「版本通知进 app 不弹或得好大一会才弹——老是重复产生，永久记住不要再犯」。详细证据见 [release-evidence-v824.md](release-evidence-v824.md)。
+
+### 更新内容
+
+- **页内安装弹窗根治（①）**：根因实锤——v7（Java 版）声明的 `REQUEST_INSTALL_PACKAGES` 在 v8 重写时整条丢失，Android 8+ 未声明该权限时 `ACTION_VIEW` package-archive 意图不解析，安装器对全体用户永不弹出（断链一个多月）。修复：清单补回权限（§5.6 铁律）+ `installUpdate` 预检 `canRequestPackageInstalls()`（未授权返回 needPerm）+ `openInstallPerm` 桥直达「安装未知应用」授权页 + JS 引导闭环（授权一步返回即装）。
+- **一键恢复卡死根治（②）**：`doRevive` 的 `reviving` 标志此前唯一复位路径是原生回调——`netCb` 送达链任一环丢失（Activity 重建/WebView 换实例/协程异常）回调永不到达，标志永卡 true，按钮/看门狗全部静默吞点击。修复双端：JS 20s 硬超时自愈（超时复位 + 明示可重试）+ 原生协程体 try/catch 回调必达（§十铁律）。
+- **下载通道定序（③）**：ghfast.top 定为固定首选主通道（GitHub 加速代理，大陆实测最快最稳、恒新鲜 0.9s）→ gh-proxy → gcore(@tag) → cdn(@tag) → GitHub 官方殿后；`update_manifest.py` apkMirrors 定序产出，记分卡（MirrorRoutePlanner）保留按真实下载结果微调。旧首通道 gcore 为 jsDelivr 域，大陆接入随 ISP 波动——首通道慢/死时用户感知「一直在检测通道」。
+- **版本通知秒达（④）**：三层根治——**缓存优先秒弹**（`updFound` kv 存上次发现的已验证清单数据，进 app 0ms 直弹横幅，零网络零等待；后台检查负责刷新/纠偏/清缓存）；**清单链相内并行**（@tag/@main/API 三相相间串行相内全并发 + select 早退，弱网 48s+ 串行链 → 相最坏 6s；@tag 前置防毒清单语义不变，配套测试 tagFirstChainImmuneToPoisonedMainCache 依旧通过）；**失败重试**（网络抖动不再永久放弃本会话，回前台重试 ≤3 次）。@main 链新增 ghfast/gh-proxy 代理 raw 源（jsDelivr 全域污染时大陆仍有可靠结论来源）；静默检查延迟 1.4s→600ms；OkHttp 同域并发上限放宽 16（防并行退化伪串行）。
+
+### 构建与测试
+
+- jvmTest：network 70/70（新增 `parallelPhaseDiscoveryNotBlockedBySlowSibling` 相内并行实效验证：慢源 2.5s 串行语义下必然阻塞，并行实测 <2s 胜出）+ upload/subscription/settings/rule/record/app/backup/logging/snapshot/state/storage/time 批全绿 + matching 仅 2 项已知基线失败（MatchNodeReader 并发时序，v8.1.2 起文档基线，零新增）+ ui/development/根级全绿；`test_update_manifest` 52/52（v8.2.4 夹具换防）· `check-version-record` 三方 v8.2.4/89240 ✓ · `secret-scan` 零泄漏 ✓ · §5.3 预检幂等一致 ✓ · §5.1 验签 `05ada6e3…` == 历史正式签名 ✓ · versionName 8.2.4 无 git 后缀 ✓
+- 通道实测（2026-12-02）：ghfast 清单 200 OK 0.88s 新鲜 · gh-proxy 清单 200 OK 0.74s 新鲜 · gcore/cdn @main 新鲜 · raw 直连不可达（代理源补充的实证依据）；APK 镜像 ghfast 206 Range 正常
+- dist 纪律：移除 8.2.0（测试基线外最旧），新增 8.2.4（测试基线 4 版 + 近 4 版 = 8 个）
+- Issue 治理：issue-gardener 本轮实跑归并 343 条重复 [引擎日志]（open 947→853）；12h 窗口日志激增实证 192 条中 81% 来自 v8.1.2~v8.1.4 存量（8h 节奏），新版 72h+归并仅占少数——升级引导为根治路径
+
 ## v8.2.3 · 2026-12-01 · 底栏跳动与界面冻死双根治版（versionCode 89230）
 
 > 用户三项实锤：①点击「版本」底栏上移；②偶发点「暂停防护」后整个界面动也不能动（小概率但极烦）；③最近日志数量激增六百多条。详细证据见 [release-evidence-v823.md](release-evidence-v823.md) 与 [log-surge-analysis-20261201.md](log-surge-analysis-20261201.md)。

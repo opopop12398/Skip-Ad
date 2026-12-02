@@ -180,20 +180,20 @@ class TestLegitimateVersions(BaseCase):
         self._assert_manifest_fields(out, rel, 88100, "8.0.9", apk)
 
     def test_v8_1_3_lifted_path(self):
-        """抬码路径（v8.2.3 → 89230，vs 89220 线上基线）——run 36 失败场景根治复验（逐版夹具换防）。"""
-        rel, apk = load_release("v8.2.3"), apk_path("adshield-v8.2.3.apk")
+        """抬码路径（v8.2.4 → 89240，vs 89230 线上基线）——run 36 失败场景根治复验（逐版夹具换防）。"""
+        rel, apk = load_release("v8.2.4"), apk_path("adshield-v8.2.4.apk")
         out = os.path.join(self.tmp, "out-813.json")
-        rc, log = self.run_gen(rel, apk, repo_manifest=make_repo_manifest(89220, "8.2.2"), out=out)
+        rc, log = self.run_gen(rel, apk, repo_manifest=make_repo_manifest(89230, "8.2.3"), out=out)
         self.assertEqual(rc, EXIT_OK, log)
         self.assertIn("显式抬码", log)
         self.assertIn("签名闸", log)
-        self._assert_manifest_fields(out, rel, 89230, "8.2.3", apk)
+        self._assert_manifest_fields(out, rel, 89240, "8.2.4", apk)
 
     def test_v8_1_3_idempotent_current_state(self):
-        """幂等（v8.2.3 当前线上态）：同码同内容 → exit 3 SKIP（dispatch 重跑即绿）。"""
-        rel, apk = load_release("v8.2.3"), apk_path("adshield-v8.2.3.apk")
+        """幂等（v8.2.4 当前线上态）：同码同内容 → exit 3 SKIP（dispatch 重跑即绿）。"""
+        rel, apk = load_release("v8.2.4"), apk_path("adshield-v8.2.4.apk")
         asset = [a for a in rel["assets"] if a["name"].endswith(".apk")][0]
-        same = make_repo_manifest(89230, "8.2.3",
+        same = make_repo_manifest(89240, "8.2.4",
                                   sha=asset["digest"].split(":", 1)[1],
                                   url=asset["browser_download_url"])
         rc, log = self.run_gen(rel, apk, repo_manifest=same)
