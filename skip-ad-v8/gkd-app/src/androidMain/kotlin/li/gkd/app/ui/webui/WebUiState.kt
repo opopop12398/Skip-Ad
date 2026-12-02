@@ -104,29 +104,41 @@ object WebUiState {
         return json
     }
 
-    /** v8.2.0：state 零阻塞读（stale-while-revalidate）——桥线程瞬时返回；
-     *  memo 过期时后台刷新（陈旧上界 ≈ 一个轮询周期），无 memo 才同步兑底
-     *  （首帧由 MainActivity 预热线提前暖机，正常首次调用即命中热缓存）。
-     *  原路径 runBlocking 冷重建（DB 查询）堵塞 JS 主线程 = 进卫士偶发
-     *  卡顿病灶之一，此处根除。
-     *  v8.2.3：冷路径兑底加 3s 上界（withTimeout）——预热竞态落败时（页面
-     *  比 warmup 先到）DB 争用不再无界占用桥线程；超时返回最小合法 state
-     *  （全 0 + 空日志），JS 全字段缺省兼容，下轮 5s 心跳自然重取。 */
-    fun stateFast(): String {
-        val m = stateMemo
-        if (m != null) {
-            if (System.currentTimeMillis() - m.first >= STATE_TTL) {
-                appScope.launch { runCatching { snapshotState() } }
-            }
-            return m.second
+    /** v8.2.8：minimal 占位态（kvGet("state") 冷路径瞬时返回值）。
+     *  minimal:true 标记——JS 侧识别后沿用上一次真实态渲染（首见则渲染
+     *  全 0 占位），真实态由 __stateCb 推送或下轮轮询补齐。 */
+    const val MINIMAL_STATE =
+        "{\"minimal\":true,\"popupShield\":true,\"learning\":true,\"hideRecents\":false," +
+            "\"stats\":{\"auto\":0,\"popup\":0,\"feed\":0,\"back\":0,\"feedback\":0,\"manual\":0,\"byApp\":{}}," +
+            "\"log\":[],\"statsBySub\":{}}"
+
+    /** v8.2.8：memo 命中读（陈旧可接受）——命中即返；过期顺带踢后台刷新。
+     *  无 memo 返回 null（调用方走 launchSnapshot 冷路径，绝不阻塞）。 */
+    fun stateMemoJson(): String? {
+        val m = stateMemo ?: return null
+        if (System.currentTimeMillis() - m.first >= STATE_TTL) {
+            appScope.launch { runCatching { snapshotState() } }
         }
-        return try {
-            kotlinx.coroutines.runBlocking {
-                kotlinx.coroutines.withTimeout(3000L) { snapshotState() }
+        return m.second
+    }
+
+    private val snapshotGate = Any()
+    @Volatile private var snapshotInFlight = false
+
+    /** v8.2.8：冷路径零阻塞补算——后台重算（在途去重），完成后回调 onReady
+     *  （桥侧经 __stateCb 推送 JS；下轮 5s 轮询也会自然命中 memo）。 */
+    fun launchSnapshot(onReady: (String) -> Unit) {
+        synchronized(snapshotGate) {
+            if (snapshotInFlight) return
+            snapshotInFlight = true
+        }
+        appScope.launch {
+            try {
+                runCatching { snapshotState() }
+                onReady(stateMemo?.second ?: MINIMAL_STATE)
+            } finally {
+                synchronized(snapshotGate) { snapshotInFlight = false }
             }
-        } catch (_: Throwable) {
-            "{\"popupShield\":true,\"learning\":true,\"hideRecents\":false,\"stats\":{\"auto\":0,\"popup\":0," +
-                "\"feed\":0,\"back\":0,\"feedback\":0,\"manual\":0,\"byApp\":{}},\"log\":[],\"statsBySub\":{}}"
         }
     }
 

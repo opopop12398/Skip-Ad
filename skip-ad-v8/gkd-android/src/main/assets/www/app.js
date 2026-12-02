@@ -212,7 +212,52 @@ $$(".tabbtn").forEach(b => b.addEventListener("click", () => {
 }));
 
 /* ══════════ 首页：守护状态 ══════════ */
-function getRealState() { return store.get("state", null) || {}; }
+/* ═══ v8.2.8 三层同步（「点了不变/要切页才变/经常卡死」根治）═══
+ * 病理：hero 按钮只能靠 5s 轮询拉取——点击后的 150ms 回读若被桥线程瞬时不畅
+ * 拖住（或撞上 minimal 兑底），hero 就停在旧态，直到切页/重进才由下一次轮询
+ * 纠正；重度时整个 JS 线程被同步桥调用拖死 = 「卫士卡死」（根因已在原生侧
+ * 根治：state 冷路径 runBlocking、a11yEnabled 无界 binder 全部移下桥线程）。
+ * 对策三层：①乐观渲染（点击瞬间先行呈现目标态，零等待）；②原生推送
+ * （__srvStateCb：running/masterOn 任一变化即时到达重渲染）；③拉取兑底
+ * （轮询/点击后回读，桥侧已全部非阻塞）。 */
+let heroLast = { running: false, enabled: false, masterOn: true };
+let lastRealState = null; // 最近一次非 minimal 真实 state（minimal 占位时沿用）
+
+function getRealState() {
+  const raw = store.get("state", null);
+  if (raw && raw.minimal) return lastRealState || {}; // 占位态：沿用上次真实态，不当归零
+  if (raw) lastRealState = raw;
+  return lastRealState || {};
+}
+
+/* v8.2.8 原生服务状态推送（Kotlin WebUiSrvState：isRunning × enableAutomator
+ * 任一变化 150ms 防抖合流后到达）——hero 即时纠偏，不再依赖轮询时序。 */
+window.__srvStateCb = (s) => {
+  try {
+    const running = !!s.running;
+    const masterOn = !!s.masterOn;
+    const home = $("#page-home");
+    if (home && home.classList.contains("active")) {
+      renderHero(running, heroLast.enabled, masterOn);
+      refreshBattery(running);
+    } else {
+      heroLast = { running: running, enabled: heroLast.enabled, masterOn: masterOn };
+    }
+  } catch (e) {}
+};
+
+/* v8.2.8 state 全量推送（Kotlin kvGet 冷路径后台补算完成时到达）——
+ * stats/开关/日志即时补齐，不再等下轮轮询。 */
+window.__stateCb = (raw) => {
+  try {
+    const d = (typeof raw === "string") ? JSON.parse(raw) : raw;
+    if (d && !d.minimal) {
+      lastRealState = d;
+      const home = $("#page-home");
+      if (home && home.classList.contains("active")) applyHomeState(d);
+    }
+  } catch (e) {}
+};
 
 /* ═══ v4.5.0 开关专用通道（状态竞态根治）═══
  * 「开启弹窗广告屏蔽之后又被 App 自动关闭」根因：UI 直接写 state 只落
@@ -237,18 +282,7 @@ function setRealState(st) { store.set("state", st); }
 
 function refreshHome() {
   const st = getRealState();
-  const s = st.stats || {};
-  $("#st-auto").textContent = s.auto || 0;
-  $("#st-popup").textContent = s.popup || 0;
-  $("#st-manual").textContent = s.byApp ? Object.keys(s.byApp).length : 0;
-
-  let popupOn = st.popupShield === true;
-  $("#toggle-popup").checked = popupOn;
-  $("#toggle-learning").checked = st.learning !== false;
-  /* v8.2.7 后台隐藏：与真实设置同步（state 快照来自 SettingsRepository——
-   * 唯一数据源，H5 永不自行缓存防回弹）。 */
-  const hrEl = $("#toggle-hide-recent");
-  if (hrEl) hrEl.checked = st.hideRecents === true;
+  applyHomeState(st);
 
   let running = false;
   let enabledInSettings = false;
@@ -262,7 +296,22 @@ function refreshHome() {
   refreshBattery(running);
 }
 
+/* v8.2.8：首页 state 应用收口（轮询路径与 __stateCb 推送路径共用） */
+function applyHomeState(st) {
+  const s = st.stats || {};
+  $("#st-auto").textContent = s.auto || 0;
+  $("#st-popup").textContent = s.popup || 0;
+  $("#st-manual").textContent = s.byApp ? Object.keys(s.byApp).length : 0;
+  $("#toggle-popup").checked = st.popupShield === true;
+  $("#toggle-learning").checked = st.learning !== false;
+  /* v8.2.7 后台隐藏：与真实设置同步（state 快照来自 SettingsRepository——
+   * 唯一数据源，H5 永不自行缓存防回弹）。 */
+  const hrEl = $("#toggle-hide-recent");
+  if (hrEl) hrEl.checked = st.hideRecents === true;
+}
+
 function renderHero(running, enabledInSettings, masterOn) {
+  heroLast = { running: running, enabled: enabledInSettings, masterOn: masterOn };
   const card = $("#hero-card");
   const mascot = $("#hero-mascot");
   const title = $("#hero-title");
@@ -283,7 +332,7 @@ function renderHero(running, enabledInSettings, masterOn) {
     title.textContent = "已暂停";
     sub.textContent = "暂停期间不执行点击";
     resume.style.display = "";
-    tip.textContent = "通知栏也可一键恢复；系统开关一直开着，无需重投权限";
+    tip.textContent = "系统开关一直开着，恢复无需重投权限、不看 10 秒警告";
   } else if (running) {
     card.classList.add("on");
     card.classList.remove("paused");
@@ -310,15 +359,20 @@ function renderHero(running, enabledInSettings, masterOn) {
 }
 
 /* v4.1.0 App 内主开关：暂停/恢复均不碰系统设置（免 10 秒警告）
- * v4.4.0：恢复后核实服务真活着（防「暂停期间服务被杀」→ 假恢复） */
+ * v4.4.0：恢复后核实服务真活着（防「暂停期间服务被杀」→ 假恢复）
+ * v8.2.8 乐观渲染：点击瞬间 hero 即呈目标态（按钮/标题/文案同步到位），
+ * 原生 setMasterOn + __srvStateCb 推送 + 回读三层纠偏——「点了没反应/
+ * 要切页才变」根治（用户实锤长期未解的病灶）。 */
 $("#btn-pause").addEventListener("click", () => {
   if (!HAS_BRIDGE) return;
+  renderHero(heroLast.running, heroLast.enabled, false); // 乐观：立即呈已暂停
   try { AndroidApp.setMasterOn(false); toast("已暂停 · 恢复时一键即回"); } catch (e) {}
   setTimeout(refreshHome, 150);
 });
 
 $("#btn-resume").addEventListener("click", () => {
   if (!HAS_BRIDGE) return;
+  renderHero(heroLast.running, heroLast.enabled, true); // 乐观：立即呈守护中
   try { AndroidApp.setMasterOn(true); } catch (e) {}
   setTimeout(() => {
     // v4.4.0：恢复后核实服务真在运行（暂停期间被系统杀掉 = 假恢复）
@@ -1131,7 +1185,7 @@ function beginChannel() {
    * digest/size（GitHub API HTTPS 元数据）随任务交给原生侧——安装前
    * 原生引擎流式比对 SHA-256；镜像通道投毒/共享盘换包在下载完成时被拦。 */
   const urls = (dl.channels || []).filter(u => /^https:/.test(u));
-  if (!urls.length) { toast("没有可用下载通道"); return; }
+  if (!urls.length) { toast("没有可用下载通道"); updDlActive = false; return; }
   try {
     const r = JSON.parse(AndroidApp.startUpdateDownload(JSON.stringify(urls), dl.digest, dl.size));
     if (r.ok) {
@@ -1151,9 +1205,11 @@ function beginChannel() {
       dl.lastBytes = -1;
       startProgressPoll();
     } else {
+      updDlActive = false;
       toast(r.error || "启动下载失败");
     }
   } catch (e) {
+    updDlActive = false;
     toast("启动下载失败");
   }
 }
@@ -1173,6 +1229,9 @@ function switchChannel(reason) {
 function startPageDownload(d) {
   if (!d.apkUrl) { toast("该版本没有 APK 附件"); return; }
   if (!HAS_BRIDGE) { window.open(d.apkUrl, "_blank"); return; }
+  /* v8.2.8：下载进行中标记——横幅/开屏提示一律让路（用户实锤「检测下载
+   * 过程中又出现，打断下载」）；完成/失败时复位。 */
+  updDlActive = true;
   /* v8.2.1：镜像链去重去官方重复——桥侧 apkMirrors 已按「镜像在前、
    * 官方殿后」拼好完整链（v8.2.1 前官方链首位+末位双占位，黑洞链
    * 吃满两个连接超时窗）。JS 侧不再 concat 追加 apkUrl（重复项原生
@@ -1218,12 +1277,14 @@ function startProgressPoll() {
         txt.textContent = "正在校验文件（大小 + SHA-256）…";
       } else if (d.done || d.state === "done") {
         clearInterval(ubTimer); ubTimer = null;
+        updDlActive = false; // v8.2.8：下载完成——弹窗闸解除
         bar.style.width = "100%";
         txt.textContent = "下载完成（已验 SHA-256），点击安装即覆盖升级";
         const btn = $("#page-dl-btn");
         if (btn) { btn.textContent = "立即安装"; btn.disabled = false; btn.dataset.phase = "install"; }
       } else if (d.state === "failed") {
         clearInterval(ubTimer); ubTimer = null;
+        updDlActive = false; // v8.2.8：下载失败——弹窗闸解除
         txt.textContent = "下载失败：" + (d.err || "未知原因") + "\n已保留断点，点「重新下载」从断点继续（不从头来）";
         txt.style.whiteSpace = "pre-line";
         const btn = $("#page-dl-btn");
@@ -1860,17 +1921,53 @@ function toast(msg) {
  *  · 零重复打扰：只在「确有新版本」时出现；与开屏提示弹窗互斥（横幅
  *    在场时本次进入不再弹开屏提示——v7.0.0 双提示教训不重演）；手动
  *    「检查更新」路径完全不变；
- *  · 一键直达：立即更新 → 直接走页内下载链（多镜像自动切换 + SHA-256
- *    校验）；查看详情 → 跳版本页就地渲染功能描述。
- *  · 动作即收起（v8.2.6 用户实锤「点击下载和查看弹窗都还在」）：三按钮
- *    任一点击 → 先收起横幅再执行动作（Material Design Banner 规范——
- *    执行横幅推荐任务或关闭横幅后横幅消失，VS Code 更新通知同款交互）；
- *    acted 版本钉同步根治迟到检查重弹竞态（详见 silentUpdateCheck）。 */
+ *  · v8.2.8（用户指令）：横幅只留「查看详情」——立即下载按钮移除，
+ *    下载统一从版本页发起（路径唯一化，不再双入口）；
+ *  · v8.2.8 自动弹出四闸（用户实锤「检测下载过程中又出现，打断下载」）：
+ *    下载/检测中 × 版本页前台 × 会话处置钉 × 安装级处置钉——任何一闸
+ *    命中即不自动弹；用户手动检查更新永远不受限。
+ *  · 动作即收起（v8.2.6）：按钮点击 → 先收起再执行动作；acted 钉同步
+ *    根治迟到检查重弹竞态（v8.2.8 起钉同时持久化，看门狗 reload/重进
+ *    也不重弹同版本）。 */
 let entryUpdateChecked = false;
 let updBannerActive = false;
 let updBannerVer = "";
-let updBannerActedVer = ""; // v8.2.6：用户已处置版本钉（三按钮任一——同版本迟到检查绝不重弹）
+let updBannerActedVer = ""; // v8.2.6：用户已处置版本钉（本会话——同版本迟到检查绝不重弹）
 let updRetryCount = 0;
+let updDlActive = false; // v8.2.8：下载/检测进行中——自动弹窗与开屏提示一律让路
+
+/* v8.2.8：当前底栏页名（tabbtn.active 的 data-page） */
+function activePage() {
+  const b = $(".tabbtn.active");
+  return b ? b.dataset.page : "home";
+}
+
+/* v8.2.8 自动弹出四闸闸门（仅约束「自动」弹出一一静默检查/缓存直弹；
+ * 手动检查更新、版本页按钮不受任何限制）：
+ * ① updBannerActive 在场 → 不重复弹；
+ * ② updDlActive 下载/检测中 → 绝不打断（用户实锤场景）；
+ * ③ 版本页前台 → 用户已在处理更新，横幅无事可做；
+ * ④ 会话钉 updBannerActedVer / 安装钉 kv[updActedVer] —— 本会话或本
+ *    安装生命周期内已对同版本动过手（查看详情/关闭）→ 不两扰；
+ *    仅发现严格更新版本（cmpVer < 0）才重新提示。 */
+function updAutoAllowed(latest) {
+  if (updBannerActive) return false;
+  if (updDlActive) return false;
+  if (activePage() === "version") return false;
+  if (latest) {
+    if (cmpVer(updBannerActedVer, latest) >= 0) return false;
+    const pinned = String(store.get("updActedVer", "") || "");
+    if (pinned && cmpVer(pinned, latest) >= 0) return false;
+  }
+  return true;
+}
+
+/* v8.2.8：处置钉持久化（查看详情/关闭横幅时调用）——看门狗 reload、
+ * 退出重进后同版本不再自动弹（手动检查更新不受影响）。 */
+function updPinActed(latest) {
+  updBannerActedVer = latest;
+  try { store.set("updActedVer", latest); } catch (e) {}
+}
 
 /* v8.2.4 缓存优先秒弹（用户实锤「进 app 不弹或得好大一会才弹」）：
  * 旧版唯一路径 = 静默检查（1.4s 延迟 + 16 通道串行探测）→ 弱网下横幅
@@ -1927,7 +2024,7 @@ async function silentUpdateCheck() {
     if (updBannerActive && cmpVer(updBannerVer, latest) < 0) {
       dismissUpdateBanner(true);
       setTimeout(() => showUpdateBanner(d, latest), 500);
-    } else if (!updBannerActive && cmpVer(updBannerActedVer, latest) < 0) {
+    } else if (updAutoAllowed(latest)) {
       showUpdateBanner(d, latest);
     }
   } catch (e) { updRetryKick(); }
@@ -1962,8 +2059,7 @@ function showUpdateBanner(d, latest) {
       ? '<div class="ub-notes">' + heads.map(h => esc(h)).join('<br>') + '</div>'
       : '<div class="ub-notes">优化与修复已就绪，覆盖安装即升级</div>')
     + '<div class="ub-actions">'
-    + '<button class="ub-btn ub-btn-main" id="ub-go">立即更新</button>'
-    + '<button class="ub-btn ub-btn-ghost" id="ub-detail">查看详情</button>'
+    + '<button class="ub-btn ub-btn-main" id="ub-detail">查看详情</button>'
     + '</div></div>'
     + '<button class="ub-close" id="ub-close" aria-label="关闭更新提示">✕</button>'
     + '<div class="ub-shine"></div>';
@@ -1997,31 +2093,20 @@ function showUpdateBanner(d, latest) {
     });
     setTimeout(handBack, 460); // v8.2.7：随入场提速 640→460ms（≥ .26s 过渡全程即兑底）
   });
-  /* v8.2.6 动作即收起（用户实锤「点击下载和查看弹窗都还在」双根因修复）：
-   * ①三按钮任一 → 先钉 updBannerActedVer 再收起（堵死同版本迟到检查
-   *   重弹竞态——弱网下 silentUpdateCheck 在途时用户已点击，返回即重弹
-   *   = 旧版「弹窗还在」）；
-   * ②收起先于跳转/下载执行（防御序——后续任何 DOM 操作异常都吞不掉
-   *   收起调用；旧版「查看详情」收起在链尾，链中异常即漏收起）；
-   * ③「立即更新」= 收起 + 页内下载链直达 + 跳版本页看进度（keepQuiet
-   *   ——toast 已说明，不叠加「稍后可在版本页检查」）。
-   * 根因甲：v8.2.0 引入横幅时「立即更新」链就漏写收起——点击后横幅
-   * 继续挂在顶部；根因乙：迟到检查重弹（见 silentUpdateCheck acted 钉）。 */
+  /* v8.2.6 动作即收起 + v8.2.8 钉持久化：
+   * ①任一按钮 → 先钉 updBannerActedVer（会话）+ kv[updActedVer]（安装级，
+   *   看门狗 reload/退出重进后同版本不再自动弹）再收起；
+   * ②收起先于跳转/渲染执行（防御序——链中异常吞不掉收起调用）；
+   * ③ v8.2.8（用户指令）：立即下载按钮已移除——下载统一从版本页
+   *   「查看详情 → 下载」发起，路径唯一化；查看详情跳版本页就地渲染
+   *   功能描述 + 备好下载按钮。 */
   $("#ub-close").addEventListener("click", (ev) => {
     ev.stopPropagation();
-    updBannerActedVer = latest;
+    updPinActed(latest);
     dismissUpdateBanner();
   });
-  $("#ub-go").addEventListener("click", () => {
-    updBannerActedVer = latest;
-    dismissUpdateBanner(true);
-    latestRelease = d;
-    startPageDownload(d);
-    gotoPage("version");
-    toast("已开始下载 v" + latest + "（多镜像自动切换，完成后一键安装）");
-  });
   $("#ub-detail").addEventListener("click", () => {
-    updBannerActedVer = latest;
+    updPinActed(latest);
     dismissUpdateBanner(true);
     latestRelease = d;
     gotoPage("version");
@@ -2087,10 +2172,27 @@ function dismissUpdateBanner(keepQuiet) {
   // v7.15.0：切回 App（进入）时也重新评估开屏提示弹窗（12h 窗/版本钉——v7.15.4 由 24h 收紧）
   // v8.2.0：开屏提示与新版本横幅互斥（横幅在场时本次不弹开屏提示——双提示教训）
   /* v8.2.4 零层：缓存的新版本直弹（0ms——进 app 横幅即刻在场，不等网络）。
-   * 数据来源 = 上次会话桥侧 validated 过的清单，下载仍过 SHA-256 完整性闸。 */
+   * 数据来源 = 上次会话桥侧 validated 过的清单，下载仍过 SHA-256 完整性闸。
+   * v8.2.8：过四闸闸门（updAutoAllowed）——本安装已处置过同版本（查看
+   * 详情/关闭的持久化钉）、下载进行中、版本页前台时不再自动弹。 */
   try {
     const cached = updCacheRead();
-    if (cached) showUpdateBanner(cached.d, cached.latest);
+    if (cached && updAutoAllowed(cached.latest)) showUpdateBanner(cached.d, cached.latest);
+  } catch (e) {}
+  /* v8.2.8：在途下载接续（看门狗 reload/退出重进后）——原生引擎仍在
+   * 下载时恢复进度轮询 + updDlActive 标记（横幅/开屏提示让路，不打断）。 */
+  try {
+    if (HAS_BRIDGE && AndroidApp.updateProgress) {
+      const p = JSON.parse(AndroidApp.updateProgress());
+      if (p && (p.state === "connecting" || p.state === "running" || p.state === "verifying")) {
+        updDlActive = true;
+        const wrap = $("#page-progress-wrap");
+        if (wrap) wrap.style.display = "";
+        const dbtn = $("#page-dl-btn");
+        if (dbtn && dbtn.dataset.phase !== "install") { dbtn.textContent = "下载中…"; dbtn.disabled = true; }
+        startProgressPoll();
+      }
+    }
   } catch (e) {}
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
@@ -2103,7 +2205,9 @@ function dismissUpdateBanner(keepQuiet) {
       if (!entryUpdateChecked && updRetryCount > 0) {
         setTimeout(silentUpdateCheck, 2000);
       }
-      if (tipDue() && !updBannerActive) showSplashTip();
+      /* v8.2.8：开屏提示三闸——下载中/版本页前台不弹（不打断用户正在
+       * 进行的更新操作），横幅在场不弹（互斥不变）。 */
+      if (tipDue() && !updBannerActive && !updDlActive && activePage() !== "version") showSplashTip();
     }
   });
   // 通知权限（Android 13+，保活提醒需要）
@@ -2134,7 +2238,8 @@ function dismissUpdateBanner(keepQuiet) {
   // v8.2.0：新版本横幅优先（更紧急）——横幅在场时本次进入不再弹开屏提示
   // v8.2.7：1600ms→800ms（提速——零层横幅在 0ms 已就位，互斥判定不再需要
   // 长等待；首屏重活均已让出，800ms 弹出体感「进 app 即弹」）
-  setTimeout(() => { if (tipDue() && !updBannerActive) showSplashTip(); }, 800);
+  // v8.2.8：下载中不弹（在途接续场景——reload 后首页不再叠加开屏提示）
+  setTimeout(() => { if (tipDue() && !updBannerActive && !updDlActive) showSplashTip(); }, 800);
   // v7.0.0：初始化完成哨兵（index.html 内联保险丝在 5s 后检查——
   // app.js 早期崩溃时不再「检查中/加载中」永久占位，给出可操作指引）
   // v8.2.0：哨兵已提前至首屏渲染后（重活延后不拖哨兵）；Kotlin 侧启动看门狗

@@ -86,6 +86,47 @@ class WebUiBridge(activity: MainActivity) {
     /** v8.2.0：kvSet 键形状闸（合法键全集：state / tip* 系列 / kaOemAck） */
     private val KEY_SHAPE = Regex("^[A-Za-z0-9_-]+$")
 
+    /* ═══ v8.2.8 桥线程系统查询缓存（冻结根因之二根治）═══
+     * @JavascriptInterface 方法跑在 WebView 唯一的 JavaBridge 线程——
+     * SettingsProvider/PowerManager/NotificationManager 的 binder 调用
+     * 在服务重绑/系统重载期可无界阻塞，一律改为「TTL 缓存直返 + 后台
+     * 刷新」：命中直返；过期返陈旧值并后台重读（在途去重）；冷值由
+     * [BridgeBoolCache.cold] 兑底。
+     * 声明位置铁律：必须在 init 块之前——Kotlin 属性初始化按声明序执行，
+     * init 里的预热协程若读到未初始化字段即 NPE。 */
+    private val a11yEnabledCache =
+        BridgeBoolCache(ttlMs = 2000L, cold = { A11yService.isRunning.value }) {
+            val set = app.getSecureA11yServices()
+            set.contains(A11yService.standardComponent) ||
+                set.contains(A11yService.privilegedComponent)
+        }
+
+    private val batteryCache =
+        BridgeBoolCache(ttlMs = 3000L, cold = { true }) {
+            app.powerManager.isIgnoringBatteryOptimizations(app.packageName)
+        }
+
+    private val notifPermCache =
+        BridgeBoolCache(ttlMs = 3000L, cold = { true }) {
+            val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.areNotificationsEnabled()
+        }
+
+    init {
+        /* v8.2.8：推送出口注册（最新实例接管；Activity 重建后旧 sink 经
+         * WeakReference 自然失效）+ 服务状态 watcher 启动（幂等，全局一次）。
+         * hero 按钮从「纯轮询拉取」升级为「推送+拉取+乐观渲染」三层同步。 */
+        WebUiPush.sink = { js -> pushRawJs(js) }
+        WebUiSrvState.start()
+        /* 系统查询缓存预热（a11y 登记/电池白名单/通知权限——后台线程填充，
+         * 桥同步读冷启动即命中热缓存，永不落到冷值兜底）。 */
+        appScope.launch(Dispatchers.IO) {
+            a11yEnabledCache.warm()
+            batteryCache.warm()
+            notifPermCache.warm()
+        }
+    }
+
     // ───────── WebView 回调工具 ─────────
 
     private fun netCb(cb: String, json: String) {
@@ -157,12 +198,22 @@ class WebUiBridge(activity: MainActivity) {
     @JavascriptInterface
     fun kvGet(key: String?): String? {
         if (key == "state") {
-            // 7.15.14 语义：state = 服务内存快照（stats/log/开关）；
-            // v8.0.5 数据源 = GKD RuleTriggerStats + ActionLog + Settings 实时聚合
-            // v8.2.0：零阻塞读（stale-while-revalidate）——原 runBlocking 冷重建
-            // （DB 查询，被引擎写入争用时秒级阻塞）堵塞 JS 主线程 = 进卫士偶发
-            // 卡顿病灶之一，此处根除（详见 WebUiState.stateFast）。
-            return WebUiState.stateFast()
+            /* v8.2.8 冻结根治（CLAUDE.md §十五铁律：同步桥方法严禁无界阻塞）：
+             * 旧路径：memo 缺失（启动预热竞态 / AppInfoRepository 快照每次
+             * 进卫士必失效一次）→ runBlocking + DB 查询跑在 JavaBridge
+             * 线程 → 引擎日志写入争用时阻塞数秒，且 withTimeout 取消不了
+             * 「已阻塞的同步 DB 调用」（取消仅在挂起点生效，IO 线程继续跑
+             * 孤儿查询持续吃 DB 锁）→ 5s 轮询反复触发 = 冻死螺旋——用户
+             * 实锤「点暂停防护后整个界面动也不能动」8.2.0~8.2.7 四轮未根
+             * 除的真根因。
+             * 现三段式：① memo 命中（陈旧可接受）直返；② 缺失 → 瞬时返
+             * MINIMAL_STATE（带 minimal 标记，JS 沿用上次真实态）+ 后台
+             * 补算，完成后经 __stateCb 推送；③ 下轮 5s 轮询自然命中 memo。 */
+            WebUiState.stateMemoJson()?.let { return it }
+            WebUiState.launchSnapshot { json ->
+                pushRawJs("window.__stateCb && window.__stateCb(${WebUiState.jsonStr(json)})")
+            }
+            return WebUiState.MINIMAL_STATE
         }
         return kvPrefs().getString(key, null)
     }
@@ -234,13 +285,9 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    /** 系统设置中无障碍是否仍登记本服务（精确解析，非 contains） */
+    /** 系统设置中无障碍是否仍登记本服务（精确解析，非 contains；TTL 缓存直返，声明见类头） */
     @JavascriptInterface
-    fun a11yEnabledInSettings(): Boolean {
-        val set = app.getSecureA11yServices()
-        return set.contains(A11yService.standardComponent) ||
-            set.contains(A11yService.privilegedComponent)
-    }
+    fun a11yEnabledInSettings(): Boolean = a11yEnabledCache.get()
 
     /** 直达无障碍设置开关页；{ok} / {ok,reason:still_registered}（7.15.14 契约） */
     @JavascriptInterface
@@ -453,11 +500,10 @@ class WebUiBridge(activity: MainActivity) {
         return if (ok) "{\"ok\":true}" else "{\"ok\":false}"
     }
 
-    // ───────── 电池白名单 / 通知 ─────────
+    // ───────── 电池白名单 / 通知（TTL 缓存化——声明已前移 init 之前，见类头）─────────
 
     @JavascriptInterface
-    fun isBatteryWhitelisted(): Boolean =
-        app.powerManager.isIgnoringBatteryOptimizations(app.packageName)
+    fun isBatteryWhitelisted(): Boolean = batteryCache.get()
 
     @JavascriptInterface
     fun requestBatteryWhitelist(): String {
@@ -479,10 +525,7 @@ class WebUiBridge(activity: MainActivity) {
     }
 
     @JavascriptInterface
-    fun notifPermGranted(): Boolean {
-        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        return nm.areNotificationsEnabled()
-    }
+    fun notifPermGranted(): Boolean = notifPermCache.get()
 
     @JavascriptInterface
     fun openNotifSettings() {
@@ -941,6 +984,56 @@ private object UpdateDownload {
             append(",\"switching\":").append(WebUiState.jsonStr(switching))
             append(",\"err\":").append(WebUiState.jsonStr(err))
             append("}")
+        }
+    }
+}
+
+/**
+ * v8.2.8 桥线程系统查询 TTL 缓存（CLAUDE.md §十五铁律的通用落地件）。
+ * ─────────────────────────────────────────────
+ * 背景：`@JavascriptInterface` 方法运行在 WebView 唯一的 JavaBridge 线程，
+ * 任何 binder/系统服务同步调用（SettingsProvider/PowerManager/
+ * NotificationManager）在服务重绑、系统重载或低端机高负载时可无界阻塞
+ * ——JS 线程同步等待 = 整页冻死（「点暂停防护后动也不能动」根因之二）。
+ *
+ * 语义：命中 TTL 直返；过期/缺失返回陈旧值（从未计算则回 [cold] 兜底值）
+ * 并后台重读（在途去重，读失败保留旧值下轮再试）。调用方轮询天然形成
+ * 「stale-while-revalidate」节奏；需要即时性的场景配合原生推送
+ * （__srvStateCb）使用。
+ */
+private class BridgeBoolCache(
+    private val ttlMs: Long,
+    private val cold: () -> Boolean,
+    private val read: () -> Boolean,
+) {
+    @Volatile private var memo: Pair<Long, Boolean>? = null
+    @Volatile private var refreshing = false
+
+    fun get(): Boolean {
+        val m = memo
+        if (m != null && System.currentTimeMillis() - m.first < ttlMs) return m.second
+        kick()
+        return m?.second ?: cold()
+    }
+
+    fun warm() {
+        kick()
+    }
+
+    private fun kick() {
+        synchronized(this) {
+            if (refreshing) return
+            refreshing = true
+        }
+        appScope.launch(Dispatchers.IO) {
+            try {
+                val v = read()
+                memo = System.currentTimeMillis() to v
+            } catch (_: Throwable) {
+                // 读取失败保留旧 memo（下轮再试）；从未有过值则继续用 cold 兜底
+            } finally {
+                synchronized(this) { refreshing = false }
+            }
         }
     }
 }
