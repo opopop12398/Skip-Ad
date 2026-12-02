@@ -1,5 +1,20 @@
 # 变更记录
 
+## v8.2.5 · 2026-12-02 · 弱网检测链加固版（versionCode 89250）
+
+> 用户指令续治（v8.2.4 后遗留缺口）：「更新下载方面还是慢，老是在检测通道」——v8.2.4 相内并行后仍存一缺口：Ktor HttpTimeout 的 TimeoutCancellationException 属 CancellationException 家族，旧 catch 直接重抛导致单个挂死域名（连得上但 6s 不出块——jsDelivr 被污染域名的真实弱网形态）把整个 probePhase 炸掉，健康源结论被吞，用户侧表现为「检查更新失败」。详细证据见 [release-evidence-v825.md](release-evidence-v825.md)。
+
+### 更新内容
+
+- **通道级超时不炸相（核心修复）**：`probePhase` 的 async 边界区分两类取消——①作用域级（调用方放弃 / 兄弟发现更新取消本通道，`currentCoroutineContext().isActive == false`）如实重抛；②通道级超时（Ktor requestTimeout 内部即 withTimeout，协程仍活着）降级为本通道失败记录。效果：弱网下单个挂死检测域名只记自身失败，健康源的「暂无更新 / 发现更新」结论照常秒出——更新检查在弱网下不再误报失败。
+- **构建环境加固**：gradle-wrapper 分发 URL 切腾讯镜像（CLAUDE.md §八 既定环境——沙箱内 services.gradle.org 不可达；不影响 APK 产物字节）。
+
+### 构建与测试
+
+- jvmTest：network 71/71（新增 `channelLevelTimeoutDoesNotKillPhase`——withTimeout 复刻 Ktor 超时语义：挂死通道 + 健康源并探，断言挂死通道落失败记录且健康源「暂无更新」结论不受阻）；`test_update_manifest` 52/52（v8.2.5 夹具换防）· `check-version-record` 三方 v8.2.5/89250 ✓ · `secret-scan` 零泄漏 ✓ · §5.3 预检幂等一致 ✓ · §5.1 验签 `05ada6e3…` == 历史正式签名 ✓ · versionName 8.2.5 无 git 后缀 ✓
+- Issue 治理：issue-gardener 本轮实跑归并至收敛（open 引擎日志 790→529，全部设备组单条 open）；12h 窗口 229 条中 v8.1.2~v8.1.4 存量占 81%（8h 节奏新建）——升级引导为根治路径，v8.2.4/v8.2.5 更新链加速正是引导引擎
+- dist 纪律：移除 8.2.1（测试基线外最旧），新增 8.2.5（测试基线 4 版 + 近 4 版 = 8 个）
+
 ## v8.2.4 · 2026-12-02 · 页内安装弹窗根治与更新秒达版（versionCode 89240）
 
 > 12h 日志/反馈扫描三实锤 + 用户两项指令：①反馈 #1227「无法弹出安装 8.2.3」（HONOR Android 10）；②反馈 #1126「一键恢复点了没反应、一直在恢复中」（vivo Android 16）；③用户指令「更新下载还是慢，老是在检测通道，直接定义一个稳定速度快的通道」；④用户指令「版本通知进 app 不弹或得好大一会才弹——老是重复产生，永久记住不要再犯」。详细证据见 [release-evidence-v824.md](release-evidence-v824.md)。

@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
-  "versionName": "8.2.4",
-  "versionCode": 89240,
-  "releaseTag": "v8.2.4",
-  "releaseName": "开屏卫士 v8.2.4 · 页内安装弹窗根治与更新秒达",
-  "releaseNotes": "# 开屏卫士 v8.2.4 · 页内安装弹窗根治与更新秒达\n\n## 更新内容\n\n- 页内安装弹窗根治（安装权限找回，v8 起丢失）\n- 新版本通知进 app 秒弹（缓存直显 + 失败自动重试）\n- 更新检查全链并行，不再久等检测通道\n- 下载锁定快速通道（ghfast 主线，失败自动切换）\n- 一键恢复永不卡死（超时自动放行重试）\n\n## 兼容性\n\n- v7.x / v8.0.x / v8.1.x / v8.2.x 直接覆盖升级；签名证书不变\n\n## 版本信息\n\nversionCode: 89240\n\n详版记录见仓库 docs/release-evidence-v824.md",
-  "publishedAt": "2026-12-02T03:05:00Z",
-  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.4/adshield-v8.2.4.apk",
-  "apkFileName": "adshield-v8.2.4.apk",
-  "apkSha256": "7f938bcc6cee26a73c956e0bc5a61b7e8d69888263236c56f55486fe29edc9cc",
-  "apkSize": 3610847,
+  "versionName": "8.2.5",
+  "versionCode": 89250,
+  "releaseTag": "v8.2.5",
+  "releaseName": "开屏卫士 v8.2.5 · 弱网检测链加固",
+  "releaseNotes": "# 开屏卫士 v8.2.5 · 弱网检测链加固\n\n## 更新内容\n\n- 挂死检测域名只记自身失败，不再拖垮整链\n- 弱网下检查更新结论不再误报失败\n- 健康源结论照常秒出（暂无更新/发现更新）\n- 下载主线保持 ghfast 固定快道不变\n\n## 兼容性\n\n- v7.x / v8.0.x / v8.1.x / v8.2.x 直接覆盖升级；签名证书不变\n\n## 版本信息\n\nversionCode: 89250\n\n详版记录见仓库 docs/release-evidence-v825.md",
+  "publishedAt": "2026-12-02T04:10:00Z",
+  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.5/adshield-v8.2.5.apk",
+  "apkFileName": "adshield-v8.2.5.apk",
+  "apkSha256": "abde8a5cc5c8d98f1d31856dac6b581ec491225bb520b4497f3f803970d3fe91",
+  "apkSize": 3610899,
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-02T03:05:00Z",
+  "manifestUpdatedAt": "2026-12-02T04:10:00Z",
   "apkMirrors": [
-    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.4/adshield-v8.2.4.apk",
-    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.4/adshield-v8.2.4.apk",
-    "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.4/android-app/dist/adshield-v8.2.4.apk",
-    "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.4/android-app/dist/adshield-v8.2.4.apk"
+    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.5/adshield-v8.2.5.apk",
+    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.5/adshield-v8.2.5.apk",
+    "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.5/android-app/dist/adshield-v8.2.5.apk",
+    "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.5/android-app/dist/adshield-v8.2.5.apk"
   ]
 }
