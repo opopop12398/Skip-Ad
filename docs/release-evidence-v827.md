@@ -41,7 +41,7 @@ fix 提交 ffad4a4 → release 提交 7224391（本地 tag v8.2.7@release 提交
 
 | 通道 | 结果 | 证据 |
 |---|---|---|
-| GitHub Release 资产 | ✓ | ghfast 镜像逐字节 SHA 一致（同源代理）+ update-manifest 工作流 digest 闸 success（沙箱直连 github.com 下载被环境阻断，非服务端问题） |
+| GitHub Release 资产 | ✓ | releases/latest API 资产 digest（GitHub 服务端计算）`sha256:f6c48c9c…` == 本地 APK 哈希逐字节一致 + ghfast 镜像同源复核 + update-manifest 工作流 success（沙箱直连 github.com 下载被环境阻断，非服务端问题） |
 | ghfast.top 镜像 | ✓ | SHA-256 `f6c48c9c…` 逐字节一致 |
 | gh-proxy.com 镜像 | ✓ | SHA-256 `f6c48c9c…` 逐字节一致 |
 | gcore.jsdelivr.net @v8.2.7 APK | ✗ 永久死亡 | `Package size exceeded the configured limit of 50 MB`——仓库 git pack 91.43MiB（GitHub API 实测）越 jsDelivr /gh/ 包体上限；git 历史只增不减（不 force push 铁律）→ 不可恢复 |
@@ -53,3 +53,9 @@ fix 提交 ffad4a4 → release 提交 7224391（本地 tag v8.2.7@release 提交
 - **@tag/@main 清单链不受影响**：jsDelivr 小文本文件照常服务（@v8.2.7/update/latest.json 实测 200 + 新鲜 8.2.7 内容；@v8.2.6 及更早 tag APK 沿旧缓存照常可下）——客户端更新检查链零改动。
 - **v8.2.7 清单含 2 个死 APK 镜像（gcore/cdn @v8.2.7 dist）**：客户端行为 = 连接秒失败（HTTP 403 快速错误，非挂死）→ 记分卡记失败 → 换道；ghfast（首位）/gh-proxy 健康可达，GitHub 官方恒殿后兜底——用户下载路径实际无感。**不抬码重发**：APK 字节完全正确，抬码重发违反 §七「只修真实问题」。
 - **永久修复（v8.2.8 起生效）**：`update_manifest.py` apkMirrors 生成块已改为 ghfast → gh-proxy 双镜像（jsDelivr APK 镜像永久移除）；CLAUDE.md §一/§5.5.7 同步修订——任何未来会话不得把 jsDelivr APK 镜像加回。
+
+## 六、发布终态（2026-12-02 06:1x UTC 复核）
+
+- releases/latest = v8.2.7（published_at 2026-12-02T06:01:19Z · 正文含 `versionCode: 89270` 行首元数据行 ✓）
+- 8 条 12h 反馈全部回复闭环（#1346/#1329/#1256 功能已实现 · #1396/#1303/#1269 诊断+指引 · #1227/#1126 指向 v8.2.4 修复）
+- main HEAD = 3647a70（jsDelivr 镜像永久移除 + 通道文档定案）；tag v8.2.7 树自含本版清单
