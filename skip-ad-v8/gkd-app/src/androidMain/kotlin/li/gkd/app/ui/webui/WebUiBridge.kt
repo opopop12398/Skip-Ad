@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import java.io.File
 import java.lang.ref.WeakReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
@@ -272,27 +273,39 @@ class WebUiBridge(activity: MainActivity) {
 
     /** 深度拉活（后台 15s 自适应轮询；成功后暂停自动解除）。
      *  v8.0.8：原实现在 appScope（主调度器）里 Thread.sleep，最长阻塞主线程 15s
-     *  必致 ANR（无障碍掉线后用户打开首页即触发）。改用挂起 delay，逻辑节奏不变。 */
+     *  必致 ANR（无障碍掉线后用户打开首页即触发）。改用挂起 delay，逻辑节奏不变。
+     *  v8.2.4 回调必达（12h 反馈 #1126「一键恢复点了没反应」）：协程体包
+     *  try/catch——a11yEnabledInSettings() 等任何一环抛异常时旧版静默死亡、
+     *  回调永不到达，JS 侧 reviving 永卡 true（按钮/看门狗全部吞掉）。
+     *  现在异常也回调 disabled/failed 结论，UI 永远有反馈。 */
     @JavascriptInterface
     fun tryAutoReviveDeep(cb: String?) {
         val cbName = cb ?: return
         appScope.launch {
-            if (!a11yEnabledInSettings()) {
-                netCb(cbName, "{\"ok\":false,\"reason\":\"disabled\"}")
-                return@launch
-            }
-            val start = System.currentTimeMillis()
-            // 前 2s 每 300ms 快档，后段每 500ms（7.15.14 自适应梯度）
-            while (true) {
-                val elapsed = System.currentTimeMillis() - start
-                if (A11yService.isRunning.value) {
-                    netCb(cbName, "{\"ok\":true,\"reviveMs\":$elapsed}")
-                    return@launch
+            val result = try {
+                if (!a11yEnabledInSettings()) {
+                    "{\"ok\":false,\"reason\":\"disabled\"}"
+                } else {
+                    val start = System.currentTimeMillis()
+                    // 前 2s 每 300ms 快档，后段每 500ms（7.15.14 自适应梯度）
+                    while (true) {
+                        val elapsed = System.currentTimeMillis() - start
+                        if (A11yService.isRunning.value) {
+                            "{\"ok\":true,\"reviveMs\":$elapsed}"
+                            break
+                        }
+                        if (elapsed >= 15000) break
+                        kotlinx.coroutines.delay(if (elapsed < 2000) 300 else 500)
+                    }
+                    "{\"ok\":false,\"reason\":\"need_toggle\"}"
                 }
-                if (elapsed >= 15000) break
-                kotlinx.coroutines.delay(if (elapsed < 2000) 300 else 500)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // 任何异常（设置读取失败/状态查询抛错）都给 UI 一个终局结论
+                "{\"ok\":false,\"reason\":\"failed\"}"
             }
-            netCb(cbName, "{\"ok\":false,\"reason\":\"need_toggle\"}")
+            netCb(cbName, result)
         }
     }
 
@@ -736,6 +749,14 @@ class WebUiBridge(activity: MainActivity) {
     fun installUpdate(): String {
         val file = UpdateDownload.targetFile()
         if (!file.exists()) return "{\"ok\":false,\"error\":\"安装包不存在，请重新下载\"}"
+        // v8.2.4：安装授权预检（12h 反馈 #1227「无法弹出安装」——HONOR Android 10
+        // 实锤。此前仅靠 tryStartActivity 的异常回退：权限未授予时多数 ROM
+        // 静默不弹安装器或抛 ActivityNotFoundException，用户只看到「拉起失败」
+        // 却不知如何自救。现在预检 canRequestPackageInstalls()，未授权时返回
+        // needPerm 让 JS 引导用户直达「安装未知应用」授权页（一步回来即可装）。
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
+            return "{\"ok\":false,\"reason\":\"needPerm\",\"error\":\"缺少「安装未知应用」授权：点下方按钮去授权（一步返回即可安装）\"}"
+        }
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.provider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
@@ -744,6 +765,32 @@ class WebUiBridge(activity: MainActivity) {
         }
         val ok = tryStartActivitySafe(intent)
         return if (ok) "{\"ok\":true}" else "{\"ok\":false,\"error\":\"无法拉起安装（请允许安装未知应用）\"}"
+    }
+
+    /** v8.2.4：直达本应用的「安装未知应用」授权页（#1227 引导闭环）。 */
+    @JavascriptInterface
+    fun openInstallPerm(): String {
+        if (android.os.Build.VERSION.SDK_INT < 26) return "{\"ok\":true}"
+        val direct = try {
+            val uri = Uri.parse("package:${app.packageName}")
+            startActivitySafe(
+                Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, uri)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (_: Throwable) {
+            false
+        }
+        if (direct) return "{\"ok\":true}"
+        // 个别 ROM 无该 Settings action：回落通用安全设置页
+        val fallback = try {
+            startActivitySafe(
+                Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (_: Throwable) {
+            false
+        }
+        return if (fallback) "{\"ok\":true,\"fallback\":true}" else "{\"ok\":false}"
     }
 
     @JavascriptInterface

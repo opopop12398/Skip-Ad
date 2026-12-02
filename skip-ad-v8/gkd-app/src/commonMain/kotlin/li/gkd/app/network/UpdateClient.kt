@@ -14,6 +14,9 @@ import io.ktor.utils.io.copyAndClose
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -48,6 +51,15 @@ internal sealed interface UpdateChannel {
  *   tag 公式不可用）。
  * - 全部通道失败 → 抛出最后一次失败（UI 显示检查失败，绝不伪装「已是最新」）。
  * - 至少一个通道给出有效清单且 versionCode <= 当前 → 诚实的「暂无更新」。
+ *
+ * v8.2.4 相内并行（用户实锤「进 app 版本通知得好大一会才弹」）：旧版 16 个
+ * 通道全串行（8 @tag + 7 @main + 1 API），弱网下单源 6s 超时 × 8 = 48s+
+ * 才能给结论——通知横幅迟到/全链失败时永不出现。现在【相内并行、相间串行】：
+ * 每相的全部通道同时发出（共享 6s 短超时），任一通道发现更新立即取消兄弟
+ * 并返回；整相最坏耗时 = 最慢单源（≤6s）而非全部之和。@tag→@main→API 的
+ * 相序保持——「发现更新」结论仍优先出自不可变键（§5.5.3 语义不变，
+ * tagFirstChainImmuneToPoisonedMainCache 依旧通过：tag 相命中后 @main 相
+ * 整相零请求）。
  */
 internal object UpdateResolution {
     /** 候选 tag 集（下一补丁 + 下两个 minor——7.15.x 同款步长覆盖；更大跳版由 @main/API 链覆盖）。 */
@@ -63,6 +75,60 @@ internal object UpdateResolution {
             "v$major.${minor + 1}.1",
             "v$major.${minor + 2}.0",
         )
+    }
+
+    /** 单通道探测结果（async 边界内传值——异常不跨协程边界抛）。 */
+    private class Probe(
+        val manifest: NewVersion? = null,
+        val error: Exception? = null,
+    )
+
+    /**
+     * 一相并行探测：全部通道同时发出；任一通道 versionCode > 当前 → 立即取消
+     * 兄弟请求并返回发现。返回 (best, lastError)——best 为本相最高版本清单。
+     */
+    private suspend fun probePhase(
+        channels: List<UpdateChannel>,
+        currentVersionCode: Int,
+        fetch: suspend (UpdateChannel) -> NewVersion,
+        logFailure: (UpdateChannel, Exception) -> Unit,
+    ): Pair<NewVersion?, Exception?> = coroutineScope {
+        var best: NewVersion? = null
+        var lastError: Exception? = null
+        val pending =
+            channels
+                .map { ch ->
+                    async {
+                        try {
+                            Probe(manifest = fetch(ch))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logFailure(ch, e)
+                            Probe(error = e)
+                        }
+                    }
+                }.toMutableList()
+        while (pending.isNotEmpty()) {
+            // 等任一完成（完成顺序即裁决顺序——快源先到先判，慢源超时自然出局）
+            val (done, probe) =
+                select {
+                    pending.map { d -> d.onAwait { d to it } }
+                }
+            pending.remove(done)
+            val manifest = probe.manifest
+            if (manifest != null) {
+                if (best == null || manifest.versionCode > best!!.versionCode) best = manifest
+                if (manifest.versionCode > currentVersionCode) {
+                    // 发现更新：兄弟请求结果已无意义，立即取消（带宽/时间双省）
+                    pending.forEach { it.cancel() }
+                    break
+                }
+            } else {
+                lastError = probe.error
+            }
+        }
+        best to lastError
     }
 
     /** @return 版本最高的有效清单：versionCode > current 即被发现的新版本； 全通道均失败时抛出最后一次异常（绝不返回伪造结果）。 */
@@ -86,19 +152,19 @@ internal object UpdateResolution {
         // 结论永远来自不可变键，@main 缓存再脏也无法伪造/掩盖更新。
         // @tag 全 404（无更新或步长外跳版）才轮到 @main 链（此时其缓存脏
         // 也至多重复「无更新」结论，无害）与 GitHub API 兜底。
+        // v8.2.4：相内并行（probePhase）——相序语义不变，见类注释。
         for (phase in listOf(tagChannels, mainChannels, apiChannels)) {
-            for (channel in phase) {
-                try {
-                    val manifest = fetch(channel)
-                    if (best == null || manifest.versionCode > best!!.versionCode) best = manifest
-                    if (manifest.versionCode > currentVersionCode) return manifest
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    lastError = e
-                    logFailure(channel, e)
-                }
-            }
+            if (phase.isEmpty()) continue
+            val (phaseBest, phaseError) =
+                probePhase(
+                    channels = phase,
+                    currentVersionCode = currentVersionCode,
+                    fetch = fetch,
+                    logFailure = logFailure,
+                )
+            phaseBest?.let { if (best == null || it.versionCode > best!!.versionCode) best = it }
+            phaseError?.let { lastError = it }
+            if (best != null && best!!.versionCode > currentVersionCode) return best!!
         }
         return best ?: throw lastError ?: IllegalStateException("no update source configured")
     }
@@ -108,12 +174,17 @@ object UpdateClient {
     // 更新清单拉源（v8.0.9）：国内可达的 jsDelivr 四域 + kilo 历史域优先（墙内快路径），
     // raw 双仓殿后（墙外快路径/墙内被阻断时由前面的域兜底）。
     // 顺序即探测序：首个返回「有更新」的源立即胜出（快路径语义与 8.0.x 一致）。
+    // v8.2.4：+ghfast/gh-proxy 代理 raw（大陆恒可达恒新鲜——实测见 AppLinks 注释）。
+    // v8.2.4 起整相并行探测（UpdateResolution.probePhase）——顺序仅影响结果
+    // 同分时的 best 归属，不再影响总耗时。
     private val manifestSources =
         listOf(
             AppLinks.StableUpdate,
             AppLinks.StableUpdateGcore,
             AppLinks.StableUpdateFastly,
             AppLinks.StableUpdateTestingcf,
+            AppLinks.StableUpdateGhfast,
+            AppLinks.StableUpdateGhProxy,
             AppLinks.StableUpdateLegacy,
             AppLinks.StableUpdateRaw,
             AppLinks.StableUpdateLegacyRaw,

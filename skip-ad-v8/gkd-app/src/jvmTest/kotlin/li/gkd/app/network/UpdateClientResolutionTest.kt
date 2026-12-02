@@ -59,9 +59,26 @@ class UpdateClientResolutionTest {
         val handlers = mutableMapOf<String, (com.sun.net.httpserver.HttpExchange) -> Unit>()
         val base = "http://127.0.0.1:${server.address.port}"
 
-        fun json(path: String, body: String, status: Int = 200) {
+        init {
+            // v8.2.4：多线程 executor——更新链已改相内并行探测（probePhase），
+            // 单线程 HttpServer 会把并行请求在服务端串行化（慢 handler 阻塞
+            // 全部兄弟），并行/早退语义无法测真。
+            server.executor =
+                java.util.concurrent.Executors.newFixedThreadPool(8) { r ->
+                    Thread(r, "test-http").apply { isDaemon = true }
+                }
+        }
+
+        fun json(path: String, body: String, status: Int = 200, delayMs: Long = 0) {
             handlers[path] = { exchange ->
                 counter.hit(path)
+                if (delayMs > 0) {
+                    try {
+                        Thread.sleep(delayMs)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
                 val bytes = body.toByteArray()
                 exchange.responseHeaders.add("Content-Type", "application/json")
                 exchange.sendResponseHeaders(status, if (status == 200) bytes.size.toLong() else -1)
@@ -136,10 +153,13 @@ class UpdateClientResolutionTest {
     @Test
     fun staleMainChainDiscoversFromFreshLaterSource() = runBlocking {
         // 同场景，新策略：陈旧源绝不单独构成「已是最新」结论，后续新鲜源接管。
+        // v8.2.4 相内并行：三源同时发出——陈旧源的存在不再占用「轮到新鲜源」
+        // 的时间（串行时代的排队等待结构性消灭）。/fresh 延 400ms 让兄弟
+        // 请求先行完成，计数断言确定性成立。
         val s = LocalServer()
         s.json("/stale-a", manifestJson("8.0.7", 87100, "https://example.com/a.apk"))
         s.json("/stale-b", manifestJson("8.0.7", 87100, "https://example.com/b.apk"))
-        s.json("/fresh", manifestJson("8.0.8", 88000, "https://example.com/c.apk"))
+        s.json("/fresh", manifestJson("8.0.8", 88000, "https://example.com/c.apk"), delayMs = 400)
         s.start()
         try {
             val result =
@@ -156,7 +176,7 @@ class UpdateClientResolutionTest {
             // v8.1.5：清单渠道 publishedAt 透传（版本页记录自愈——桥把
             // publishedAt 交给页面，记录日期来自本版清单时间戳）。
             assertEquals("2026-11-27T00:00:00Z", result.publishedAt)
-            // 全部主源都已被探测（陈旧源不阻断后续源）。
+            // 全部主源都已发出（并行下同刻发出；陈旧源不阻断新鲜源）。
             assertEquals(
                 3,
                 s.counter.count("/stale-a") +
@@ -288,10 +308,12 @@ class UpdateClientResolutionTest {
 
     @Test
     fun earlyExitKeepsFastPathOnDiscovery() = runBlocking {
-        // 发现更新立即返回：剩余源零请求（快路径语义与 8.0.x 一致）。
+        // 发现更新立即返回（快路径语义与 8.0.x 一致）。
         // v8.1.9 @tag 链前置：tag 链先行探测（/tag-never 计 1 次），命中
-        // 「无更新」后才轮到 @main 链——@main 首源发现更新后，@main 剩余源
-        // 与 API 链零请求。
+        // 「无更新」后才轮到 @main 链。
+        // v8.2.4 相内并行：@main 相内兄弟（/never）与发现源（/update）同刻
+        // 发出——兄弟可能已在途中（计数 ≤1，不再断言 0）；但发现后的
+        // 【后续相】（API 链）确定性零请求。
         val s = LocalServer()
         s.json("/update", manifestJson("8.0.9", 88100, "https://example.com/u.apk"))
         s.json("/never", manifestJson("8.0.8", 88000, "https://example.com/n.apk"))
@@ -307,8 +329,45 @@ class UpdateClientResolutionTest {
                     fetch = { UpdateClient.fetchChannel(it) },
                 )
             assertEquals(88100, result.versionCode)
-            assertEquals(0, s.counter.count("/never"), "发现更新后不得再探测剩余通道")
+            assertTrue(
+                s.counter.count("/never") <= 1,
+                "并行兄弟至多被探测一次（发现后立即取消）",
+            )
             assertEquals(1, s.counter.count("/tag-never"), "@tag 链前置先行探测恰一次")
+        } finally {
+            s.stop()
+        }
+    }
+
+    /**
+     * v8.2.4 相内并行实效验证（用户实锤「进 app 版本通知得好大一会才弹」）：
+     * 串行链下排在首位的是个慢源（2.5s 才回陈旧清单）时，发现更新要等
+     * 它超时/完成才轮到快源——总耗时 ≥ 2.5s。并行下快源毫秒级胜出、慢源
+     * 被取消：总耗时 < 2s（断言留足余量防 CI 抖动，但必须显著小于慢源
+     * 串行耗时）。
+     */
+    @Test
+    fun parallelPhaseDiscoveryNotBlockedBySlowSibling() = runBlocking {
+        val s = LocalServer()
+        s.json("/slow-stale", manifestJson("8.0.8", 88000, "https://example.com/s.apk"), delayMs = 2500)
+        s.json("/fast-update", manifestJson("8.0.9", 88100, "https://example.com/f.apk"))
+        s.start()
+        try {
+            val start = System.currentTimeMillis()
+            val result =
+                UpdateResolution.resolveLatest(
+                    currentVersionCode = 88000,
+                    mainChannels = listOf(s.channel("/slow-stale"), s.channel("/fast-update")),
+                    tagChannels = emptyList(),
+                    apiChannels = emptyList(),
+                    fetch = { UpdateClient.fetchChannel(it) },
+                )
+            val elapsed = System.currentTimeMillis() - start
+            assertEquals(88100, result.versionCode)
+            assertTrue(
+                elapsed < 2000,
+                "并行发现不得被慢兄弟阻塞（实测 ${elapsed}ms；串行语义下 ≥2500ms）",
+            )
         } finally {
             s.stop()
         }

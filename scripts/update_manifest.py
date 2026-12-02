@@ -293,19 +293,29 @@ def main(argv):
     # jsDelivr 对 @tag 无分支解析缓存、恒新鲜；禁用 @main 形式（解析层缓存
     # 不可控且 purge 无效——v8.1.8 错签分发事故根因）；testingcf 因仓库
     # git pack 贴近 jsDelivr 50MB 上限对新路径拒服务、fastly 不可达——均
-    # 不列入。保留四通道：jsDelivr gcore/cdn 双域（@tag）+ ghfast/gh-proxy
-    # （代理 Release 资产恒新鲜）。slug 从 Release 资产 browser_download_url
+    # 不列入。保留四通道：ghfast/gh-proxy（代理 Release 资产恒新鲜）+
+    # jsDelivr gcore/cdn 双域（@tag）。slug 从 Release 资产 browser_download_url
     # 解析（github.com/OWNER/REPO/releases/...），与本脚本其余字段同源零虚构。
+    # v8.2.4 通道定序（用户指令 2026-12-02：「更新下载还是慢，老是在检测
+    # 通道，你直接定义一个比较稳定速度快的通道」）：ghfast.top 升为固定
+    # 首选主通道（GitHub 加速代理——大陆实测最快最稳、恒新鲜；此前首通道
+    # gcore.jsdelivr.net 为 jsDelivr 域，大陆接入质量随 ISP 波动，首通道
+    # 慢/死时用户感知「一直在检测通道」——6s 连接超时 × 多次换道）。定序：
+    # ghfast（主）→ gh-proxy（同类备）→ gcore → cdn（jsDelivr 递补）→
+    # GitHub 官方（apkUrl 恒殿后，客户端侧拼接）。记分卡（MirrorRoutePlanner）
+    # 照常按真实下载结果微调个人排序——静态序只定「无历史数据时的起点」。
+    # 此定序为永久规则（CLAUDE.md §一修订），任何未来会话不得把探测/
+    # 测速加回、不得擅动首通道。
     apk_name = apk_asset.get("name") or "adshield.apk"
     dl_url = apk_asset.get("browser_download_url") or ""
     slug_m = re.search(r"github\.com/([^/]+/[^/]+)/releases/", dl_url) if dl_url else None
     if slug_m and dl_url:
         slug = slug_m.group(1)
         manifest["apkMirrors"] = [
-            "https://gcore.jsdelivr.net/gh/%s@%s/android-app/dist/%s" % (slug, tag, apk_name),
-            "https://cdn.jsdelivr.net/gh/%s@%s/android-app/dist/%s" % (slug, tag, apk_name),
             "https://ghfast.top/%s" % dl_url,
             "https://gh-proxy.com/%s" % dl_url,
+            "https://gcore.jsdelivr.net/gh/%s@%s/android-app/dist/%s" % (slug, tag, apk_name),
+            "https://cdn.jsdelivr.net/gh/%s@%s/android-app/dist/%s" % (slug, tag, apk_name),
         ]
 
     if args.out:

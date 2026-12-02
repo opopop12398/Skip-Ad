@@ -33,6 +33,15 @@ object AppLinks {
     const val StableUpdateLegacy =
         "https://cdn.jsdelivr.net/gh/xiaobaiba999/kilo@main/update/latest.json"
 
+    // v8.2.4：GitHub 加速代理直取 raw 清单（ghfast/gh-proxy 代理 raw 与代理
+    // Release 同理恒新鲜——2026-12-02 实测双代理 200 OK 且 8.2.3 新鲜，0.7-0.9s；
+    // raw 直连在大陆常规被阻断）。加入 @main 链后大陆用户「暂无更新」结论
+    // 有了 jsDelivr 全域污染时的可靠来源（v8.0.9 事故同款场景的补充通道）。
+    const val StableUpdateGhfast =
+        "https://ghfast.top/https://raw.githubusercontent.com/xiaobaiba999/Skip-Ad/main/update/latest.json"
+    const val StableUpdateGhProxy =
+        "https://gh-proxy.com/https://raw.githubusercontent.com/xiaobaiba999/Skip-Ad/main/update/latest.json"
+
     // @tag 不可变键清单（7.15.x 传承的「发布即新鲜」通道）：tag 指向固定 commit，
     // jsDelivr 对 @tag 无源站分支缓存——发布流程保证清单先于打 tag 提交（tag 树自含
     // 本版清单），探测链即发布后第一时间可用。

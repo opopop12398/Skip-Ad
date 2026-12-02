@@ -103,6 +103,21 @@ object NetworkClients {
                     ContentType.Any,
                 )
             }
-            engine { clientCacheSize = 0 }
+            engine {
+                clientCacheSize = 0
+                // v8.2.4 相内并行探测（UpdateResolution.probePhase）：@tag 相
+                // 8 并发（4 tag × 2 域）、@main 相 9 并发——同域最多 4-5 路
+                // （gcore/cdn 各 4 tag + cdn 双仓 @main）。OkHttp Dispatcher
+                // 默认 maxRequestsPerHost=5 恰好卡线：超限请求排队反而退化成
+                // 伪串行（并行白做）。显式放宽到 16，确保并行真正并行。
+                // （Builder 无 dispatcher getter——须新建 Dispatcher 实例经
+                // setter 注入，直改 engine.dispatcher 会撞 Ktor 协程调度器。）
+                config {
+                    val okDispatcher = okhttp3.Dispatcher()
+                    okDispatcher.maxRequests = 32
+                    okDispatcher.maxRequestsPerHost = 16
+                    dispatcher(okDispatcher)
+                }
+            }
         }
 }

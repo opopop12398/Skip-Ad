@@ -21,6 +21,10 @@
     <uses-permission android:name="android.permission.DUMP" />
     <uses-permission android:name="android.permission.GET_APP_OPS_STATS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- v8.2.4：页内直装系统权限（v7 Java 版原有、v8 重写时丢失——12h 反馈 #1227
+         「无法弹出安装」根因：Android 8+ 未声明本权限时 ACTION_VIEW package-archive
+         意图不解析，安装器永不弹出。铁律见 CLAUDE.md §5.6，不得再删。） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name="li.gkd.app.App"

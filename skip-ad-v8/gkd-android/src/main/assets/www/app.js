@@ -328,12 +328,36 @@ $("#btn-resume").addEventListener("click", () => {
 
 /* v5.2.0 深度拉活（后台 15s 自适应 + 每轮复查登记；成功后暂停自动解除）
  * 绝不自动跳系统设置——10 秒强制警告只剩「开关真被吊销」时才需要
- * （issue#56：Redmi 25060RK16C 冷启动重绑慢，旧版 6s 窗口误判） */
+ * （issue#56：Redmi 25060RK16C 冷启动重绑慢，旧版 6s 窗口误判）
+ * v8.2.4 回调超时兜底（12h 反馈 #1126「点一键恢复没反应、一直在恢复中」）：
+ * 旧版 reviving=true 后唯一解除路径是原生回调——netCb 送达链上任何一环
+ * 丢失（Activity 重建/WebView 换实例/协程异常）回调就永不到达，reviving
+ * 永久卡 true：按钮/看门狗此后全部静默吞掉，「点了没反应」铁实锤。
+ * 现在 20s 硬上限（原生最长 15s + 5s 余量）自动复位并提示重试——
+ * 宁可让用户多点一次，绝不让他点不动。 */
 let reviving = false;
+let reviveDeadline = 0;
 function doRevive() {
-  if (!HAS_BRIDGE || reviving) return;
+  if (!HAS_BRIDGE) return;
+  if (reviving) {
+    /* v8.2.4：卡死自愈——超窗仍在恢复中说明回调已丢，立即复位放行重试 */
+    if (Date.now() - reviveDeadline > 5000) {
+      reviving = false;
+    } else {
+      return;
+    }
+  }
   reviving = true;
+  reviveDeadline = Date.now() + 20000;
   toast("正在恢复…（最长 15 秒，不用去系统设置）");
+  setTimeout(() => {
+    /* 20s 回调未达 = 送达链丢失：复位 + 明示可重试（不再沉默吞点击） */
+    if (reviving) {
+      reviving = false;
+      toast("恢复响应超时（回调未达）：请再点一次「一键恢复」");
+      refreshHome();
+    }
+  }, 20000);
   try {
     AndroidApp.tryAutoReviveDeep("__reviveCb");
   } catch (e) {
@@ -1258,7 +1282,22 @@ $("#page-dl-btn").addEventListener("click", () => {
     if (HAS_BRIDGE) {
       try {
         const r = JSON.parse(AndroidApp.installUpdate());
-        if (!r.ok) toast(r.error || "拉起安装失败");
+        if (r.ok) return;
+        /* v8.2.4：授权引导闭环（#1227「无法弹出安装」）——缺「安装未知应用」
+         * 授权时直达授权页，回来再点安装即弹系统安装器；不再只报错让用户
+         * 自己猜。授权页一步返回，安装包还在、按钮还在，零重来。 */
+        if (r.reason === "needPerm") {
+          toast(r.error || "缺少安装授权，去授权后回来再点安装");
+          const note = $("#page-progress-text");
+          if (note) { note.style.whiteSpace = "pre-line"; note.textContent = "需要「安装未知应用」授权（系统安全设计）\n点「去授权」→ 允许来自本应用 → 返回再点「立即安装」"; }
+          try {
+            const p = JSON.parse(AndroidApp.openInstallPerm());
+            if (p.ok) { toast("已打开授权页：允许后返回，再点「立即安装」"); return; }
+          } catch (e2) {}
+          toast("请到 系统设置→应用→开屏卫士→安装未知应用 中允许");
+          return;
+        }
+        toast(r.error || "拉起安装失败");
       } catch (e) { toast("拉起安装失败"); }
     }
     return;
@@ -1813,25 +1852,78 @@ function toast(msg) {
  *    校验）；查看详情 → 跳版本页就地渲染功能描述。 */
 let entryUpdateChecked = false;
 let updBannerActive = false;
+let updBannerVer = "";
+let updRetryCount = 0;
 
-/* 进入卫士首次静默检查（延迟 1.4s：让出首帧渲染与保活拉活窗口） */
+/* v8.2.4 缓存优先秒弹（用户实锤「进 app 不弹或得好大一会才弹」）：
+ * 旧版唯一路径 = 静默检查（1.4s 延迟 + 16 通道串行探测）→ 弱网下横幅
+ * 迟到几十秒甚至全链失败永不出现；且失败后本会话不再重试。
+ * 现在双层结构：
+ *  · 零层（0ms）：上次会话发现的更新（桥侧已过 validated 闸的数据）本地
+ *    直读立即弹——零网络零等待，进 app 横幅即刻在场；
+ *  · 一层（600ms，后台）：网络检查照常跑——发现更新时刷新缓存；发现
+ *    更新比在弹横幅更新时静默换新；结论「暂无更新」时清缓存（已装好）。
+ *  · 失败重试：检查失败（网络抖动/解锁瞬间网络未就绪）不再永久放弃——
+ *    回前台最多再试 3 次，一次成功即弹。 */
+function updCacheRead() {
+  try {
+    const raw = store.get("updFound", "");
+    if (!raw) return null;
+    const d = (typeof raw === "string") ? JSON.parse(raw) : raw;
+    const latest = String(d.tag || "").replace(/^v/, "");
+    if (!latest || cmpVer(latest, appVer()) <= 0) return null;
+    return { d: d, latest: latest };
+  } catch (e) { return null; }
+}
+
+function updCacheWrite(d) {
+  try { store.set("updFound", d); } catch (e) {}
+}
+
+function updCacheClear() {
+  try { store.set("updFound", ""); } catch (e) {}
+}
+
+/* 进入卫士首次静默检查（v8.2.4：1.4s→600ms——首帧由 refreshHome 同步
+ * 渲染 + __appBootOk 即时亮哨兵保护，600ms 已让出首帧；缓存直弹由
+ * init 零层路径承担，本检查只负责刷新/纠偏）。 */
 async function silentUpdateCheck() {
   if (entryUpdateChecked || !HAS_BRIDGE) return;
-  entryUpdateChecked = true;
   try {
     const d = await netCall("netGetUpdateAsync");
-    if (!d || !d.ok || !d.hasRelease) return;
+    if (!d || !d.ok || !d.hasRelease) { updRetryKick(); return; }
+    entryUpdateChecked = true;
     const latest = String(d.tag || "").replace(/^v/, "");
-    if (!latest || cmpVer(latest, appVer()) <= 0) return;
-    showUpdateBanner(d, latest);
+    if (!latest || cmpVer(latest, appVer()) <= 0) {
+      updCacheClear(); // 结论「暂无更新」：上次发现已被安装，缓存退役
+      return;
+    }
+    updCacheWrite(d);
+    /* 在弹横幅已是同版本 → 不动（避免重动画打扰）；发现更新比它新的版本
+     * （缓存陈旧）→ 静默换新横幅。 */
+    if (updBannerActive && updBannerVer !== latest) {
+      dismissUpdateBanner(true);
+      setTimeout(() => showUpdateBanner(d, latest), 500);
+    } else if (!updBannerActive) {
+      showUpdateBanner(d, latest);
+    }
     notifyUpdateByEmail(d, latest);
-  } catch (e) {}
+  } catch (e) { updRetryKick(); }
+}
+
+/* 检查失败重试：回前台时再试（≤3 次）——解锁瞬间网络未就绪等瞬态故障
+ * 不再让本次会话永久错过更新通知。 */
+function updRetryKick() {
+  if (entryUpdateChecked || updRetryCount >= 3) return;
+  updRetryCount++;
+  entryUpdateChecked = false; // 允许下次 silentUpdateCheck 再跑
 }
 
 function showUpdateBanner(d, latest) {
   const wrap = $("#upd-banner-wrap");
   if (!wrap || $("#upd-banner")) return;
   updBannerActive = true;
+  updBannerVer = latest; // v8.2.4：在弹版本标记（后台检查发现更新版本时静默换新）
   const heads = notesToHeadlines(d, 2);
   const el = document.createElement("div");
   el.id = "upd-banner";
@@ -1971,6 +2063,15 @@ window.__updMailCb = () => {}; // 静默：邮件送达由 GitHub 通知保证�
   // 用户回 App 的瞬间就能看到「守护中」，不用等 5s 轮询
   // v7.15.0：切回 App（进入）时也重新评估开屏提示弹窗（12h 窗/版本钉——v7.15.4 由 24h 收紧）
   // v8.2.0：开屏提示与新版本横幅互斥（横幅在场时本次不弹开屏提示——双提示教训）
+  /* v8.2.4 零层：缓存的新版本直弹（0ms——进 app 横幅即刻在场，不等网络）。
+   * 数据来源 = 上次会话桥侧 validated 过的清单，下载仍过 SHA-256 完整性闸。 */
+  try {
+    const cached = updCacheRead();
+    if (cached) {
+      showUpdateBanner(cached.d, cached.latest);
+      notifyUpdateByEmail(cached.d, cached.latest);
+    }
+  } catch (e) {}
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       refreshHome();
@@ -1978,6 +2079,10 @@ window.__updMailCb = () => {}; // 静默：邮件送达由 GitHub 通知保证�
       /* v8.2.3：回前台即心跳（后台期 JS 定时器被 pauseTimers 冻结，心跳
        * 断流属预期——原生看门狗仅在 resumed 时执法，不会误判后台冻结）。 */
       try { if (HAS_BRIDGE && AndroidApp.bootOk) AndroidApp.bootOk(); } catch (e) {}
+      /* v8.2.4：更新检查失败重试（回前台两秒后——让网络先就绪） */
+      if (!entryUpdateChecked && updRetryCount > 0) {
+        setTimeout(silentUpdateCheck, 2000);
+      }
       if (tipDue() && !updBannerActive) showSplashTip();
     }
   });
@@ -1986,7 +2091,8 @@ window.__updMailCb = () => {}; // 静默：邮件送达由 GitHub 通知保证�
   // 点击「检查更新」才查询/下载，启动零网络零提示）。
   // v8.2.0（用户指令）：进入卫士静默检查 GitHub——发现新版本在顶部弹窗提示
   // （仅确有新版本时出现；手动「检查更新」路径不变，双提示不重演）。
-  setTimeout(silentUpdateCheck, 1400);
+  // v8.2.4：1.4s→600ms（缓存直弹承担即时性，本检查负责刷新/纠偏）。
+  setTimeout(silentUpdateCheck, 600);
   // 每 5s 刷新首页状态（首次进入最关心）
   // v8.0.7 性能守卫：后台期间暂停轮询（visibilitychange 回前台即刷新，无空转）
   // v8.2.3：轮询兼作存活性心跳（bootOk 持续续期——原生看门狗由「仅启动期
