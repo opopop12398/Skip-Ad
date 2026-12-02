@@ -37,16 +37,16 @@
 
 fix 提交 0876b80 → release 提交 e3e2a2b（本地 tag v8.2.8@release 提交构建）→ dist/manifest/README/CHANGELOG 提交 → 本地 tag 移至最终提交 → 一次性 push main + tag → GitHub Release（正文 = latest.json releaseNotes 同源，含 `versionCode: 89280` 行首元数据行）→ 上传验签 APK → 六通道抽检。
 
-## 五、发布后六通道核验（发布后回填）
+## 五、发布后六通道核验（2026-12-02 07:2x UTC 实测回填）
 
 | 通道 | 结果 | 证据 |
 |---|---|---|
-| GitHub Release 资产 | 待回填 | releases/latest API 资产 digest（GitHub 服务端计算）vs 本地 `2362bcc1…` |
-| ghfast.top 镜像 | 待回填 | SHA-256 逐字节比对 |
-| gh-proxy.com 镜像 | 待回填 | SHA-256 逐字节比对 |
-| gcore.jsdelivr.net @v8.2.8 APK | 永久死亡（§一 v8.2.7 定案） | 仓库 pack 91.43MiB 越 50MB 上限，不可恢复——不列入镜像 |
-| cdn.jsdelivr.net @v8.2.8 APK | 永久死亡（同上） | 同上 |
-| update-manifest 工作流 | 待回填 | run 状态 |
+| GitHub Release 资产 | ✓ | releases/latest → v8.2.8 · 资产 digest（GitHub 服务端计算）`sha256:2362bcc1…` == 本地 APK 哈希逐字节一致 · 官方直下 3617403 字节 SHA 一致 |
+| ghfast.top 镜像 | ✓ | 3617403 字节 · SHA-256 `2362bcc1…` 逐字节一致 |
+| gh-proxy.com 镜像 | ✓ | 3617403 字节 · SHA-256 `2362bcc1…` 逐字节一致 |
+| main 双清单（update/ + skip-ad-v8/update/） | ✓ | API 读回均 8.2.8/89280 · apkSha256 匹配（raw.githubusercontent.com 域被沙箱环境阻断，经 contents API 验证同源内容） |
+| jsDelivr @v8.2.8 清单 | ✓ | 8.2.8/89280 · apkSha256 匹配（小文件通道健康；APK 镜像自 v8.2.7 永久死亡不列入，§一） |
+| update-manifest 工作流 | ✓ | v8.2.8 run completed/success（07:06:38Z） |
 
 ## 六、12h Issue 侧治理（同轮）
 
