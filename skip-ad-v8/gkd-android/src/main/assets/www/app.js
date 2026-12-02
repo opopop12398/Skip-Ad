@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.6"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89260"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.7"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89270"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,18 +57,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.2.6",
-  versionCode: 89260,
+  version: "8.2.7",
+  versionCode: 89270,
   date: "2026-12-02",
-  title: "版本横幅直达收起",
+  title: "日志反馈规范化与后台隐藏",
   features: [
-    "横幅点击直达下载并收起",
-    "迟到检查不再重弹横幅",
-    "同版本绝不二次打扰",
-    "发现更新版本仍会提醒",
+    "日志反馈像数据库一样存取",
+    "新增后台隐藏开关",
+    "开屏提醒观看5秒改3秒",
+    "版本弹窗到场再快一倍",
+    "通知类垃圾Issue全清",
   ],
-  summary: "v8.2.6 横幅交互修复：点击立即更新/查看详情/关闭任一即收起横幅再执行动作，弱网下迟到的检查结果不再把已收起的横幅重新弹出",
-  notes: "顶部横幅点击「立即更新」或「查看详情」后直接跳转版本页下载并收起横幅；弱网下迟到的更新检查不再重新弹出已收起的同版本横幅；发现更新的版本仍会提醒；下载主线保持 ghfast 固定快道",
+  summary: "v8.2.7：日志与反馈规范化（机器可读记录头+批次历史，像数据库一样存取）；新增后台隐藏开关；开屏提醒提速；版本弹窗提速",
+  notes: "日志与反馈 Issue 全面规范化：每条记录带机器可读记录头（像数据库一样存取与检索），自动日志新增批次历史；新增「后台隐藏」开关（最近任务不再显示卡片，防手滑清后台）；开屏提醒观看 5 秒改 3 秒；版本更新弹窗到场速度再提升一倍；「新版本通知」垃圾 Issue 通道永久移除并清理存量 161 条",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
