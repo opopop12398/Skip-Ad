@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "versionName": "8.3.0",
-  "versionCode": 89400,
-  "releaseTag": "v8.3.0",
-  "releaseName": "开屏卫士 v8.3.0 · 白名单根治与版本号重启准备",
-  "releaseNotes": "# 开屏卫士 v8.3.0 · 白名单根治与版本号重启准备\n\n## 更新内容\n\n- 白名单可搜全部系统应用\n- 白名单搜索去空格匹配\n- 反馈应用可搜索选择\n- 反馈类型就地引导+速答\n- 版本号重启桥接（下版 v2.1.0）\n\n## 兼容性\n\n- v7.x / v8.0.x / v8.1.x / v8.2.x 直接覆盖升级；签名证书不变\n\n## 版本号重启预告\n\n下一版起版本号重启为 v2.1.0——不是降级（安装包 versionCode 持续递增），直接覆盖安装即升级，更新链已码优先不断链\n\n## 版本信息\n\nversionCode: 89400\n\n详版记录见仓库 docs/release-evidence-v830.md",
-  "publishedAt": "2026-12-02T15:00:00Z",
-  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.3.0/adshield-v8.3.0.apk",
-  "apkFileName": "adshield-v8.3.0.apk",
-  "apkSha256": "78474aac906362076404899ca285681e0673cded4947b7034663b2a96513eb3f",
-  "apkSize": 3622735,
+  "versionName": "2.1.0",
+  "versionCode": 89500,
+  "releaseTag": "v2.1.0",
+  "releaseName": "开屏卫士 v2.1.0 · 版本号新纪元（8.x → 2.x 重启版）",
+  "releaseNotes": "# 开屏卫士 v2.1.0 · 版本号新纪元（8.x → 2.x 重启版）\n\n## 版本号重启说明（重要）\n\n- 版本号自本版起重启为 **v2 系列**——8.x 版本号太高，自本版压档重启（v1.0.0-v1.3.0 / v2.0.0 为项目首批历史 tag，新系列自 v2.1.0 起步）\n- **不是降级**：安装包 versionCode 持续递增（89400 → 89500），Android 只认码；直接覆盖安装即升级，无障碍授权与数据保留\n- 更新链已全面 versionCode 优先比较（v8.3.0 桥接就绪），8.x 任意版本可正常发现并升级到本版\n\n## 更新内容\n\n- 版本号重启：8.x → 2.x 新纪元\n- 白名单可搜全部系统应用（v8.3.0 全量继承）\n- 反馈应用选择器/类型引导/常见问题速答（v8.3.0 全量继承）\n- 更新链码优先比较 + 重启阶梯（v8.3.0 桥接）\n\n## 兼容性\n\n- v7.x / v8.0.x / v8.1.x / v8.2.x / v8.3.x 直接覆盖升级；签名证书不变\n\n## 版本信息\n\nversionCode: 89500\n\n详版记录见仓库 docs/release-evidence-v210.md",
+  "publishedAt": "2026-12-02T16:30:00Z",
+  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.0/adshield-v2.1.0.apk",
+  "apkFileName": "adshield-v2.1.0.apk",
+  "apkSha256": "b6f8de366909c8396219c8cb4a5e81239a04f90a29aa36456035256675424bd6",
+  "apkSize": 3622599,
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-02T15:00:00Z",
+  "manifestUpdatedAt": "2026-12-02T16:30:00Z",
   "apkMirrors": [
-    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.3.0/adshield-v8.3.0.apk",
-    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.3.0/adshield-v8.3.0.apk"
+    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.0/adshield-v2.1.0.apk",
+    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.0/adshield-v2.1.0.apk"
   ]
 }
