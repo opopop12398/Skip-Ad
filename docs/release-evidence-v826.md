@@ -117,17 +117,27 @@ JSON 字符串导致检查走失败路径，T6 换新不生效暴露后修正重
 ## 六、推送与分发核验
 
 - 时序（§5.5.5 铁律）：fix 提交 `532b825` → release 提交 `6bac926`（本地
-  tag v8.2.6 先打于此）→ 构建 → dist 提交 → **tag 移至最终提交** →
-  main + tag **一次性推送**
-- GitHub Release 正文与 latest.json releaseNotes 同源（含行首
-  `versionCode: 89260` 元数据行）
-- 发布后六通道抽检：见下表（发布后回填）
+  tag v8.2.6 先打于此）→ 构建 → dist 提交 `cb1bd14` → **tag 移至最终提交** →
+  main + tag **一次性推送**（远端 main/tag SHA == 本地 `cb1bd14faca…` 核验）
+- GitHub Release `465831443` 正文与 latest.json releaseNotes 同源（含行首
+  `versionCode: 89260` 元数据行）；真实 published_at `2026-12-02T04:52:39Z`
+  （清单声明值 05:20:00Z 同日同版，§6.8 四处同日不变式成立）
+- 发布后六通道抽检（§5.5.6，2026-12-02 04:53–04:58Z 实测）：
 
 | 通道 | 结果 |
 | --- | --- |
-| GitHub releases/latest API | 待发布后回填 |
-| ghfast.top | 待发布后回填 |
-| gh-proxy.com | 待发布后回填 |
-| gcore.jsdelivr.net @tag | 待发布后回填 |
-| cdn.jsdelivr.net @tag | 待发布后回填 |
-| update-manifest 工作流 | 待发布后回填 |
+| GitHub releases/latest API | ✓ tag v8.2.6 · digest sha256:bccddddf… == 本地 · versionCode: 89260 行首元数据在场 |
+| ghfast.top | ✓ 全量下载 3,611,727B SHA-256 逐字节一致 |
+| gh-proxy.com | ✓ 全量下载 SHA-256 逐字节一致 |
+| gcore.jsdelivr.net @tag | ✓ 清单 8.2.6/89260 + APK 全量下载 SHA 一致（@tag 不可变链——客户端「发现更新」权威源） |
+| cdn.jsdelivr.net @tag | ✓ APK 全量下载 SHA 一致 |
+| update-manifest 工作流 | ✓ v8.2.6 run 46813002210（event=release）completed/success · 幂等零提交（远端 main 保持 cb1bd14——工作流生成物与库内清单内容一致） |
+
+## 七、永久教训（CLAUDE.md §十一 已固化，此处存档要点）
+
+- **通知类组件的「动作即收起」必须从引入时就是设计的一部分**：v8.2.0
+  引入横幅时「立即更新」漏写收起存活 6 版——通知类组件的验收清单必须
+  包含「每个按钮点击后通知是否消失」；
+- **后台异步结果落地前必须检查「用户是否已就此话题动过手」**：迟到返回
+  撞上用户已处置 = 最恶性打扰（acted 钉模式：会话级版本钉 + 严格更新
+  才重弹 + 缓存照写不伤下次会话）。
