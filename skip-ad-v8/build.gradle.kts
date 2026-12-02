@@ -71,9 +71,9 @@ plugins {
 // 同步调用加 3s 限时 + bootOk 升级持续心跳 + 启动看门狗升级周期自愈看门狗）；
 // ③日志 Issue 激增治理（自动上传尝试预占 1h 防在途被杀重传风暴——ETL 实锤
 // 同设备 5 分钟连建两条）。
-extra["gkdVersionName"] = "8.2.4" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "8.2.5" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89240
+extra["gkdVersionCode"] = 89250
 
 object Cfg {
     val compileSdk

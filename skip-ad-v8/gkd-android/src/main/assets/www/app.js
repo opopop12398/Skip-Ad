@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.4"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89240"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.5"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89250"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,19 +57,18 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.2.4",
-  versionCode: 89240,
+  version: "8.2.5",
+  versionCode: 89250,
   date: "2026-12-02",
-  title: "安装弹窗根治与更新秒达",
+  title: "弱网检测链加固",
   features: [
-    "页内安装弹窗根治（权限找回）",
-    "更新通知进app秒弹（缓存直显）",
-    "更新检测全链并行不再久等",
-    "下载固定快通道（ghfast 主线）",
-    "一键恢复永不卡死（超时自愈）",
+    "挂死检测域名不再炸整链",
+    "弱网检查结论不再误报失败",
+    "健康源结论照常秒出",
+    "下载主线保持 ghfast 快道",
   ],
-  summary: "v8.2.4 根治页内安装不弹窗，更新通知秒达、下载通道固化、一键恢复加超时兜底",
-  notes: "底栏改固定定位 + 切页回顶；桥调用全部限时 + 持续心跳 + 周期看门狗自动重载；自动日志上传尝试预占防在途中断重传风暴",
+  summary: "v8.2.5 弱网加固：单个挂死检测通道只记自身失败不再拖垮整链，检查更新结论不丢，下载保持 ghfast 固定快道",
+  notes: "更新检查遇单个挂死域名（连得上但不出数据）只记该通道失败，健康源结论照常得出；弱网下不再误报「检查更新失败」；下载主线保持 ghfast 固定快道不变",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
