@@ -75,9 +75,9 @@ plugins {
 // ①「立即更新」链 v8.2.0 引入时就漏写收起（点击后横幅继续挂在顶部）；
 // ②弱网下静默检查在途回队时 !updBannerActive 即重弹（用户刚收起又被怼回）。
 // 修复：三按钮动作即收起（Material Design Banner 规范）+ acted 版本钉。
-extra["gkdVersionName"] = "8.2.9" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "8.2.10" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89290
+extra["gkdVersionCode"] = 89300
 
 object Cfg {
     val compileSdk

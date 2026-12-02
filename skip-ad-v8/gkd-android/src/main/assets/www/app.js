@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.9"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89290"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.10"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89300"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,8 +57,8 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.2.9",
-  versionCode: 89290,
+  version: "8.2.10",
+  versionCode: 89300,
   date: "2026-12-02",
   title: "通知进总日志与反馈简化",
   features: [
@@ -67,7 +67,7 @@ const CURRENT_RELEASE = {
     "更新弹窗到场再快一倍",
     "误触反馈一键止损引导",
   ],
-  summary: "v8.2.9：发现新版本改记为引擎日志（随总日志上传，不再独立建 Issue）；反馈固定自动附带诊断日志（无需勾选）；更新横幅检查与动画再提速；误触类反馈提交后给白名单止损引导",
+  summary: "v8.2.10：发现新版本改记为引擎日志（随总日志上传，不再独立建 Issue）；反馈固定自动附带诊断日志（无需勾选）；更新横幅检查与动画再提速；误触类反馈提交后给白名单止损引导",
   notes: "新版本发现记录并入你的总日志（不再产生独立通知 Issue）；意见反馈自动附带诊断日志（少一步勾选，定位更快）；更新弹窗到场速度再快一倍；误触误跳反馈提交后附一键止损指引；「迭代节奏」承诺文案纠偏（不再出现每周至少一次）",
 };
 
