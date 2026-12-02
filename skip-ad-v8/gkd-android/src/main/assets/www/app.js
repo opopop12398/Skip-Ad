@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.7"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89270"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.2.8"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89280"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,19 +57,18 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.2.7",
-  versionCode: 89270,
+  version: "8.2.8",
+  versionCode: 89280,
   date: "2026-12-02",
-  title: "日志反馈规范化与后台隐藏",
+  title: "启动暂停按钮根治与弹窗免打扰",
   features: [
-    "日志反馈像数据库一样存取",
-    "新增后台隐藏开关",
-    "开屏提醒观看5秒改3秒",
-    "版本弹窗到场再快一倍",
-    "通知类垃圾Issue全清",
+    "暂停按钮状态即时同步",
+    "首页卡死根因彻底修复",
+    "更新横幅只留查看详情",
+    "下载中弹窗绝不打扰",
   ],
-  summary: "v8.2.7：日志与反馈规范化（机器可读记录头+批次历史，像数据库一样存取）；新增后台隐藏开关；开屏提醒提速；版本弹窗提速",
-  notes: "日志与反馈 Issue 全面规范化：每条记录带机器可读记录头（像数据库一样存取与检索），自动日志新增批次历史；新增「后台隐藏」开关（最近任务不再显示卡片，防手滑清后台）；开屏提醒观看 5 秒改 3 秒；版本更新弹窗到场速度再提升一倍；「新版本通知」垃圾 Issue 通道永久移除并清理存量 161 条",
+  summary: "v8.2.8：暂停/恢复按钮点击即时反馈（乐观渲染+原生推送+回读三层同步）；首页卡死根因根治（桥线程零阻塞）；更新横幅只留查看详情，下载期间绝不自动弹出",
+  notes: "暂停/恢复防护按钮点击瞬间即变（原生推送实时纠偏，无需切页等待）；首页启动/暂停偶发卡死的根因彻底修复（同步桥调用全部零阻塞化）；版本更新横幅只保留「查看详情」，下载与检测期间任何弹窗都不再打断你",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
