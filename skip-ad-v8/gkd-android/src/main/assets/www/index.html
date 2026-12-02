@@ -225,9 +225,16 @@
         <div class="card-title">意见反馈</div>
         <div class="sub-note" style="margin-bottom:10px">遇到问题或有好想法，直接告诉我们——每天都会看</div>
         <div class="fb-chips" id="fb-type-chips"></div>
+        <!-- v8.3.0：类型即提示——选中类型后就地给最对口的引导（误触→白名单
+             立即止损；没跳过→先排查白名单；问题咨询→常见问题速答） -->
+        <div class="fb-type-hint" id="fb-type-hint" style="display:none"></div>
         <input class="fb-input" id="fb-title" type="text" maxlength="40" placeholder="标题（可留空，自动生成；写一句更准，如：汽水音乐开屏没跳过）" />
         <textarea class="fb-input fb-textarea" id="fb-desc" maxlength="600" placeholder="详细描述（可选）：什么时候出现？做过什么操作？"></textarea>
-        <input class="fb-input" id="fb-app" type="text" maxlength="80" placeholder="相关应用包名（自动填最近跳过，可改）" />
+        <!-- v8.3.0：应用选择器升级——datalist 原生自动补全（已装应用可搜可选，
+             含系统应用）；12h 反馈 #1444 实锤「梦游社」误附百度网盘（自动预填
+             了最近跳过应用而非目标应用）——现在可直接从已装列表选中纠正。 -->
+        <input class="fb-input" id="fb-app" type="text" maxlength="80" list="fb-app-list" placeholder="相关应用（可输入搜索选择，自动填最近跳过，可改）" />
+        <datalist id="fb-app-list"></datalist>
         <!-- v8.2.10：诊断日志固定附带（用户指令）——复选框移除，改为静态徽标：
              反馈提交最短两步（选类型→提交），诊断信息默认随行。 -->
         <div class="fb-auto-log">
@@ -247,6 +254,19 @@
           跳过太慢：写清大约几秒才跳（正常应在 1 秒内）<br>
           更新下载问题：写清失败提示原文（如「连接被重置」）<br>
           误触误跳：写清在哪个 App 里误点了什么
+        </div>
+      </div>
+
+      <!-- v8.3.0：常见问题速答（12h 反馈 #1786 实锤——用户把咨询类问题当反馈
+           提交且得不到即时答案；参考 GKD/李跳跳 FAQ 前置实践：高频问题就地
+           速答，减少「提问式反馈」等待成本） -->
+      <div class="card">
+        <div class="card-title">常见问题速答</div>
+        <div class="sub-note" style="line-height:1.9">
+          <b>网页里的广告能拦截吗？</b>——暂不能：卫士只处理应用内开屏/弹窗/信息流广告，浏览器网页内广告请装浏览器插件（如 uBlock）。<br>
+          <b>某应用误点/误跳了怎么办？</b>——首页「应用白名单」加入该应用立即止损（卫士在该应用内完全让路，规则修复后可移除）。<br>
+          <b>某应用广告没跳过？</b>——先确认它不在白名单里；仍不跳就选「广告没跳过」提交，日志会自动附带，我们转给规则源。<br>
+          <b>反馈后多久有回应？</b>——日志和反馈直接驱动下一版迭代：普遍问题通常在近几个版本内修复，可在「版本」页看更新记录。
         </div>
       </div>
     </section>

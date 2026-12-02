@@ -389,7 +389,7 @@ object WebUiState {
         return json
     }
 
-    // ══════════ 白名单聚合（known 上限 500，与 7.15.14 语义一致）══════════
+    // ══════════ 白名单聚合（v8.3.0：可见应用全集——含可启动系统应用；上限 800）══════════
 
     @Volatile private var wlMemo: Pair<Long, Pair<Set<String>, String>>? = null
     const val WL_TTL = 30_000L
@@ -458,16 +458,24 @@ object WebUiState {
         }
         val payload = withContext(Dispatchers.IO) {
             val blocked = SettingsRepository.blockMatchAppList.value
-            val known = ArrayList<Pair<String, String>>(256) // pkg to label
+            val known = ArrayList<Pair<String, String>>(512) // pkg to label
             // 已安装可见应用 ∪ 白名单 ∪ 战绩 byApp
             val snapshot = li.gkd.app.app.AppInfoRepository.snapshot
             val byApp = runCatching {
                 Db.ruleTriggerStatsDao.queryAll().map { it.appId }.toSet()
             }.getOrDefault(emptySet())
-            val seen = HashSet<String>(512)
+            val seen = HashSet<String>(768)
             if (snapshot != null) {
-                for (info in snapshot.apps.values) {
-                    if (info.isSystem && !blocked.contains(info.id)) continue
+                /* v8.3.0 白名单「搜不到/检测不到」根治（用户实锤「经常在搜索中
+                 * 找不到应用」）：旧逻辑遍历 apps.values 并跳过全部系统应用——
+                 * 厂商自带广告重灾区（系统浏览器/视频/应用商店等可启动系统
+                 * 应用）永远进不了可送列表，用户想加白名单却搜不到。
+                 * 现改遍历 visibleApps（= 非 hidden：可启动或有 Activity 的应用，
+                 * 含系统可启动应用；纯 Provider/Overlay 系统组件仍被 hidden
+                 * 过滤在外）——用户视角「装了什么就能选什么」。
+                 * 上限 500→800：含系统可启动应用后典型设备 300-600 款，
+                 * 800 留足余量（JSON ~56KB，推送链路无压力）。 */
+                for (info in snapshot.visibleApps) {
                     if (seen.add(info.id)) {
                         // 名称等于包名（loadLabel 失败回退）→ 末段回退展示
                         val label =
@@ -484,8 +492,8 @@ object WebUiState {
             }
             known.sortWith(compareByDescending<Pair<String, String>> { blocked.contains(it.first) }
                 .thenBy { it.second })
-            val capped = known.take(500)
-            val sb = StringBuilder(8192)
+            val capped = known.take(800)
+            val sb = StringBuilder(32768)
             sb.append("{\"snapshotReady\":").append(snapshot != null).append(",\"list\":[")
             var first = true
             for (pkg in blocked) {

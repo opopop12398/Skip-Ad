@@ -64,20 +64,38 @@ internal sealed interface UpdateChannel {
  * 整相零请求）。
  */
 internal object UpdateResolution {
-    /** 候选 tag 集（下一补丁 + 下两个 minor——7.15.x 同款步长覆盖；更大跳版由 @main/API 链覆盖）。 */
+    /**
+     * 候选 tag 集（下一补丁 + 下两个 minor——7.15.x 同款步长覆盖；更大跳版由 @main/API 链覆盖）。
+     *
+     * v8.3.0 重启阶梯（永久）：versionName 自 8.x 重启为 v2.1.0（versionCode 持续
+     * 89xxx 递增——8.2.10 → 2.1.0 是升级不是降级）。旧步长阶梯从 8.x 推不出 v2.x，
+     * 不补位则 @tag 前置链（§5.5.3「发现更新结论出自不可变键」）永远探不到重启
+     * 版本、只能靠 @main/API 兜底——违反 §5.5.4 发布步长连续铁律。v1.0.0-v1.3.0 /
+     * v2.0.0 为项目首批历史 tag（Release 已删但 tag 名不可复用——§5.5 同名替换
+     * 禁令，CDN 陈旧字节回放风险），故自 v2.1.0 起步。
+     */
     fun candidateTags(versionName: String): List<String> {
         val parts = versionName.trim().removePrefix("v").split(".")
-        if (parts.size < 2) return emptyList()
-        val major = parts[0].toIntOrNull() ?: return emptyList()
-        val minor = parts[1].toIntOrNull() ?: return emptyList()
+        if (parts.size < 2) return RESTART_LADDER
+        val major = parts[0].toIntOrNull() ?: return RESTART_LADDER
+        val minor = parts[1].toIntOrNull() ?: return RESTART_LADDER
         val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
-        return listOf(
+        val normal = listOf(
             "v$major.$minor.${patch + 1}",
             "v$major.${minor + 1}.0",
             "v$major.${minor + 1}.1",
             "v$major.${minor + 2}.0",
         )
+        // 已在新系列（v2.1+）：正常步长天然覆盖后续版本，无需补位；
+        // 旧系列（8.x/7.x/1.x/2.0.x）必须补重启档。
+        // 注意：不能写 major >= 2（8.x 同样 ≥2 会漏补——v8.3.0 首版即踩此坑，
+        // 测试 candidateTagsCoverVersionRestartLadder 拦住）。
+        val onNewSeries = major == 2 && minor >= 1
+        return if (onNewSeries) normal else normal + RESTART_LADDER
     }
+
+    /** 版本号重启档（v8.3.0 起永久保留——任何未来会话不得移除） */
+    private val RESTART_LADDER = listOf("v2.1.0", "v2.1.1", "v2.2.0")
 
     /** 单通道探测结果（async 边界内传值——异常不跨协程边界抛）。 */
     private class Probe(

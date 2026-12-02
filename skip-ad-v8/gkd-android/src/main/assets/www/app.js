@@ -796,8 +796,14 @@ function renderWhitelist(force) {
     return;
   }
 
+  /* v8.3.0 搜索归一化（用户实锤「经常在搜索中找不到应用」）：
+   * ① 去空格——「QQ 浏览器」输「qq浏览器」、「小红 书」输「小红书」均命中
+   *    （厂商应用名常带空格/全角空格，逐字输入时极易打错位）；
+   * ② 包名子串保持——输「tencent」「weibo」等包名片段照常命中。 */
+  const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
+  const qNorm = norm(q);
   const filtered = q
-    ? known.filter(x => String(x.label).toLowerCase().indexOf(q) >= 0 || String(x.pkg).toLowerCase().indexOf(q) >= 0)
+    ? known.filter(x => norm(x.label).indexOf(qNorm) >= 0 || String(x.pkg).toLowerCase().indexOf(q) >= 0)
     : known;
   if (!ready && !knownAll.length) {
     box.innerHTML = '<div class="empty">应用列表加载中…（首次打开需数秒）</div>';
@@ -805,7 +811,9 @@ function renderWhitelist(force) {
     return;
   }
   if (!filtered.length) {
-    box.innerHTML = '<div class="empty">' + (q ? "无匹配应用" : "未能读取应用列表") + "</div>";
+    box.innerHTML = '<div class="empty">' + (q
+      ? "没找到「" + esc(q) + "」——试试只输应用名的一部分（如「浏览器」）；系统应用现已全部可搜"
+      : "未能读取应用列表") + "</div>";
     if (!q) scheduleWlRetry();
     return;
   }
@@ -1082,6 +1090,29 @@ function cmpVer(a, b) {
   return 0;
 }
 
+/* ═══ v8.3.0 版本比较双轨制（版本号重启配套·永久规则）═══
+ * versionName 自 v2.1.0 起重启（8.2.10 → 2.1.0 是升级不是降级：
+ * versionCode 89300 → 89500 持续递增，Android 只认码）。字符串比较
+ * （cmpVer）在重启线两侧会得出错误结论（"2.1.0" < "8.2.10"），
+ * 因此任何「是否更新 / 谁更新」判定一律走本组码优先助手；
+ * cmpVer 仅保留给无码清单（古旧兼容）与无版本场景。新代码禁止
+ * 直接 cmpVer 比版本新旧（版本号重启后即埋雷）。 */
+function updCodeOf(d) { return (d && +d.versionCode > 0) ? +d.versionCode : 0; }
+function appCodeNum() { const c = +appCode(); return c > 0 ? c : 0; }
+/* 清单 d 是否比本机严格更新（码优先；无码回落 cmpVer） */
+function updNewerThanApp(d) {
+  const c = updCodeOf(d);
+  if (c > 0) return c > appCodeNum();
+  return cmpVer(String((d && d.tag) || "").replace(/^v/, ""), appVer()) > 0;
+}
+/* 清单 a 是否比清单 b 严格更新（横幅换新/钉比较用；任一侧有码即码比较） */
+function updNewerManifest(a, b) {
+  const ca = updCodeOf(a), cb = updCodeOf(b);
+  if (ca > 0 || cb > 0) return ca > cb;
+  return cmpVer(String((a && a.tag) || "").replace(/^v/, ""),
+    String((b && b.tag) || "").replace(/^v/, "")) > 0;
+}
+
 /* v7.15.0：静态清单 → 页面结构（与 Java UpdateManifest.pageJson 同形；
  * headlines 走既有 notesToHeadlines 解析）
  * v7.15.5：清单 cdnApkUrl 已撤（旧版客户端白名单拒 gcore → 渠道链首位
@@ -1128,8 +1159,20 @@ async function fetchJsonTimed(url, ms) {
 function tagCandidatesOf(v) {
   const p = String(v).replace(/^v/, "").split(".");
   const M = +p[0] || 8, m = +p[1] || 0, q = +p[2] || 0;
-  return ["v" + M + "." + m + "." + (q + 1), "v" + M + "." + (m + 1) + ".0",
+  const cands = ["v" + M + "." + m + "." + (q + 1), "v" + M + "." + (m + 1) + ".0",
     "v" + M + "." + (m + 1) + ".1", "v" + M + "." + (m + 2) + ".0"];
+  /* v8.3.0 重启阶梯（永久）：versionName 自 8.x 重启为 v2.1.0（码持续
+   * 89xxx 递增）。旧步长阶梯从 8.x 推不出 v2.x——不补位则 @tag 前置链
+   * 永远探不到重启版本（§5.5.4 发布步长连续铁律）。v1.0.0-v1.3.0/
+   * v2.0.0 为项目首批历史 tag（已删 Release 但 tag 名不可复用——
+   * §5.5 同名替换禁令），放 v2.1.0 起步。已在新系列（v2.1+）的客户端
+   * 正常步长天然覆盖，无需补位（与 Kotlin RESTART_LADDER 同语义；
+   * 注意不能写 M >= 2——8.x 同样 ≥2 会漏补）。 */
+  const onNewSeries = M === 2 && m >= 1;
+  if (!onNewSeries) {
+    for (const t of ["v2.1.0", "v2.1.1", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
+  }
+  return cands;
 }
 async function fetchLatestBrowser() {
   let best = null;
@@ -1931,7 +1974,9 @@ function toast(msg) {
 let entryUpdateChecked = false;
 let updBannerActive = false;
 let updBannerVer = "";
-let updBannerActedVer = ""; // v8.2.6：用户已处置版本钉（本会话——同版本迟到检查绝不重弹）
+let updBannerData = null;        // v8.3.0：在弹横幅的完整清单（码优先换新比较用）
+let updBannerActedVer = "";      // v8.2.6：用户已处置版本钉（本会话——同版本迟到检查绝不重弹）
+let updBannerActedCode = 0;      // v8.3.0：处置钉改记 versionCode（重启后字符串钉在 8.x↔2.x 线两侧必误判）
 let updRetryCount = 0;
 let updDlActive = false; // v8.2.8：下载/检测进行中——自动弹窗与开屏提示一律让路
 
@@ -1949,23 +1994,42 @@ function activePage() {
  * ④ 会话钉 updBannerActedVer / 安装钉 kv[updActedVer] —— 本会话或本
  *    安装生命周期内已对同版本动过手（查看详情/关闭）→ 不两扰；
  *    仅发现严格更新版本（cmpVer < 0）才重新提示。 */
-function updAutoAllowed(latest) {
+function updAutoAllowed(d) {
   if (updBannerActive) return false;
   if (updDlActive) return false;
   if (activePage() === "version") return false;
-  if (latest) {
-    if (cmpVer(updBannerActedVer, latest) >= 0) return false;
-    const pinned = String(store.get("updActedVer", "") || "");
-    if (pinned && cmpVer(pinned, latest) >= 0) return false;
+  if (d) {
+    /* v8.3.0：钉比较改码优先（版本号重启后字符串钉必误判——8.2.10 钉 vs
+     * 2.1.0 新版 cmpVer 判「已处置」永不再弹 = 断更新链）；无码清单（古旧
+     * 兼容）沿用字符串钉语义。 */
+    const code = updCodeOf(d);
+    if (code > 0) {
+      if (updBannerActedCode >= code) return false;
+      const pinnedCode = +store.get("updActedCode", 0) || 0;
+      if (pinnedCode >= code) return false;
+    } else {
+      const latest = String(d.tag || "").replace(/^v/, "");
+      if (latest && cmpVer(updBannerActedVer, latest) >= 0) return false;
+      const pinned = String(store.get("updActedVer", "") || "");
+      if (pinned && cmpVer(pinned, latest) >= 0) return false;
+    }
   }
   return true;
 }
 
 /* v8.2.8：处置钉持久化（查看详情/关闭横幅时调用）——看门狗 reload、
- * 退出重进后同版本不再自动弹（手动检查更新不受影响）。 */
-function updPinActed(latest) {
+ * 退出重进后同版本不再自动弹（手动检查更新不受影响）。
+ * v8.3.0：改传完整清单 d——码优先双写（新键 updActedCode + 兼容旧键
+ * updActedVer），读侧码优先（updAutoAllowed）。 */
+function updPinActed(d) {
+  const latest = String((d && d.tag) || "").replace(/^v/, "");
+  const code = updCodeOf(d);
   updBannerActedVer = latest;
-  try { store.set("updActedVer", latest); } catch (e) {}
+  updBannerActedCode = code;
+  try {
+    if (latest) store.set("updActedVer", latest);
+    store.set("updActedCode", code > 0 ? String(code) : "");
+  } catch (e) {}
 }
 
 /* v8.2.4 缓存优先秒弹（用户实锤「进 app 不弹或得好大一会才弹」）：
@@ -1984,7 +2048,9 @@ function updCacheRead() {
     if (!raw) return null;
     const d = (typeof raw === "string") ? JSON.parse(raw) : raw;
     const latest = String(d.tag || "").replace(/^v/, "");
-    if (!latest || cmpVer(latest, appVer()) <= 0) return null;
+    /* v8.3.0：码优先判新（字符串比较在重启线两侧误判「缓存更新」/
+     * 「缓存过期」——2.1.0 装好后残留 8.x 缓存会被判「有更新」弹降级横幅） */
+    if (!latest || !updNewerThanApp(d)) return null;
     return { d: d, latest: latest };
   } catch (e) { return null; }
 }
@@ -2007,23 +2073,24 @@ async function silentUpdateCheck() {
     if (!d || !d.ok || !d.hasRelease) { updRetryKick(); return; }
     entryUpdateChecked = true;
     const latest = String(d.tag || "").replace(/^v/, "");
-    if (!latest || cmpVer(latest, appVer()) <= 0) {
+    /* v8.3.0：码优先判新（cmpVer 在 8.x↔2.x 重启线两侧必误判） */
+    if (!latest || !updNewerThanApp(d)) {
       updCacheClear(); // 结论「暂无更新」：上次发现已被安装，缓存退役
       return;
     }
     updCacheWrite(d);
     /* 在弹横幅已是同版本 → 不动（避免重动画打扰）；发现更新比它新的版本
-     * （缓存陈旧）→ 静默换新横幅（v8.2.6 改 cmpVer 严格更新才换——CDN
-     * 陈旧回低版本不再把在弹横幅换旧）。
+     * （缓存陈旧）→ 静默换新横幅（v8.2.6 改严格更新才换——CDN
+     * 陈旧回低版本不再把在弹横幅换旧；v8.3.0 改码优先 updNewerManifest）。
      * v8.2.6 acted 版本钉（用户实锤「点击下载和查看弹窗都还在」竞态根治）：
      * 横幅不在场时，若用户本会话已对同版本横幅动过手（立即更新/查看详情/
      * 关闭任一）→ 迟到的检查结果绝不重弹同版本横幅（弱网下检查在途时
      * 用户已点击收起，返回即重弹 = 「弹窗还在」根因）；仅发现比 acted
      * 更新的版本才重新提示。缓存照写（下会话零层秒弹用，§九.1 不变）。 */
-    if (updBannerActive && cmpVer(updBannerVer, latest) < 0) {
+    if (updBannerActive && updNewerManifest(d, updBannerData)) {
       dismissUpdateBanner(true);
       setTimeout(() => showUpdateBanner(d, latest), 500);
-    } else if (updAutoAllowed(latest)) {
+    } else if (updAutoAllowed(d)) {
       showUpdateBanner(d, latest);
     }
   } catch (e) { updRetryKick(); }
@@ -2042,6 +2109,7 @@ function showUpdateBanner(d, latest) {
   if (!wrap || $("#upd-banner")) return;
   updBannerActive = true;
   updBannerVer = latest; // v8.2.4：在弹版本标记（后台检查发现更新版本时静默换新）
+  updBannerData = d;    // v8.3.0：完整清单留存（码优先换新比较用）
   const heads = notesToHeadlines(d, 2);
   const el = document.createElement("div");
   el.id = "upd-banner";
@@ -2101,11 +2169,11 @@ function showUpdateBanner(d, latest) {
    *   功能描述 + 备好下载按钮。 */
   $("#ub-close").addEventListener("click", (ev) => {
     ev.stopPropagation();
-    updPinActed(latest);
+    updPinActed(d);
     dismissUpdateBanner();
   });
   $("#ub-detail").addEventListener("click", () => {
-    updPinActed(latest);
+    updPinActed(d);
     dismissUpdateBanner(true);
     latestRelease = d;
     gotoPage("version");
@@ -2193,7 +2261,7 @@ function dismissUpdateBanner(keepQuiet) {
    * 详情/关闭的持久化钉）、下载进行中、版本页前台时不再自动弹。 */
   try {
     const cached = updCacheRead();
-    if (cached && updAutoAllowed(cached.latest)) showUpdateBanner(cached.d, cached.latest);
+    if (cached && updAutoAllowed(cached.d)) showUpdateBanner(cached.d, cached.latest);
   } catch (e) {}
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
@@ -2258,9 +2326,22 @@ function dismissUpdateBanner(keepQuiet) {
  * 提交失败草稿保留，下次进入自动恢复；诊断日志仅勾选才附带。
  * ══════════════════════════════════════════════════════════════════ */
 const FB_TYPES = ["功能建议", "广告没跳过", "跳过太慢", "误触误跳", "更新下载问题", "界面问题", "其他"];
+/* v8.3.0：类型即提示——选中类型后就地给最对口引导（12h 反馈买证：误触类
+ * #1542 用户在旧版只能等回复；咨询类 #1786 把「网页广告能拦吗」当反馈提）。
+ * 提交前就能自助止损/自查，不等回复。 */
+const FB_TYPE_HINTS = {
+  "广告没跳过": "先确认该应用不在首页「应用白名单」里（白名单内卫士完全让路）；确认后提交，日志自动附带，我们转给规则源跟进",
+  "跳过太慢": "写清大约几秒才跳（正常 1 秒内）；也可先到「版本」页检查更新（提速优化常随版本发布）",
+  "误触误跳": "临时止损：把该应用加入首页「应用白名单」立即不再误点（规则修复后可移除）；仍请提交反馈帮我们定位规则",
+  "更新下载问题": "写清失败提示原文（如「连接被重置」）；可到「版本」页重试——下载通道固定 ghfast 优先，失败自动换道",
+  "界面问题": "写清哪个页面、点了什么、预期看到什么；截图描述比包名更有用",
+  "功能建议": "建议越具体越好（在哪个页面、希望怎么用）；常见问题速答也在本页下方",
+  "其他": "若是使用疑问，可先看本页下方「常见问题速答」；未解决再提交，我们会回复在 Issue 里",
+};
 const FB_DRAFT_KEY = "feedback_draft_v1";
 let fbInited = false;
 let fbSubmitting = false;
+let fbAppListDone = false;
 
 function fbDraft() {
   try { return JSON.parse(store.get(FB_DRAFT_KEY, "{}") || "{}"); } catch (e) { return {}; }
@@ -2291,6 +2372,32 @@ function fbRestoreDraft() {
 
 function fbPickType(t) {
   $$("#fb-type-chips .fb-chip").forEach(c => c.classList.toggle("active", c.textContent === t));
+  /* v8.3.0：类型即提示——选中即亮对应引导（无则隐藏） */
+  const hint = $("#fb-type-hint");
+  if (hint) {
+    const msg = FB_TYPE_HINTS[t];
+    if (msg) { hint.textContent = msg; hint.style.display = ""; }
+    else hint.style.display = "none";
+  }
+}
+
+/* v8.3.0：应用选择器 datalist 填充——复用白名单已知应用全集（含系统
+ * 应用，v8.3.0 起可见应用全量）。原生 <datalist> 自动补全：输入即搜、
+ * 点选即填包名。12h 反馈 #1444 实锤「梦游社」误附百度网盘（自动预填了
+ * 最近跳过应用）——现在用户可直接从已装列表选中目标应用纠正。 */
+function fbFillAppList() {
+  if (fbAppListDone || !HAS_BRIDGE) return;
+  const dl = document.getElementById("fb-app-list");
+  if (!dl) return;
+  try {
+    const d = JSON.parse(AndroidApp.whitelistJson());
+    const known = (d && d.known) || [];
+    if (!known.length) return; // 未就绪：下次进入反馈页再试（不置 done）
+    fbAppListDone = true;
+    /* option value = 包名（提交值），label = 应用名 + 包名（搜索命中范围更广） */
+    dl.innerHTML = known.slice(0, 800).map(x =>
+      '<option value="' + esc(x.pkg) + '" label="' + esc(x.label) + '">' + esc(x.label) + "</option>").join("");
+  } catch (e) { /* 桥未就绪/解析失败——下次进入再试 */ }
 }
 
 function initFeedbackPage() {
@@ -2313,7 +2420,8 @@ function initFeedbackPage() {
     fbRestoreDraft();
     $("#fb-submit").addEventListener("click", () => { void submitFeedback(); });
   }
-  /* 每次进入刷新环境上下文（最近跳过结果——从开屏提示进入时最有用） */
+  /* 每次进入：刷新环境上下文（最近跳过结果）+ 应用选择器选项（v8.3.0） */
+  fbFillAppList();
   void refreshFbContext();
 }
 

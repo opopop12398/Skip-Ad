@@ -461,15 +461,41 @@ class UpdateClientResolutionTest {
     @Test
     fun candidateTagsCoverNextReleaseSteps() {
         assertEquals(
-            listOf("v8.0.10", "v8.1.0", "v8.1.1", "v8.2.0"),
+            listOf("v8.0.10", "v8.1.0", "v8.1.1", "v8.2.0") + listOf("v2.1.0", "v2.1.1", "v2.2.0"),
             UpdateResolution.candidateTags("8.0.9"),
         )
         assertEquals(
-            listOf("v7.15.15", "v7.16.0", "v7.16.1", "v7.17.0"),
+            listOf("v7.15.15", "v7.16.0", "v7.16.1", "v7.17.0") + listOf("v2.1.0", "v2.1.1", "v2.2.0"),
             UpdateResolution.candidateTags("7.15.14"),
         )
-        assertTrue(UpdateResolution.candidateTags("garbage").isEmpty())
-        assertTrue(UpdateResolution.candidateTags("8").isEmpty())
+        // v8.3.0：垃圾输入回落重启档（而非空——8.x 旧客户端 malformed 版本名
+        // 仍能探到 v2.1.0 重启线）
+        assertEquals(
+            listOf("v2.1.0", "v2.1.1", "v2.2.0"),
+            UpdateResolution.candidateTags("garbage"),
+        )
+        assertEquals(
+            listOf("v2.1.0", "v2.1.1", "v2.2.0"),
+            UpdateResolution.candidateTags("8"),
+        )
+    }
+
+    @Test
+    fun candidateTagsCoverVersionRestartLadder() {
+        // v8.3.0 版本号重启阶梯：8.x 及以下必须补 v2.1.0 档（@tag 前置链
+        // 探不到重启版本 = §5.5.4 步长断裂——旧客户端永远只能靠 @main 兜底）
+        assertTrue(UpdateResolution.candidateTags("8.2.10").containsAll(listOf("v2.1.0", "v2.1.1", "v2.2.0")))
+        assertTrue(UpdateResolution.candidateTags("8.1.3").contains("v2.1.0"))
+        assertTrue(UpdateResolution.candidateTags("7.15.4").contains("v2.1.0"))
+        // 已在 2.x：正常步长天然覆盖，不补位（无自身档浪费探测）
+        assertEquals(
+            listOf("v2.1.1", "v2.2.0", "v2.2.1", "v2.3.0"),
+            UpdateResolution.candidateTags("2.1.0"),
+        )
+        assertEquals(
+            listOf("v2.2.1", "v2.3.0", "v2.3.1", "v2.4.0"),
+            UpdateResolution.candidateTags("2.2.0"),
+        )
     }
 
     @Test

@@ -620,6 +620,12 @@ body {
   cursor: pointer; transition: all .15s ease; font-family: inherit;
 }
 .fb-chip.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+/* v8.3.0：类型即提示——选中类型后就地引导（误触→白名单止损等） */
+.fb-type-hint {
+  font-size: 12.5px; line-height: 1.6; color: #3D6B4F;
+  background: #F0FAF3; border: 1px dashed #BFE3CC; border-radius: 10px;
+  padding: 8px 11px; margin-bottom: 2px;
+}
 .fb-input {
   display: block; width: 100%; box-sizing: border-box; margin-top: 10px;
   border: 1px solid var(--line); border-radius: 12px; background: #fff;

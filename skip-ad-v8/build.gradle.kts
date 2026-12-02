@@ -75,6 +75,9 @@ plugins {
 // ①「立即更新」链 v8.2.0 引入时就漏写收起（点击后横幅继续挂在顶部）；
 // ②弱网下静默检查在途回队时 !updBannerActive 即重弹（用户刚收起又被怼回）。
 // 修复：三按钮动作即收起（Material Design Banner 规范）+ acted 版本钉。
+// v8.3.0（2026-12-02）：版本号重启桥接版——下一正式版起 versionName 重启为
+// v2.1.0（versionName 压档：8.x → 2.x，用户指令）；本版先落「码优先比较 +
+// 重启阶梯」两件套保证重启后更新链不断（详见 CLAUDE.md §十八）。
 extra["gkdVersionName"] = "8.2.10" + project.gitInfo.versionNameSuffix.orEmpty()
 
 extra["gkdVersionCode"] = 89300
