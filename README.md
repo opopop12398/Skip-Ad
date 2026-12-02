@@ -8,7 +8,7 @@
 
 在开源项目 [GKD](https://github.com/gkd-kit/gkd)（GPL-3.0，本项目基线为上游 1.13.2）核心技术基础上重构、融合与产品化开发：开屏 · 弹窗 · 信息流 · 反馈面板，无障碍事件驱动匹配，只点应用自带的「跳过 / 关闭」键。
 
-[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v8.2.7-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
+[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v8.2.8-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![最新发布](https://img.shields.io/github/v/release/xiaobaiba999/Skip-Ad?style=flat-square&label=%E6%9C%80%E6%96%B0%E5%8F%91%E5%B8%83)](https://github.com/xiaobaiba999/Skip-Ad/releases/latest)
 [![APK](https://img.shields.io/badge/APK-3.5MB-orange?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![系统](https://img.shields.io/badge/Android-8.0%2B-green?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
@@ -205,23 +205,23 @@
 
 ## ⬇️ 下载与安装
 
-**当前版本 [v8.2.7](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.2.7)（2026-12-02）** · versionName 8.2.7 · versionCode 89270 · APK `adshield-v8.2.7.apk` · 3612855 字节
+**当前版本 [v8.2.8](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v8.2.8)（2026-12-02）** · versionName 8.2.8 · versionCode 89280 · APK `adshield-v8.2.8.apk` · 3617403 字节
 
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
-| **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v8.2.7.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.7/adshield-v8.2.7.apk) |
-| **ghfast.top 镜像** | GitHub Release 资产加速（国内推荐） | [下载 adshield-v8.2.7.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.7/adshield-v8.2.7.apk) |
-| **gh-proxy.com 镜像** | GitHub Release 资产加速（备用） | [下载 adshield-v8.2.7.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.7/adshield-v8.2.7.apk) |
+| **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v8.2.8.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.8/adshield-v8.2.8.apk) |
+| **ghfast.top 镜像** | GitHub Release 资产加速（国内推荐） | [下载 adshield-v8.2.8.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.8/adshield-v8.2.8.apk) |
+| **gh-proxy.com 镜像** | GitHub Release 资产加速（备用） | [下载 adshield-v8.2.8.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.8/adshield-v8.2.8.apk) |
 
 > 注：jsDelivr 仓库 APK 直链自 v8.2.7 起停用（仓库体积已越其 50MB 上限）；ghfast/gh-proxy 代理 Release 资产恒新鲜，App 内更新链自动走该二通道 + GitHub 官方兜底。
 
-- **完整 SHA-256**：`f6c48c9ca1efd64f6550972d8b925c31b80fdaca34d80d4aa5cce6c884383283`
-- **签名证书 SHA-256**：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与 v7.x 全系及 v8.0.x-8.2.6 一致）
-- **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x / 8.2.x 任何版本——**直接覆盖安装即升级**（versionCode 89270 大于旧版全部，签名一致，无障碍授权与数据保留）；v8.2.3 底栏跳动根治 + 界面冻死自动恢复；v8.2.4 页内安装弹窗根治 + 更新通知秒弹；v8.2.5 弱网检测链加固；v8.2.6 版本横幅直达收起；v8.2.7 日志反馈规范化（像数据库一样存取）+ 后台隐藏开关 + 开屏提醒 3 秒 + 弹窗提速；
+- **完整 SHA-256**：`2362bcc1f52fdf9efb2500efed918857e6c6c70bc1a029815cbd353b1b703e76`
+- **签名证书 SHA-256**：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与 v7.x 全系及 v8.0.x-8.2.7 一致）
+- **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x / 8.2.x 任何版本——**直接覆盖安装即升级**（versionCode 89280 大于旧版全部，签名一致，无障碍授权与数据保留）；v8.2.4 页内安装弹窗根治 + 更新通知秒弹；v8.2.5 弱网检测链加固；v8.2.6 版本横幅直达收起；v8.2.7 日志反馈规范化 + 后台隐藏开关；v8.2.8 暂停按钮状态根治 + 首页卡死根因修复 + 横幅只留查看详情与下载中免打扰；
 - **全新安装**：下载 → 允许「安装未知应用」→ 安装 → 首页开启无障碍服务；内嵌三订阅开箱即用，无需手动导入规则；
 - **系统要求**：Android 8.0+（minSdk 26）；
 - 任一通道下载的 APK 与 Release 资产**同字节、同 SHA-256**，App 更新链安装前会自动做 SHA-256 + 大小双校验。
-- **应用内更新下载通道（v8.2.4 定稿：静态优先 + 记分卡，探测永久移除）**：ghfast.top 固定首选主通道（大陆实测最快最稳）→ gh-proxy → gcore(@tag) → cdn(@tag) → GitHub 官方殿后；下载直接开始**零探测零测速**，线路认知只来自真实下载结果（host 记分卡 EMA 微调 + 失败降权冷却）；下载中 15 秒停滞或 30 秒均值低于 64KB/s 自动换道（断点续传不重下，全网都慢时末通道豁免）。
+- **应用内更新下载通道（v8.2.4 定稿：静态优先 + 记分卡，探测永久移除；v8.2.7 jsDelivr APK 镜像永久移除）**：ghfast.top 固定首选主通道（大陆实测最快最稳）→ gh-proxy → GitHub 官方殿后；下载直接开始**零探测零测速**，线路认知只来自真实下载结果（host 记分卡 EMA 微调 + 失败降权冷却）；下载中 15 秒停滞或 30 秒均值低于 64KB/s 自动换道（断点续传不重下，全网都慢时末通道豁免）。
 
 > **应用内「检查更新」失败？** 不用等——直接用上表任一直链在浏览器下载后覆盖安装即可（详见 [常见问题](#-常见问题)）。
 

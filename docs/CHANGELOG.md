@@ -1,5 +1,22 @@
 # 变更记录
 
+## v8.2.8 · 2026-12-02 · 启动暂停按钮根治与弹窗免打扰版（versionCode 89280）
+
+> 用户指令：「修复问题，点击按暂停防护底部虽然显示已关闭但是还是按钮并没有改变，并且要切换到其他界面或者退出卫士重进这个首页才会改变，并且首页这样操作的话就是启动和暂停按钮，经常会使卫士卡死，这个bug存在很久了，修来修去还没修好。还有就是版本更新通知弹窗，现在不要立即下载按钮了，就保留查看详情就行，也不要一直弹，我点击查看详情后，点击检测下载的过程中它又出现，打断了我的下载」。详细证据见 [release-evidence-v828.md](release-evidence-v828.md)。
+
+### 更新内容
+
+- **首页卡死根因彻底修复（核心 · 存在已久的病灶根治）**：两个冻结根因全部移出 WebView 唯一的 JavaBridge 线程——①`kvGet("state")` 冷路径的 `runBlocking` DB 查询删除（`withTimeout` 取消不了「已阻塞的同步 SQLite 调用」——取消仅在挂起点生效，IO 线程继续跑孤儿查询持续吃 DB 锁 + 5s 轮询反复触发 = 冻死螺旋；且 AppInfoRepository 应用列表快照**每次进卫士必把 state 缓存失效一次**，用户点击/轮询随即撞上冷路径——「点暂停防护后整个界面动也不能动」历经 v8.2.0~8.2.7 四轮修复未根除的真根因）；②`a11yEnabledInSettings` / `isBatteryWhitelisted` / `notifPermGranted` 的 SettingsProvider/PowerManager/NotificationManager 同步 binder 调用全部 TTL 缓存化（`BridgeBoolCache`：命中直返 + 后台刷新 + 冷值兜底 + init 预热）。桥线程从此**零 runBlocking、零 binder**——冻结在结构上不可能再发生。
+- **暂停/恢复按钮状态即时同步（「点了不变/要切页才变」根治）**：三层同步架构——①乐观渲染：点击瞬间 hero 即呈目标态（按钮/标题/文案零等待到位）；②原生推送：`WebUiSrvState` 常驻收集 isRunning × enableAutomator，任一变化 150ms 防抖后推 `__srvStateCb` 到页面即时重渲染（不再依赖轮询时序）；③拉取兜底（轮询/点击后回读，桥侧已全非阻塞）。state 全量冷补算完成后经 `__stateCb` 推送（minimal 占位期间 JS 沿用上次真实态，战绩不当归零闪烁）。
+- **版本更新横幅只留「查看详情」（用户指令）**：立即下载按钮移除——下载统一从版本页「查看详情 → 下载」发起，路径唯一化。
+- **横幅/开屏提示免打扰四闸（用户实锤「检测下载过程中又出现，打断下载」根治）**：自动弹出统一过闸 `updAutoAllowed`——①下载/检测进行中绝不弹（`updDlActive` 贯穿启动下载/进度轮询/完成/失败全周期）；②版本页前台绝不弹（用户已在处理更新）；③会话处置钉（v8.2.6 语义保持）；④**安装级持久钉 `updActedVer`**（查看详情/关闭即持久化——看门狗 reload、退出重进后同版本不再自动弹，仅严格更新版本才重新提示；手动检查更新永不受限）。开屏提示同受下载/版本页双闸；在途下载 reload 后自动接续（进度轮询恢复 + 弹窗让路）。
+- **hero 暂停态文案纠偏**：「通知栏也可一键恢复」为 v7 遗留文案（v8 通知栏无该动作）——改为「系统开关一直开着，恢复无需重投权限、不看 10 秒警告」。
+
+### 构建与测试
+
+- jvmTest：network 71/71 + upload/settings/record/app 批全绿 + matching/rule/subscription 317 项仅 2 项预存基线失败（MatchNodeReader 并发时序，v8.1.2 起文档基线，零新增）；`check-appjs` 11 符号 ✓ · `check-version-record --expect-version 8.2.8` 三方一致 ✓ · `test_update_manifest` 52/52（v8.2.8 夹具换防：v8.0.7 移除后两测试迁 v8.0.8，expect 表 8 项更新）· `secret-scan` 零泄漏 ✓ · §5.3 预检 exit 0 ✓ · §5.1 验签 `05ada6e3…` == 历史正式签名 ✓ · versionName 8.2.8 无 git 后缀 ✓ · `:gkd-app:compileAndroidMain` 全新桥层编译通过 ✓
+- dist 纪律：移除 8.0.7（基线外最旧），新增 8.2.8（在场 8 个 APK 全量钉死元数据+签名）
+
 ## v8.2.7 · 2026-12-02 · 日志反馈规范化与后台隐藏版（versionCode 89270）
 
 > 用户指令：「优化issue日志问题，让日志和反馈规范化、条例化、隔离化，像数据库那样存取数据……检索12小时内的反馈和日志，根据用户提出的意见和反馈进行实现和优化……把每周根据日志问题至少迭代版本一次去除，只强调上传的日志和反馈直接驱动下一次版本的迭代和修复，把开屏提醒由5秒转为3秒，优化提速版本更新后的弹窗」。详细证据见 [release-evidence-v827.md](release-evidence-v827.md)；Issue 记录格式权威规范见 [ISSUE-SCHEMA.md](ISSUE-SCHEMA.md)。

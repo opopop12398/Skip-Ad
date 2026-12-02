@@ -152,14 +152,16 @@ class TestLegitimateVersions(BaseCase):
         self.assertIn("公式定码", log)
         self._assert_manifest_fields(out, rel, 86400, "7.15.14", apk)
 
-    def test_v8_0_7_lifted_path_crosses_legacy_segment(self):
-        """v8.0.7 → 87100：抬码跨 7.15.x 存量段（vs 86400 线上基线）。"""
-        rel, apk = load_release("v8.0.7"), apk_path("adshield-v8.0.7.apk")
-        out = os.path.join(self.tmp, "out-807.json")
+    def test_v8_0_8_lifted_path_crosses_legacy_segment(self):
+        """v8.0.8 → 88000：抬码跨 7.15.x 存量段（vs 86400 线上基线）。
+        夹具换防史：v8.0.7（87100）→ v8.2.8 dist 纪律轮换移除后换 v8.0.8
+        （同为跨存量段抬码，断言语义不变——显式抬码闸仍被覆盖）。"""
+        rel, apk = load_release("v8.0.8"), apk_path("adshield-v8.0.8.apk")
+        out = os.path.join(self.tmp, "out-808x.json")
         rc, log = self.run_gen(rel, apk, repo_manifest=make_repo_manifest(LEGACY_MAX_VC, "7.15.14"), out=out)
         self.assertEqual(rc, EXIT_OK, log)
         self.assertIn("显式抬码", log)
-        self._assert_manifest_fields(out, rel, 87100, "8.0.7", apk)
+        self._assert_manifest_fields(out, rel, 88000, "8.0.8", apk)
 
     def test_v8_0_8_lifted_path(self):
         """v8.0.8 → 88000：抬码路径（vs 87100 线上基线）。"""
@@ -341,9 +343,10 @@ class TestGuardSemantics(BaseCase):
     """守卫语义：陈旧 SKIP（3）与 versionCode 复用冲突（4）。"""
 
     def test_stale_release_does_not_overwrite(self):
-        """旧 Release（v8.0.7/87100）不覆盖新清单（88000）→ exit 3 SKIP。"""
-        rel, apk = load_release("v8.0.7"), apk_path("adshield-v8.0.7.apk")
-        rc, log = self.run_gen(rel, apk, repo_manifest=make_repo_manifest(88000, "8.0.8"))
+        """旧 Release（v8.0.8/88000）不覆盖新清单（88100）→ exit 3 SKIP。
+        夹具换防史：v8.0.7（87100）→ v8.2.8 dist 纪律轮换移除后换 v8.0.8。"""
+        rel, apk = load_release("v8.0.8"), apk_path("adshield-v8.0.8.apk")
+        rc, log = self.run_gen(rel, apk, repo_manifest=make_repo_manifest(88100, "8.0.9"))
         self.assertEqual(rc, EXIT_STALE_SKIP, log)
         self.assertIn("不覆盖", log)
 
@@ -383,16 +386,16 @@ class TestRealApkMetadata(unittest.TestCase):
         from apk_cert import apk_cert_sha256
         expect = {
             "adshield-v7.15.14.apk": ("7.15.14", 86400),
-            "adshield-v8.0.7.apk": ("8.0.7", 87100),
             "adshield-v8.0.8.apk": ("8.0.8", 88000),
             "adshield-v8.0.9.apk": ("8.0.9", 88100),
-            # v8.2.7 dist 纪律（基线 4 版 + 近 4 版 = 8 个）：8.2.2→…→8.2.3 依次
-            # 轮换移除，近期四版全量元数据钉死（每轮 dist 轮换必须同步本表——
+            # v8.2.8 dist 纪律（基线 + 近 6 版 = 8 个）：8.0.7→8.2.7 依次
+            # 轮换移除，在场版本全量元数据钉死（每轮 dist 轮换必须同步本表——
             # 同名替换/错签在此全量拦截）
             "adshield-v8.2.4.apk": ("8.2.4", 89240),
             "adshield-v8.2.5.apk": ("8.2.5", 89250),
             "adshield-v8.2.6.apk": ("8.2.6", 89260),
             "adshield-v8.2.7.apk": ("8.2.7", 89270),
+            "adshield-v8.2.8.apk": ("8.2.8", 89280),
         }
         for name, (vn, vc) in expect.items():
             p = apk_path(name)
