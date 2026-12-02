@@ -9,8 +9,8 @@
 用户指令（2026-12-02）：「更新下载方面还是慢，老是在检测通道，你直接定义一个比较稳定速度快的通道。」
 （历史：2026-11-30 曾定「下载前测速选道」，2026-12-01 按用户新指令正式废止——**任何未来会话不得按旧规则把探测加回**。）
 
-**通道定序（2026-12-02 定稿，永久）：`ghfast.top`（固定首选主通道）→ gh-proxy.com → gcore.jsdelivr.net（@tag）→ cdn.jsdelivr.net（@tag）→ GitHub 官方（apkUrl 恒殿后）。**
-依据：ghfast.top 为 GitHub 加速代理（大陆实测最快最稳、恒新鲜，2026-12-02 双端实测 200 OK 0.9s）；旧首通道 gcore 为 jsDelivr 域，大陆接入质量随 ISP 波动——首通道慢/死时用户感知「一直在检测通道」。生成处：`scripts/update_manifest.py` apkMirrors 数组（工作流回写以脚本为准——改清单必改脚本）。**不得擅动首通道、不得把探测/测速加回。**
+**通道定序（v8.2.7 修订，永久）：`ghfast.top`（固定首选主通道）→ gh-proxy.com → GitHub 官方（apkUrl 恒殿后）。**
+依据：ghfast.top 为 GitHub 加速代理（大陆实测最快最稳、恒新鲜）；**jsDelivr APK 镜像（gcore/cdn）自 v8.2.7 起永久移除**——仓库 git pack 91.43MiB 已越 jsDelivr /gh/ 50MB 包体上限，@tag 新路径 APK 一律「Package size exceeded」（2026-12-02 实测定案；git 历史只增不减且不 force push → 不可恢复；@tag 小文本文件如 latest.json 仍健康，@v8.2.6 及更早 tag APK 沿旧缓存可下）。生成处：`scripts/update_manifest.py` apkMirrors 数组（工作流回写以脚本为准——改清单必改脚本）。**不得擅动首通道、不得把探测/测速加回、不得把 jsDelivr APK 镜像加回。**
 
 **规则：用户在 App 内下载新版本 APK 时，必须始终满足以下四层通道结构，任何未来改动不得回退：**
 
@@ -145,7 +145,7 @@ purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引�
 4. **发布步长连续**：相邻正式版本不得跳过 `candidateTags` 覆盖步长（下一 patch+1、下两 minor 档），否则 @tag 前置链探测不到、只能靠 @main/API 兜底。
 5. **tag 一次性推到位（v8.2.2 教训）**：严禁「push tag@release 提交 → dist 提交后 delete+re-push tag@最终提交」的两段式推送——窗口期（分钟级）GitHub Actions 工作流回源 `@tag/update/latest.json` 会命中 release 提交 tree（manifest=上一版）→ jsDelivr 文件缓存锁定陈旧清单 ~12h（purge 回执 success 但边缘回放，v8.1.9 同款）。**正确时序**：本地 tag@release 提交（仅构建用，不 push）→ 构建 → dist/manifest 提交 → 本地删 tag 重打至最终提交 → **一次性 push main + tag**（工作流回源命中的即含本版 manifest 的正确 tree）。客户端无卡死风险（快路径语义 versionCode>当前 才返回，陈旧 @tag 不拦截 raw/API 兜底链），但会拖慢相邻版本引导速度。v8.2.1/v8.2.2 两版均踩此坑（前者未被察觉）。
 6. **发布后六通道抽检**（发清单后立即）：主源 + 全部镜像逐一下载验 SHA-256/签名/大小，任一通道 ≠ 清单值即事故，按第 1 条处置（抬码发新版，绝不 replace）。
-7. **jsDelivr 50MB 红线**：git pack 49.66MiB 贴线——**禁止再向仓库添加大文件**（dist 只保留测试基线 + 近 3 版 APK；v8.1.9 起清理至 8 个）。
+7. **jsDelivr 50MB 红线（v8.2.7 已越线，定案）**：git pack 91.43MiB > 50MB——jsDelivr APK 镜像对新 tag 永久死亡（见 §一修订）；**禁止再向仓库添加大文件**（dist 只保留测试基线 + 近 4 版 APK = 8 个；历史 blob 只增不减，dist 纪律的意义已从「保 jsDelivr 通道」退化为「控仓库膨胀速率」）。**任何未来会话不得把 jsDelivr APK 镜像加回 apkMirrors**（客户端清单链 @tag/@main 小文件不受影响，无需客户端改动）。
 
 ### 5.6 页内直装权限铁律（v8.2.4 事故归档：12h 反馈 #1227 用户实锤「无法弹出安装 8.2.3」）
 

@@ -210,8 +210,10 @@
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
 | **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v8.2.7.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.7/adshield-v8.2.7.apk) |
-| **ghfast.top 镜像** | GitHub Release 资产加速 | [下载 adshield-v8.2.7.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.7/adshield-v8.2.7.apk) |
-| **jsDelivr CDN 直链** | 国内推荐，@tag 锁定（发布即新鲜，无分支缓存） | [gcore 直链](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.7/android-app/dist/adshield-v8.2.7.apk) · [cdn 备用](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@v8.2.7/android-app/dist/adshield-v8.2.7.apk) |
+| **ghfast.top 镜像** | GitHub Release 资产加速（国内推荐） | [下载 adshield-v8.2.7.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.7/adshield-v8.2.7.apk) |
+| **gh-proxy.com 镜像** | GitHub Release 资产加速（备用） | [下载 adshield-v8.2.7.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v8.2.7/adshield-v8.2.7.apk) |
+
+> 注：jsDelivr 仓库 APK 直链自 v8.2.7 起停用（仓库体积已越其 50MB 上限）；ghfast/gh-proxy 代理 Release 资产恒新鲜，App 内更新链自动走该二通道 + GitHub 官方兜底。
 
 - **完整 SHA-256**：`f6c48c9ca1efd64f6550972d8b925c31b80fdaca34d80d4aa5cce6c884383283`
 - **签名证书 SHA-256**：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与 v7.x 全系及 v8.0.x-8.2.6 一致）

@@ -286,36 +286,30 @@ def main(argv):
         "manifestUpdatedAt": rel.get("published_at") or "",
     }
 
-    # ── v8.1.9 apkMirrors：@tag 锁定镜像链（脚本原生生成——release 工作流
-    # 回写清单（cp /tmp/latest.json）会覆盖手编字段，镜像必须由本脚本产出
-    # 才能随工作流存活）。
-    # 铁律（CLAUDE.md §5.5）：镜像一律 @tag 锁定 URL——tag 指向固定 commit、
-    # jsDelivr 对 @tag 无分支解析缓存、恒新鲜；禁用 @main 形式（解析层缓存
-    # 不可控且 purge 无效——v8.1.8 错签分发事故根因）；testingcf 因仓库
-    # git pack 贴近 jsDelivr 50MB 上限对新路径拒服务、fastly 不可达——均
-    # 不列入。保留四通道：ghfast/gh-proxy（代理 Release 资产恒新鲜）+
-    # jsDelivr gcore/cdn 双域（@tag）。slug 从 Release 资产 browser_download_url
-    # 解析（github.com/OWNER/REPO/releases/...），与本脚本其余字段同源零虚构。
-    # v8.2.4 通道定序（用户指令 2026-12-02：「更新下载还是慢，老是在检测
-    # 通道，你直接定义一个比较稳定速度快的通道」）：ghfast.top 升为固定
-    # 首选主通道（GitHub 加速代理——大陆实测最快最稳、恒新鲜；此前首通道
-    # gcore.jsdelivr.net 为 jsDelivr 域，大陆接入质量随 ISP 波动，首通道
-    # 慢/死时用户感知「一直在检测通道」——6s 连接超时 × 多次换道）。定序：
-    # ghfast（主）→ gh-proxy（同类备）→ gcore → cdn（jsDelivr 递补）→
-    # GitHub 官方（apkUrl 恒殿后，客户端侧拼接）。记分卡（MirrorRoutePlanner）
-    # 照常按真实下载结果微调个人排序——静态序只定「无历史数据时的起点」。
-    # 此定序为永久规则（CLAUDE.md §一修订），任何未来会话不得把探测/
-    # 测速加回、不得擅动首通道。
+    # ── v8.2.7 apkMirrors 修订：jsDelivr APK 镜像永久移除（gcore/cdn）──
+    # 死因（v8.2.7 发布时实测定案，2026-12-02）：仓库 git pack 已达
+    # 91.43 MiB（GitHub API size 实测）—— jsDelivr 对 /gh/ 的包体上限
+    # 50 MB，v8.2.7 起 @tag 新路径 APK 一律返回
+    # 「Package size exceeded the configured limit of 50 MB」（@tag 小文本
+    # 文件如 update/latest.json 仍可服务；@v8.2.6 及更早 tag 的 APK 沿
+    # 旧缓存照常可下）。git 历史只增不减（CLAUDE.md §七：不 force push）
+    # → 该通道对新 tag 永久死亡，任何未来会话不得把 jsDelivr APK 镜像
+    # 加回 apkMirrors。
+    # 现行通道结构（CLAUDE.md §一同步修订）：
+    #   ghfast.top（固定首选主通道）→ gh-proxy.com（同类备）→ GitHub
+    #   官方（apkUrl 恒殿后，客户端侧拼接）。三通道全部代理/直连 Release
+    #   资产——恒新鲜、无包体上限。记分卡（MirrorRoutePlanner）照常按
+    #   真实下载结果微调个人排序。
+    # 客户端清单链不受影响：@tag/@main 的 update/latest.json 走 jsDelivr
+    # 小文件路径仍健康（v8.2.7 实测 200 + 新鲜 8.2.7 内容）。
+    # 本修订自 v8.2.8 起生效；v8.2.7 清单已发布（含 2 个死镜像，
+    # 客户端快速失败换道 + 官方殿后兜底，发布证据如实归档）。
     apk_name = apk_asset.get("name") or "adshield.apk"
     dl_url = apk_asset.get("browser_download_url") or ""
-    slug_m = re.search(r"github\.com/([^/]+/[^/]+)/releases/", dl_url) if dl_url else None
-    if slug_m and dl_url:
-        slug = slug_m.group(1)
+    if dl_url:
         manifest["apkMirrors"] = [
             "https://ghfast.top/%s" % dl_url,
             "https://gh-proxy.com/%s" % dl_url,
-            "https://gcore.jsdelivr.net/gh/%s@%s/android-app/dist/%s" % (slug, tag, apk_name),
-            "https://cdn.jsdelivr.net/gh/%s@%s/android-app/dist/%s" % (slug, tag, apk_name),
         ]
 
     if args.out:
