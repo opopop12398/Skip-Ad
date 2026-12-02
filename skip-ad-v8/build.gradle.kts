@@ -78,9 +78,9 @@ plugins {
 // v8.3.0（2026-12-02）：版本号重启桥接版——下一正式版起 versionName 重启为
 // v2.1.0（versionName 压档：8.x → 2.x，用户指令）；本版先落「码优先比较 +
 // 重启阶梯」两件套保证重启后更新链不断（详见 CLAUDE.md §十八）。
-extra["gkdVersionName"] = "8.3.0" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.0" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89400
+extra["gkdVersionCode"] = 89500
 
 object Cfg {
     val compileSdk

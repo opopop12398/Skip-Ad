@@ -171,11 +171,18 @@ def main(argv):
         gt, mt = ver_tuple(g_ver), ver_tuple(m_ver)
         if gt is None or mt is None:
             fail("版本号非三段式：build=%r manifest=%r" % (g_ver, m_ver))
-        if mt > gt:
+        # v2.1.0 版本号重启（CLAUDE.md §十八）：清单元数据状态一律 versionCode 优先
+        # 判序——versionName 8.3.0 vs 2.1.0 的元组比较会误判「清单领先」
+        # （重启线两侧字符串/元组序与码序不一致，与 app.js 码优先双轨制同规则）。
+        manifest_ahead = (m_code > g_code) if m_code != g_code else (mt > gt)
+        if manifest_ahead:
             fail("清单领先于构建：manifest=v%s(%d) > build=v%s(%d)——仓库回归（旧构建配新清单），先回正再发布" % (m_ver, m_code, g_ver, g_code))
-        if mt == gt:
+        same_version = (m_code == g_code) if m_code != 0 and g_code != 0 else (mt == gt)
+        if same_version:
             if m_code != g_code:
                 fail("清单与构建同名不同码：manifest=%d build=%d" % (m_code, g_code))
+            if m_ver != g_ver:
+                fail("清单与构建同码不同名：manifest=v%s build=v%s（versionCode 重启线两侧唯一对应）" % (m_ver, g_ver))
             if m_tag != "v" + g_ver:
                 fail("清单 releaseTag=%r != v%s" % (m_tag, g_ver))
             m_date = m_pub[:10]

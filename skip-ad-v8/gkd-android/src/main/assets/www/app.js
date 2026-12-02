@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "8.3.0"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89400"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.0"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89500"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,18 +57,18 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "8.3.0",
-  versionCode: 89400,
+  version: "2.1.0",
+  versionCode: 89500,
   date: "2026-12-02",
-  title: "白名单根治与版本号重启准备",
+  title: "版本号新纪元（8.x → 2.x 重启）",
   features: [
-    "白名单可搜全部系统应用",
-    "白名单搜索去空格匹配",
-    "反馈应用可搜索选择",
-    "反馈类型就地引导+速答",
+    "版本号重启：8.x→2.x 新纪元",
+    "非降级：versionCode 持续递增",
+    "直接覆盖安装即升级",
+    "白名单与反馈优化全量继承",
   ],
-  summary: "v8.3.0：应用白名单「搜不到/检测不到」根治（可启动系统应用全部可见可选，上限 500→800，搜索去空格）；反馈模块三升级（应用选择器可搜可选、类型即引导、常见问题速答）；版本号重启桥接（下一版起新 v2 系列，更新链码优先不断链）",
-  notes: "应用白名单现在能搜到并选到全部已装应用（含厂商系统应用——浏览器/视频/商店等广告重灾区；搜索时空格可有可无）；反馈页：相关应用可输入搜索从已装列表选（不再误附最近跳过应用）、选中类型就地给对口引导、新增常见问题速答；下一版起版本号重启为 v2.1.0（不是降级：安装包码持续递增，直接覆盖安装即升级，更新链已码优先不断链）",
+  summary: "v2.1.0：版本号重启版——8.2.10 之后版本号太高（用户感受），自本版起 versionName 重启为 v2 系列；versionCode 89400→89500 持续递增（Android 只认码），不是降级，直接覆盖安装即升级；v8.3.0 的白名单根治与反馈升级全量继承",
+  notes: "版本号自本版起重启为 v2 系列（8.x 太高了）——不是降级：安装包 versionCode 持续递增（89400→89500），Android 只认码，直接覆盖安装即升级，更新链已码优先不断链；v8.3.0 的全部修复（白名单可搜全部系统应用、反馈选择器/类型引导/速答）已在本版内",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
