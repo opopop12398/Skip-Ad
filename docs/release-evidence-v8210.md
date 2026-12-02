@@ -50,9 +50,9 @@ fix 提交 → release 提交（本地 tag v8.2.10@release 提交构建）→ di
 
 | 通道 | 结果 | 证据 |
 |---|---|---|
-| GitHub Release 资产 | 待回填 | releases/latest → v8.2.10 · digest vs 本地 `976727a2…` |
-| ghfast.top 镜像 | 待回填 | SHA-256 逐字节比对 |
-| gh-proxy.com 镜像 | 待回填 | SHA-256 逐字节比对 |
-| main 双清单 | 待回填 | API 读回 8.2.10/89300 · apkSha256 匹配 |
-| jsDelivr @v8.2.10 清单 | 待回填 | 小文件通道 |
-| update-manifest 工作流 | 待回填 | run 状态 |
+| GitHub Release 资产 | ✓ | releases/latest → v8.2.10 · 资产 digest（服务端计算）`sha256:976727a2…` == 本地逐字节一致 · 官方直下 3618703 字节 SHA 一致 |
+| ghfast.top 镜像 | ✓ | 3618703 字节 · SHA-256 `976727a2…` 逐字节一致 |
+| gh-proxy.com 镜像 | ✓ | 3618703 字节 · SHA-256 `976727a2…` 逐字节一致 |
+| main 双清单 | ✓ | API 读回均 8.2.10/89300 · apkSha256 匹配 |
+| jsDelivr @v8.2.10 清单 | ✓ | 8.2.10/89300 · apkSha256 匹配 |
+| update-manifest 工作流 | ✓ | v8.2.10 run completed/success |
