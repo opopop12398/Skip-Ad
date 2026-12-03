@@ -63,8 +63,8 @@
 
   window.AndroidApp = {
     // —— 基础身份 ——
-    versionName: () => "2.1.0",
-    versionCode: () => "89500",
+    versionName: () => "2.1.1",
+    versionCode: () => "89600",
     bootOk: () => { window.__e2e.bootOkCount = (window.__e2e.bootOkCount || 0) + 1; },
 
     // —— KV（localStorage 持久化）——
@@ -76,8 +76,11 @@
     a11yEnabledInSettings: () => true,
     isMasterOn: () => true,
     setMasterOn: () => true,
-    setStateBool: () => true,
-    subState: () => '{"ok":true}',
+    setStateBool: (k, v) => {
+      (window.__e2e.stateBoolCalls ||= []).push([k, v]);
+      return true;
+    },
+    subState: () => window.__e2e.subStateOverride || '{"ok":true}',
     isBatteryWhitelisted: () => true,
     requestBatteryWhitelist: () => ({ ok: true }),
     notifPermGranted: () => true,
