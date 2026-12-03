@@ -14,7 +14,9 @@ import java.io.File
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -821,6 +823,16 @@ class WebUiBridge(activity: MainActivity) {
         return UpdateDownload.start(urlsJson, digest, sizeBytes)
     }
 
+    /** v2.1.2：取消在途下载（断点保留）——「卡在下载中/正在连接下载源」的
+     * 一键逃生通道（用户实锤 2.1.0 下载永滞连接期且无任何退出手段）。 */
+    @JavascriptInterface
+    fun cancelUpdateDownload(): String =
+        if (UpdateDownload.cancel()) {
+            "{\"ok\":true}"
+        } else {
+            "{\"ok\":false,\"error\":\"当前没有进行中的下载\"}"
+        }
+
     @JavascriptInterface
     fun updateProgress(): String = UpdateDownload.progressJson()
 
@@ -893,6 +905,24 @@ class WebUiBridge(activity: MainActivity) {
  * 下载走 UpdateDownloader——Range 续传 + ETag 一致性 + 停滞闸 + 失败自动切换；
  * 全部源同字节同源（Release / 仓库 dist 归档 / GitHub 代理），SHA-256 + 大小
  * 完整性闸全过后原子落位；取消/中断保留 .part 断点，重试从断点继续。
+ *
+ * ── v2.1.2 三大根治（用户实锤「2.1.0 下载一直卡在下载中，正在连接下载源」
+ *    + 「弹窗导致首页卡顿」——v8.2.0~v2.1.1 六轮修补未触及的三条结构根因）──
+ * 1. **下载引擎整体离开主线程**：旧实现 `appScope.launch {}`（MainScope）把
+ *    每 64KB 块的 RandomAccessFile 写盘、part.length() 文件状态查询、SHA-256
+ *    全文件校验、rename/copy 全部跑在 Android 主线程——下载/校验期间整个
+ *    App UI（Compose 宿主 + WebView 渲染）被磁盘 IO 反复卡死，这正是
+ *    「版本更新导致首页卡顿」的真身（Google 官方守则：长任务必须离开 UI 线程）。
+ *    现在 `launch(Dispatchers.IO)`——主线程零磁盘 IO。
+ * 2. **连接看门狗**：OkHttp 的 DNS 解析不受 connectTimeout 约束且下载客户端
+ *    callTimeout=∞（大文件不能用整体超时），代理域名 DNS 黑洞时「connecting」
+ *    阶段可无限挂起，且旧实现无任何逃生通道（按钮永滞「下载中」禁用，唯一
+ *    出路是强行停止 App）。现在看门狗每秒检查：state 仍为 connecting 且距
+ *    上次进度事件（connecting 事件 / 换源事件 / 首块）超过 30s → 主动取消
+ *    （断点保留）→ state=failed 带明确原因。连接阶段从「无限黑盒」变为
+ *    「有位置、有秒数、有上限、可取消」。
+ * 3. **用户取消通道**：`cancelUpdateDownload` 桥方法（断点保留、UI 恢复
+ *    「重新下载」）——任何卡顿场景用户都有一键退出，绝不再需要杀 App。
  */
 private object UpdateDownload {
     @Volatile var state: String = "idle" // idle/connecting/running/verifying/done/failed
@@ -905,6 +935,23 @@ private object UpdateDownload {
     @Volatile var resuming: Boolean = false
     @Volatile var switching: String = ""
     @Volatile var err: String = ""
+
+    /** v2.1.2：下载协程句柄（看门狗/用户取消的取消目标）。 */
+    @Volatile private var job: Job? = null
+
+    /** v2.1.2：上次进度事件时刻（连接看门狗的「活动」基准——任何 connecting/
+     * running/verifying 事件都会刷新；仅「connecting 且长期无事件」才触发看门狗）。 */
+    @Volatile private var lastAdvanceAt: Long = 0L
+
+    /** v2.1.2：取消原因（""=无；"user"=用户取消；"watchdog"=连接超时看门狗）。 */
+    @Volatile private var cancelReason: String = ""
+
+    /**
+     * 连接看门狗预算：单次 connecting 阶段无任何进度事件的最长容忍时长。
+     * 合法最坏路径 = DNS（秒级）+ connect 6s + 响应头 12s ≈ 20s 内——30s 预算
+     * 只打击「DNS/链路黑洞级挂起」，不误伤慢而合法的连接。
+     */
+    private const val CONNECT_ADVANCE_BUDGET_MS = 30_000L
 
     /** v8.2.1：线路记分卡（与 Compose 路径 UpdateStatus 同一存储同文件——
     host 键跨版本累积；WebView 路径此前完全没接，v8.2.0 记分卡只在 Compose
@@ -925,24 +972,30 @@ private object UpdateDownload {
                 kotlinx.serialization.json.Json.decodeFromString<List<String>>(urlsJson)
             }.getOrNull().orEmpty().filter { it.startsWith("https://") }
         if (urls.isEmpty()) return "{\"ok\":false,\"error\":\"下载链接为空\"}"
-        // v8.2.1：接 MirrorRoutePlanner（与 Compose downloadResumable 同构）——
-        // 零网络零探测即时排序（实测 EMA 降序 + 冷却殿后 + 无数据静态先验），
-        // 成功/失败由下载器钩子回写记分卡（host 键跨版本持续累积线路认知）。
-        val ordered = MirrorRoutePlanner.order(urls, scoreStore) { LogUtils.i(it) }
         state = "connecting"
         bytes = 0
         total = sizeBytes
         speed = 0
         sourceLabel = ""
         sourceIndex = 0
-        sourceCount = ordered.size
+        sourceCount = urls.size
         resuming = false
         switching = ""
         err = ""
+        cancelReason = ""
+        lastAdvanceAt = System.currentTimeMillis()
         val sha = digest?.removePrefix("sha256:")?.takeIf { it.isNotBlank() }
         val file = targetFile()
-        appScope.launch {
+        val scope = appScope
+        /* v2.1.2：排序（含记分卡文件读）+ 下载全程都在 IO 线程——桥线程只做
+         * 参数校验与状态复位（瞬时返回；JavaBridge 线程零文件 IO）。 */
+        job = scope.launch(Dispatchers.IO) {
             try {
+                // v8.2.1：接 MirrorRoutePlanner（与 Compose downloadResumable 同构）——
+                // 零网络零探测即时排序（EMA 降序 + 冷却殿后 + 无数据静态先验），
+                // 成功/失败由下载器钩子回写记分卡（host 键跨版本持续累积线路认知）。
+                val ordered = MirrorRoutePlanner.order(urls, scoreStore) { LogUtils.i(it) }
+                sourceCount = ordered.size
                 UpdateDownloader.download(
                     source = KtorDownloadSource(NetworkClients.downloadClient),
                     urls = ordered,
@@ -951,7 +1004,15 @@ private object UpdateDownload {
                     expectedSha256 = sha,
                     expectedSize = sizeBytes,
                     progress = { p ->
-                        if (p.verifying) {
+                        lastAdvanceAt = System.currentTimeMillis()
+                        if (p.connecting) {
+                            // v2.1.2：连接期事件——源位置/标识可见（「正在连接第 i/N 源」）
+                            state = "connecting"
+                            sourceLabel = p.sourceLabel
+                            sourceIndex = p.sourceIndex
+                            sourceCount = p.sourceCount
+                            switching = ""
+                        } else if (p.verifying) {
                             state = "verifying"
                         } else {
                             state = "running"
@@ -982,6 +1043,22 @@ private object UpdateDownload {
                 )
                 state = "done"
                 bytes = total.takeIf { it > 0 } ?: file.length()
+            } catch (e: CancellationException) {
+                // v2.1.2：取消（用户取消 / 连接看门狗超时）——断点已由下载器
+                // preserveFrontier 保留；状态落 failed + 明确原因（UI 恢复
+                // 「重新下载」，绝不再永滞「下载中」）。
+                state = "failed"
+                err = if (cancelReason == "user") {
+                    "已取消下载（断点已保留，再点「重新下载」从断点继续）"
+                } else {
+                    "连接下载源超时（所有通道均无响应，已保留断点）——请检查网络后重试；反复出现可到 GitHub Releases 页手动下载"
+                }
+                if (cancelReason == "watchdog") {
+                    logNetworkFailure(
+                        "Update download watchdog: connecting stalled >${CONNECT_ADVANCE_BUDGET_MS / 1000}s, cancelled",
+                        IllegalStateException("connecting watchdog trip"),
+                    )
+                }
             } catch (e: Throwable) {
                 state = "failed"
                 err = DownloadFailures.classify(e)
@@ -991,7 +1068,39 @@ private object UpdateDownload {
                 )
             }
         }
+        /* v2.1.2 连接看门狗：每秒巡检——connecting 态且超预算无任何进度事件
+         * → 取消下载（断点保留）→ failed 带明确原因。下载器内任何源尝试都会
+         * 先发 connecting 事件（活动心跳），故预算语义 = 「单源连接阶段无响应
+         * 的容忍上限」；运行期停滞/慢速由下载器停滞闸/慢速道治理，本狗只咬
+         * 连接黑洞（DNS 挂起不受 OkHttp connectTimeout 约束的空洞）。 */
+        scope.launch {
+            val myJob = job
+            while (myJob != null && myJob.isActive) {
+                delay(1_000L)
+                if (!myJob.isActive) break
+                if (state == "connecting" &&
+                    System.currentTimeMillis() - lastAdvanceAt > CONNECT_ADVANCE_BUDGET_MS
+                ) {
+                    cancelReason = "watchdog"
+                    myJob.cancel()
+                    break
+                }
+            }
+        }
+        // 下载结束后看门狗自然退场（isActive=false → while 退出）
         return "{\"ok\":true}"
+    }
+
+    /** v2.1.2：用户取消（断点保留）——「卡在下载中」的一键逃生通道。
+     * 返回 true=已发出取消；false=当前没有进行中的下载。 */
+    @Synchronized
+    fun cancel(): Boolean {
+        val j = job ?: return false
+        if (state != "connecting" && state != "running" && state != "verifying") return false
+        if (!j.isActive) return false
+        cancelReason = "user"
+        j.cancel()
+        return true
     }
 
     fun progressJson(): String {

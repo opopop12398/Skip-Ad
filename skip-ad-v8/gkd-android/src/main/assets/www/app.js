@@ -198,6 +198,10 @@ $$(".tabbtn").forEach(b => b.addEventListener("click", () => {
   $$(".page").forEach(p => p.classList.remove("active"));
   $("#page-" + b.dataset.page).classList.add("active");
   const pg = b.dataset.page;
+  /* v2.1.2 tab 记忆（「一直给我往首页跳」根治）：看门狗 reload / 退出重进后
+   * 回到用户最后所在页，而不是默认弹回首页——正在版本页下载的用户不再被
+   * 扔回首页重新找入口（下载进度由 init 在途接续自动恢复）。 */
+  try { store.set("lastPage", pg); } catch (e) {}
   /* v8.2.3：切页一律回顶（移动端 Tab 标准语义）。根治「从长页（首页白
    * 名单展开态）切到短页（版本/反馈）时保留旧滚动位」——sticky 底栏时代
    * 该残留在 WebView 滚动钳制时序下表现为底栏上移跳动（底栏现已改
@@ -210,6 +214,17 @@ $$(".tabbtn").forEach(b => b.addEventListener("click", () => {
   if (pg === "feedback") initFeedbackPage();
   if (pg === "me") { renderLog(); renderReport(); } // v7.2.0：进入我的页静默刷新使用报告（饼图常驻，零 toast）；v7.15.7：版本相关已迁「版本」页
 }));
+
+/* v2.1.2：恢复上次所在页（tab 记忆读侧）——合法页名白名单校验，
+ * 坏值/空值回落默认首页态（HTML 初始即 home active，无需操作）。 */
+function restoreLastPage() {
+  let pg = "home";
+  try { pg = String(store.get("lastPage", "home") || "home"); } catch (e) {}
+  if (["home", "help", "version", "feedback", "me"].indexOf(pg) < 0) return;
+  if (pg === "home") return;
+  const btn = document.querySelector('.tabbtn[data-page="' + pg + '"]');
+  if (btn && !btn.classList.contains("active")) btn.click();
+}
 
 /* ══════════ 首页：守护状态 ══════════ */
 /* ═══ v8.2.8 三层同步（「点了不变/要切页才变/经常卡死」根治）═══
@@ -1179,7 +1194,9 @@ function tagCandidatesOf(v) {
    * 注意不能写 M >= 2——8.x 同样 ≥2 会漏补）。 */
   const onNewSeries = M === 2 && m >= 1;
   if (!onNewSeries) {
-    for (const t of ["v2.1.0", "v2.1.1", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
+    /* v2.1.2：阶梯补 v2.1.2 档（与 Kotlin RESTART_LADDER 同步）——旧系列
+     * 客户端直接落到新系列最新版，收敛跳版次数（#2122）。 */
+    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
   }
   return cands;
 }
@@ -1234,34 +1251,51 @@ function beginChannel() {
    * 一致性 + 停滞闸 + 失败自动切换 + SHA-256/大小完整性闸；取消/中断保留
    * 断点，重试从断点继续）。JS 侧不再逐通道启动/换道（原生引擎内完成）。
    * digest/size（GitHub API HTTPS 元数据）随任务交给原生侧——安装前
-   * 原生引擎流式比对 SHA-256；镜像通道投毒/共享盘换包在下载完成时被拦。 */
+   * 原生引擎流式比对 SHA-256；镜像通道投毒/共享盘换包在下载完成时被拦。
+   * v2.1.2：下载中按钮统一「取消下载」逃生通道（用户实锤 2.1.0 下载永滞
+   * 「正在连接下载源」且无任何退出手段——现在连接有秒数/通道位置/30s
+   * 看门狗上限 + 随时可取消，断点保留）。 */
   const urls = (dl.channels || []).filter(u => /^https:/.test(u));
   if (!urls.length) { toast("没有可用下载通道"); updDlActive = false; return; }
   try {
     const r = JSON.parse(AndroidApp.startUpdateDownload(JSON.stringify(urls), dl.digest, dl.size));
     if (r.ok) {
       const btn = $("#page-dl-btn");
-      if (btn) { btn.textContent = "下载中…"; btn.disabled = true; }
+      if (btn) { btn.textContent = "取消下载"; btn.disabled = false; btn.dataset.phase = "cancel"; }
       const wrap = $("#page-progress-wrap");
       if (wrap) wrap.style.display = "";
-      /* v8.2.1：连接期即时反馈——此前点击下载后首块到达前进度区空白/恒 0%，
-       * 用户感知「点了下载但没在下载」。原生 state=connecting 首块到达转 running
-       * （首源毫秒级出块，死源 6s 连接超时后自动换道——进度区全程有字有状态）。 */
       const bar = $("#page-bar"), txt = $("#page-progress-text");
       if (bar) bar.style.width = "0%";
       if (txt) {
         txt.style.whiteSpace = "pre-line";
-        txt.textContent = "正在连接下载源（镜像优先，连接即下载）…";
+        txt.textContent = "正在连接下载源（1/" + urls.length + "）…";
       }
       dl.lastBytes = -1;
       startProgressPoll();
     } else {
-      updDlActive = false;
-      toast(r.error || "启动下载失败");
+      /* v2.1.2：「已有下载任务进行中」采纳为在途接续（旧版只 toast——按钮
+       * 永滞「下载中」禁用）；其余启动失败如实报错并恢复按钮。 */
+      const busy = String(r.error || "").indexOf("进行中") >= 0;
+      if (busy) {
+        updDlActive = true;
+        const btn = $("#page-dl-btn");
+        if (btn) { btn.textContent = "取消下载"; btn.disabled = false; btn.dataset.phase = "cancel"; }
+        const wrap = $("#page-progress-wrap");
+        if (wrap) wrap.style.display = "";
+        startProgressPoll();
+        toast("下载已在进行中——下方实时进度");
+      } else {
+        updDlActive = false;
+        toast(r.error || "启动下载失败");
+        const btn = $("#page-dl-btn");
+        if (btn) { btn.textContent = "重新下载"; btn.disabled = false; btn.dataset.phase = "download"; }
+      }
     }
   } catch (e) {
     updDlActive = false;
     toast("启动下载失败");
+    const btn = $("#page-dl-btn");
+    if (btn) { btn.textContent = "重新下载"; btn.disabled = false; btn.dataset.phase = "download"; }
   }
 }
 
@@ -1296,52 +1330,102 @@ function startPageDownload(d) {
 
 function startProgressPoll() {
   if (ubTimer) clearInterval(ubTimer);
+  /* v2.1.2 轮询防死（「一直显示下载中/准备中」根治之一）：旧版 catch 一次
+   * 桥调用异常即 clearInterval——原生侧其实已完成/已失败，UI 永滞最后文案
+   * 且按钮永禁用。现在：瞬时异常跳过本拍继续轮询（连续 10 拍全失败才放弃
+   * 并恢复按钮——桥真死了也有出口，绝不出现「永滞」）；新增 idle 兜底
+   * （无任务在途时终止轮询并复位按钮）。 */
+  let pollFails = 0;
+  let connectSince = 0;
   ubTimer = setInterval(() => {
-    try {
-      const d = JSON.parse(AndroidApp.updateProgress());
-      const bar = $("#page-bar"), txt = $("#page-progress-text");
-      /* v8.1.1：富进度——百分比/大小/速度/当前源/续传/换源/校验中
-       * v8.2.1：新增 connecting 态（首块到达前的连接期反馈——死源 6s
-       * 连接超时期间显示「正在连接/换源」而非沉默的 0%）。 */
-      if (d.state === "connecting") {
-        bar.style.width = "0%";
+    let d = null;
+    try { d = JSON.parse(AndroidApp.updateProgress()); } catch (e) { d = null; }
+    if (!d) {
+      pollFails++;
+      if (pollFails >= 10) {
+        clearInterval(ubTimer); ubTimer = null;
+        updDlActive = false;
+        const btn = $("#page-dl-btn"), txt = $("#page-progress-text");
+        if (btn && btn.dataset.phase !== "install") { btn.textContent = "重新下载"; btn.disabled = false; btn.dataset.phase = "download"; }
+        if (txt) { txt.style.whiteSpace = "pre-line"; txt.textContent = "下载状态暂时读取不到——点「重新下载」可继续（断点已保留）"; }
+      }
+      return;
+    }
+    pollFails = 0;
+    const bar = $("#page-bar"), txt = $("#page-progress-text");
+    const btn = $("#page-dl-btn");
+    /* v2.1.2：下载/连接/校验期间按钮一律「取消下载」（逃生通道——任何卡顿
+     * 场景一键退出，断点保留；原生侧连接看门狗 30s 无响应自动失败兜底）。 */
+    const armCancel = () => {
+      if (btn && btn.dataset.phase !== "cancel") { btn.textContent = "取消下载"; btn.disabled = false; btn.dataset.phase = "cancel"; }
+    };
+    /* v8.1.1：富进度——百分比/大小/速度/当前源/续传/换源/校验中
+     * v2.1.2：connecting 态带源位置/标识/已等待秒数（原生每源尝试前发
+     * connecting 事件——连接期从黑盒变为「第 i/N 源 · 域名 · 秒数」）。 */
+    if (d.state === "connecting") {
+      if (!connectSince) connectSince = Date.now();
+      if (bar) bar.style.width = "0%";
+      if (txt) {
         txt.style.whiteSpace = "pre-line";
-        txt.textContent = d.switching
-          ? d.switching
-          : "正在连接下载源（镜像优先，连接即下载）…";
-      } else if (d.state === "running") {
-        bar.style.width = d.percent + "%";
-        let line = d.percent + "% · " + (d.bytes / 1048576).toFixed(1) + " / " + (d.total / 1048576).toFixed(1) + " MB";
-        if (d.speed > 1024) line += " · " + (d.speed / 1048576).toFixed(2) + " MB/s";
-        if (d.resuming) line += " · 断点续传";
+        if (d.switching) {
+          txt.textContent = d.switching;
+        } else {
+          const idx = d.sourceCount > 1 ? "（" + (d.sourceIndex + 1) + "/" + d.sourceCount + "）" : "";
+          const src = d.source ? " · " + d.source : "";
+          const sec = Math.max(0, Math.round((Date.now() - connectSince) / 1000));
+          txt.textContent = "正在连接下载源" + idx + src + " · " + sec + "s"
+            + (sec >= 10 ? "\n连接较慢会自动换通道；30s 无响应自动停止（断点保留），也可点「取消下载」" : "");
+        }
+      }
+      armCancel();
+    } else if (d.state === "running") {
+      connectSince = 0;
+      if (bar) bar.style.width = d.percent + "%";
+      let line = d.percent + "% · " + (d.bytes / 1048576).toFixed(1) + " / " + (d.total / 1048576).toFixed(1) + " MB";
+      if (d.speed > 1024) line += " · " + (d.speed / 1048576).toFixed(2) + " MB/s";
+      if (d.resuming) line += " · 断点续传";
+      if (txt) {
         /* v8.2.1：换道期间优先显示换道原因（此窗口内速度/源信息已过时） */
         if (d.switching) {
           txt.style.whiteSpace = "pre-line";
           txt.textContent = d.switching;
+          armCancel();
           return;
         }
         if (d.source) line += "\n当前源：" + d.source + (d.sourceCount > 1 ? "（" + (d.sourceIndex + 1) + "/" + d.sourceCount + "）" : "");
         txt.style.whiteSpace = "pre-line";
         txt.textContent = line;
-      } else if (d.state === "verifying") {
-        bar.style.width = "100%";
-        txt.textContent = "正在校验文件（大小 + SHA-256）…";
-      } else if (d.done || d.state === "done") {
-        clearInterval(ubTimer); ubTimer = null;
-        updDlActive = false; // v8.2.8：下载完成——弹窗闸解除
-        bar.style.width = "100%";
-        txt.textContent = "下载完成（已验 SHA-256），点击安装即覆盖升级";
-        const btn = $("#page-dl-btn");
-        if (btn) { btn.textContent = "立即安装"; btn.disabled = false; btn.dataset.phase = "install"; }
-      } else if (d.state === "failed") {
-        clearInterval(ubTimer); ubTimer = null;
-        updDlActive = false; // v8.2.8：下载失败——弹窗闸解除
-        txt.textContent = "下载失败：" + (d.err || "未知原因") + "\n已保留断点，点「重新下载」从断点继续（不从头来）";
-        txt.style.whiteSpace = "pre-line";
-        const btn = $("#page-dl-btn");
-        if (btn) { btn.textContent = "重新下载"; btn.disabled = false; btn.dataset.phase = "download"; }
       }
-    } catch (e) { clearInterval(ubTimer); ubTimer = null; }
+      armCancel();
+    } else if (d.state === "verifying") {
+      connectSince = 0;
+      if (bar) bar.style.width = "100%";
+      if (txt) txt.textContent = "正在校验文件（大小 + SHA-256）…";
+      if (btn) { btn.textContent = "校验中…"; btn.disabled = true; }
+    } else if (d.done || d.state === "done") {
+      clearInterval(ubTimer); ubTimer = null;
+      updDlActive = false; // v8.2.8：下载完成——弹窗闸解除
+      if (bar) bar.style.width = "100%";
+      if (txt) txt.textContent = "下载完成（已验 SHA-256），点击安装即覆盖升级";
+      if (btn) { btn.textContent = "立即安装"; btn.disabled = false; btn.dataset.phase = "install"; }
+    } else if (d.state === "failed") {
+      clearInterval(ubTimer); ubTimer = null;
+      updDlActive = false; // v8.2.8：下载失败——弹窗闸解除
+      const canceled = String(d.err || "").indexOf("取消") >= 0;
+      if (txt) {
+        txt.style.whiteSpace = "pre-line";
+        txt.textContent = canceled
+          ? "已取消下载（断点已保留）——点「重新下载」从断点继续"
+          : "下载失败：" + (d.err || "未知原因") + "\n已保留断点，点「重新下载」从断点继续（不从头来）";
+      }
+      if (btn) { btn.textContent = "重新下载"; btn.disabled = false; btn.dataset.phase = "download"; }
+    } else {
+      /* v2.1.2 idle 兜底：原生侧无任务在途（异常复位/被外部清理）——终止
+       * 轮询并复位按钮，绝不让「下载中」假态永挂。 */
+      clearInterval(ubTimer); ubTimer = null;
+      updDlActive = false;
+      if (btn && btn.dataset.phase !== "install") { btn.textContent = "重新下载"; btn.disabled = false; btn.dataset.phase = "download"; }
+    }
   }, 800);
 }
 
@@ -1402,6 +1486,22 @@ $("#btn-check-update").addEventListener("click", async () => {
 
 $("#page-dl-btn").addEventListener("click", () => {
   const btn = $("#page-dl-btn");
+  /* v2.1.2 取消阶段：下载/连接/校验中点击 → 取消原生任务（断点保留）——
+   * 「卡在下载中」的一键逃生通道；取消后按钮回到「重新下载」。 */
+  if (btn.dataset.phase === "cancel") {
+    if (!HAS_BRIDGE) { btn.dataset.phase = "download"; btn.textContent = "重新下载"; return; }
+    try {
+      const r = JSON.parse(AndroidApp.cancelUpdateDownload());
+      if (r.ok) {
+        toast("已取消下载（断点已保留）");
+      } else {
+        /* 没有在途任务（竞态：刚好自行结束）——下一拍轮询会给出 done/failed
+         * 终态并复位按钮；这里先即时兜底一次。 */
+        btn.textContent = "重新下载"; btn.disabled = false; btn.dataset.phase = "download";
+      }
+    } catch (e) { toast("取消失败，请稍候再试"); }
+    return;
+  }
   if (btn.dataset.phase === "install") {
     if (HAS_BRIDGE) {
       try {
@@ -1964,22 +2064,22 @@ function toast(msg) {
   }, 2200);
 }
 
-/* ══════════ v8.2.0 新版本顶部通知（进入卫士静默检查 + 精美弹窗）══════════
- * 需求（用户指令）：扫描 GitHub 项目，若有新版本，进入卫士时在顶部提示
- * ——弹窗 UI 精美流畅。实现三原则：
+/* ══════════ v8.2.0 新版本顶部通知（进入卫士静默检查 + 顶部横幅）══════════
+ * 需求（用户指令）：扫描 GitHub 项目，若有新版本，进入卫士时在顶部提示。
+ * v2.1.2 定案（用户指令「把弹窗的所有按钮全取消，只保留知道了，并且点击
+ * 知道了之后默认不再推送」）：
  *  · 零阻塞：走既有异步桥 netGetUpdateAsync（Kotlin 多源链后台执行）——
  *    检查期间页面全程可点，绝不复现 v7.x 启动检查卡死；
  *  · 零重复打扰：只在「确有新版本」时出现；与开屏提示弹窗互斥（横幅
  *    在场时本次进入不再弹开屏提示——v7.0.0 双提示教训不重演）；手动
  *    「检查更新」路径完全不变；
- *  · v8.2.8（用户指令）：横幅只留「查看详情」——立即下载按钮移除，
- *    下载统一从版本页发起（路径唯一化，不再双入口）；
- *  · v8.2.8 自动弹出四闸（用户实锤「检测下载过程中又出现，打断下载」）：
+ *  · 唯一按钮「知道了」（v2.1.2）：点击 → 处置钉持久化（本安装内同版本
+ *    默认不再推送）→ 收起 + 指路（「版本」页手动更新）；不再有查看详情/
+ *    立即下载/关闭角标——横幅与下载流程彻底解耦（历史病灶：跳转版本页
+ *    与下载互抢、反复弹出打断下载）；
+ *  · 自动弹出四闸（v8.2.8，用户实锤「检测下载过程中又出现，打断下载」）：
  *    下载/检测中 × 版本页前台 × 会话处置钉 × 安装级处置钉——任何一闸
- *    命中即不自动弹；用户手动检查更新永远不受限。
- *  · 动作即收起（v8.2.6）：按钮点击 → 先收起再执行动作；acted 钉同步
- *    根治迟到检查重弹竞态（v8.2.8 起钉同时持久化，看门狗 reload/重进
- *    也不重弹同版本）。 */
+ *    命中即不自动弹；用户手动检查更新永远不受限。 */
 let entryUpdateChecked = false;
 let updBannerActive = false;
 let updBannerVer = "";
@@ -2120,6 +2220,15 @@ function updRetryKick() {
   entryUpdateChecked = false; // 允许下次 silentUpdateCheck 再跑
 }
 
+/* v2.1.2 横幅单按钮重设计（用户指令「把弹窗的所有按钮全取消，只保留知道了，
+ * 并且点击知道了之后默认不再推送」）：
+ *  · 唯一按钮「知道了」→ 持久化处置钉（updPinActed——本安装生命周期内
+ *    同版本不再自动弹出）+ 收起 + 指路文案（「版本」页手动更新）；
+ *  · 查看详情/关闭角标全部移除——横幅与版本页下载流程完全解耦，绝无
+ *    「跳转占用下载入口」；
+ *  · 入场动画轻量化：不再做高度测量/强制回流/height 逐帧过渡（v8.2.2~8.2.10
+ *    三轮修补的复杂度源头），只做 opacity + translateY 合成器动画——
+ *    内容一次性就位（单次布局），低端机零入场卡顿。 */
 function showUpdateBanner(d, latest) {
   const wrap = $("#upd-banner-wrap");
   if (!wrap || $("#upd-banner")) return;
@@ -2137,67 +2246,33 @@ function showUpdateBanner(d, latest) {
     + '<div class="ub-body">'
     + '<div class="ub-title">发现新版本 <span class="ub-ver">v' + esc(latest) + '</span>'
     + (d.apkMB ? '<span class="ub-size">' + esc(String(d.apkMB)) + ' MB</span>' : '')
-    + '<span class="ub-dot"></span></div>'
+    + '</div>'
     + (heads.length
       ? '<div class="ub-notes">' + heads.map(h => esc(h)).join('<br>') + '</div>'
       : '<div class="ub-notes">优化与修复已就绪，覆盖安装即升级</div>')
+    + '<div class="ub-notes ub-guide">到「版本」页可查看更新并下载</div>'
     + '<div class="ub-actions">'
-    + '<button class="ub-btn ub-btn-main" id="ub-detail">查看详情</button>'
-    + '</div></div>'
-    + '<button class="ub-close" id="ub-close" aria-label="关闭更新提示">✕</button>'
-    + '<div class="ub-shine"></div>';
+    + '<button class="ub-btn ub-btn-main" id="ub-ack">知道了</button>'
+    + '</div></div>';
   wrap.appendChild(el);
-  /* v8.2.2 修复横幅半截截断（v8.2.0/8.2.1 实锤）：旧序在 wrap 仍 display:none
-   * 时测量 → h=0 → 高度动画 0→0 空转 → height 永卡 0px，仅剩 padding+border
-   * 撑出的 30px 条，文字/图标下半被裁。正确序：先显式化 wrap → 再测真实高度。*/
+  /* v2.1.2 轻量入场：wrap 显式化后元素直接参与布局（一次 layout），动画只
+   * 走 opacity/transform（GPU 合成，不触发布局/回流）——高度测量、强制
+   * 回流、height 过渡、transitionend 回交全部退役（v8.2.2 截断事故的
+   * 复杂度根源连根拔除：不再有「高度」可卡）。 */
   wrap.style.display = "";
-  const h = el.offsetHeight;
-  el.style.height = "0px";
   el.style.opacity = "0";
-  el.style.transform = "translateY(-12px)";
-  void el.offsetHeight; // 强制回流：塌缩态落成计算值，保证 0→h 过渡真实发生
+  el.style.transform = "translateY(-10px)";
   requestAnimationFrame(() => {
-    el.style.height = h + "px";
     el.style.opacity = "1";
     el.style.transform = "translateY(0)";
-    // 高度回交自适应：只认 height 过渡的 transitionend + 超时兑底——
-    // 过渡被跳过/中断（reduced-motion、无过渡、收起中）也绝不卡在定高。
-    let handed = false;
-    const handBack = () => {
-      if (handed || !el.isConnected) return;
-      if (el.style.height === "0px") return; // 正在收起，不接手
-      handed = true;
-      el.style.height = ""; // 交回自适应（后续文案换行不裁剪）
-    };
-    el.addEventListener("transitionend", function once(ev) {
-      if (ev && ev.propertyName && ev.propertyName !== "height") return;
-      el.removeEventListener("transitionend", once);
-      handBack();
-    });
-    setTimeout(handBack, 400); // v8.2.10：随入场提速 460→400ms（≥ .2s 过渡全程即兑底）
   });
-  /* v8.2.6 动作即收起 + v8.2.8 钉持久化：
-   * ①任一按钮 → 先钉 updBannerActedVer（会话）+ kv[updActedVer]（安装级，
-   *   看门狗 reload/退出重进后同版本不再自动弹）再收起；
-   * ②收起先于跳转/渲染执行（防御序——链中异常吞不掉收起调用）；
-   * ③ v8.2.8（用户指令）：立即下载按钮已移除——下载统一从版本页
-   *   「查看详情 → 下载」发起，路径唯一化；查看详情跳版本页就地渲染
-   *   功能描述 + 备好下载按钮。 */
-  $("#ub-close").addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    updPinActed(d);
-    dismissUpdateBanner();
-  });
-  $("#ub-detail").addEventListener("click", () => {
+  /* 唯一按钮「知道了」：钉住本版本（默认不再推送）→ 收起 → 指路提示。
+   * 处置钉语义沿用 v8.2.8（会话钉 + 安装级 kv 钉双写，码优先比较）——
+   * 看门狗 reload、退出重进后同版本都不再自动弹。 */
+  $("#ub-ack").addEventListener("click", () => {
     updPinActed(d);
     dismissUpdateBanner(true);
-    latestRelease = d;
-    gotoPage("version");
-    renderReleaseNotes(d);
-    const dlBtn = $("#page-dl-btn");
-    const note = $("#page-dl-note");
-    if (dlBtn) { dlBtn.textContent = "下载 v" + latest; dlBtn.dataset.phase = "download"; dlBtn.disabled = false; dlBtn.style.display = ""; }
-    if (note) { note.className = "fb-result"; note.style.display = ""; note.textContent = "发现新版本 v" + latest + "（点下方按钮立即下载，覆盖安装即升级）"; }
+    toast("本版本不再提示——可随时到「版本」页检查更新");
   });
 }
 
@@ -2206,18 +2281,14 @@ function dismissUpdateBanner(keepQuiet) {
   const el = $("#upd-banner");
   if (!el) { updBannerActive = false; return; }
   updBannerActive = false;
-  const h = el.offsetHeight;
-  el.style.height = h + "px";
-  requestAnimationFrame(() => {
-    el.style.height = "0px";
-    el.style.opacity = "0";
-    el.style.transform = "translateY(-12px)";
-  });
+  /* v2.1.2：收起同样零高度动画——淡出后移除（wrap 一并隐藏防占位）。 */
+  el.style.opacity = "0";
+  el.style.transform = "translateY(-10px)";
   setTimeout(() => {
     el.remove();
     if (wrap && !wrap.children.length) wrap.style.display = "none";
     if (!keepQuiet) toast("稍后可在「版本」页手动检查更新");
-  }, 320); // v8.2.7：随收起过渡提速 440→320ms（≥ .26s 全程，残留高度归零后再移除；v8.2.2 教训：早移除致 4px 跳变）
+  }, 180);
 }
 
 /* ═══ v8.2.7 [新版本通知] Issue 通道永久移除 ═══
@@ -2266,7 +2337,16 @@ function dismissUpdateBanner(keepQuiet) {
         const wrap = $("#page-progress-wrap");
         if (wrap) wrap.style.display = "";
         const dbtn = $("#page-dl-btn");
-        if (dbtn && dbtn.dataset.phase !== "install") { dbtn.textContent = "下载中…"; dbtn.disabled = true; }
+        /* v2.1.2：接续态按钮 = 「取消下载」（逃生通道统一）+ 进度文案即时
+         * 就位（旧版首拍前恒显「准备中」——现在立即给出真实阶段文案）。 */
+        if (dbtn && dbtn.dataset.phase !== "install") { dbtn.textContent = "取消下载"; dbtn.disabled = false; dbtn.dataset.phase = "cancel"; }
+        const ptxt = $("#page-progress-text");
+        if (ptxt) {
+          ptxt.style.whiteSpace = "pre-line";
+          ptxt.textContent = p.state === "connecting" ? "正在连接下载源…"
+            : p.state === "verifying" ? "正在校验文件（大小 + SHA-256）…"
+            : "下载进行中…";
+        }
         startProgressPoll();
       }
     }
@@ -2337,7 +2417,12 @@ function dismissUpdateBanner(keepQuiet) {
   // v8.2.7：1600ms→800ms（提速——零层横幅在 0ms 已就位，互斥判定不再需要
   // 长等待；首屏重活均已让出，800ms 弹出体感「进 app 即弹」）
   // v8.2.8：下载中不弹（在途接续场景——reload 后首页不再叠加开屏提示）
-  setTimeout(() => { if (tipDue() && !updBannerActive && !updDlActive) showSplashTip(); }, 800);
+  // v2.1.2：补版本页前台闸（与回前台路径同口径）——tab 记忆恢复到版本页的
+  // 会话不再叠加开屏提示；首屏重活均已让出，同步恢复不拖哨兵。
+  setTimeout(() => { if (tipDue() && !updBannerActive && !updDlActive && activePage() !== "version") showSplashTip(); }, 800);
+  // v2.1.2 tab 记忆读侧：看门狗 reload / 退出重进后回到用户最后所在页
+  // （「一直往首页跳」根治——下载中 reload 直接回到版本页+进度接续）。
+  try { restoreLastPage(); } catch (e) {}
   // v7.0.0：初始化完成哨兵（index.html 内联保险丝在 5s 后检查——
   // app.js 早期崩溃时不再「检查中/加载中」永久占位，给出可操作指引）
   // v8.2.0：哨兵已提前至首屏渲染后（重活延后不拖哨兵）；Kotlin 侧启动看门狗

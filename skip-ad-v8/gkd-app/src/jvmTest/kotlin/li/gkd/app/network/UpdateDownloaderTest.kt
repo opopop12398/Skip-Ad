@@ -494,6 +494,42 @@ class UpdateDownloaderTest {
         }
     }
 
+    // ── v2.1.2 连接期可见：每源尝试前发 connecting 事件（源位置/计数/标识）──
+    @Test
+    fun connectingEventEmittedPerSourceAttempt() = runBlocking {
+        val bytes = ByteArray(100_000) { (it % 251).toByte() }
+        val dir = tempDir()
+        try {
+            val target = dir.resolve("app.apk")
+            val src =
+                FakeSource(
+                    mapOf(
+                        "https://a.host/x.apk" to
+                            Script(bytes, connectError = SocketException("Connection reset")),
+                        "https://b.host/x.apk" to Script(bytes, etag = "\"another\""),
+                    ),
+                )
+            val events = mutableListOf<DownloadProgress>()
+            UpdateDownloader.download(
+                src, listOf("https://a.host/x.apk", "https://b.host/x.apk"), target,
+                "f:1", sha(bytes), bytes.size.toLong(),
+                { p -> if (p.connecting) events.add(p) },
+                { _, _ -> },
+            )
+            // 每源一次 connecting 事件，且携带源位置与标识（UI「第 i/N 源」与看门狗心跳依据）
+            assertEquals(2, events.size, "每个源尝试前必须各发一次 connecting 事件")
+            assertEquals(0, events[0].sourceIndex)
+            assertEquals(1, events[1].sourceIndex)
+            assertEquals(2, events[0].sourceCount)
+            assertEquals("a.host", events[0].sourceLabel)
+            assertEquals("b.host", events[1].sourceLabel)
+            assertTrue(events[0].received == 0L && events[0].bytesPerSecond == 0L, "连接期事件不携带进度语义")
+            assertFalse(events[0].verifying, "连接期事件不得与校验态混淆")
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     // ── 指纹不一致（版本变化）→ 断点作废重新下载 ──
     @Test
     fun fingerprintMismatchDiscardsStalePart() = runBlocking {

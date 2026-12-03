@@ -37,6 +37,21 @@
     manifest: null,          // 当前应答清单（null = 沿默认）
     failUpdate: false,       // true = 全部源失败
     respondDelayMs: 0,       // 应答延迟
+    progressOverride: null,  // v2.1.2：updateProgress 应答覆写（null = 默认 idle；localStorage 持久化跨 reload——在途接续测试用）
+    cancelCalls: 0,          // v2.1.2：cancelUpdateDownload 调用计数
+    startDownloadCalls: 0,   // v2.1.2：startUpdateDownload 调用计数
+  };
+  // v2.1.2：progressOverride 跨 reload 持久化（模拟原生单例的进程内状态）
+  try {
+    const persisted = localStorage.getItem("stubkv_progressOverride");
+    if (persisted) window.__e2e.progressOverride = JSON.parse(persisted);
+  } catch (e) {}
+  window.__e2e.setProgress = (obj) => {
+    window.__e2e.progressOverride = obj;
+    try {
+      if (obj) localStorage.setItem("stubkv_progressOverride", JSON.stringify(obj));
+      else localStorage.removeItem("stubkv_progressOverride");
+    } catch (e) {}
   };
 
   const DEFAULT_MANIFEST = {
@@ -63,8 +78,8 @@
 
   window.AndroidApp = {
     // —— 基础身份 ——
-    versionName: () => "2.1.1",
-    versionCode: () => "89600",
+    versionName: () => "2.1.2",
+    versionCode: () => "89700",
     bootOk: () => { window.__e2e.bootOkCount = (window.__e2e.bootOkCount || 0) + 1; },
 
     // —— KV（localStorage 持久化）——
@@ -105,8 +120,22 @@
     engineLogDetailJson: () => "null",
     buildLogReport: () => '{"ok":true,"sections":{}}',
     crashDump: () => "",
-    updateProgress: () => JSON.stringify({ state: "idle" }),
-    startUpdateDownload: () => JSON.stringify({ ok: true }),
+    updateProgress: () => JSON.stringify(
+      window.__e2e.progressOverride || { state: "idle" },
+    ),
+    startUpdateDownload: () => {
+      window.__e2e.startDownloadCalls++;
+      return JSON.stringify({ ok: true });
+    },
+    // v2.1.2：取消通道（断言面：cancelCalls 计数；取消后自动落到 failed(已取消) 态）
+    cancelUpdateDownload: () => {
+      window.__e2e.cancelCalls++;
+      window.__e2e.setProgress({
+        state: "failed",
+        err: "已取消下载（断点已保留，再点「重新下载」从断点继续）",
+      });
+      return JSON.stringify({ ok: true });
+    },
 
     // —— 异步网面（netCb 协议）——
     netGetUpdateAsync: (cbName) => {

@@ -18,8 +18,9 @@
     <span class="ver-chip" id="ver-chip">v?</span>
   </header>
 
-  <!-- v8.2.0：新版本顶部通知横幅容器（app.js 发现新版本时滑入；JS 高度动画
-       平滑推下内容，不遮挡不跳变）——静默检查走异步桥，进入卫士零卡顿。
+  <!-- v8.2.0：新版本顶部通知横幅容器（app.js 发现新版本时滑入）——静默
+       检查走异步桥，进入卫士零卡顿。v2.1.2：横幅只留「知道了」按钮，点击后
+       同版本默认不再推送（处置钉持久化）；下载统一从「版本」页发起。
        v7.0.0 的双提示教训不重演：横幅与开屏提示互斥，且只在确有新版本时出现。 -->
   <div id="upd-banner-wrap" style="display:none;overflow:hidden"></div>
 
@@ -163,8 +164,8 @@
         <div class="card-title">常见问题</div>
         <div class="help-group">
           <div class="help-row"><b>息屏或切应用回来，第一个广告没拦住？</b><span>卫士后台被清理所致（见上方「固定后台」）。新版已在亮屏/解锁瞬间自动补扫，但后台被杀仍需恢复——按三步加固即可根治。</span></div>
-          <div class="help-row"><b>进入 App 弹出的提示是什么？</b><span>开屏广告拦截提示（知道了 / 12 小时不再提示 / 去上传日志）——需强制观看 5 秒后按钮才可操作。选「12 小时不再提示」静音 12 小时，升级新版本后会再提醒一次。</span></div>
-          <div class="help-row"><b>检查更新失败或下载慢？</b><span><b style="color:#C2410C">检查更新失败请开启 GitHub 加速器（如 Watt Toolkit）后重试</b>——不开梯子也能恢复；下载内置多条备用通道自动切换（CDN 直链优先），也可到 GitHub Releases 页手动下载安装。</span></div>
+          <div class="help-row"><b>进入 App 弹出的提示是什么？</b><span>开屏广告拦截提示（知道了 / 12 小时不再提示 / 去上传日志）——需观看 3 秒后按钮才可操作。选「12 小时不再提示」静音 12 小时，升级新版本后会再提醒一次。</span></div>
+          <div class="help-row"><b>检查更新失败或下载慢？</b><span>卫士内置多条下载通道（镜像优先）会自动切换；连接卡住时可点「取消下载」稍后重试（断点保留，不从头来）；也可到 GitHub Releases 页手动下载安装。</span></div>
           <div class="help-row"><b>订阅规则还要手动导入吗？</b><span>不用。社区订阅每日后台自动导入（失败自动重试 + 内置快照兜底），无需任何操作。</span></div>
         </div>
       </div>
@@ -189,14 +190,15 @@
           <div class="kv" style="padding:0"><span>当前版本</span><b id="ver-cur">--</b></div>
           <button class="btn btn-ghost btn-sm" id="btn-check-update">检查更新</button>
         </div>
-        <!-- v7.15.4：检查更新失败指引（用户指令：当前版本下方小字·醒目色） -->
-        <div style="margin-top:8px;padding:7px 10px;border-radius:10px;background:#FFF7ED;border:1px solid #FDBA74;font-size:12px;font-weight:700;color:#C2410C;line-height:1.55">检查更新失败？开启 GitHub 加速器（如 Watt Toolkit）后重试即可</div>
+        <!-- v2.1.2：常驻橙色加速器提示框移除（用户实锤「占用下载的地方」——
+             它横在版本号与下载按钮之间）；检查失败时 app.js 会就地给出
+             分类原因与重试指引（v8.1.2 诚实失败口径），不再预占版面。 -->
         <!-- v7.0.0：新版本功能描述就地渲染（≤5 条带序号——检查更新发现新版本时
              当场显示下一版本的功能，不再只弹版本号） -->
         <div class="page-notes" id="page-notes" style="display:none"></div>
         <div class="progress-wrap" id="page-progress-wrap" style="display:none">
           <div class="progress"><div class="progress-bar" id="page-bar"></div></div>
-          <div class="progress-text" id="page-progress-text">准备中</div>
+          <div class="progress-text" id="page-progress-text">正在连接下载源…</div>
         </div>
         <button class="btn btn-primary btn-block" id="page-dl-btn" style="display:none;margin-top:10px">下载更新</button>
         <div class="fb-result" id="page-dl-note" style="display:none"></div>

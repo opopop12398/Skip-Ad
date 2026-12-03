@@ -170,6 +170,9 @@ class DownloadProgress(
     val switchingTo: String? = null,
     val switchingReason: String? = null,
     val verifying: Boolean = false,
+    /** v2.1.2 连接期事件（每源尝试前发——首块到达前 UI 可见「正在连接第 i/N 源」；
+     * 配合桥侧连接看门狗，连接阶段从「黑盒等待」变为「有位置、有秒数、有上限」）。 */
+    val connecting: Boolean = false,
 )
 
 /**
@@ -261,6 +264,21 @@ object UpdateDownloader {
             val url = urls[index]
             // v8.1.7 慢速道准入：仍有未试候选 且 预算未耗尽（末道永远豁免）
             val allowSlowSwitch = index + 1 < urls.size && slowSwitchesUsed < MAX_SLOW_SWITCHES
+            /* v2.1.2 连接期可见（「卡在正在连接下载源」根治之一）：每源尝试前
+             * 发 connecting 事件——UI 在首块到达前就能显示「第 i/N 源」与源标识，
+             * 不再是黑盒等待；该事件同时作为桥侧连接看门狗的「活动心跳」。 */
+            progress(
+                DownloadProgress(
+                    received = 0,
+                    total = expectedSize,
+                    bytesPerSecond = 0,
+                    sourceIndex = index,
+                    sourceCount = urls.size,
+                    sourceLabel = label(url),
+                    resuming = part.length() > 0,
+                    connecting = true,
+                ),
+            )
             try {
                 val routeKbps =
                     downloadOne(

@@ -653,8 +653,10 @@ body {
 }
 
 /* ───────── v8.2.0 新版本顶部通知横幅（进入卫士发现新版即滑入）─────────
- * 设计要点：绿色品牌系（--brand 渐变）+ 弹簧滑入 + 微光扫过 + 版本号
- * 胶囊呼吸点；高度动画由 app.js 驱动（0 → 实测高度），内容自然推下。 */
+ * v2.1.2 轻量化定案（用户实锤「弹窗导致首页卡顿」）：动画只走
+ * opacity + translateY（GPU 合成层，不触发布局/回流）；高度过渡、强制
+ * 回流测量、微光扫过、无限呼吸点全部移除（历史病灶：逐帧 height 过渡
+ * 在低端机与首帧渲染争抢）。 */
 #upd-banner-wrap {
   max-width: 480px;
   margin: 0 auto;
@@ -669,32 +671,16 @@ body {
   align-items: flex-start;
   gap: 12px;
   margin: 10px 0 4px;
-  padding: 14px 40px 14px 14px;
+  padding: 14px 14px;
   background: linear-gradient(135deg, #ffffff 0%, #f3fbf6 58%, #e8f7ee 100%);
   border: 1px solid #bfe3cc;
   border-radius: 16px;
   box-shadow: 0 2px 6px rgba(12, 32, 21, .05), 0 10px 30px -10px rgba(5, 150, 105, .22);
-  /* v8.2.7：入场提速（用户指令「优化提速版本更新后的弹窗」）——.42s/.3s 收紧
-   * 到 .26s/.18s；v8.2.10 再收紧到 .2s/.14s（用户指令再提速）：横幅到场
-   * 感知继续减半，弹性曲线保留（缓出 + 轻微过冲不丢质感）。 */
-  transition: height .2s cubic-bezier(.22, 1.18, .36, 1),
-              opacity .14s ease,
-              transform .2s cubic-bezier(.22, 1.18, .36, 1);
-  will-change: height, transform;
+  /* v2.1.2：仅合成器动画（opacity/transform）——布局属性零参与 */
+  transition: opacity .16s ease, transform .18s cubic-bezier(.22, 1, .36, 1);
+  will-change: opacity, transform;
 }
 .upd-banner:active { transform: scale(.995); }
-
-/* 微光扫过（入场后一次性高光，2.8s 后停住——常驻动画耗电红线） */
-.ub-shine {
-  position: absolute;
-  top: 0; left: -60%;
-  width: 45%; height: 100%;
-  background: linear-gradient(105deg, transparent 0%, rgba(16, 185, 129, .10) 45%, rgba(255, 255, 255, .5) 50%, rgba(16, 185, 129, .10) 55%, transparent 100%);
-  transform: skewX(-18deg);
-  animation: ubShine 1.6s cubic-bezier(.4, 0, .2, 1) 2;
-  pointer-events: none;
-}
-@keyframes ubShine { to { left: 130%; } }
 
 .ub-icon {
   flex: 0 0 46px;
@@ -738,16 +724,6 @@ body {
   padding: 1px 8px 2px;
   font-weight: 600;
 }
-.ub-dot {
-  width: 7px; height: 7px;
-  border-radius: 50%;
-  background: #10B981;
-  animation: ubPulse 1.6s ease-in-out infinite;
-}
-@keyframes ubPulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, .45); }
-  50% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
-}
 
 .ub-notes {
   margin-top: 5px;
@@ -760,6 +736,13 @@ body {
   overflow: hidden;
 }
 
+/* v2.1.2 指路行（单按钮设计的配套——告诉用户去哪手动更新） */
+.ub-guide {
+  -webkit-line-clamp: 1;
+  color: #0f766e;
+  font-weight: 600;
+}
+
 .ub-actions {
   margin-top: 10px;
   display: flex;
@@ -769,9 +752,9 @@ body {
 .ub-btn {
   border: 0;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
-  padding: 8px 18px;
+  padding: 10px 22px;
   transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
 }
 .ub-btn:active { transform: scale(.96); }
@@ -781,29 +764,9 @@ body {
   box-shadow: 0 4px 14px -4px rgba(4, 120, 87, .55);
 }
 .ub-btn-main:active { box-shadow: 0 2px 8px -3px rgba(4, 120, 87, .5); }
-.ub-btn-ghost {
-  background: #fff;
-  color: var(--brand-deep);
-  border: 1.5px solid #a7dfc2;
-}
-
-.ub-close {
-  position: absolute;
-  top: 8px; right: 8px;
-  width: 30px; height: 30px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: #8aa393;
-  font-size: 14px;
-  line-height: 1;
-  display: flex; align-items: center; justify-content: center;
-  transition: background .16s ease, color .16s ease;
-}
-.ub-close:active { background: #e3ede6; color: var(--ink); }
 
 /* 深色系统字重下的可读性兜底 */
 @media (prefers-reduced-motion: reduce) {
-  .ub-shine, .ub-dot, .ub-icon { animation: none; }
+  .ub-icon { animation: none; }
   .upd-banner { transition: none; }
 }
