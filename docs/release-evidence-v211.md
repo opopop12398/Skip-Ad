@@ -29,12 +29,16 @@
 
 ## 四、发布后核验（六通道）
 
-- [ ] main 推送 + tag v2.1.1（指向含本版清单的 dist 提交）
-- [ ] GitHub Release `v2.1.1`（正文含行首 `versionCode: 89600` 元数据行）+ APK 上传（digest 复核一致）
-- [ ] 官方直链 + ghfast.top + gh-proxy.com 字节级一致（SHA-256 复核）
-- [ ] jsDelivr @tag 清单（fastly/gcore/testingcf）@v2.1.1 新鲜
-- [ ] `releases/latest` API = v2.1.1
-- [ ] update-manifest 工作流 success
+- [x] main 推送（f06f526..17fafd3）+ tag v2.1.1 → 17fafd3（dist 提交，树自含本版清单）
+- [x] GitHub Release `v2.1.1` id=467298316（正文含行首 `versionCode: 89600` 元数据行）+ APK 上传（digest `sha256:ab9ea319…bffeb6` == 本地 ✓）
+- [x] 官方直链 + ghfast.top + gh-proxy.com 三源字节级一致（SHA-256 `ab9ea319…bffeb6` 复核 ✓）
+- [x] jsDelivr @tag 清单三域（fastly/gcore/testingcf）@v2.1.1 → 2.1.1/89600/ab9ea319… 全新鲜 ✓
+- [x] `releases/latest` API = v2.1.1（资产 adshield-v2.1.1.apk）✓
+- [x] update-manifest 工作流（run 2026-12-03T05:32:00Z）success ✓
+
+## 六、反馈回复台账
+
+6 条意见反馈全部回复（HTTP 201）：#2108 / #2107 / #2105（荣耀三件套——v2.1.1 官方补充规则 + 升级引导）· #2092（跳过提示开关路径）· #2020（飞鸟听书补规则）· #2122（旧版下载通道问题升级引导）。回复脚本 scripts/release-tmp/reply-issues-v211.mjs。
 
 ## 五、反馈处置台账（6 条意见反馈）
 
