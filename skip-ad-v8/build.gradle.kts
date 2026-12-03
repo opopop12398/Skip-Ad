@@ -78,13 +78,20 @@ plugins {
 // v8.3.0（2026-12-02）：版本号重启桥接版——下一正式版起 versionName 重启为
 // v2.1.0（versionName 压档：8.x → 2.x，用户指令）；本版先落「码优先比较 +
 // 重启阶梯」两件套保证重启后更新链不断（详见 CLAUDE.md §十八）。
+// v2.1.2（2026-12-03）：版本更新弹窗与下载链根治版（用户实锤「2.1.0 下载一直
+// 卡在下载中，正在连接下载源」「弹窗导致首页卡顿」「一直往首页跳」——
+// v8.2.0~v2.1.1 六轮修补未触及的结构根因，CLAUDE.md §二十六）——①下载引擎
+// 整体迁 Dispatchers.IO（64KB 块写盘/SHA-256/rename 旧实现全在主线程 = 首页
+// 卡顿真身）；②连接看门狗 + 每源 connecting 可见事件 + cancelUpdateDownload
+// 取消通道（按钮三态）；③轮询防死 + idle 兜底；④横幅只留「知道了」（钉后
+// 同版本默认不再推送）+ 动画轻量化；⑤tab 记忆；⑥RESTART_LADDER 补 v2.1.2 档。
 // v2.1.1（2026-12-03）：12h 反馈驱动版——①版本横幅提速三件套（启动预热在途
 // 共享 + @tag 相加速通道 + 回前台周期再检查）；②match_miss 同款跨窗口节流
 // （日志降噪 ~98%）；③荣耀三件套/飞鸟听书官方补充规则（本地订阅一次性合入）；
 // ④「跳过触发提示」首页开关（12h 反馈 #2092——此前无入口可关）。
-extra["gkdVersionName"] = "2.1.1" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.2" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89600
+extra["gkdVersionCode"] = 89700
 
 object Cfg {
     val compileSdk
