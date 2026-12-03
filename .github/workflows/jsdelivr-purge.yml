@@ -1,0 +1,58 @@
+name: jsdelivr-purge
+
+# v2.1.2：jsDelivr @main 缓存定时收敛（每 3 小时）。
+# ═══════════════════════════════════════════════════════════════
+# 背景（CLAUDE.md §二十三 · #2122「更新五六次才好」根因链的一环）：
+#   · ≤8.2.x 历史客户端无 @tag 重启阶梯（v8.3.0 才引入），更新检测只看
+#     jsDelivr @main——该引用有源站分支解析缓存（TTL ≤12h），发布后最长
+#     12h 内四接入点可能各自服务不同历史版本清单；
+#   · 用户实锤后果：横幅提示的「最新版」是移动靶（#2131 在 2.1.0 发布数
+#     小时后仍提示 v8.3.0），升完一版又弹下一版——「更新五六次才到头」；
+#   · purge.jsdelivr.net 只能清 CF/FY 边缘（gcore 不受 purge 影响），但
+#     源站缓存到期（≤12h）后，任一次 purge + 回源请求即把边缘固定为最新。
+#
+# 本工作流每 3 小时 purge + 核验一轮：把「源站到期 → 边缘固定」的窗口
+# 从 ≤12h 压到 ≤3h。陈旧不判失败（已知自愈机制——脚本 exit 2 是诚实
+# 口径，工作流只记录不阻塞）；cdn/fastly 快速收敛，gcore/testingcf 随
+# 源站到期自动跟上。脚本：scripts/purge-jsdelivr.mjs（零凭据）。
+#
+# 与 update-manifest.yml 的关系：发布时单次 purge 由该工作流自带步骤
+# 执行（COMMITTED=true 时）；本工作流负责发布后的持续收敛——尤其
+# 幂等重跑（发布工作流 SKIP purge）与源站 12h 到期后的边缘固化。
+
+on:
+  schedule:
+    - cron: "0 */3 * * *" # UTC 每 3 小时整点
+  workflow_dispatch: {}
+
+concurrency:
+  group: jsdelivr-purge
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Purge + 核验（2 轮 × 60s）
+        run: |
+          set +e
+          node scripts/purge-jsdelivr.mjs --rounds 2 --wait-ms 60000
+          RC=$?
+          if [ $RC -eq 0 ]; then
+            echo "✓ 四接入点全部新鲜"
+            exit 0
+          elif [ $RC -eq 2 ]; then
+            echo "⚠ 部分接入点仍在 ≤12h 陈旧窗口（源站分支缓存）——已知自愈机制，下轮巡更继续"
+            exit 0 # 陈旧是已知自愈机制：如实记录但不判失败（避免每 3h 空告警）
+          else
+            echo "✗ purge 脚本异常（exit $RC）——见上方日志"
+            exit $RC # 参数/脚本错误如实红——区别于已知陈旧窗口
+          fi

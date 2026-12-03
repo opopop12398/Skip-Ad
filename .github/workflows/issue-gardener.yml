@@ -5,6 +5,12 @@ name: issue-gardener
 # 但旧版设备升级周期内会持续涌入。本工作流每日按设备签名分组归并（保留最新，
 # 其余关闭并留归并评论 + 升级引导），把 open 列表压缩到每设备/机型一条。
 # 脚本：scripts/issue-gardener.mjs（含完整安全边界说明；意见反馈/手动上传不动）。
+#
+# v2.1.2：[新版本通知] 存量合并常态化（每日第二步）。
+# 背景（CLAUDE.md §二十三）：v8.2.0~8.2.6 客户端的「发现新版本→建 Issue」通道
+# 在 v8.2.7 已从客户端移除，但存量旧设备升级前会持续产生（12h 实测 28 条、
+# 积压 66 条）——一次性清理治标不治本，每日自动合并进设备总日志再关闭。
+# 脚本：scripts/merge-nvn-issues.mjs（幂等；无匹配总日志的关闭带说明）。
 
 on:
   schedule:
@@ -28,5 +34,8 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/issue-gardener.mjs --apply
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: node scripts/merge-nvn-issues.mjs --apply
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
