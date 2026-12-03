@@ -1,0 +1,124 @@
+/* E2E stub-bridge：复刻 WebUiBridge 的最小面（服务端注入——测试真实 www 资产）。
+ * v2.1.1 固化（此前各轮会话 ad-hoc 重写——本文件入库后 E2E 一致复用）。
+ * - KV 以 localStorage 持久化（复刻 SharedPreferences 跨 reload 语义）
+ * - netGetUpdateAsync 经 __netCb 异步回清单（可注入版本/延迟/失败）
+ * - Date.now 垫片：window.__timeOffsetMs 可推进时钟（30 分钟回前台再检查测试）
+ * - window.__e2e 计数器：netGetUpdateAsync 调用次数等断言用
+ */
+"use strict";
+(function () {
+  // —— 时钟垫片（必须在 app.js 之前装好）——
+  const RealDate = Date;
+  const shimNow = () => RealDate.now() + (window.__timeOffsetMs || 0);
+  function ShimDate(arg) {
+    if (!(this instanceof ShimDate)) return new ShimDate(arg).toString();
+    if (arg === undefined) arg = shimNow();
+    return new RealDate(arg);
+  }
+  ShimDate.prototype = RealDate.prototype;
+  ShimDate.now = shimNow;
+  Object.setPrototypeOf(ShimDate, RealDate);
+  window.Date = ShimDate;
+  window.__timeOffsetMs = 0;
+
+  const kv = {
+    get(k) {
+      const v = localStorage.getItem("stubkv_" + k);
+      return v === null ? "" : v;
+    },
+    set(k, v) {
+      localStorage.setItem("stubkv_" + k, String(v));
+    },
+  };
+
+  // E2E 控制与断证面
+  window.__e2e = {
+    updateCalls: 0,          // netGetUpdateAsync 次数
+    manifest: null,          // 当前应答清单（null = 沿默认）
+    failUpdate: false,       // true = 全部源失败
+    respondDelayMs: 0,       // 应答延迟
+  };
+
+  const DEFAULT_MANIFEST = {
+    ok: true, hasRelease: true,
+    tag: "v9.9.9", versionName: "9.9.9", versionCode: 99999,
+    publishedAt: "2026-12-03T00:00:00Z",
+    url: "https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v9.9.9",
+    notes: "# 开屏卫士 v9.9.9 · E2E 测试版\n## 更新内容\n- E2E 首见横幅测试\n- 回前台再检查测试",
+    apkUrl: "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v9.9.9/adshield-v9.9.9.apk",
+    apkMirrors: ["https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v9.9.9/adshield-v9.9.9.apk"],
+    apkFileName: "adshield-v9.9.9.apk", apkMB: 3.5, apkSize: 3622599,
+    apkDigest: "sha256:e2e0000000000000000000000000000000000000000000000000000000000000",
+  };
+
+  function respondAsync(cbName) {
+    const delay = window.__e2e.respondDelayMs || 0;
+    setTimeout(() => {
+      const payload = window.__e2e.failUpdate
+        ? { ok: false, error: "全部源失败（E2E 注入）" }
+        : (window.__e2e.manifest || DEFAULT_MANIFEST);
+      try { window.__netCb(cbName, payload); } catch (e) { /* 页面已翻篇 */ }
+    }, delay);
+  }
+
+  window.AndroidApp = {
+    // —— 基础身份 ——
+    versionName: () => "2.1.0",
+    versionCode: () => "89500",
+    bootOk: () => { window.__e2e.bootOkCount = (window.__e2e.bootOkCount || 0) + 1; },
+
+    // —— KV（localStorage 持久化）——
+    kvGet: (k) => kv.get(k),
+    kvSet: (k, v) => kv.set(k, v),
+
+    // —— 服务/开关状态 ——
+    isServiceRunning: () => true,
+    a11yEnabledInSettings: () => true,
+    isMasterOn: () => true,
+    setMasterOn: () => true,
+    setStateBool: () => true,
+    subState: () => '{"ok":true}',
+    isBatteryWhitelisted: () => true,
+    requestBatteryWhitelist: () => ({ ok: true }),
+    notifPermGranted: () => true,
+    postNotify: () => ({ ok: true }),
+    openNotifSettings: () => ({ ok: true }),
+    openUrl: () => ({ ok: true }),
+    openKeepAliveTarget: () => ({ ok: true }),
+    openInstallPerm: () => ({ ok: true }),
+    installUpdate: () => ({ ok: true, reason: "" }),
+    tryAutoRevive: () => ({ ok: true }),
+    tryAutoReviveDeep: () => ({ ok: true }),
+    autoRestoreHandled: () => true,
+
+    // —— 数据面 ——
+    whitelistJson: () => "[]",
+    whitelistAdd: () => ({ ok: true }),
+    whitelistRemove: () => ({ ok: true }),
+    energyStats: () => '{"events":0,"scans":0}',
+    deviceInfo: () => '{"model":"E2E-Device","android":"16"}',
+    appIconDataUrls: () => "{}",
+    keepAliveItems: () => "[]",
+    engineLogDetailJson: () => "null",
+    buildLogReport: () => '{"ok":true,"sections":{}}',
+    crashDump: () => "",
+    updateProgress: () => JSON.stringify({ state: "idle" }),
+    startUpdateDownload: () => JSON.stringify({ ok: true }),
+
+    // —— 异步网面（netCb 协议）——
+    netGetUpdateAsync: (cbName) => {
+      window.__e2e.updateCalls++;
+      respondAsync(cbName);
+    },
+    feedbackContextAsync: (cbName) => {
+      setTimeout(() => window.__netCb(cbName, { ok: true, apps: [], recent: [] }), 0);
+    },
+    submitFeedbackAsync: (payload, cbName) => {
+      try { window.__e2e.lastFeedback = JSON.parse(payload); } catch (e) {}
+      setTimeout(() => window.__netCb(cbName, { ok: true, number: 9999, url: "https://example.com/9999" }), 0);
+    },
+    netPostIssueAsync: (payload, cbName) => {
+      setTimeout(() => window.__netCb(cbName, { ok: true, number: 9998 }), 0);
+    },
+  };
+})();

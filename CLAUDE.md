@@ -296,3 +296,23 @@ purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引�
 3. **GitHub 清理脚本**（v2.1.0 发布日实锤事故）：按 `ver_key(tag) < (7,15,0)` 挑 tag 删除——把刚发布的 **v2.1.0 与救援 tag v6.0.1 一并删除**（2.1.0 < 7.15.0、6.0.1 < 7.15.0）；且经 git refs API 删 tag 会**连根删除对应 Release**（非转 draft——§5.2 的 draft 行为只在删 Release 资产时成立）。恢复：本地 tag 重推 + Release 重建 + APK 重传（digest 复核一致）+ 工作流重跑成功。
 
 **规约**：任何涉及「版本集合筛选/排序/删除/比较」的脚本（含一次性运维脚本）先问一句「versionCode 在手吗？」——在则必须用码；不在则先取码（GitHub contents API 读 manifest.versionCode）再筛。**新系列 tag 名（v2.1.0+）与旧系列低段（v1.x/v2.0.0/v3.x-v6.x）在 versionName 空间重叠，版本名筛选类操作在重启线两侧天然危险。** 删 tag 前必须双确认：①不在保留清单（v7.15.0+ / v2.1.0+ / 救援 tag v7.16.0 / v6.0.1）②码序核验（contents API 读 manifest versionCode ≥ 保留线对应码）。
+
+## 二十、「提速类」需求必须先找结构性重叠，禁止只砍定时器常数（v2.1.1 定案 · 用户连续四轮同诉求实录）
+
+**用户指令史**：「进 app 不弹或者得过好大一会才弹」→「优化提速版本更新后的弹窗」→「再提速」→「优化提速版本更新后的版本弹窗」——同一诉求四轮（v8.2.4/v8.2.7/v8.2.10/v2.1.1），前三轮全部只砍 JS 定时器毫秒（1.4s→600ms→300ms→120ms + 开屏 1600ms→800ms + 缓存零层 0ms），第四轮仍被提「慢」。
+
+**根因复盘（v2.1.1 三处结构性浪费，砍毫秒永远碰不到）**：
+1. **装载窗口纯串行**：清单检查等 WebView 装载完成 + JS init + 120ms 才发起——冷启动 0.5~1.5s 窗口里网络闲着。修复：MainActivity 预热线冷启动即发起（`UpdateClient.prewarm`），JS 首问经 `fetchUpdateShared` 加入在途（`InFlightShare`：仅共享在途、完成即出清、失败不残留）。
+2. **首相单域族**：@tag 相只有 jsDelivr 双域——大陆污染/挂死时首见横幅要等整相超时才轮到 @main 相的 ghfast/gh-proxy。修复：代理 raw @tag 进首相（`stableUpdateTagUrlProxied`，tag ref 不可变键语义不变）。
+3. **驻后台会话永不复查**：检查只在 WebView 装载时跑一次，挂后台的会话在后台期间发布的新版本回前台也看不见。修复：回前台 ≥30 分钟静默再检查（`UPD_RECHECK_MS`，四闸/处置钉照常执法）。
+
+**规约**：任何「太慢/提速」类用户诉求，先画时间轴找【串行等待、单点依赖、一次性执行】三类结构性浪费；定时器毫秒级调整只允许作为结构修复后的收尾微调。已提速功能的「仍被提慢」= 有未找到的结构性根因，不是用户感知问题。
+
+## 二十一、沙箱回收后会话凭据预检（环境事实 · 2026-12-03 实录）
+
+沙箱重置后 `~/.config/skip-ad/gh-token`（凭据库，仓库外）与 Android SDK（/home/z/android-sdk）一并丢失——**新会话开始时必须先预检三件事再排任务**：
+1. `getGhToken()`（scripts/gh-token.mjs 三级链：环境变量 → ~/.config/skip-ad/gh-token → local-gh-token）非空？空 → 私有日志仓（Skip-Ad-Logs）扫描 / git push / Release 发布全部 BLOCKED，**第一时间告知用户需重新注入令牌**（写入 ~/.config/skip-ad/gh-token，0600），不要做到一半才发现；
+2. Android SDK 在场？不在 → 无法构建 APK（jvmTest 仍可跑：`./gradlew :gkd-app:jvmTest --tests "…" -Dorg.gradle.jvmargs="-Xmx1000m -XX:MaxMetaspaceSize=450m"`——4GB 沙箱下默认 1600m 堆与 Next.js dev server 并存会 OOM）；
+3. `git remote -v` 有 origin？无 → 本仓为本地克隆，push 前先补 remote。
+
+**规约**：凭据/工具链缺失属环境事实，不得伪装成「已完成」；修复代码可以先行（本地提交），发布动作如实标注 BLOCKED 并给出解锁条件。
