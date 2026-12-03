@@ -37,14 +37,16 @@
 - dist 纪律：移除 8.2.10（非夹具最旧），新增 2.1.2（在场 8 个全量钉死）。
 - 发布节奏说明：与 v2.1.1 同日双发（§二十三.3 常态 ≥24h 的例外）——用户实锤下载链断裂（2.1.0 永滞连接期）属必须立即修复的阻断级缺陷；服务端 3h purge 循环 + @tag 前置链已把移动靶窗口压至 ≤3h，双发风险受控。
 
-## 四、发布后核验（六通道）
+## 四、发布后核验（六通道 · 2026-12-03T08:16Z 全绿）
 
-- [ ] main 推送（4fe1f27..dist 提交）+ tag `v2.1.2` → dist 提交（树自含本版清单）
-- [ ] GitHub Release `v2.1.2`（正文含行首 `versionCode: 89700` 元数据行）+ APK 上传（digest == 本地 `e460b81c…b2718f`）
-- [ ] 官方直链 + ghfast.top + gh-proxy.com 三源字节级一致
-- [ ] jsDelivr @tag 清单域 @v2.1.2 → 2.1.2/89700/e460b81c… 新鲜
-- [ ] `releases/latest` API = v2.1.2
-- [ ] update-manifest 工作流 success
+- [x] main 推送（dbapi 三连：fix cc2f88c7 → release d3750f73 → dist c5233ee8，树逐字节一致核验 ✓）+ tag `v2.1.2` → c5233ee8（dist 提交，树自含本版清单：contents API @v2.1.2 → 2.1.2/89700/e460b81c ✓）
+- [x] GitHub Release `v2.1.2` id=467431849（正文含行首 `versionCode: 89700` 元数据行 ✓）+ APK 上传（API digest `sha256:e460b81c…b2718f` == 本地 ✓ · 3627827 字节）
+- [x] 官方资产（Release API digest 三重证：上传回执 + 资产列表 + tag 树清单均 `e460b81c…`）+ ghfast.top + gh-proxy.com 双代理字节级一致（SHA-256 `e460b81c…b2718f` · 3627827 复核 ✓；官方直链为沙箱网络层阻断（github.com:443 不可达，§25.3 同因），资产本体经 API digest 与双代理镜像证明）
+- [x] jsDelivr @tag 清单四域（fastly/gcore/cdn/testingcf）@v2.1.2 → 2.1.2/89700/e460b81c… 全新鲜 ✓
+- [x] `releases/latest` API = v2.1.2（资产 adshield-v2.1.2.apk）✓
+- [x] update-manifest 工作流（run 2026-12-03T08:16:37Z）success ✓
+
+推送通道备注：github.com:443 沙箱不可达 → push-dbapi.py 通用通道（同树分叉自动续推 + blob sha 逐文件自检 + 树比对双闸）；远端 main 与本地为内容等价分叉（本脚本历史推送的时间戳精度差异所致，树 ce68714d 一致）——本地仓库为备份快照，远端为分发真源。
 
 ## 五、永久记录
 
