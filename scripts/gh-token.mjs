@@ -17,7 +17,7 @@ import { join } from "path";
 //     文件已删除（详见 docs/SECURITY.md R1-2026-11-29 更新）；
 //   · 轮换路径随之变更：新令牌写入 ~/.config/skip-ad/gh-token（或经
 //     SKIPAD_GH_TOKEN 注入），不再存在任何「入库加密」通道。
-const TOKEN_RE = /^[A-Za-z0-9_]{20,}$/;
+const TOKEN_RE = /^[A-Za-z0-9_-]{20,}$/; // v2.1.2：追加连字符——2026 Actions GITHUB_TOKEN 新格式含 '-'（旧 [A-Za-z0-9_] 拒之致 merge-nvn 在 Actions 内落到仓内回退并崩溃）
 
 function readTokenFile(p) {
   try {
@@ -39,7 +39,11 @@ export function getGhToken() {
   if (env && TOKEN_RE.test(env)) return env;
   const store = readTokenFile(ENV_STORE_PATH); // 环境凭据库（优先于仓内回退）
   if (store && TOKEN_RE.test(store)) return store;
-  const local = readTokenFile(join(import.meta.dir, "..", "local-gh-token"));
+  // v2.1.2 Node 兼容：import.meta.dir 是 Bun 专属（Node 下 undefined →
+  // path.join 抛 TypeError——merge-nvn 在 GitHub Actions Node 22 实锤崩溃）；
+  // import.meta.url + fileURLToPath 双运行时通用
+  const here = new URL(".", import.meta.url).pathname;
+  const local = readTokenFile(join(here, "..", "local-gh-token"));
   if (local && TOKEN_RE.test(local)) return local;
   return "";
 }
