@@ -36,12 +36,17 @@ export const ENV_STORE_PATH = join(
 
 export function getGhToken() {
   const env = process.env.SKIPAD_GH_TOKEN || process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
-  if (env && TOKEN_RE.test(env)) return env;
+  // env 通道（操作者/运行环境显式注入）：只做长度健全性校验。charset 校验
+  // 仅对文件源做——2026 Actions GITHUB_TOKEN 实测含 [A-Za-z0-9_-] 外字符，
+  // charset 误拒会让合法注入落到文件回退，在无凭据文件环境（CI runner）
+  // 报 NO TOKEN（issue-gardener merge-nvn 步骤两轮实锤：同 token 直用
+  // process.env 成功关 82 issue、经 getGhToken 被拒）。
+  if (env && env.length >= 20) return env;
   const store = readTokenFile(ENV_STORE_PATH); // 环境凭据库（优先于仓内回退）
   if (store && TOKEN_RE.test(store)) return store;
   // v2.1.2 Node 兼容：import.meta.dir 是 Bun 专属（Node 下 undefined →
   // path.join 抛 TypeError——merge-nvn 在 GitHub Actions Node 22 实锤崩溃）；
-  // import.meta.url + fileURLToPath 双运行时通用
+  // import.meta.url 相对解析双运行时通用
   const here = new URL(".", import.meta.url).pathname;
   const local = readTokenFile(join(here, "..", "local-gh-token"));
   if (local && TOKEN_RE.test(local)) return local;
