@@ -154,4 +154,124 @@ class EngineMessagesTest {
         assertTrue(m.startsWith("❓ 规则未命中（app.activity.msg）：1 轮评估未命中"), "正文模板不变: $m")
         assertTrue(m.contains("样本[跳过]"), "样本保留: $m")
     }
+
+    // ---------- v2.1.1 match_miss 同款跨窗口节流 ----------
+
+    /** 同款窗口连发：前 3 个逐窗落库，其后静默累积（10 分钟内无汇总）。 */
+    @Test
+    fun matchMissSameShapeThrottlesAfterLoudWindows() {
+        val messages = mutableListOf<String>()
+        EngineMatchMissRecorder.sinkForTest = { kind, message, _, _, _ ->
+            if (kind == "match_miss") messages.add(message)
+        }
+        // 6 次评估调用 @ 8s 间隔 → 滚动出 5 个窗口 + 1 个在途窗
+        for (i in 0..5L) {
+            EngineMatchMissRecorder.record(
+                1L, "开屏", "com.app.browse", "not_matched", false,
+                ruleIdentity = 1, nowMs = i * 8_000L, activityId = "com.app.Main",
+            )
+        }
+        assertEquals(3, messages.size, "前 3 窗逐窗落库，第 4/5 窗静默累积（未到 10 分钟无汇总）: ${messages.size}")
+        assertTrue(messages.all { !it.contains("节流汇总") }, "静默期无汇总条")
+    }
+
+    /** 静默期满落【节流汇总】：解析器兼容前缀保留，N 为节流期累计轮次。 */
+    @Test
+    fun matchMissSummaryEmitsAfterQuietPeriodWithParserCompatiblePrefix() {
+        val messages = mutableListOf<String>()
+        EngineMatchMissRecorder.sinkForTest = { kind, message, _, _, _ ->
+            if (kind == "match_miss") messages.add(message)
+        }
+        // t=0..32s（5 调用 → W1/2/3 逐窗落库，W4 静默累积）→ t=640s（W5 静默）
+        // → t=800s（W6 静默且距上次落库 624s ≥ 600s → 汇总条：3 窗口共 3 轮）
+        for (t in listOf(0L, 8_000L, 16_000L, 24_000L, 32_000L, 640_000L, 800_000L)) {
+            EngineMatchMissRecorder.record(
+                1L, "开屏", "com.app.browse", "not_matched", false,
+                ruleIdentity = 1, nowMs = t, activityId = "com.app.Main",
+            )
+        }
+        assertEquals(4, messages.size, "3 逐窗 + 1 汇总: ${messages.size}")
+        val summary = messages.last()
+        assertTrue(summary.contains("节流汇总"), "汇总标记在场: $summary")
+        // parse-feedback-reports.mjs 兼容前缀：规则未命中（pkg）：N 轮评估未命中
+        assertTrue(
+            Regex("""规则未命中（com\.app\.browse）：(\d+) 轮评估未命中""").containsMatchIn(summary),
+            "解析器兼容前缀保留: $summary",
+        )
+        assertTrue(summary.contains("节流汇总：3 窗口同款"), "窗口数入正文: $summary")
+        assertTrue(summary.contains("：3 轮评估未命中"), "累计轮次入前缀: $summary")
+    }
+
+    /** 组集变化（新信息）→ 立即恢复逐窗落库（streak 归零）。 */
+    @Test
+    fun matchMissShapeChangeResetsStreakToLoud() {
+        val messages = mutableListOf<String>()
+        EngineMatchMissRecorder.sinkForTest = { kind, message, _, _, _ ->
+            if (kind == "match_miss") messages.add(message)
+        }
+        // 2 窗组 A（loud 2）→ 2 窗组 B（形态变化 streak 归零 → 仍 loud）
+        // t=0..32s（5 调用：W1/W2=开屏、W3/W4=插屏——W2 含 t=8s 的开屏记录）
+        for (i in 0..4L) {
+            val group = if (i < 2) "开屏" else "插屏"
+            EngineMatchMissRecorder.record(
+                1L, group, "com.app.mix", "not_matched", false,
+                ruleIdentity = if (i < 2) 1 else 2, nowMs = i * 8_000L, activityId = "com.app.Main",
+            )
+        }
+        assertEquals(4, messages.size, "形态变化后照常逐窗（新信息不节流）: ${messages.size}")
+        assertTrue(messages.take(2).all { it.contains("开屏") }, "前两窗组 A")
+        assertTrue(messages.drop(2).all { it.contains("插屏") }, "后两窗组 B")
+    }
+
+    /** 命中成功 → 节流状态整体清零，后续未命中重新从 loud 开始。 */
+    @Test
+    fun matchMissMatchedClearsQuietState() {
+        val messages = mutableListOf<String>()
+        EngineMatchMissRecorder.sinkForTest = { kind, message, _, _, _ ->
+            if (kind == "match_miss") messages.add(message)
+        }
+        // 4 窗同款（3 loud + 1 静默累积）→ 命中 → 2 窗同款（重新 loud）
+        for (i in 0..3L) {
+            EngineMatchMissRecorder.record(
+                1L, "开屏", "com.app.cycle", "not_matched", false,
+                ruleIdentity = 1, nowMs = i * 8_000L, activityId = "com.app.Main",
+            )
+        }
+        EngineMatchMissRecorder.record(
+            1L, "开屏", "com.app.cycle", "not_matched", true,
+            ruleIdentity = 1, nowMs = 32_000L, activityId = "com.app.Main",
+        )
+        for (i in 0..1L) {
+            EngineMatchMissRecorder.record(
+                1L, "开屏", "com.app.cycle", "not_matched", false,
+                ruleIdentity = 1, nowMs = 40_000L + i * 8_000L, activityId = "com.app.Main",
+            )
+        }
+        EngineMatchMissRecorder.flushAll()
+        // 3 loud（首段）+ 0 汇总（命中清零丢弃在途窗）+ 2 loud（次段 streak 1→2 均逐窗）
+        assertEquals(5, messages.size, "命中清零后重新逐窗: ${messages.size}")
+        assertTrue(messages[3].startsWith("❓ 规则未命中（com.app.cycle）：1 轮评估未命中"), "命中后第 1 窗回到逐窗模板: ${messages[3]}")
+        assertTrue(messages.none { it.contains("节流汇总") }, "命中清零 + 新段 streak<3 → 无汇总条")
+    }
+
+    /** flushAll 强制落库静默期在途汇总——上传前绝不丢数据。 */
+    @Test
+    fun flushAllForcesPendingSummary() {
+        val messages = mutableListOf<String>()
+        EngineMatchMissRecorder.sinkForTest = { kind, message, _, _, _ ->
+            if (kind == "match_miss") messages.add(message)
+        }
+        for (i in 0..4L) {
+            EngineMatchMissRecorder.record(
+                1L, "开屏", "com.app.upload", "not_matched", false,
+                ruleIdentity = 1, nowMs = i * 8_000L, activityId = "com.app.Main",
+            )
+        }
+        assertEquals(3, messages.size, "flushAll 前 3 逐窗")
+        EngineMatchMissRecorder.flushAll()
+        assertEquals(4, messages.size, "flushAll 强制落库 1 条汇总（含在途窗）: ${messages.size}")
+        val summary = messages.last()
+        assertTrue(summary.contains("节流汇总：2 窗口同款"), "第 4 窗 + 在途窗并入汇总: $summary")
+        assertTrue(summary.contains("：2 轮评估未命中"), "累计轮次入前缀: $summary")
+    }
 }
