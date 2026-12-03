@@ -59,6 +59,7 @@ import li.gkd.app.snapshot.initVolumeSnapshotTrigger
 import li.gkd.app.subscription.EmbeddedSubscriptions
 import li.gkd.app.subscription.SubscriptionDefaults
 import li.gkd.app.subscription.SubscriptionRepository
+import li.gkd.app.subscription.VendorSplashRules
 import li.gkd.app.matching.input.topTaskAppId
 import li.gkd.app.upload.FeedbackLogs
 import li.gkd.app.upload.FeedbackReport
@@ -337,6 +338,10 @@ class App : Application() {
                 ),
             )
             clearDebugSubscription()
+            // v2.1.1 厂商预装应用官方补充规则：一次性合入本地订阅
+            // （12h 反馈 #2105/#2107/#2108/#2020——荣耀三件套/飞鸟听书不在
+            // 两枚三方订阅覆盖内；见 VendorSplashRules 头注释）
+            mergeVendorSplashRulesOnce()
         }
         appScope.launchLogged(Dispatchers.IO) {
             while (true) {
@@ -349,6 +354,29 @@ class App : Application() {
             }
         }
         RuntimeStateSynchronizer.requestSync()
+    }
+
+    /**
+     * v2.1.1 厂商预装应用官方补充规则一次性合入（守卫：vendor_rules prefs
+     * merged_v{N} 标记——同批次只跑一次；用户删除后本批次不再回加，
+     * VendorSplashRules.RULES_VERSION 抬升才合入新批次）。
+     */
+    private suspend fun mergeVendorSplashRulesOnce() {
+        val prefs = getSharedPreferences("vendor_rules", Context.MODE_PRIVATE)
+        val guardKey = "merged_v${VendorSplashRules.RULES_VERSION}"
+        if (prefs.getBoolean(guardKey, false)) return
+        try {
+            val outcome = VendorSplashRules.mergeIntoLocalSubscription()
+            VendorSplashRules.logOutcome(outcome)
+            // 空结果（订阅库异常态全拒）不落标记——下次启动重试
+            if (outcome.rejectedApps.size < VendorSplashRules.APPS_JSON5.size) {
+                prefs.edit().putBoolean(guardKey, true).apply()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LogUtils.e("Vendor splash rules merge failed", e)
+        }
     }
 
     /** Reads packaged subscription seed content from APK assets. */

@@ -1,0 +1,131 @@
+package li.gkd.app.subscription
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import li.gkd.db.SubscriptionIds
+
+/**
+ * v2.1.1 厂商预装应用官方补充规则测试（12h 反馈 #2105/#2107/#2108/#2020）。
+ *
+ * 契约（VendorSplashRules 头注释）：
+ *   · 全部 JSON5 条目经标准校验链可解析（选择器语法/组键规范化）
+ *   · 应用 id 唯一且与反馈实锤应用一一对应（荣耀三件套 + 飞鸟听书）
+ *   · 合入空本地订阅：4 款全部新增，每组开屏参数与社区惯例对齐
+ *   · 二次合入（同款同名组在场）→ 拒绝不覆盖（用户规则永不让位）
+ *   · 用户自有同名组（非官方来源）→ 同样拒绝（组名冲突 = 用户已有规则）
+ */
+class VendorSplashRulesTest {
+    private val expectedApps =
+        setOf(
+            "com.hihonor.cloudmusic", // #2108 荣耀音乐
+            "com.hihonor.youku.video", // #2107 荣耀视频
+            "com.hihonor.health", // #2105 荣耀运动健康
+            "cn.longniu.pages", // #2020 飞鸟听书
+        )
+
+    @Test
+    fun everyAppJson5ParsesThroughStandardValidation() {
+        assertEquals(expectedApps.size, VendorSplashRules.APPS_JSON5.size, "批次规模固定")
+        val parsed = VendorSplashRules.APPS_JSON5.map { source ->
+            val app = assertNotNull(VendorSplashRules.parseApp(source), "必须可解析: ${source.take(80)}")
+            app
+        }
+        val ids = parsed.mapTo(mutableSetOf()) { it.id }
+        assertEquals(expectedApps.size, ids.size, "应用 id 不得重复")
+        assertEquals(expectedApps, ids, "应用清单 = 反馈实锤四款")
+    }
+
+    @Test
+    fun splashGroupPropsAlignWithCommunityConvention() {
+        for (source in VendorSplashRules.APPS_JSON5) {
+            val app = assertNotNull(VendorSplashRules.parseApp(source))
+            assertEquals(1, app.groups.size, "每款一组")
+            val group = app.groups.single()
+            assertEquals("开屏广告", group.name, "组名对齐社区订阅惯例")
+            assertEquals(10000L, group.matchTime, "matchTime 10s")
+            assertEquals(1, group.actionMaximum, "单窗一次")
+            assertEquals("app", group.resetMatch, "切应用重置")
+            assertTrue(group.rules.isNotEmpty(), "规则非空")
+            assertTrue(
+                group.rules.all { !it.matches.isNullOrEmpty() },
+                "每条规则都有 matches 选择器",
+            )
+        }
+    }
+
+    @Test
+    fun mergeIntoEmptyLocalSubscriptionAddsAllApps() {
+        var current = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+        for (source in VendorSplashRules.APPS_JSON5) {
+            val app = assertNotNull(VendorSplashRules.parseApp(source))
+            val result = current.editResult { mergeApp(app) }
+            assertIs<SubscriptionEditResult.Success<RawSubscription>>(result, "空订阅合入必须成功")
+            // 编辑器语义：结果在新订阅对象上（仓库流程即取 result.value 落库）
+            current = result.value
+        }
+        assertEquals(expectedApps, current.apps.mapTo(mutableSetOf()) { it.id })
+        // 本地订阅 id 不变（编辑器不可变 id 契约）
+        assertEquals(SubscriptionIds.LOCAL, current.id)
+    }
+
+    @Test
+    fun reMergeOntoMergedSubscriptionIsRejectedNotOverwritten() {
+        var current: RawSubscription =
+            RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+        for (source in VendorSplashRules.APPS_JSON5) {
+            val result = current.editResult { mergeApp(VendorSplashRules.parseApp(source)!!) }
+            assertIs<SubscriptionEditResult.Success<RawSubscription>>(result)
+            current = result.value
+        }
+        val before = current.apps.map { it.id to it.groups.size }.toMap()
+        for (source in VendorSplashRules.APPS_JSON5) {
+            val app = assertNotNull(VendorSplashRules.parseApp(source))
+            val result = current.editResult { mergeApp(app) }
+            assertIs<SubscriptionEditResult.Rejected>(
+                result,
+                "同名组在场必须拒绝（用户可能已改编这批规则——绝不覆盖）",
+            )
+        }
+        val after = current.apps.map { it.id to it.groups.size }.toMap()
+        assertEquals(before, after, "拒绝后内容零变化")
+    }
+
+    @Test
+    fun userOwnedGroupWithSameNameIsNeverOverwritten() {
+        // 用户在本地订阅已为荣耀音乐自建「开屏广告」组（自己的规则）
+        val userLocal =
+            RawSubscriptionParser.parse(
+                """
+                {
+                  id: -2,
+                  name: '本地订阅',
+                  version: 0,
+                  apps: [{
+                    id: 'com.hihonor.cloudmusic',
+                    name: '荣耀音乐（用户自建）',
+                    groups: [{
+                      key: 0,
+                      name: '开屏广告',
+                      rules: [{ matches: ['[text="用户自己的跳过键"]'] }],
+                    }],
+                  }],
+                }
+                """.trimIndent(),
+            )
+        val official =
+            assertNotNull(VendorSplashRules.parseApp(VendorSplashRules.APPS_JSON5.first()))
+        val result = userLocal.editResult { mergeApp(official) }
+        // 组名冲突 → 拒绝：用户规则在场，官方批次让位
+        assertIs<SubscriptionEditResult.Rejected>(result)
+        val app = userLocal.edit { }.apps.single()
+        assertEquals(1, app.groups.size, "用户组保持唯一")
+        assertEquals(
+            "[text=\"用户自己的跳过键\"]",
+            app.groups.single().rules.single().matches?.single(),
+            "用户规则内容原样保留",
+        )
+    }
+}

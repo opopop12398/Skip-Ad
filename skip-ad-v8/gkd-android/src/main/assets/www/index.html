@@ -95,6 +95,15 @@
           </div>
           <label class="switch"><input type="checkbox" id="toggle-hide-recent"><span class="slider"></span></label>
         </div>
+        <!-- v2.1.1 跳过触发提示（12h 反馈 #2092：用户想关「已跳过广告」底部提示
+             却找不到入口——此前 WebView UI 无任何开关暴露 toastWhenClick） -->
+        <div class="switch-row">
+          <div>
+            <span class="sw-name">跳过触发提示</span>
+            <div class="sub-note" style="margin:2px 0 0">跳过成功后底部弹「开屏卫士」提示——嫌打扰可关闭（不影响跳过）</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="toggle-action-toast" checked><span class="slider"></span></label>
+        </div>
       </div>
 
       <!-- v4.3.0 应用白名单（v7.15.6：去掉搜索框与手动添加行，默认只显示

@@ -307,6 +307,10 @@ function applyHomeState(st) {
    * 唯一数据源，H5 永不自行缓存防回弹）。 */
   const hrEl = $("#toggle-hide-recent");
   if (hrEl) hrEl.checked = st.hideRecents === true;
+  /* v2.1.1 跳过触发提示（toastWhenClick）：与真实设置同步；
+   * 旧版 state 无此键时默认开（设置本体默认即 true）。 */
+  const atEl = $("#toggle-action-toast");
+  if (atEl) atEl.checked = st.actionToast !== false;
 }
 
 function renderHero(running, enabledInSettings, masterOn) {
@@ -648,6 +652,10 @@ bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅
  * 后台隐藏」——最近任务不再显示卫士卡片，防手滑清后台；服务照常
  * 常驻（无障碍服务不受影响）。 */
 bindToggle("toggle-hide-recent", "hideRecents", "后台隐藏已开启（最近任务不再显示卡片）", "后台隐藏已关闭");
+/* v2.1.1 跳过触发提示开关（toastWhenClick）：12h 反馈 #2092 实锤「如何
+ * 关闭已跳过广告的底部弹窗提示」——底部提示是卫士的触发 Toast（默认开），
+ * 此前 WebView UI 无入口可关。现在首页一键开关，即时生效。 */
+bindToggle("toggle-action-toast", "actionToast", "跳过触发提示已开启", "跳过触发提示已关闭（跳过照常，只是不再弹提示）");
 
 /* ══════════ v4.3.0 应用白名单 · v8.0.6 名称/图标/搜索/就绪态 ══════════ */
 let wlCache = null; // {list:Set, known:[{pkg,label}], ready:bool}

@@ -269,6 +269,10 @@ class WebUiBridge(activity: MainActivity) {
             // MainActivity 对该设置的 collect 会即时把当前任务标记为
             // excludeFromRecents（退到后台后最近任务不再显示卡片）。
             "hideRecents" -> SettingsRepository.updateSettings { it.copy(excludeFromRecents = value) }
+            // v2.1.1 跳过触发提示开关（12h 反馈 #2092 实锤：用户想关「已跳过
+            // 广告」底部提示却找不到入口——WebView UI 此前无任何开关暴露
+            // toastWhenClick；默认开，嫌打扰可在此一键关闭）
+            "actionToast" -> SettingsRepository.updateSettings { it.copy(toastWhenClick = value) }
         }
         if (key != null) {
             val label =
@@ -276,6 +280,7 @@ class WebUiBridge(activity: MainActivity) {
                     "popupShield" -> "弹窗广告屏蔽"
                     "learning" -> "订阅自动同步"
                     "hideRecents" -> "后台隐藏"
+                    "actionToast" -> "跳过触发提示"
                     else -> key
                 }
             EngineEventLogWriter.log(

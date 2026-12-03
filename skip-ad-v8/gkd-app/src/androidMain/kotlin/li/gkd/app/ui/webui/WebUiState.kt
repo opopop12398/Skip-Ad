@@ -108,7 +108,7 @@ object WebUiState {
      *  minimal:true 标记——JS 侧识别后沿用上一次真实态渲染（首见则渲染
      *  全 0 占位），真实态由 __stateCb 推送或下轮轮询补齐。 */
     const val MINIMAL_STATE =
-        "{\"minimal\":true,\"popupShield\":true,\"learning\":true,\"hideRecents\":false," +
+        "{\"minimal\":true,\"popupShield\":true,\"learning\":true,\"hideRecents\":false,\"actionToast\":true," +
             "\"stats\":{\"auto\":0,\"popup\":0,\"feed\":0,\"back\":0,\"feedback\":0,\"manual\":0,\"byApp\":{}}," +
             "\"log\":[],\"statsBySub\":{}}"
 
@@ -186,6 +186,8 @@ object WebUiState {
         sb.append(",\"learning\":").append(settings.updateSubsInterval != SubscriptionUpdateInterval.Paused)
         // v8.2.7 后台隐藏开关（H5 #toggle-hide-recent 与设置本体同步用）
         sb.append(",\"hideRecents\":").append(settings.excludeFromRecents)
+        // v2.1.1 跳过触发提示开关（H5 #toggle-action-toast 同步用；12h 反馈 #2092）
+        sb.append(",\"actionToast\":").append(settings.toastWhenClick)
         sb.append(",\"stats\":{\"auto\":").append(auto)
             .append(",\"popup\":").append(popup)
             .append(",\"feed\":").append(feed)
