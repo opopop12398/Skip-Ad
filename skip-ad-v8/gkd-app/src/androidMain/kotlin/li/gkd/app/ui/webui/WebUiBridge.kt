@@ -733,7 +733,9 @@ class WebUiBridge(activity: MainActivity) {
         val cbName = cb ?: return
         appScope.launch {
             val json = try {
-                val v = UpdateClient.fetchUpdate()
+                /* v2.1.1：在途共享——MainActivity 预热线冷启动已发起的检查直接
+                 * 加入（零重发）；已完成/无预热则全新发起（手动检查永远新鲜）。 */
+                val v = UpdateClient.fetchUpdateShared(appScope)
                 /* v8.2.10：发现新版本事件进引擎总日志（用户指令「把[新版本通知]
                  * 放到每个用户的总日志去」）——不再独立建 Issue，改为一条引擎
                  * 事件日志，随该设备的归并总日志 Issue（72h 自动/手动上传）

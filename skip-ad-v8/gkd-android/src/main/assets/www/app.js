@@ -1978,7 +1978,13 @@ let updBannerData = null;        // v8.3.0：在弹横幅的完整清单（码�
 let updBannerActedVer = "";      // v8.2.6：用户已处置版本钉（本会话——同版本迟到检查绝不重弹）
 let updBannerActedCode = 0;      // v8.3.0：处置钉改记 versionCode（重启后字符串钉在 8.x↔2.x 线两侧必误判）
 let updRetryCount = 0;
+let updLastOkAt = 0; // v2.1.1：上次成功检查时刻（周期回前台再检查基准）
 let updDlActive = false; // v8.2.8：下载/检测进行中——自动弹窗与开屏提示一律让路
+
+/* v2.1.1：回前台周期再检查间隔（30 分钟）——WebView 长期驻后台的会话，
+ * 后台期间发布的新版本此前永远发现不了（检查仅在装载时跑一次），用户
+ * 回到卫士看不到横幅。节流 30 分钟防滥发；四闸/处置钉照常执法。 */
+const UPD_RECHECK_MS = 30 * 60 * 1000;
 
 /* v8.2.8：当前底栏页名（tabbtn.active 的 data-page） */
 function activePage() {
@@ -2072,6 +2078,7 @@ async function silentUpdateCheck() {
     const d = await netCall("netGetUpdateAsync");
     if (!d || !d.ok || !d.hasRelease) { updRetryKick(); return; }
     entryUpdateChecked = true;
+    updLastOkAt = Date.now(); // v2.1.1：周期回前台再检查基准
     const latest = String(d.tag || "").replace(/^v/, "");
     /* v8.3.0：码优先判新（cmpVer 在 8.x↔2.x 重启线两侧必误判） */
     if (!latest || !updNewerThanApp(d)) {
@@ -2272,6 +2279,16 @@ function dismissUpdateBanner(keepQuiet) {
       try { if (HAS_BRIDGE && AndroidApp.bootOk) AndroidApp.bootOk(); } catch (e) {}
       /* v8.2.4：更新检查失败重试（回前台两秒后——让网络先就绪） */
       if (!entryUpdateChecked && updRetryCount > 0) {
+        setTimeout(silentUpdateCheck, 2000);
+      }
+      /* v2.1.1：回前台周期再检查（≥30 分钟）——WebView 长期驻后台的会话，
+       * 后台期间发布的新版本回卫士即刻可见（用户指令「优化提速版本更新后
+       * 的版本弹窗」——此前仅冷装载检查一次，挂后台的会话新版本永远发现
+       * 不了）。不占失败重试配额；四闸 updAutoAllowed + 处置钉照常执法
+       * （不会重复打扰已处置版本）。 */
+      if (entryUpdateChecked && Date.now() - updLastOkAt >= UPD_RECHECK_MS) {
+        entryUpdateChecked = false;
+        updRetryCount = 0;
         setTimeout(silentUpdateCheck, 2000);
       }
       /* v8.2.8：开屏提示三闸——下载中/版本页前台不弹（不打断用户正在

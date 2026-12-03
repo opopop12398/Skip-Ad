@@ -24,7 +24,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import java.io.File
 import kotlinx.coroutines.launch
+import li.gkd.app.appScope
 import li.gkd.app.development.DesktopProfileExport
+import li.gkd.app.network.UpdateClient
 import li.gkd.app.permission.PermissionRequests
 import li.gkd.app.permission.PermissionStates
 import li.gkd.app.platform.PlatformResult
@@ -149,10 +151,19 @@ class MainActivity : ComponentActivity() {
         StatusService.autoStart()
         /* v8.2.0 预热线：state/白名单 memo 提前暖机——页面装载的 0.5~1.5s
          * 窗口内把冷 IO（DB 查询/排序/JSON 构建）做完，JS 首问即命中热缓存
-         * （进入卫士首帧零阻塞的配套）。 */
+         * （进入卫士首帧零阻塞的配套）。
+         * v2.1.1 +更新检查预热（用户指令「优化提速版本更新后的版本弹窗」）：
+         * 清单检查与 WebView 装载窗口重叠——JS 首问（netGetUpdateAsync）经
+         * UpdateClient.fetchUpdateShared 直接加入在途请求，首见新版本横幅
+         * 到场时间从「装载 + 网络」串行和压缩为二者重叠的 max。在途才共享，
+         * 手动检查/失败重试永远全新发起（新鲜结论）。 */
         Thread({
             try {
                 WebUiState.warmup()
+            } catch (_: Throwable) {
+            }
+            try {
+                UpdateClient.prewarm(appScope)
             } catch (_: Throwable) {
             }
         }, "boot-warmup").start()

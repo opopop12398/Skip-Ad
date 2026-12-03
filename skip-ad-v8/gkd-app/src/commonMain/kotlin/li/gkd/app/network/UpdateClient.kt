@@ -14,6 +14,8 @@ import io.ktor.utils.io.copyAndClose
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -63,6 +65,29 @@ internal sealed interface UpdateChannel {
  * tagFirstChainImmuneToPoisonedMainCache 依旧通过：tag 相命中后 @main 相
  * 整相零请求）。
  */
+/* v2.1.1 在途共享器：同一段昂贵的拉取（更新清单检查）冷启动预热与后续
+ * 调用之间【仅共享在途】——已完成（成功/失败）绝不复用旧结果，后续调用
+ * 全新发起（手动检查/失败重试永远新鲜）；失败 deferred 即刻出清不残留。 */
+internal class InFlightShare<T> {
+    @Volatile
+    private var inFlight: Deferred<T>? = null
+
+    fun start(scope: CoroutineScope, block: suspend () -> T): Deferred<T> =
+        synchronized(this) {
+            inFlight?.let { d -> if (!d.isCompleted) return d }
+            scope
+                .async { block() }
+                .also { d ->
+                    inFlight = d
+                    d.invokeOnCompletion {
+                        synchronized(this) {
+                            if (inFlight === d) inFlight = null
+                        }
+                    }
+                }
+        }
+}
+
 internal object UpdateResolution {
     /**
      * 候选 tag 集（下一补丁 + 下两个 minor——7.15.x 同款步长覆盖；更大跳版由 @main/API 链覆盖）。
@@ -223,6 +248,32 @@ object UpdateClient {
     private val tagProbeHosts =
         listOf(AppLinks.UpdateTagProbeHostGcore, AppLinks.UpdateTagProbeHostCdn)
 
+    // v2.1.1 @tag 相加速通道：ghfast/gh-proxy 代理 raw @tag（tag ref 指向固定
+    // commit，不可变键语义不变）。此前首相只有 jsDelivr 双域——大陆被污染/挂死
+    // 时首见横幅要等整相超时才轮到 @main 相的代理源（「进 app 过好大一会才弹」
+    // 残余根因）；本双通道加入后首相即有恒可达快源（实测 200 · 0.7-0.93s ·
+    // 缺 tag 404 快失败）。每 tag 4 通道 × ≤7 tag ≤ 28 并发，4 域均摊 ≤7/域
+    // ≤ OkHttp 16/域 上限，相内并行语义不变。
+    private val tagProbeProxies =
+        listOf(AppLinks.UpdateTagProbeHostGhfast, AppLinks.UpdateTagProbeHostGhProxy)
+
+    /* v2.1.1 启动预热 + 在途共享（用户指令「优化提速版本更新后的版本弹窗」
+     * 结构性根治——连续四轮只砍 JS 定时器毫秒后仍被提「慢」的真正根因）═══
+     * 此前：检查链要等 WebView 装载（冷启动 0.5~1.5s）+ JS init + 120ms 触发
+     * 才发起，网络检查与装载窗口纯串行。现在 MainActivity 预热线冷启动即发起
+     * （prewarm），JS 首问（netGetUpdateAsync → fetchUpdateShared）直接加入在途
+     * 请求（零重发零等待）——首见横幅到场时间 = max(装载, 网络) 而非二者之和。 */
+    private val fetchShare = InFlightShare<NewVersion>()
+
+    /** 预热：冷启动即发起清单检查（在途共享给 JS 首问）。幂等——已有在途则不重发。 */
+    fun prewarm(scope: CoroutineScope) {
+        fetchShare.start(scope) { fetchUpdate() }
+    }
+
+    /** JS 首问/手动检查入口：加入在途预热请求（在途才共享；完成后全新发起）。 */
+    suspend fun fetchUpdateShared(scope: CoroutineScope): NewVersion =
+        fetchShare.start(scope) { fetchUpdate() }.await()
+
     /**
      * 多源合流解析（v8.0.9 结构性修复）：任一新鲜源即可发现新版本； 单一 CDN 陈旧缓存不再能让用户被判「已是最新」。 Throws the last failure when
      * every source is unreachable.
@@ -231,8 +282,13 @@ object UpdateClient {
         val mainChannels = manifestSources.map { UpdateChannel.Manifest(it, it) }
         val tagChannels =
             UpdateResolution.candidateTags(META.versionName).flatMap { tag ->
-                tagProbeHosts.map { host ->
-                    UpdateChannel.Manifest("tag:$tag@$host", AppLinks.stableUpdateTagUrl(host, tag))
+                buildList {
+                    tagProbeHosts.forEach { host ->
+                        add(UpdateChannel.Manifest("tag:$tag@$host", AppLinks.stableUpdateTagUrl(host, tag)))
+                    }
+                    tagProbeProxies.forEach { host ->
+                        add(UpdateChannel.Manifest("tag:$tag@$host", AppLinks.stableUpdateTagUrlProxied(host, tag)))
+                    }
                 }
             }
         val apiChannels =
