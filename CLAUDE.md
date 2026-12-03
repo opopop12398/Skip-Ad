@@ -363,3 +363,17 @@ v8.2.4→v2.1.1 七个正式版压在约三天内（8.2.4/8.2.5/8.2.6/8.2.7/8.2.
 ### 3. 规约（版本重启 / 大版本跨越必查清单）
 
 任何「版本号重启 / 版本名与码脱钩 / 大版本跨越」事件：①客户端 candidateTags 必须含跨线桥接档（旧线探不到新线 = 更新链断裂）；②API 兜底的 versionCode 必须来自显式数据（正文行/清单字段），禁止 tag 公式推导；③发布节奏遵守 §二十三.3（攒批出版——三天七版是移动靶的放大器）；④发布后 12h 内的更新类反馈，先查 CDN 分域新鲜度再改客户端代码。
+
+## 二十五、双运行时与字节传输两类隐形坑（v2.1.2 定案 · issue-gardener Actions 两轮红 + push-dbapi 61 文件变形实锤 · 用户指令「遇到经常出现且你还出错的问题你就永久记录下来」）
+
+### 1. Bun 专属 API 在 Node（CI runner）下静默变形或崩溃
+
+`import.meta.dir` 是 Bun 专属（Node 下 undefined → `path.join(undefined,…)` 直接 TypeError）；同族高危：`Bun.file()`、`bun:*` 导入、`import.meta.main` 语义差异。本仓脚本（scripts/*.mjs）同时跑在本地 Bun 与 GitHub Actions Node 22 双运行时——**写共享脚本时只用标准 API**（`import.meta.url` + `new URL(".", …).pathname` 双运行时通用）。规约：任何 scripts/ 下的 .mjs 改动，提交前 `node --check` + `node -e 'import(…)'` 与 `bun -e` 双运行时各跑一遍（本轮 gh-token.mjs 一轮崩溃一轮 NO TOKEN 两轮才修全）。
+
+### 2. env 注入通道不做字符集校验（显式注入 ≠ 文件读取）
+
+`getGhToken()` 对 env token 套文件源的严格 charset 正则（`[A-Za-z0-9_]`）——2026 Actions GITHUB_TOKEN 新格式被误拒，落到文件回退，在无凭据文件的 CI runner 上报 NO TOKEN（同 token 直用 `process.env` 却能成功关 82 issue 的对照实锤）。规约：**env 是操作者显式注入，只做长度健全性（≥20）；charset/格式校验只对文件源做**（文件可能损坏/空白污染，env 不会「半损坏」）。
+
+### 3. git database API 推送必须 base64 字节传输 + blob sha 逐文件自检
+
+github.com:443 不可达、api.github.com 可达时用 git database API 推送（scripts/push-dbapi.py）：blob 内容**一律 base64**——`subprocess(text=True)` 的 universal newline 会把 CRLF→LF，204 文件中 61 个含回车文件字节变形（树比对不一致才暴露）。规约：dbapi 推送必带两道闸：①逐文件「远程 blob sha == 本地 blob sha」自检（变形当场拦截）；②最终「远程树 sha == 本地树 sha」逐字节核验。变形推送已发生的处置：强退远程 main 到父级重推（个人仓短窗口安全），不做「补丁修正提交」（历史里留变形字节）。
