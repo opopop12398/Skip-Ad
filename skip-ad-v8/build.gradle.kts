@@ -78,9 +78,13 @@ plugins {
 // v8.3.0（2026-12-02）：版本号重启桥接版——下一正式版起 versionName 重启为
 // v2.1.0（versionName 压档：8.x → 2.x，用户指令）；本版先落「码优先比较 +
 // 重启阶梯」两件套保证重启后更新链不断（详见 CLAUDE.md §十八）。
-extra["gkdVersionName"] = "2.1.0" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.1（2026-12-03）：12h 反馈驱动版——①版本横幅提速三件套（启动预热在途
+// 共享 + @tag 相加速通道 + 回前台周期再检查）；②match_miss 同款跨窗口节流
+// （日志降噪 ~98%）；③荣耀三件套/飞鸟听书官方补充规则（本地订阅一次性合入）；
+// ④「跳过触发提示」首页开关（12h 反馈 #2092——此前无入口可关）。
+extra["gkdVersionName"] = "2.1.1" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89500
+extra["gkdVersionCode"] = 89600
 
 object Cfg {
     val compileSdk

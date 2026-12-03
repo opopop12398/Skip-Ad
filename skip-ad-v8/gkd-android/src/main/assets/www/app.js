@@ -27,8 +27,8 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.0"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89500"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.1"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89600"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,18 +57,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.0",
-  versionCode: 89500,
-  date: "2026-12-02",
-  title: "版本号新纪元（8.x → 2.x 重启）",
+  version: "2.1.1",
+  versionCode: 89600,
+  date: "2026-12-03",
+  title: "反馈驱动：弹窗提速 + 荣耀规则 + 提示开关",
   features: [
-    "版本号重启：8.x→2.x 新纪元",
-    "非降级：versionCode 持续递增",
-    "直接覆盖安装即升级",
-    "白名单与反馈优化全量继承",
+    "版本横幅提速：启动预热在途共享",
+    "回前台 30 分钟周期重检新版本",
+    "荣耀三件套/飞鸟听书官方补充规则",
+    "首页新增「跳过触发提示」开关",
+    "引擎日志降噪：同款未命中 10 分钟一条",
   ],
-  summary: "v2.1.0：版本号重启版——8.2.10 之后版本号太高（用户感受），自本版起 versionName 重启为 v2 系列；versionCode 89400→89500 持续递增（Android 只认码），不是降级，直接覆盖安装即升级；v8.3.0 的白名单根治与反馈升级全量继承",
-  notes: "版本号自本版起重启为 v2 系列（8.x 太高了）——不是降级：安装包 versionCode 持续递增（89400→89500），Android 只认码，直接覆盖安装即升级，更新链已码优先不断链；v8.3.0 的全部修复（白名单可搜全部系统应用、反馈选择器/类型引导/速答）已在本版内",
+  summary: "v2.1.1：12h 反馈驱动版——版本更新横幅结构性提速（首见横幅到场 = max(WebView 装载, 网络)，冷启动快 0.5-1.5s）；荣耀音乐/视频/运动健康与飞鸟听书开屏不跳过官方补规则（自动合入，可在订阅页管理）；「已跳过广告」底部提示可在首页一键关闭；引擎日志降噪 ~98%",
+  notes: "本版为 12 小时反馈驱动修复：①版本横幅提速三件套（启动预热+在途共享、@tag 相加速通道、回前台周期再检查）；②荣耀三件套（音乐/视频/运动健康）与飞鸟听书开屏广告不跳过——官方补充规则自动合入本地订阅（可在订阅页查看/删除）；③「跳过触发提示」首页开关（跳过成功后的底部提示可一键关闭，不影响跳过）；④同款未命中日志跨窗口节流（浏览会话日志降噪 ~98%）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
