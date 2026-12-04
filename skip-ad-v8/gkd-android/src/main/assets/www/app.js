@@ -930,6 +930,7 @@ function renderWhitelist(force) {
  * 写操作全走 netCall 异步桥（订阅文件落盘不占桥线程——v7.15.0 纪律）。 */
 let crData = null;          // 最近一次列表数据（事件委托取参数用）
 let crAppListDone = false;  // 应用选择 datalist 就绪标记
+let crRetryTimer = null;    // 订阅库未就绪时的自动重试（3s 一次，成功即停）
 
 function renderCustomRules() {
   const box = $("#cr-list");
@@ -943,6 +944,14 @@ function renderCustomRules() {
   if (!d || !d.ok) {
     crData = null;
     box.innerHTML = '<div class="empty">' + esc((d && d.error) || "订阅库加载中，稍后自动刷新") + "</div>";
+    /* 冷启动竞态自愈：订阅库尚未就绪（初始化在后台进行）→ 3 秒后自动重试一次，
+     * 兑底「稍后自动刷新」的承诺（App.kt initialize 完成后必然可读）。 */
+    if (!crRetryTimer) {
+      crRetryTimer = setTimeout(() => {
+        crRetryTimer = null;
+        if (document.getElementById("page-home").classList.contains("active")) renderCustomRules();
+      }, 3000);
+    }
     return;
   }
   crData = d;
