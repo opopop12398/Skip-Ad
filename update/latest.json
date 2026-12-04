@@ -1,21 +1,22 @@
 {
   "schemaVersion": 1,
-  "versionName": "2.1.2",
-  "versionCode": 89700,
-  "releaseTag": "v2.1.2",
-  "releaseName": "开屏卫士 v2.1.2 · 版本更新弹窗与下载链根治",
-  "releaseNotes": "versionCode: 89700\n\n# 开屏卫士 v2.1.2 · 版本更新弹窗与下载链根治\n\n用户实锤驱动：「2.1.0 下载一直卡在下载中，正在连接下载源」「弹窗导致首页卡顿」「还一直给我往首页跳」「来来回回改多少次了」——v8.2.0~v2.1.1 六轮修补停留在横幅层，本轮解剖出三条结构根因全部根治。\n\n## 更新内容\n\n- 下载引擎迁出主线程：下载/校验期间首页不再卡顿\n- 连接看门狗：30 秒无响应自动停止（断点保留）\n- 连接期可见：第几通道 · 域名 · 已等秒数\n- 取消下载：任何卡顿一键退出，断点保留不从头来\n- 更新横幅只留「知道了」：点击后同版本默认不再推送\n- 重进/自动恢复回到最后所在页：不再弹回首页\n\n## 版本信息\n\nversionCode: 89700\n\n覆盖安装即升级（versionCode 持续递增，非降级）；签名证书不变。详版记录见仓库 docs/release-evidence-v212.md",
-  "publishedAt": "2026-12-03T08:20:00Z",
-  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.2/adshield-v2.1.2.apk",
-  "apkFileName": "adshield-v2.1.2.apk",
-  "apkSha256": "e460b81c6fa5cd5fc0eeb9854f36131c2be09de04285e0996c44084eaab2718f",
-  "apkSize": 3627827,
+  "versionName": "2.1.8",
+  "versionCode": 90300,
+  "releaseTag": "v2.1.8",
+  "releaseName": "开屏卫士 v2.1.8 · ？冻结终局与删除修复版",
+  "releaseNotes": "versionCode: 90300\n\n# 开屏卫士 v2.1.8 · ？冻结终局与删除修复版\n\nv2.1.7 召回修复版（用户实锤三项：①「经常性出现？然后无法点击控制，只能退出重进」②「新增的规则那个删除按钮点了没用」③「下载更新下载的还是太慢」）。\n\n## 更新内容\n\n- ？冻结/点不动第 12+ 次复发根治：回前台秒级自愈，不再需要退出重进\n- 修复：自定义规则「删除」按钮点击无反应（页内确认弹窗替代）\n- 下载再提速：jsDelivr CDN 双线镜像 + 六段并行 + 死镜像除名\n- 修复：下载并发配额导致第六条连接排队、并行变伪并行的隐藏缺陷\n- 建立复发问题永久档案（一题一档，防再犯）\n\n## 根因说明\n\n1. 「？」冻结终局：WebView 全局定时器暂停（pauseTimers）在后台渲染器被杀重建时泄漏——此后所有新建页面 JS 全部挂起，重载/重建都救不回，只有退出重进能复位。本版彻底移除全局暂停（回归原版行为）+ 销毁前强制复位 + 后台死亡改回前台第一时间重建。\n2. 删除按钮：确认弹窗用了 window.confirm——WebView 未启用 JS 对话框支持时它永远返回「取消」，点击自然没反应。改为页内确认弹窗（红色删除按钮）。\n3. 下载：实测一枚镜像半死（能连上但正文 25 秒零字节）已除名；CDN 通道实测支持断点分段；并行段数 4→6。\n\n## 版本信息\n\nversionCode: 90300\n\n覆盖安装即升级（versionCode 持续递增）；签名证书与历史正式版一致。详版记录见仓库 docs/release-evidence-v218.md 与 docs/recurring-problems.md（永久问题档案）。\n",
+  "publishedAt": "2026-12-04T15:10:55Z",
+  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.8/adshield-v2.1.8.apk",
+  "apkFileName": "adshield-v2.1.8.apk",
+  "apkSha256": "0aaf2171fb79e4128226b34a12ada9e87d21869b1ac6a6d2869ce48368be1988",
+  "apkSize": 3683495,
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-03T08:20:00Z",
+  "manifestUpdatedAt": "2026-12-04T15:10:55Z",
   "apkMirrors": [
-    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.2/adshield-v2.1.2.apk",
-    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.2/adshield-v2.1.2.apk"
+    "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.8.apk",
+    "https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.8.apk",
+    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.8/adshield-v2.1.8.apk"
   ]
 }
