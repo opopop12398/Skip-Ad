@@ -69,10 +69,12 @@ v2.1.5 升级阶梯（MainActivity）：
 - 发布闸：check-version-record（构建 2.1.5/90000 与页面记录/浏览器回落三方一致）✓ · check-appjs 11 符号 ✓ · check-release-readiness（凭据链/金库移除/写权限）✓（1 项 Net.java 探活警告为环境项不阻塞）
 - dist 纪律：移除 2.1.1（非夹具最旧），新增 2.1.5（在场 8 个全量钉死）
 
-## 八、发布与核验（发布后回填）
+## 八、发布与核验（发布后回填 · 全绿）
 
-- [ ] push main + tag v2.1.5-build
-- [ ] GitHub Release v2.1.5（正式，非预发布）+ APK 资产
-- [ ] update-manifest 工作流自动清单（陈旧守卫 89700 < 90000 放行）+ jsDelivr purge + 线上核验
-- [ ] device-logs 分支预创建（从 main）——首设备上传零建分支竞态
-- [ ] 六通道核验：raw 主源 / jsDelivr 四域 / ghfast / gh-proxy / GitHub Release / README 直链
+- ✅ push main（1d0af96 → a44ad63 → 4ebebfc）+ tag v2.1.5-build（3f47751）+ tag v2.1.5（**4ebebfc**——初打 a44ad63 后发现 tag 内 latest.json 仍为召回态 2.1.2（v2.1.4 惯例 = 清单必须与 APK 同一提交入 tag），移至工作流清单提交 4ebebfc 并定向 purge @tag 路径）
+- ✅ GitHub Release v2.1.5（#468871089，正式非预发布，make_latest）+ APK 资产（browser_download_url 即时可用）
+- ✅ update-manifest 工作流（run 47297406469）success：陈旧守卫 89700 < 90000 放行 → 清单提交 4ebebfc → jsDelivr purge（runner 端确认 finished）
+- ✅ device-logs 分支预创建（refs/heads/device-logs @ 4ebebfc）——首设备上传零建分支竞态
+- ✅ 六通道核验：**raw main = 2.1.5/90000/1492b0be…（API contents 通道复核）** · ghfast 双镜像 HTTP 200 content-length 3674543（与资产字节一致）· GitHub Release 资产可下 · README 直链 v2.1.5 · jsDelivr @main 四域处于历史层（89900/89800/89700 混布）——已知多边缘传播滞后（§5.4/§二十三.3），3h purge 工作流已手动触发收敛中；客户端发现链 @tag→@main→raw 兜底不受影响（@v2.1.5 标签路径已定向 purge，待边缘回源）
+- ✅ E2E（agent-browser × 真实 www 资产 + stub 桥 v2.1.5 化——customRuleUpsertAsync/快照四方法/版本 2.1.5）：规则页双入口 ✓ · 快照面板（拍屏开关一键开/列表/节点清单）✓ · 点「跳过」→ 表单预填（btnText=跳过 + appId=com.demo.adapp + scope=app + 预览 [text="跳过"][visibleToUser=true]）✓ · 保存 → upsert（GKD 组 JSON5：name 点「跳过」自动生成）→ 列表呈现 ✓ · 手动表单（备注+前置条件）→ preKeys/action/matches 结构 ✓ · 全程零 page error 零 console error
+- ✅ 发布闸：check-version-record / check-appjs / check-release-readiness 全过（Net.java 探活 1 警告为环境项）

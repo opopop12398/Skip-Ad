@@ -78,8 +78,8 @@
 
   window.AndroidApp = {
     // —— 基础身份 ——
-    versionName: () => "2.1.2",
-    versionCode: () => "89700",
+    versionName: () => "2.1.5",
+    versionCode: () => "90000",
     bootOk: () => { window.__e2e.bootOkCount = (window.__e2e.bootOkCount || 0) + 1; },
 
     // —— KV（localStorage 持久化）——
@@ -153,40 +153,60 @@
       setTimeout(() => window.__netCb(cbName, { ok: true, number: 9998 }), 0);
     },
 
-    // —— v2.1.3 自定义规则（localStorage 持久化——复刻本地订阅跨 reload 语义）——
-    // E2E 断言面：__e2e.customRuleCalls（add/remove/toggle 计数）+ customRulesJson 快照
+    // —— v2.1.4/v2.1.5 自定义规则（localStorage 持久化——复刻本地订阅跨 reload 语义）——
+    // E2E 断言面：__e2e.customRuleCalls（upsert/remove/toggle 计数）+ customRulesJson 快照 + lastUpsert 原始 payload
     customRulesJson: () => {
       let rules = [];
       try { rules = JSON.parse(localStorage.getItem("stubkv_customRules") || "[]"); } catch (e) {}
       return JSON.stringify({ ok: true, localEnabled: true, rules: rules });
     },
-    customRuleAddAsync: (payload, cbName) => {
+    customRuleUpsertAsync: (payload, cbName) => {
       window.__e2e.customRuleCalls = (window.__e2e.customRuleCalls || 0) + 1;
-      let spec = null;
-      try { spec = JSON.parse(payload); } catch (e) {}
-      if (!spec || !spec.buttonText || !String(spec.buttonText).trim()) {
-        setTimeout(() => window.__netCb(cbName, { ok: false, error: "按钮文字不能为空" }), 0);
+      let p = null;
+      try { p = JSON.parse(payload); } catch (e) {}
+      window.__e2e.lastUpsert = p;
+      if (!p || !p.json5) {
+        setTimeout(() => window.__netCb(cbName, { ok: false, error: "参数解析失败" }), 0);
         return;
       }
+      let group = null;
+      try { group = JSON.parse(p.json5); } catch (e) {}
+      if (!group || !group.name || !Array.isArray(group.rules) || !group.rules.length) {
+        setTimeout(() => window.__netCb(cbName, { ok: false, error: "规则校验失败（组名/规则缺失）" }), 0);
+        return;
+      }
+      const scope = p.scope === "global" ? "global" : "app";
+      const appId = scope === "app" ? (p.appId || "") : "";
       let rules = [];
       try { rules = JSON.parse(localStorage.getItem("stubkv_customRules") || "[]"); } catch (e) {}
-      const key = rules.reduce((m, r) => Math.max(m, r.groupKey), 0) + 1;
-      rules.push({
-        scope: spec.appId ? "app" : "global",
-        appId: spec.appId || "",
-        appLabel: spec.appId ? "应用" + spec.appId : "",
-        groupKey: key,
-        groupName: "自定义·" + (spec.remark || spec.buttonText),
-        remark: spec.remark || "",
-        preText: spec.preText || "",
-        buttonText: spec.buttonText,
-        exactMatch: spec.exactMatch !== false,
-        enabled: true,
-        invalid: false,
-      });
+      let entry = (p.groupKey >= 0)
+        ? rules.find(r => r.scope === scope && r.appId === appId && r.groupKey === p.groupKey)
+        : null;
+      if (entry) {
+        entry.groupName = "自定义·" + group.name;
+        entry.actionCd = group.actionCd || 2000;
+        entry.actionMaximum = group.actionMaximum || 6;
+        entry.rules = group.rules.map((r, i) => ({ key: r.key != null ? r.key : i, name: r.name || "", action: r.action || "click", preKeys: r.preKeys || null, matches: r.matches || [] }));
+      } else {
+        const key = rules.reduce((m, r) => Math.max(m, r.groupKey), 0) + 1;
+        entry = {
+          scope: scope,
+          appId: appId,
+          appLabel: appId ? "应用" + appId : "",
+          groupKey: key,
+          groupName: "自定义·" + group.name,
+          remark: group.name,
+          enabled: true,
+          invalid: false,
+          actionCd: group.actionCd || 2000,
+          actionMaximum: group.actionMaximum || 6,
+          rules: group.rules.map((r, i) => ({ key: r.key != null ? r.key : i, name: r.name || "", action: r.action || "click", preKeys: r.preKeys || null, matches: r.matches || [] })),
+        };
+        if (scope === "global") entry.matchAnyApp = group.matchAnyApp === true;
+        rules.push(entry);
+      }
       localStorage.setItem("stubkv_customRules", JSON.stringify(rules));
-      window.__e2e.lastCustomRule = spec;
-      setTimeout(() => window.__netCb(cbName, { ok: true, name: "自定义·" + (spec.remark || spec.buttonText) }), 0);
+      setTimeout(() => window.__netCb(cbName, { ok: true, name: "自定义·" + group.name }), 0);
     },
     customRuleRemoveAsync: (target, cbName) => {
       window.__e2e.customRuleCalls = (window.__e2e.customRuleCalls || 0) + 1;
@@ -211,6 +231,31 @@
       });
       localStorage.setItem("stubkv_customRules", JSON.stringify(rules));
       setTimeout(() => window.__netCb(cbName, { ok: true }), 0);
+    },
+
+    // —— v2.1.5 快照选点（GKD 快照建规则路线）——
+    // E2E 断言面：__e2e.snapToggleCalls / lastSnapshotNodesReq
+    snapshotCaptureEnabled: () => localStorage.getItem("stubkv_snapCap") === "1",
+    setSnapshotCaptureEnabled: (on) => {
+      window.__e2e.snapToggleCalls = (window.__e2e.snapToggleCalls || 0) + 1;
+      localStorage.setItem("stubkv_snapCap", on ? "1" : "0");
+    },
+    snapshotListAsync: (cbName) => {
+      const items = [
+        { id: Date.now() - 300000, appId: "com.demo.adapp", appLabel: "演示广告应用", activity: ".SplashAd" },
+        { id: Date.now() - 900000, appId: "com.other.app", appLabel: "其他应用", activity: ".Main" },
+      ];
+      setTimeout(() => window.__netCb(cbName, { ok: true, items }), 0);
+    },
+    snapshotNodesAsync: (id, cbName) => {
+      window.__e2e.lastSnapshotNodesReq = id;
+      const nodes = [
+        { text: "跳过 3", desc: false, clickable: true, w: 120, h: 48 },
+        { text: "跳过", desc: false, clickable: true, w: 80, h: 40 },
+        { text: "立即下载", desc: false, clickable: true, w: 220, h: 64 },
+        { text: "广告", desc: true, clickable: false, w: 300, h: 90 },
+      ];
+      setTimeout(() => window.__netCb(cbName, { ok: true, appId: "com.demo.adapp", appLabel: "演示广告应用", captureAt: id, nodes }), 0);
     },
   };
 })();
