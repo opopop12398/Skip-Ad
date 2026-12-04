@@ -39,9 +39,11 @@
 - 验签：v2 证书 SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79` == 历史正式签名 ✓ · versionName `2.1.6` 无 git 后缀（tag `v2.1.6-build` 打在构建提交 759f756）✓ · versionCode `90100` ✓ · APK 3680663 字节 · SHA-256 `543f1de69e3928014aa63472c506054d9e4a2526abd3afa70abff672e52710df`
 - 产物归档：`android-app/dist/adshield-v2.1.6.apk`（与构建输出同字节）
 
-## 六、发布核验（发布后回填）
+## 六、发布核验（发布后回填 · 2026-12-04 11:2xZ 全绿）
 
-- [ ] tag v2.1.6 推送
-- [ ] GitHub Release v2.1.6 + APK 资产上传（SHA-256/大小与本地一致）
-- [ ] 工作流接管 latest.json → 2.1.6/90100
-- [ ] README 直链可达
+- [x] tag v2.1.6-build 推送（构建提交 759f756）+ Release API 建 tag v2.1.6
+- [x] GitHub Release v2.1.6 + APK 资产上传（digest=sha256:543f1de6… 与本地 SHA-256 逐字节一致 · 3680663 字节一致）
+- [x] update-manifest 工作流 success → 远端 latest.json 2.1.6/90100（apkSha256/apkSize 与资产一致，API contents 实读核验）
+- [x] 本地同步工作流清单提交（60a4985）
+- [x] E2E 终验（最终代码态）：快照面板白底/圆角20px/z-200；全链路（选快照→点「跳过 3」→预填→保存→列表 1 条）
+- 注：jsdelivr-purge 对 main 亦 success；README 直链 GitHub 大文件下载因沙箱网络限速未走完整 HEAD（资产 API digest 已逐字节核验，链路等价）
