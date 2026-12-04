@@ -42,11 +42,13 @@
 - 验签：v2 证书 SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79` == 历史正式签名 ✓ · versionName `2.1.7` 无 git 后缀（tag `v2.1.7-build` 打在构建提交 9c561fd）✓ · versionCode `90200` ✓ · APK 3681959 字节 · SHA-256 `27fe56d9610a3739bcb8afc5159030f364e9e0f0a3d02044aa73467627c90401`
 - 产物归档：`android-app/dist/adshield-v2.1.7.apk`（与构建输出同字节）
 
-## 六、发布核验（发布后回填）
+## 六、发布核验（发布后回填 · 2026-12-04 13:2x-13:4xZ 全绿）
 
-- [ ] tag v2.1.7-build 推送（构建提交 9c561fd）+ Release API 建 tag v2.1.7
-- [ ] GitHub Release v2.1.7 + APK 资产上传（digest 与本地 SHA-256 逐字节一致 · 3681959 字节一致）
-- [ ] update-manifest 工作流 success → 远端 latest.json 2.1.7/90200
-- [ ] 本地同步工作流清单提交
-- [ ] E2E 终验（最终代码态：拍屏开关新文案 + desc 选点预填链）
-- [ ] #2148 跟进回复（v2.1.7 已发布音量键修复）
+- [x] tag v2.1.7-build 推送（构建提交 9c561fd）+ Release API 建 tag v2.1.7（target=a33dbc3 全 SHA，short SHA 曾 422——target_commitish 必须全长度）
+- [x] GitHub Release v2.1.7（id 469199177，published 2026-12-04T13:28:16Z，非草稿非预发布 make_latest=true）+ APK 资产上传：digest=sha256:27fe56d9… 与本地三处逐字节一致 · 3681959 字节一致
+- [x] update-manifest 工作流 run 47344084461 **completed/success**（release 事件）→ 清单提交 e22ad6a
+- [x] 远端清单核验：API contents @main（权威）= 2.1.7/90200/v2.1.7，apkSha256=27fe56d9…（== 资产 digest == 本地实算）· apkSize=3681959；raw @main 实测 90200（发布后 ~10 分钟内新鲜；testingcf @main 暂 89700——jsDelivr 分支解析缓存 TTL ≤12h 已知形态，@tag 探测链与多源合流下客户端零影响）
+- [x] 本地同步工作流清单提交（e22ad6a，HEAD 对账一致）
+- [x] E2E 终验（最终代码态：拍屏开关新文案「已开启——广告页按音量下键即拍快照，音量不再减小」+ desc 选点预填链全绿 + 芯片切换预览跟随）
+- [x] #2148 跟进回复（v2.1.7 已发布音量键修复 + 图标按钮规则修复说明）
+- 注：外部协作代理同窗期并行作业三起如实记录（①release 提交被 amend 折叠 stub 桥同步——方向一致采纳；②bff9f69 补 CHANGELOG v2.1.6/v2.1.7 条目 + 重写证据文档测试表为更全版本——采纳；③一个无 GKD_* 属性的外部 gradle 构建（debug 签名风险形态）抢占锁与内存，已清除，未采用其产物——正式 APK 为本会话独立构建并验签归档）
