@@ -2,13 +2,9 @@ package li.gkd.app.subscription
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import li.gkd.app.app.AppInfoRepository
 import li.gkd.app.record.EngineEventLogWriter
 import li.gkd.app.state.Loadable
@@ -17,47 +13,58 @@ import li.gkd.db.SubscriptionIds
 import li.gkd.db.SubscriptionConfigStore
 
 /**
- * v2.1.3 用户自定义规则（反馈 #2148「希望增加自定义规则入口」——用户晒出
- * 自用 App 的「新增自定义规则」表单：备注/包名/前置文字/按钮文字/完全一致
- * 开关，请求开屏卫士提供同等入口；实现方式对照 GKD 本地订阅源码）。
+ * v2.1.4 用户自定义规则——GKD 源码路线重写（用户指令 2026-12-04：「自定义规则
+ * 模块的实现按GKD源码来，不要自己独创，根据现有版本的设计结合GKD源码进行
+ * 结合实现」）。
  *
- * ## 设计（GKD 本地订阅 #−2 = 用户所有权规则面）
- * - H5 表单四字段 + 完全一致开关 → 组装成标准 GKD 规则组合入本地订阅；
- * - 组名前缀 [GROUP_PREFIX] 识别自定义组（厂商官方补充规则无此前缀，互不干扰）；
- * - 表单原始字段以紧凑 JSON 存于组 desc（H5 列表回读展示，不反解析选择器）；
- * - 包名留空 = 全局组（matchAnyApp，所有应用生效，卫士自身界面除外——
- *   GlobalRule.matchActivity 对 META.appId 恒 false 为既有内核约束）；
- * - 前置文字 = preKeys 前置规则（action none：只确认在场绝不点击），
- *   按钮规则 preKeys 关联——前置文字可见时才允许点击，防误触保险丝。
+ * ## v2.1.3 → v2.1.4 路线定案（CLAUDE.md §二十八）
+ * v2.1.3 的四字段表单糖（remark/preText/buttonText/exactMatch → 原生侧手工
+ * 组装选择器）被判定为「自己独创」——本轮起整条链路只走 GKD 自己的构件：
  *
- * ## 保险丝（防用户规则失控——任意文字按钮自动点击属高危能力）
- * - 组级 actionCd 2000ms：同一规则两次触发至少间隔 2 秒；
- * - 组级 actionMaximum 6：单页面最多出手 6 次，切页自动复位
- *   （resetMatch 默认 activity）；选择器恒挂 [visibleToUser=true]；
- * - 完全一致（默认开）：text 精确等值——「允许」不会点到「不允许」
- *   （包含匹配 text* 时 H5 表单明示风险，由用户主动取消勾选）。
+ * | 环节 | v2.1.3（独创糖） | v2.1.4（GKD 源码） |
+ * | --- | --- | --- |
+ * | 规则解析 | Spec 数据类 + 手工构造 RawAppGroup | [SubscriptionInputParser]（GKD 订阅 JSON5 解析器，含选择器编译校验/键填充） |
+ * | 合入/替换 | mergeApp / appendGlobalGroup | 同左（GKD 编辑器 DSL）+ [SubscriptionEditor.replaceAppGroup]/[replaceGlobalGroup]（GKD 编辑操作） |
+ * | 规则形态 | 隐藏式：表单字段→选择器（用户不可见） | 选择器表达式即用户面（H5 表单实时预览生成的 `[text="…"]`，所见即所存）；源码模式直接编辑 GKD 组 JSON5 |
+ * | 保险丝 | 硬编码不可调 | GKD 组级字段 actionCd/actionMaximum（默认 2000ms/6，钳制区间可调） |
+ *
+ * · 增与改统一 [upsert]：scope=app|global，groupKey=null 为新增、非空为替换
+ *   （GKD replace 语义：expectedGroup 快照冲突 → RuleEditConflict）；
+ * · 组名前缀 [GROUP_PREFIX] 识别自定义组（厂商官方补充规则无此前缀）；
+ * · v2.1.3 存量组零迁移成本：同为本地订阅 #−2 的 GKD 组，listJson 直读
+ *   rules/matches；旧 desc 紧凑 JSON 仅作备注回显兼容。
+ *
+ * ## 保险丝（防用户规则失控——任意选择器自动点击属高危能力）
+ * GKD 组级字段（用户可调，发布钳制区间）：
+ * · actionCd 默认 2000ms，钳制 [MIN_ACTION_CD, MAX_ACTION_CD]（500ms~60s）；
+ * · actionMaximum 默认 6，钳制 [MIN_ACTION_MAXIMUM, MAX_ACTION_MAXIMUM]（1~50）；
+ * · fastQuery 默认 true（text= 选择器自动派生 FastQuery.Text 快路径）；
+ * · 选择器本体不再由原生侧改写（v2.1.3 曾恒挂 visibleToUser——现在所见
+ *   即所存：H5 表单生成的选择器带 visibleToUser=true 并实时预览；源码模式
+ *   用户写什么就是什么，GKD 语义原样生效）。
  */
 object CustomRules {
-    /** 自定义组名前缀（组名即用户可读标识：`自定义·<备注>`）。 */
+    /** 自定义组名前缀（组名即用户可读标识：`自定义·<组名>`）。 */
     const val GROUP_PREFIX = "自定义·"
 
-    /** 保险丝参数（组级，规则级继承——见类注释）。 */
-    const val GROUP_ACTION_CD = 2000L
-    const val GROUP_ACTION_MAXIMUM = 6
+    /* ── 保险丝钳制（GKD 组级字段默认值与安全区间）── */
+    const val DEFAULT_ACTION_CD = 2000L
+    const val MIN_ACTION_CD = 500L
+    const val MAX_ACTION_CD = 60_000L
+    const val DEFAULT_ACTION_MAXIMUM = 6
+    const val MIN_ACTION_MAXIMUM = 1
+    const val MAX_ACTION_MAXIMUM = 50
 
-    /** H5 表单规格（payload 与组 desc 双向同一形态）。 */
-    @Serializable
-    data class Spec(
-        /** 备注（可空，≤20 字）——作为组名后缀展示。 */
-        val remark: String = "",
-        /** 应用包名（空 = 所有应用 → 全局组）。 */
-        val appId: String = "",
-        /** 屏幕上要先出现的文字（可空，≤30 字）——preKeys 前置。 */
-        val preText: String = "",
-        /** 要点击的按钮文字（必填，≤30 字）。 */
-        val buttonText: String = "",
-        /** 按钮文字完全一致（默认 true：text 精确等值）。 */
-        val exactMatch: Boolean = true,
+    /** upsert 输入（桥 payload：{scope, appId, groupKey?, json5}）。 */
+    data class UpsertInput(
+        /** "app"（应用组）| "global"（全局组）。 */
+        val scope: String,
+        /** 应用组必填包名；全局组忽略。 */
+        val appId: String,
+        /** null/负数 = 新增；否则替换该 key 的组。 */
+        val groupKey: Int?,
+        /** GKD 组 JSON5（单组对象或含 groups 的应用对象——由 GKD 解析器裁决）。 */
+        val json5: String,
     )
 
     sealed interface OpResult {
@@ -68,249 +75,104 @@ object CustomRules {
 
     private val payloadJson = Json { ignoreUnknownKeys = true }
 
-    fun parseSpec(payload: String): Spec? =
-        runCatching { payloadJson.decodeFromString(Spec.serializer(), payload) }.getOrNull()
+    internal class ParsedGroup(
+        val app: RawSubscription.RawAppGroup?,
+        val global: RawSubscription.RawGlobalGroup?,
+    )
 
-    /** 校验（返回 null = 通过；错误信息直接面向 H5 展示）。 */
-    fun validate(spec: Spec): String? {
-        val btn = spec.buttonText.trim()
-        if (btn.isEmpty()) return "按钮文字不能为空"
-        if (btn.length > 30) return "按钮文字过长（最多 30 字）"
-        if (spec.preText.length > 30) return "前置文字过长（最多 30 字）"
-        if (spec.remark.length > 20) return "备注过长（最多 20 字）"
-        val pkg = spec.appId.trim()
-        if (pkg.isNotEmpty() && !APP_ID_REGEX.matches(pkg)) {
-            return "应用包名格式不正确（形如 com.tencent.mm，或留空对所有应用生效）"
-        }
-        if (btn.any { it.code < 0x20 } || spec.preText.any { it.code < 0x20 }) {
-            return "文字不能包含换行或控制字符"
-        }
-        return null
-    }
+    /* ───────── GKD 解析入口（SubscriptionInputParser——选择器编译/JSON5 语法全链校验）───────── */
 
-    private val APP_ID_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$")
-
-    /* ───────── 选择器构造（gkd-selector 字符串字面量：\" \\\\ 与 \\u 转义）───────── */
-
-    internal fun selectorLiteral(raw: String): String {
-        val sb = StringBuilder(raw.length + 8)
-        sb.append('"')
-        for (c in raw) {
-            when {
-                c == '\\' -> sb.append("\\\\")
-                c == '"' -> sb.append("\\\"")
-                c.code < 0x20 -> sb.append(String.format("\\u%04x", c.code))
-                else -> sb.append(c)
+    /** GKD 解析 + 保险丝钳制 + 组名前缀/避让。返回 (最终组名, 钳制后的组)。 */
+    internal fun parseAndClamp(
+        input: UpsertInput,
+        existingNames: Collection<String>,
+        selfName: String?,
+    ): Pair<String, ParsedGroup> {
+        val isAdd = input.groupKey == null || input.groupKey < 0
+        val parser =
+            when (val p = SubscriptionInputParser.parse(input.json5)) {
+                is SubscriptionEditResult.Rejected -> throw UpsertRejectedException(p.readableReason())
+                is SubscriptionEditResult.Success -> p.value
             }
+        if (input.scope == "global") {
+            val group =
+                when (val r = parser.parseGlobalGroup()) {
+                    is SubscriptionEditResult.Rejected -> throw UpsertRejectedException(r.readableReason())
+                    is SubscriptionEditResult.Success -> r.value
+                }
+            val rawName = group.name.trim()
+            if (rawName.isEmpty()) throw UpsertRejectedException("组名不能为空")
+            val finalName = uniqueGroupName(existingNames, rawName, selfName, isAdd)
+            return finalName to ParsedGroup(global = clampGlobalGroup(group, finalName), app = null)
         }
-        sb.append('"')
-        return sb.toString()
+        val appId = input.appId.trim()
+        if (appId.isEmpty()) throw UpsertRejectedException("应用组必须提供包名（或改用「所有应用」）")
+        val group =
+            when (val r = parser.parseAppGroup(appId)) {
+                is SubscriptionEditResult.Rejected -> throw UpsertRejectedException(r.readableReason())
+                is SubscriptionEditResult.Success -> r.value
+            }
+        val rawName = group.name.trim()
+        if (rawName.isEmpty()) throw UpsertRejectedException("组名不能为空")
+        val finalName = uniqueGroupName(existingNames, rawName, selfName, isAdd)
+        return finalName to ParsedGroup(app = clampAppGroup(group, finalName), global = null)
     }
 
-    /** 前置文字匹配（包含匹配：前缀文字常为长文案的一部分）。 */
-    internal fun preSelector(preText: String): String =
-        "[text*=${selectorLiteral(preText)}][visibleToUser=true]"
+    /** GKD 组级保险丝钳制（默认值填充 + 安全区间）。 */
+    private fun clampAppGroup(
+        g: RawSubscription.RawAppGroup,
+        name: String,
+    ): RawSubscription.RawAppGroup =
+        g.copy(
+            name = name,
+            enable = g.enable ?: true,
+            actionCd = clampActionCd(g.actionCd),
+            actionMaximum = clampActionMaximum(g.actionMaximum),
+            fastQuery = g.fastQuery ?: true,
+        )
 
-    /** 按钮文字匹配（完全一致 = text 精确等值；包含 = text* 子串）。 */
-    internal fun buttonSelector(buttonText: String, exact: Boolean): String =
-        if (exact) "[text=${selectorLiteral(buttonText)}][visibleToUser=true]"
-        else "[text*=${selectorLiteral(buttonText)}][visibleToUser=true]"
+    private fun clampGlobalGroup(
+        g: RawSubscription.RawGlobalGroup,
+        name: String,
+    ): RawSubscription.RawGlobalGroup =
+        g.copy(
+            name = name,
+            enable = g.enable ?: true,
+            actionCd = clampActionCd(g.actionCd),
+            actionMaximum = clampActionMaximum(g.actionMaximum),
+            fastQuery = g.fastQuery ?: true,
+        )
 
-    /* ───────── 规则组构造（纯函数——jvmTest 直接覆盖）───────── */
+    internal fun clampActionCd(raw: Long?): Long =
+        (raw ?: DEFAULT_ACTION_CD).coerceIn(MIN_ACTION_CD, MAX_ACTION_CD)
 
-    /** 展示名：备注优先，留空用按钮文字生成。 */
-    internal fun displayName(spec: Spec): String {
-        val remark = spec.remark.trim()
-        if (remark.isNotEmpty()) return remark.take(20)
-        return "点击「${spec.buttonText.trim().take(6)}」"
-    }
+    internal fun clampActionMaximum(raw: Int?): Int =
+        (raw ?: DEFAULT_ACTION_MAXIMUM).coerceIn(MIN_ACTION_MAXIMUM, MAX_ACTION_MAXIMUM)
 
-    /** 同名避让：`自定义·x`、`自定义·x 2`、`自定义·x 3`…（组名在作用域内唯一）。 */
-    internal fun uniqueGroupName(existingNames: Collection<String>, base: String): String {
+    /**
+     * 组名避让：`自定义·x`、`自定义·x 2`、`自定义·x 3`…（组名在作用域内唯一）。
+     * 更新时用户未改名 → 沿用自身现名（保留原序号，不误判冲突）。
+     */
+    internal fun uniqueGroupName(
+        existingNames: Collection<String>,
+        base: String,
+        selfName: String? = null,
+        isAdd: Boolean = true,
+    ): String {
+        val taken = existingNames.toMutableSet()
+        if (!isAdd && selfName != null) {
+            // 未改名（基础名与自身现名同源）且现名无冲突 → 沿用现名
+            if (selfName.removePrefix(GROUP_PREFIX) == base && selfName !in (taken - selfName)) {
+                return selfName
+            }
+            taken.remove(selfName)
+        }
         val prefix = GROUP_PREFIX + base
-        if (prefix !in existingNames) return prefix
+        if (prefix !in taken) return prefix
         var n = 2
-        while ("$prefix $n" in existingNames) n++
+        while ("$prefix $n" in taken) n++
         return "$prefix $n"
     }
-
-    /** 组 desc：表单原始字段紧凑 JSON（H5 列表回读，不反解析选择器）。 */
-    internal fun specDesc(spec: Spec): String =
-        buildJsonObject {
-            put("v", 1)
-            put("remark", spec.remark.trim())
-            put("pre", spec.preText.trim())
-            put("btn", spec.buttonText.trim())
-            put("exact", spec.exactMatch)
-        }.toString()
-
-    private fun buildRules(spec: Spec): List<RawSubscription.RawAppRule> {
-        val rules = mutableListOf<RawSubscription.RawAppRule>()
-        if (spec.preText.isNotBlank()) {
-            rules += fullRule(
-                key = 0,
-                name = "前置",
-                action = "none",
-                preKeys = null,
-                matches = listOf(preSelector(spec.preText.trim())),
-            )
-        }
-        rules += fullRule(
-            key = if (spec.preText.isNotBlank()) 1 else 0,
-            name = "点击",
-            action = null,
-            preKeys = if (spec.preText.isNotBlank()) listOf(0) else null,
-            matches = listOf(buttonSelector(spec.buttonText.trim(), spec.exactMatch)),
-        )
-        return rules
-    }
-
-    /** RawAppRule 无字段默认值（解析器手工补 null）——此处集中补全。 */
-    private fun fullRule(
-        key: Int,
-        name: String,
-        action: String?,
-        preKeys: List<Int>?,
-        matches: List<String>,
-    ): RawSubscription.RawAppRule =
-        RawSubscription.RawAppRule(
-            key = key,
-            name = name,
-            preKeys = preKeys,
-            action = action,
-            position = null,
-            swipeArg = null,
-            matches = matches,
-            excludeMatches = null,
-            excludeAllMatches = null,
-            anyMatches = null,
-            actionCdKey = null,
-            actionMaximumKey = null,
-            actionCd = null,
-            actionDelay = null,
-            fastQuery = null,
-            matchRoot = null,
-            actionMaximum = null,
-            priorityTime = null,
-            priorityActionMaximum = null,
-            order = null,
-            forcedTime = null,
-            matchDelay = null,
-            matchTime = null,
-            resetMatch = null,
-            snapshotUrls = null,
-            excludeSnapshotUrls = null,
-            exampleUrls = null,
-            activityIds = null,
-            excludeActivityIds = null,
-            versionCode = null,
-            versionName = null,
-        )
-
-    /** 应用级规则组（包名指定时）。 */
-    internal fun buildApp(spec: Spec, groupName: String): RawSubscription.RawApp =
-        RawSubscription.RawApp(
-            id = spec.appId.trim(),
-            name = null,
-            groups =
-                listOf(
-                    RawSubscription.RawAppGroup(
-                        key = 0,
-                        name = groupName,
-                        desc = specDesc(spec),
-                        enable = true,
-                        scopeKeys = null,
-                        actionCdKey = null,
-                        actionMaximumKey = null,
-                        actionCd = GROUP_ACTION_CD,
-                        actionDelay = null,
-                        fastQuery = true,
-                        matchRoot = null,
-                        actionMaximum = GROUP_ACTION_MAXIMUM,
-                        priorityTime = null,
-                        priorityActionMaximum = null,
-                        order = null,
-                        forcedTime = null,
-                        matchDelay = null,
-                        matchTime = null,
-                        resetMatch = null,
-                        snapshotUrls = null,
-                        excludeSnapshotUrls = null,
-                        exampleUrls = null,
-                        activityIds = null,
-                        excludeActivityIds = null,
-                        rules = buildRules(spec),
-                        versionCode = null,
-                        versionName = null,
-                        ignoreGlobalGroupMatch = null,
-                    ),
-                ),
-        )
-
-    /** 全局规则组（包名留空 = 所有应用）。 */
-    internal fun buildGlobalGroup(spec: Spec, groupName: String): RawSubscription.RawGlobalGroup =
-        RawSubscription.RawGlobalGroup(
-            key = 0,
-            name = groupName,
-            desc = specDesc(spec),
-            enable = true,
-            scopeKeys = null,
-            actionCdKey = null,
-            actionMaximumKey = null,
-            actionCd = GROUP_ACTION_CD,
-            actionDelay = null,
-            fastQuery = true,
-            matchRoot = null,
-            actionMaximum = GROUP_ACTION_MAXIMUM,
-            priorityTime = null,
-            priorityActionMaximum = null,
-            order = null,
-            forcedTime = null,
-            matchDelay = null,
-            matchTime = null,
-            resetMatch = null,
-            snapshotUrls = null,
-            excludeSnapshotUrls = null,
-            exampleUrls = null,
-            matchAnyApp = true,
-            matchSystemApp = null,
-            matchLauncher = null,
-            disableIfAppGroupMatch = null,
-            rules =
-                buildRules(spec).map { r ->
-                    RawSubscription.RawGlobalRule(
-                        key = r.key,
-                        name = r.name,
-                        actionCd = r.actionCd,
-                        actionDelay = r.actionDelay,
-                        fastQuery = r.fastQuery,
-                        matchRoot = r.matchRoot,
-                        matchDelay = r.matchDelay,
-                        matchTime = r.matchTime,
-                        actionMaximum = r.actionMaximum,
-                        resetMatch = r.resetMatch,
-                        actionCdKey = r.actionCdKey,
-                        actionMaximumKey = r.actionMaximumKey,
-                        priorityTime = r.priorityTime,
-                        priorityActionMaximum = r.priorityActionMaximum,
-                        order = r.order,
-                        forcedTime = r.forcedTime,
-                        snapshotUrls = r.snapshotUrls,
-                        excludeSnapshotUrls = r.excludeSnapshotUrls,
-                        exampleUrls = r.exampleUrls,
-                        preKeys = r.preKeys,
-                        action = r.action,
-                        position = r.position,
-                        swipeArg = r.swipeArg,
-                        matches = r.matches,
-                        excludeMatches = r.excludeMatches,
-                        excludeAllMatches = r.excludeAllMatches,
-                        anyMatches = r.anyMatches,
-                        apps = null,
-                    )
-                },
-            apps = null,
-        )
 
     /* ───────── 读写操作（订阅库就绪后可用）───────── */
 
@@ -320,55 +182,99 @@ object CustomRules {
             else -> null
         }
 
-    /** 新增：同名避让 → 标准校验链（选择器语法/组名）→ 合入本地订阅 → 确保本地订阅已启用。 */
-    suspend fun add(spec: Spec): OpResult =
+    /**
+     * 新增或替换一条自定义规则（统一入口）。
+     * 全链 GKD 构件：SubscriptionInputParser 解析 → 保险丝钳制 → 组名避让 →
+     * SubscriptionEditor DSL（mergeApp/appendGlobalGroup 或 replaceAppGroup/
+     * replaceGlobalGroup，expectedGroup 快照冲突裁决）→ 确保本地订阅已启用。
+     */
+    suspend fun upsert(input: UpsertInput): OpResult =
         withContext(Dispatchers.IO) {
-            validate(spec)?.let { return@withContext OpResult.Err(it) }
+            if (input.json5.isBlank()) return@withContext OpResult.Err("规则内容不能为空")
             val current =
                 localSnapshot()
                     ?: return@withContext OpResult.Err("订阅库未就绪，请过几秒再试")
-            val appId = spec.appId.trim()
-            val (groupName, merged) =
-                if (appId.isNotEmpty()) {
-                    val existing = current.getApp(appId).groups.map { it.name }
-                    val name = uniqueGroupName(existing, displayName(spec))
-                    val app = buildApp(spec, name)
-                    app.groups.single().let { group ->
-                        group.validationError?.let { err ->
-                            return@withContext OpResult.Err("规则语法校验失败：${err.readableDetail()}")
+            val isAdd = input.groupKey == null || input.groupKey < 0
+            val appId = input.appId.trim()
+            try {
+                // 自身快照（更新路径的 expectedGroup + 名称避让排除项）
+                val scopeGroups: List<RawSubscription.RawGroupProps> =
+                    if (input.scope == "global") current.globalGroups else current.getApp(appId).groups
+                val self: RawSubscription.RawGroupProps? =
+                    if (isAdd) null else scopeGroups.find { it.key == input.groupKey }
+                if (!isAdd && (self == null || !self.name.startsWith(GROUP_PREFIX))) {
+                    return@withContext OpResult.Err("规则不存在或已删除")
+                }
+                val existingNames: List<String> =
+                    scopeGroups
+                        .filter { it.name.startsWith(GROUP_PREFIX) }
+                        .map { it.name }
+                        .let { names -> if (self != null) names - self.name else names }
+
+                val (finalName, parsed) = parseAndClamp(input, existingNames, self?.name)
+
+                val result =
+                    SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { sub ->
+                        sub.editResult {
+                            if (isAdd) {
+                                if (input.scope == "global") {
+                                    appendGlobalGroup(parsed.global!!)
+                                } else {
+                                    mergeApp(
+                                        RawSubscription.RawApp(
+                                            id = appId,
+                                            name = null,
+                                            groups = listOf(parsed.app!!),
+                                        ),
+                                    )
+                                }
+                            } else {
+                                val key = input.groupKey!!
+                                if (input.scope == "global") {
+                                    replaceGlobalGroup(
+                                        key,
+                                        self as RawSubscription.RawGlobalGroup,
+                                        parsed.global!!.copy(key = key),
+                                    )
+                                } else {
+                                    replaceAppGroup(
+                                        RawSubscription.RawApp(id = appId, name = null, groups = emptyList()),
+                                        key,
+                                        self as RawSubscription.RawAppGroup,
+                                        parsed.app!!.copy(key = key),
+                                    )
+                                }
+                            }
                         }
                     }
-                    name to SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { sub ->
-                        sub.editResult { mergeApp(app) }
-                    }
-                } else {
-                    val existing = current.globalGroups.map { it.name }
-                    val name = uniqueGroupName(existing, displayName(spec))
-                    val group = buildGlobalGroup(spec, name)
-                    group.validationError?.let { err ->
-                        return@withContext OpResult.Err("规则语法校验失败：${err.readableDetail()}")
-                    }
-                    name to SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { sub ->
-                        sub.editResult { appendGlobalGroup(group) }
+                when (result) {
+                    is SubscriptionEditResult.Rejected ->
+                        OpResult.Err(result.readableReason())
+                    is SubscriptionEditResult.Success<*> -> {
+                        if (!ensureLocalEnabled()) {
+                            return@withContext OpResult.Err("本地订阅未初始化，请稍后重试")
+                        }
+                        val ruleCount = (parsed.app?.rules ?: parsed.global?.rules)?.size ?: 0
+                        val cd = parsed.app?.actionCd ?: parsed.global?.actionCd ?: DEFAULT_ACTION_CD
+                        val am = parsed.app?.actionMaximum ?: parsed.global?.actionMaximum ?: DEFAULT_ACTION_MAXIMUM
+                        EngineEventLogWriter.log(
+                            kind = if (isAdd) "custom_rule_added" else "custom_rule_updated",
+                            message = (if (isAdd) "✍️ 自定义规则已保存：" else "♻️ 自定义规则已更新：") +
+                                finalName +
+                                "（${if (input.scope != "global") appId else "所有应用"}" +
+                                " · 规则 $ruleCount 条" +
+                                " · 保险丝 ${cd / 1000}s/$am 次" +
+                                "）——GKD 组直接入本地订阅，引擎统一调度",
+                        )
+                        OpResult.Ok(finalName)
                     }
                 }
-            when (merged) {
-                is SubscriptionEditResult.Rejected ->
-                    OpResult.Err("保存失败：${merged.reason.name}")
-                is SubscriptionEditResult.Success -> {
-                    if (!ensureLocalEnabled()) {
-                        return@withContext OpResult.Err("本地订阅未初始化，请稍后重试")
-                    }
-                    EngineEventLogWriter.log(
-                        kind = "custom_rule_added",
-                        message = "✍️ 自定义规则已保存：$groupName" +
-                            "（${if (appId.isEmpty()) "所有应用" else appId} · " +
-                            "按钮「${spec.buttonText.trim().take(12)}」" +
-                            (if (spec.preText.isNotBlank()) " · 前置「${spec.preText.trim().take(12)}」" else "") +
-                            "）——屏幕出现即自动点击",
-                    )
-                    OpResult.Ok(groupName)
-                }
+            } catch (e: UpsertRejectedException) {
+                OpResult.Err(e.message ?: "规则校验失败")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                OpResult.Err("保存失败：${e.message ?: e.javaClass.simpleName}")
             }
         }
 
@@ -400,8 +306,8 @@ object CustomRules {
                     } else {
                         OpResult.Err("删除失败：${result.reason.name}")
                     }
-                is SubscriptionEditResult.Success ->
-                    if (result.value) OpResult.Ok("") else OpResult.Err("规则不存在或已删除")
+                is SubscriptionEditResult.Success<*> ->
+                    if (result.value == true) OpResult.Ok("") else OpResult.Err("规则不存在或已删除")
             }
         }
 
@@ -444,65 +350,14 @@ object CustomRules {
             false
         }
 
-    /* ───────── 列表（H5 回读）───────── */
+    /* ───────── 列表（H5 回读——GKD 组原生形态）───────── */
 
-    private data class Entry(
-        val scope: String,
-        val appId: String,
-        val groupKey: Int,
-        val groupName: String,
-        val remark: String,
-        val preText: String,
-        val buttonText: String,
-        val exactMatch: Boolean,
-        val enabled: Boolean,
-        val invalid: Boolean,
-    )
-
-    private fun entryOf(
-        scope: String,
-        appId: String,
-        groupKey: Int,
-        groupName: String,
-        desc: String?,
-        groupEnable: Boolean?,
-        configEnable: Boolean?,
-        valid: Boolean,
-    ): Entry {
-        val spec = desc?.let { parseSpecDesc(it) }
-        return Entry(
-            scope = scope,
-            appId = appId,
-            groupKey = groupKey,
-            groupName = groupName,
-            remark = spec?.first ?: groupName.removePrefix(GROUP_PREFIX),
-            preText = spec?.second ?: "",
-            buttonText = spec?.third ?: "",
-            exactMatch = spec?.fourth ?: true,
-            enabled = configEnable ?: groupEnable ?: true,
-            invalid = !valid,
-        )
-    }
-
-    /** desc 紧凑 JSON → (remark, pre, btn, exact)；坏值容错回退。 */
-    private fun parseSpecDesc(desc: String): Tuple4? =
-        runCatching {
-            val obj = payloadJson.parseToJsonElement(desc) as? JsonObject ?: return null
-            val remark = (obj["remark"] as? JsonPrimitive)?.content ?: ""
-            val pre = (obj["pre"] as? JsonPrimitive)?.content ?: ""
-            val btn = (obj["btn"] as? JsonPrimitive)?.content ?: ""
-            val exact = (obj["exact"] as? JsonPrimitive)?.booleanOrNull ?: true
-            if (btn.isEmpty()) null else Tuple4(remark, pre, btn, exact)
-        }.getOrNull()
-
-    private data class Tuple4(
-        val first: String,
-        val second: String,
-        val third: String,
-        val fourth: Boolean,
-    )
-
-    /** H5 列表 JSON：{ok, localEnabled, rules:[{scope,appId,appLabel,groupKey,groupName,remark,preText,buttonText,exactMatch,enabled,invalid}]} */
+    /**
+     * H5 列表 JSON：{ok, localEnabled, rules:[{scope,appId,appLabel,groupKey,
+     * groupName,name,remark,enabled,invalid,actionCd,actionMaximum,resetMatch,
+     * fastQuery,matchAnyApp,rules:[{key,name,action,preKeys,matches}]}]}
+     * remark 兼容 v2.1.3 旧 desc 紧凑 JSON（{v:1,remark,pre,btn,exact}）。
+     */
     suspend fun listJson(): String =
         withContext(Dispatchers.IO) {
             val current = localSnapshot()
@@ -514,37 +369,48 @@ object CustomRules {
                 config?.appGroupConfigs.orEmpty().associateBy { Triple(it.subsId, it.appId, it.groupKey) }
             val globalConfigKeys =
                 config?.globalGroupConfigs.orEmpty().associateBy { it.subsId to it.groupKey }
-            val apps = AppInfoRepository.snapshot?.apps ?: emptyMap()
 
-            val entries = mutableListOf<Entry>()
+            val entries = mutableListOf<String>()
             current.apps.forEach { app ->
                 app.groups
                     .filter { it.name.startsWith(GROUP_PREFIX) }
                     .forEach { group ->
-                        entries += entryOf(
+                        entries += entryJson(
                             scope = "app",
                             appId = app.id,
                             groupKey = group.key,
                             groupName = group.name,
-                            desc = group.desc,
+                            groupDesc = group.desc,
                             groupEnable = group.enable,
                             configEnable = appConfigKeys[Triple(SubscriptionIds.LOCAL, app.id, group.key)]?.enable,
                             valid = group.valid,
+                            actionCd = group.actionCd,
+                            actionMaximum = group.actionMaximum,
+                            resetMatch = group.resetMatch,
+                            fastQuery = group.fastQuery,
+                            matchAnyApp = null,
+                            rules = group.rules.map { r -> Triple(r.key, r.name, r.action) to (r.preKeys to r.matches) },
                         )
                     }
             }
             current.globalGroups
                 .filter { it.name.startsWith(GROUP_PREFIX) }
                 .forEach { group ->
-                    entries += entryOf(
+                    entries += entryJson(
                         scope = "global",
                         appId = "",
                         groupKey = group.key,
                         groupName = group.name,
-                        desc = group.desc,
+                        groupDesc = group.desc,
                         groupEnable = group.enable,
                         configEnable = globalConfigKeys[SubscriptionIds.LOCAL to group.key]?.enable,
                         valid = group.valid,
+                        actionCd = group.actionCd,
+                        actionMaximum = group.actionMaximum,
+                        resetMatch = group.resetMatch,
+                        fastQuery = group.fastQuery,
+                        matchAnyApp = group.matchAnyApp,
+                        rules = group.rules.map { r -> Triple(r.key, r.name, r.action) to (r.preKeys to r.matches) },
                     )
                 }
 
@@ -558,22 +424,83 @@ object CustomRules {
                 append(",\"rules\":[")
                 entries.forEachIndexed { i, e ->
                     if (i > 0) append(",")
-                    append("{\"scope\":").append(jsonStr(e.scope))
-                    append(",\"appId\":").append(jsonStr(e.appId))
-                    append(",\"appLabel\":").append(jsonStr(apps[e.appId]?.name ?: ""))
-                    append(",\"groupKey\":").append(e.groupKey)
-                    append(",\"groupName\":").append(jsonStr(e.groupName))
-                    append(",\"remark\":").append(jsonStr(e.remark))
-                    append(",\"preText\":").append(jsonStr(e.preText))
-                    append(",\"buttonText\":").append(jsonStr(e.buttonText))
-                    append(",\"exactMatch\":").append(e.exactMatch)
-                    append(",\"enabled\":").append(e.enabled)
-                    append(",\"invalid\":").append(e.invalid)
-                    append("}")
+                    append(e)
                 }
                 append("]}")
             }
         }
+
+    private fun entryJson(
+        scope: String,
+        appId: String,
+        groupKey: Int,
+        groupName: String,
+        groupDesc: String?,
+        groupEnable: Boolean?,
+        configEnable: Boolean?,
+        valid: Boolean,
+        actionCd: Long?,
+        actionMaximum: Int?,
+        resetMatch: String?,
+        fastQuery: Boolean?,
+        matchAnyApp: Boolean?,
+        rules: List<Pair<Triple<Int?, String?, String?>, Pair<List<Int>?, List<String>?>>>,
+    ): String {
+        val apps = AppInfoRepository.snapshot?.apps ?: emptyMap()
+        val remark = remarkOf(groupDesc, groupName)
+        val enabled = configEnable ?: groupEnable ?: true
+        return buildString {
+            append("{\"scope\":").append(jsonStr(scope))
+            append(",\"appId\":").append(jsonStr(appId))
+            append(",\"appLabel\":").append(jsonStr(apps[appId]?.name ?: ""))
+            append(",\"groupKey\":").append(groupKey)
+            append(",\"groupName\":").append(jsonStr(groupName))
+            append(",\"name\":").append(jsonStr(groupName.removePrefix(GROUP_PREFIX)))
+            append(",\"remark\":").append(jsonStr(remark))
+            append(",\"enabled\":").append(enabled)
+            append(",\"invalid\":").append(!valid)
+            append(",\"actionCd\":").append(actionCd ?: DEFAULT_ACTION_CD)
+            append(",\"actionMaximum\":").append(actionMaximum ?: DEFAULT_ACTION_MAXIMUM)
+            append(",\"resetMatch\":").append(jsonStr(resetMatch))
+            append(",\"fastQuery\":").append(fastQuery ?: true)
+            if (matchAnyApp != null) append(",\"matchAnyApp\":").append(matchAnyApp)
+            append(",\"rules\":[")
+            rules.forEachIndexed { i, r ->
+                if (i > 0) append(",")
+                val (meta, sel) = r
+                append("{\"key\":").append(meta.first ?: 0)
+                append(",\"name\":").append(jsonStr(meta.second))
+                append(",\"action\":").append(jsonStr(meta.third))
+                append(",\"preKeys\":")
+                append(sel.first?.joinToString(",", "[", "]") ?: "null")
+                append(",\"matches\":[")
+                sel.second.orEmpty().forEachIndexed { j, m ->
+                    if (j > 0) append(",")
+                    append(jsonStr(m))
+                }
+                append("]}")
+            }
+            append("]}")
+        }
+    }
+
+    /** 备注回显：v2.1.3 旧 desc 紧凑 JSON 取 remark；否则 desc 原文；都空回落组名去前缀。 */
+    internal fun remarkOf(desc: String?, groupName: String): String {
+        if (desc.isNullOrBlank()) return groupName.removePrefix(GROUP_PREFIX)
+        legacyRemark(desc)?.let { return it }
+        return desc
+    }
+
+    /** 旧 desc 紧凑 JSON {v:1,remark,pre,btn,exact} → remark；坏值容错回 null。 */
+    private fun legacyRemark(desc: String): String? =
+        runCatching {
+            val obj = payloadJson.parseToJsonElement(desc)
+            if (obj !is JsonObject || obj["v"] == null) return@runCatching null
+            val remark = (obj["remark"] as? JsonPrimitive)?.content ?: ""
+            val btn = (obj["btn"] as? JsonPrimitive)?.content ?: ""
+            if (btn.isEmpty()) return@runCatching null
+            remark.ifBlank { "点击「${btn.take(12)}」" }
+        }.getOrNull()
 
     private fun jsonStr(s: String?): String {
         if (s == null) return "\"\""
@@ -595,10 +522,23 @@ object CustomRules {
     }
 }
 
-/** 校验错误 → 面向 H5 的可读信息（选择器错误带原始片段；其余给稳定分类名）。 */
-private fun RuleValidationError.readableDetail(): String =
-    when (this) {
-        is RuleValidationError.SelectorError -> "选择器无效（$source）：$detail"
-        is RuleValidationError.InvalidPosition -> "坐标配置无效"
-        is RuleValidationError.InvalidVersionPattern -> "版本条件无效（$field）"
+/** upsert 校验失败（面向 H5 的可读信息）——非异常控制流，仅作类型标记。 */
+private class UpsertRejectedException(message: String) : IllegalArgumentException(message)
+
+/** GKD 编辑结果失败原因 → 面向 H5 的可读信息。 */
+internal fun SubscriptionEditResult.Rejected.readableReason(): String {
+    val args = if (arguments.isEmpty()) "" else "（${arguments.joinToString(" · ")}）"
+    return when (reason) {
+        SubscriptionFailureReason.RuleNameDuplicate -> "组名重复（同作用域下已有同名规则）"
+        SubscriptionFailureReason.SelectorInvalidDetail -> "选择器语法无效$args"
+        SubscriptionFailureReason.RuleInvalidDetail -> "规则 JSON 解析失败$args"
+        SubscriptionFailureReason.FormatInvalidDetail -> "JSON5 语法错误$args"
+        SubscriptionFailureReason.RuleObjectRequired -> "规则必须是对象（{…}）"
+        SubscriptionFailureReason.RuleInputRequired -> "缺少规则输入（groups/rules）"
+        SubscriptionFailureReason.RuleIdRequired -> "应用组缺少 id（包名）"
+        SubscriptionFailureReason.RuleAppIdMismatch -> "JSON5 里的应用 id 与表单包名不一致"
+        SubscriptionFailureReason.RuleMissing -> "规则不存在或已删除"
+        SubscriptionFailureReason.RuleEditConflict -> "规则已被其他操作修改，请刷新后重试"
+        else -> "保存被拒绝：${reason.name}$args"
     }
+}

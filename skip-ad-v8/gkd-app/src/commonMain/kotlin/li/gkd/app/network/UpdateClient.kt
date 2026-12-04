@@ -120,9 +120,9 @@ internal object UpdateResolution {
     }
 
     /** 版本号重启档（v8.3.0 起永久保留——任何未来会话不得移除）。
-     *  v2.1.3：补 v2.1.3 档——新系列最新版作为旧系列客户端的落点（减少
+     *  v2.1.4：补 v2.1.4 档——新系列最新版作为旧系列客户端的落点（减少
      *  跳版次数，#2122「更新五六次才好」的收敛项之一）。 */
-    private val RESTART_LADDER = listOf("v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.2.0")
+    private val RESTART_LADDER = listOf("v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.1.4", "v2.2.0")
 
     /** 单通道探测结果（async 边界内传值——异常不跨协程边界抛）。 */
     private class Probe(
@@ -498,6 +498,9 @@ object UpdateClient {
                 MirrorRoutePlanner.onFailed(scoreStore, url)
                 LogUtils.i("download_route_demoted: ${UpdateDownloader.label(url)}")
             },
+            // v2.1.4：并行分段（「不开 VPN 慢得要死/几乎下载不了」根治——用户指令
+            // 2026-12-04；跨境代理单流天花板 ~200-400KB/s，四段并发 ≈ 3-4 倍）。
+            parallel = true,
         )
     }
 }

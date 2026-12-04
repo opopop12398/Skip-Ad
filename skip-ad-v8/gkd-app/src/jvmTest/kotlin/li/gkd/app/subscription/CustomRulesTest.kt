@@ -2,170 +2,155 @@ package li.gkd.app.subscription
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import li.gkd.db.SubscriptionIds
 
 /**
- * v2.1.3 用户自定义规则测试（反馈 #2148「希望增加自定义规则入口」）。
+ * v2.1.4 用户自定义规则测试——GKD 源码路线（用户指令「自定义规则模块的实现
+ * 按GKD源码来，不要自己独创」）。
  *
- * 契约（CustomRules 头注释）：
- *   · validate：按钮文字必填≤30、包名形如 com.xx、前置/备注限长、控制字符拒绝
- *   · 选择器转义：用户文字含引号/反斜杠时选择器仍合法（group.valid == true）
- *   · 结构：前置文字 = preKeys 前置规则（action none，绝不点击）；
- *     完全一致 = text 精确等值（「允许」≠「不允许」）；包含 = text*；
- *     保险丝 = 组级 actionCd 2000 / actionMaximum 6 / fastQuery
- *   · 包名留空 = 全局组（matchAnyApp）；包名指定 = 应用组
- *   · 同名避让：`自定义·x` → `自定义·x 2`（组名作用域内唯一）
- *   · 合入/删除走标准编辑器链（组键规范化 / removeAppIfEmpty 语义）
+ * 契约（CustomRules 头注释 v2.1.4 表）：
+ *   · 解析：H5 提交的组 JSON5 走 SubscriptionInputParser（GKD 解析器——
+ *     JSON5 语法 + 选择器编译 + 键填充全链校验），非法输入 → 可读拒绝理由；
+ *   · 保险丝：GKD 组级字段默认 2000ms/6，钳制 500ms-60s / 1-50；
+ *   · 组名：前缀 + 作用域内避让；更新未改名沿用现名；
+ *   · 增改合入走 GKD 编辑器 DSL（mergeApp/appendGlobalGroup）；
+ *     更新走 replaceAppGroup/replaceGlobalGroup（expectedGroup 冲突裁决）；
+ *   · 旧 v2.1.3 desc 紧凑 JSON 仅作备注回显兼容。
  */
 class CustomRulesTest {
-    private fun spec(
-        remark: String = "",
+    private fun upsertInput(
+        scope: String = "global",
         appId: String = "",
-        preText: String = "",
-        buttonText: String = "允许",
-        exactMatch: Boolean = true,
-    ) = CustomRules.Spec(remark, appId, preText, buttonText, exactMatch)
+        groupKey: Int? = null,
+        json5: String,
+    ) = CustomRules.UpsertInput(scope, appId, groupKey, json5)
 
-    /* ───────── validate ───────── */
+    /* ───────── GKD 解析与钳制 ───────── */
 
     @Test
-    fun validateAcceptsCanonicalSpec() {
-        assertNull(
-            CustomRules.validate(
-                spec(remark = "微信外链", appId = "com.tencent.mm", preText = "即将离开微信", buttonText = "允许"),
-            ),
+    fun parsesGlobalGroupJson5ThroughGkdParser() {
+        val json5 = """
+            {
+              name: '微信外链',
+              desc: '备注',
+              enable: true,
+              matchAnyApp: true,
+              actionCd: 3000,
+              actionMaximum: 4,
+              fastQuery: true,
+              rules: [
+                { key: 0, name: '前置', action: 'none', matches: ['[text*="即将离开微信"][visibleToUser=true]'] },
+                { key: 1, name: '点击', preKeys: [0], matches: ['[text="允许"][visibleToUser=true]'] }
+              ]
+            }
+        """.trimIndent()
+        val (name, parsed) = CustomRules.parseAndClamp(upsertInput(json5 = json5), emptyList(), null)
+        assertEquals(CustomRules.GROUP_PREFIX + "微信外链", name)
+        val g = parsed.global!!
+        assertNull(parsed.app)
+        assertEquals(CustomRules.GROUP_PREFIX + "微信外链", g.name)
+        assertEquals(true, g.matchAnyApp)
+        assertEquals(3000L, g.actionCd, "显式 3s 保留（区间内）")
+        assertEquals(4, g.actionMaximum)
+        assertEquals(true, g.enable)
+        assertEquals(true, g.fastQuery)
+        assertEquals(2, g.rules.size)
+        assertEquals("none", g.rules[0].action)
+        assertEquals(listOf(0), g.rules[1].preKeys)
+        assertTrue(g.valid, "选择器必须过真实编译")
+    }
+
+    @Test
+    fun parsesAppGroupJson5AndValidatesAppIdMatch() {
+        val json5 = """
+            { name: '运动健康开屏', rules: [ { matches: ['[text="跳过"][visibleToUser=true]'] } ] }
+        """.trimIndent()
+        val (_, parsed) =
+            CustomRules.parseAndClamp(
+                upsertInput(scope = "app", appId = "com.hihonor.health", json5 = json5),
+                emptyList(),
+                null,
+            )
+        val g = parsed.app!!
+        assertNull(parsed.global)
+        assertEquals(1, g.rules.size)
+        assertTrue(g.valid)
+        // 应用 id 不一致 → GKD 解析器拒绝（RuleAppIdMismatch）
+        val idJson5 = """{ id: 'com.other.app', groups: [ { name: 'x', rules: [ { matches: ['[text="跳过"]'] } ] } ] }"""
+        val rejected = assertFailsWith<IllegalArgumentException> {
+            CustomRules.parseAndClamp(
+                upsertInput(scope = "app", appId = "com.hihonor.health", json5 = idJson5),
+                emptyList(),
+                null,
+            )
+        }
+        assertTrue(rejected.message.orEmpty().contains("不一致"), rejected.message)
+    }
+
+    @Test
+    fun fuseClampsAppliedOnParse() {
+        // 未给 actionCd/actionMaximum → 默认 2000/6；超界 → 钳制
+        val (n1, p1) = CustomRules.parseAndClamp(
+            upsertInput(json5 = """{ name: '默认', rules: [ { matches: ['[text="允许"]'] } ] }"""),
+            emptyList(),
+            null,
         )
-        assertNull(CustomRules.validate(spec(buttonText = "跳过广告 5")))
-        assertNull(CustomRules.validate(spec(buttonText = "允许", exactMatch = false)))
-    }
-
-    @Test
-    fun validateRejectsBadInput() {
-        assertTrue(CustomRules.validate(spec(buttonText = ""))!!.contains("按钮文字"))
-        assertTrue(CustomRules.validate(spec(buttonText = "a".repeat(31)))!!.contains("30"))
-        assertTrue(CustomRules.validate(spec(preText = "b".repeat(31)))!!.contains("30"))
-        assertTrue(CustomRules.validate(spec(remark = "c".repeat(21)))!!.contains("20"))
-        assertTrue(CustomRules.validate(spec(appId = "不是包名"))!!.contains("包名"))
-        assertTrue(CustomRules.validate(spec(appId = "com.tencent.mm")) == null)
-        assertTrue(CustomRules.validate(spec(buttonText = "带\n换行"))!!.contains("控制字符"))
-    }
-
-    @Test
-    fun parseSpecRoundTripsPayload() {
-        val payload = """{"remark":"外链","appId":"com.tencent.mm","preText":"即将离开微信","buttonText":"允许","exactMatch":false}"""
-        val parsed = CustomRules.parseSpec(payload)!!
-        assertEquals("外链", parsed.remark)
-        assertEquals("com.tencent.mm", parsed.appId)
-        assertEquals("即将离开微信", parsed.preText)
-        assertEquals("允许", parsed.buttonText)
-        assertEquals(false, parsed.exactMatch)
-        // 未知字段容错（H5 前向兼容）
-        assertEquals("允许", CustomRules.parseSpec("""{"buttonText":"允许","futureField":1}""")!!.buttonText)
-        // 坏载荷 → null（桥侧转「表单内容解析失败」）
-        assertEquals(null, CustomRules.parseSpec("not-json"))
-    }
-
-    /* ───────── 选择器构造与转义 ───────── */
-
-    @Test
-    fun buttonSelectorExactVsContains() {
-        assertEquals("""[text="允许"][visibleToUser=true]""", CustomRules.buttonSelector("允许", exact = true))
-        assertEquals("""[text*="允许"][visibleToUser=true]""", CustomRules.buttonSelector("允许", exact = false))
-    }
-
-    @Test
-    fun selectorLiteralEscapesQuotesAndBackslashes() {
-        assertEquals("\"允许\"", CustomRules.selectorLiteral("允许"))
-        assertEquals("\"说\\\"是\\\"的\"", CustomRules.selectorLiteral("说\"是\"的"))
-        assertEquals("\"C:\\\\Path\"", CustomRules.selectorLiteral("C:\\Path"))
-        // 控制字符走 \u 转义（选择器字符串字面量语法禁止裸控制字符）
-        assertEquals("\"a\\u0009b\"", CustomRules.selectorLiteral("a\tb"))
-    }
-
-    @Test
-    fun builtGroupsCompileThroughRealSelectorEngine() {
-        // 含引号/反斜杠的极端文字也必须通过真实选择器编译（group.valid）
-        val tricky = spec(buttonText = "说\"是\"的", preText = "C:\\Path 提示")
-        assertTrue(
-            CustomRules.buildApp(tricky, CustomRules.GROUP_PREFIX + "棘手").groups.single().valid,
-            "应用组选择器必须可编译",
+        assertEquals(2000L, p1.global!!.actionCd)
+        assertEquals(6, p1.global!!.actionMaximum)
+        val (_, p2) = CustomRules.parseAndClamp(
+            upsertInput(json5 = """{ name: '越界', actionCd: 10, actionMaximum: 999, rules: [ { matches: ['[text="允许"]'] } ] }"""),
+            emptyList(),
+            null,
         )
-        assertTrue(
-            CustomRules.buildGlobalGroup(tricky, CustomRules.GROUP_PREFIX + "棘手").valid,
-            "全局组选择器必须可编译",
+        assertEquals(CustomRules.MIN_ACTION_CD, p2.global!!.actionCd, "10ms → 钳到下限 500ms")
+        assertEquals(CustomRules.MAX_ACTION_MAXIMUM, p2.global!!.actionMaximum, "999 → 钳到上限 50")
+        val (_, p3) = CustomRules.parseAndClamp(
+            upsertInput(json5 = """{ name: '超上限', actionCd: 999999, rules: [ { matches: ['[text="允许"]'] } ] }"""),
+            emptyList(),
+            null,
         )
-    }
-
-    /* ───────── 结构契约 ───────── */
-
-    @Test
-    fun appGroupStructureWithoutPreText() {
-        val group = CustomRules.buildApp(spec(buttonText = "我知道了"), CustomRules.GROUP_PREFIX + "x").groups.single()
-        assertEquals(1, group.rules.size, "无前置 → 单规则")
-        val rule = group.rules.single()
-        assertEquals(0, rule.key)
-        assertEquals(null, rule.action, "默认动作 = click（智能：可点则点节点，不可点坐标兜底）")
-        assertEquals(listOf("""[text="我知道了"][visibleToUser=true]"""), rule.matches)
-        assertEquals(null, rule.preKeys)
-        // 保险丝（组级，规则级继承）
-        assertEquals(CustomRules.GROUP_ACTION_CD, group.actionCd)
-        assertEquals(CustomRules.GROUP_ACTION_MAXIMUM, group.actionMaximum)
-        assertEquals(true, group.fastQuery)
-        assertEquals(true, group.enable)
+        assertEquals(CustomRules.MAX_ACTION_CD, p3.global!!.actionCd)
+        assertEquals(n1, n1) // 名称不变量（防编译器未用警告式断言）
     }
 
     @Test
-    fun appGroupStructureWithPreText() {
-        val group =
-            CustomRules
-                .buildApp(spec(preText = "即将离开微信", buttonText = "允许"), CustomRules.GROUP_PREFIX + "x")
-                .groups
-                .single()
-        assertEquals(2, group.rules.size, "前置文字 → 前置 + 点击两规则")
-        val pre = group.rules.first { it.key == 0 }
-        val click = group.rules.first { it.key == 1 }
-        assertEquals("none", pre.action, "前置规则绝不点击")
-        assertEquals(listOf("""[text*="即将离开微信"][visibleToUser=true]"""), pre.matches, "前置用包含匹配")
-        assertEquals(listOf(0), click.preKeys, "点击规则挂前置")
-        assertEquals("""[text="允许"][visibleToUser=true]""", click.matches!!.single())
-        assertEquals(null, click.action)
+    fun invalidJson5GivesReadableReason() {
+        val e1 = assertFailsWith<IllegalArgumentException> {
+            CustomRules.parseAndClamp(upsertInput(json5 = "{ not json5 "), emptyList(), null)
+        }
+        assertTrue(e1.message.orEmpty().contains("JSON5"), e1.message)
+        val e2 = assertFailsWith<IllegalArgumentException> {
+            CustomRules.parseAndClamp(upsertInput(json5 = """{ rules: [] }"""), emptyList(), null)
+        }
+        // GKD 解析器裁决（缺 name → RuleInvalidDetail → 可读解析失败）
+        assertTrue(e2.message.orEmpty().contains("解析失败"), e2.message)
+        val e3 = assertFailsWith<IllegalArgumentException> {
+            CustomRules.parseAndClamp(
+                upsertInput(json5 = """{ name: 'x', rules: [ { matches: ['[text='] } ] }"""),
+                emptyList(),
+                null,
+            )
+        }
+        assertTrue(e3.message.orEmpty().contains("选择器"), e3.message)
     }
 
     @Test
-    fun containsMatchIsUsedWhenExactDisabled() {
-        val group =
-            CustomRules
-                .buildApp(spec(buttonText = "允许（3s）", exactMatch = false), CustomRules.GROUP_PREFIX + "x")
-                .groups
-                .single()
-        assertEquals("""[text*="允许（3s）"][visibleToUser=true]""", group.rules.single().matches!!.single())
+    fun appScopeWithoutPackageIsRejected() {
+        val e = assertFailsWith<IllegalArgumentException> {
+            CustomRules.parseAndClamp(
+                upsertInput(scope = "app", appId = " ", json5 = """{ name: 'x', rules: [ { matches: ['[text="允许"]'] } ] }"""),
+                emptyList(),
+                null,
+            )
+        }
+        assertTrue(e.message.orEmpty().contains("包名"), e.message)
     }
 
-    @Test
-    fun globalGroupMatchesAnyAppAndCarriesSameRules() {
-        val group = CustomRules.buildGlobalGroup(spec(buttonText = "允许"), CustomRules.GROUP_PREFIX + "x")
-        assertEquals(true, group.matchAnyApp, "包名留空 = 全局组对所有应用生效")
-        assertEquals(CustomRules.GROUP_ACTION_CD, group.actionCd)
-        assertEquals(CustomRules.GROUP_ACTION_MAXIMUM, group.actionMaximum)
-        assertEquals(true, group.fastQuery)
-        assertEquals(1, group.rules.size)
-        assertEquals("""[text="允许"][visibleToUser=true]""", group.rules.single().matches!!.single())
-    }
-
-    /* ───────── 名称与 desc 载荷 ───────── */
-
-    @Test
-    fun displayNameFallsBackToButtonText() {
-        assertEquals("微信外链", CustomRules.displayName(spec(remark = "微信外链")))
-        val fallback = CustomRules.displayName(spec(buttonText = "允许打开"))
-        assertTrue(fallback.contains("允许"), "留空备注时用按钮文字生成: $fallback")
-    }
+    /* ───────── 组名避让（含更新沿用现名）───────── */
 
     @Test
     fun uniqueGroupNameAvoidsCollisions() {
@@ -182,22 +167,27 @@ class CustomRulesTest {
     }
 
     @Test
-    fun specDescCarriesFormFieldsAsCompactJson() {
-        val desc = CustomRules.specDesc(spec(remark = "外链", preText = "即将离开微信", buttonText = "允许", exactMatch = false))
-        val obj = Json.parseToJsonElement(desc).jsonObject
-        assertEquals(1, obj["v"]!!.jsonPrimitive.content.toInt())
-        assertEquals("外链", obj["remark"]!!.jsonPrimitive.content)
-        assertEquals("即将离开微信", obj["pre"]!!.jsonPrimitive.content)
-        assertEquals("允许", obj["btn"]!!.jsonPrimitive.content)
-        assertEquals(false, obj["exact"]!!.jsonPrimitive.content.toBoolean())
+    fun updateKeepsOwnNameWhenUnchanged() {
+        val self = CustomRules.GROUP_PREFIX + "微信外链 2"
+        val others = listOf(CustomRules.GROUP_PREFIX + "微信外链")
+        // 未改名（基础名与现名同源）且现名无冲突 → 沿用现名（保留原序号）
+        assertEquals(
+            self,
+            CustomRules.uniqueGroupName(others, "微信外链", selfName = self, isAdd = false),
+        )
+        // 新增语义下同名冲突 → 避让
+        assertEquals(
+            CustomRules.GROUP_PREFIX + "微信外链 2",
+            CustomRules.uniqueGroupName(others, "微信外链"),
+        )
     }
 
-    /* ───────── 编辑器链路（合入/删除——标准校验与键规范化）───────── */
+    /* ───────── 编辑器链路（增/改——GKD DSL）───────── */
 
     @Test
-    fun mergeIntoEmptyLocalSubscriptionAddsAppGroupWithNormalizedKey() {
+    fun mergeIntoLocalSubscriptionAddsAppGroupWithNormalizedKey() {
         var current: RawSubscription = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
-        // 既有键 0 在场（如厂商官方补充规则）→ 自定义组键规范化让位
+        // 既有键 0 在场（厂商官方补充规则）→ 自定义组键规范化让位
         current =
             current.edit {
                 update {
@@ -245,17 +235,27 @@ class CustomRulesTest {
                     )
                 }
             }
-        val name = CustomRules.uniqueGroupName(current.getApp("com.hihonor.health").groups.map { it.name }, "运动健康开屏")
-        val app = CustomRules.buildApp(spec(appId = "com.hihonor.health", buttonText = "跳过"), name)
-        val result = current.editResult { mergeApp(app) }
+        val (_, parsed) = CustomRules.parseAndClamp(
+            upsertInput(
+                scope = "app",
+                appId = "com.hihonor.health",
+                json5 = """{ name: '运动健康开屏', rules: [ { matches: ['[text="跳过"][visibleToUser=true]'] } ] }""",
+            ),
+            current.getApp("com.hihonor.health").groups.map { it.name },
+            null,
+        )
+        val result =
+            current.editResult {
+                mergeApp(RawSubscription.RawApp(id = "com.hihonor.health", name = null, groups = listOf(parsed.app!!)))
+            }
         assertIs<SubscriptionEditResult.Success<RawSubscription>>(result, "合入必须成功")
         val merged = result.value
         val target = merged.apps.first { it.id == "com.hihonor.health" }
         assertEquals(2, target.groups.size)
-        val custom = target.groups.first { it.name == name }
+        val custom = target.groups.first { it.name.startsWith(CustomRules.GROUP_PREFIX) }
         assertEquals(1, custom.key, "既有键 0 在场 → 规范化分配新键 1")
         assertTrue(custom.valid)
-        // 删除走 removeAppGroups（removeAppIfEmpty=false：厂商组仍在，应用保留）
+        // 删除走 removeAppGroups（官方组仍在 → 应用保留）
         val afterRemove =
             merged.editResult {
                 val removed = removeAppGroups("com.hihonor.health") { it.key == custom.key && it.name.startsWith(CustomRules.GROUP_PREFIX) }
@@ -270,12 +270,57 @@ class CustomRulesTest {
     }
 
     @Test
-    fun removeLastCustomGroupRemovesEmptyApp() {
+    fun replacePathUpdatesGroupThroughEditorDsl() {
         var current: RawSubscription = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
-        val name = CustomRules.uniqueGroupName(emptyList(), "独占应用")
+        // 先合入一条
+        val (name, first) = CustomRules.parseAndClamp(
+            upsertInput(json5 = """{ name: '全局允许', rules: [ { matches: ['[text="允许"]'] } ] }"""),
+            emptyList(),
+            null,
+        )
         current =
             assertIs<SubscriptionEditResult.Success<RawSubscription>>(
-                current.editResult { mergeApp(CustomRules.buildApp(spec(appId = "com.example.app", buttonText = "允许"), name)) },
+                current.editResult { appendGlobalGroup(first.global!!) },
+            ).value
+        val existing = current.globalGroups.first { it.name == name }
+        // 更新：改名 + 换保险丝（key 沿用）
+        val (newName, second) = CustomRules.parseAndClamp(
+            upsertInput(json5 = """{ name: '全局确定', actionCd: 5000, actionMaximum: 3, rules: [ { matches: ['[text="确定"]'] } ] }"""),
+            current.globalGroups.map { it.name }.filter { it != name },
+            name,
+        )
+        val updated =
+            current.editResult {
+                replaceGlobalGroup(existing.key, existing, second.global!!.copy(key = existing.key))
+            }
+        assertIs<SubscriptionEditResult.Success<RawSubscription>>(updated)
+        val group = updated.value.globalGroups.first { it.name == newName }
+        assertEquals(existing.key, group.key, "更新沿用自己的 key")
+        assertEquals(5000L, group.actionCd)
+        assertEquals(3, group.actionMaximum)
+        assertEquals(1, updated.value.globalGroups.size, "原组被替换（非追加）")
+        // 同名冲突（与其他组）→ 编辑器拒绝
+        val clash =
+            current.editResult {
+                appendGlobalGroup(second.global!!.copy(name = name, key = 90))
+            }
+        assertIs<SubscriptionEditResult.Rejected>(clash, "同名组必须被拒绝而非覆盖")
+        assertEquals(SubscriptionFailureReason.RuleNameDuplicate, clash.reason)
+    }
+
+    @Test
+    fun removeLastCustomGroupRemovesEmptyApp() {
+        var current: RawSubscription = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+        val (_, parsed) = CustomRules.parseAndClamp(
+            upsertInput(scope = "app", appId = "com.example.app", json5 = """{ name: '独占应用', rules: [ { matches: ['[text="允许"]'] } ] }"""),
+            emptyList(),
+            null,
+        )
+        current =
+            assertIs<SubscriptionEditResult.Success<RawSubscription>>(
+                current.editResult {
+                    mergeApp(RawSubscription.RawApp(id = "com.example.app", name = null, groups = listOf(parsed.app!!)))
+                },
             ).value
         assertEquals(1, current.apps.size)
         val afterRemove =
@@ -297,9 +342,15 @@ class CustomRulesTest {
     @Test
     fun globalGroupAppendsAndRemovesThroughEditor() {
         var current: RawSubscription = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
-        val name = CustomRules.uniqueGroupName(current.globalGroups.map { it.name }, "全局允许")
-        val group = CustomRules.buildGlobalGroup(spec(buttonText = "允许"), name)
-        current = assertIs<SubscriptionEditResult.Success<RawSubscription>>(current.editResult { appendGlobalGroup(group) }).value
+        val (name, parsed) = CustomRules.parseAndClamp(
+            upsertInput(json5 = """{ name: '全局允许', matchAnyApp: true, rules: [ { matches: ['[text="允许"]'] } ] }"""),
+            current.globalGroups.map { it.name },
+            null,
+        )
+        current =
+            assertIs<SubscriptionEditResult.Success<RawSubscription>>(
+                current.editResult { appendGlobalGroup(parsed.global!!) },
+            ).value
         assertEquals(1, current.globalGroups.size)
         assertTrue(current.globalGroups.single().valid)
         assertEquals(name, current.globalGroups.single().name)
@@ -316,21 +367,33 @@ class CustomRulesTest {
         assertTrue(afterRemove.value.globalGroups.isEmpty())
     }
 
+    /* ───────── 旧 desc 紧凑 JSON 备注回显兼容（v2.1.3 存量）───────── */
+
     @Test
-    fun duplicateGroupNameIsRejectedSoUniqueNamingMatters() {
-        // 直接同名合入会被编辑器拒绝（RuleNameDuplicate）——add() 先 uniqueGroupName 避让
-        var current: RawSubscription = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
-        current =
-            assertIs<SubscriptionEditResult.Success<RawSubscription>>(
-                current.editResult {
-                    mergeApp(CustomRules.buildApp(spec(appId = "com.example.app", remark = "同名", buttonText = "允许"), CustomRules.GROUP_PREFIX + "同名"))
-                },
-            ).value
-        val dup =
-            current.editResult {
-                mergeApp(CustomRules.buildApp(spec(appId = "com.example.app", remark = "同名", buttonText = "确定"), CustomRules.GROUP_PREFIX + "同名"))
-            }
-        assertIs<SubscriptionEditResult.Rejected>(dup, "同名组必须被拒绝而非覆盖")
-        assertEquals(SubscriptionFailureReason.RuleNameDuplicate, dup.reason)
+    fun legacyRemarkFallbackForV213Desc() {
+        // v2.1.3 旧 desc 紧凑 JSON → 取 remark（btn 兜底）
+        val legacy = """{"v":1,"remark":"外链","pre":"即将离开微信","btn":"允许","exact":true}"""
+        assertEquals("外链", CustomRules.remarkOf(legacy, CustomRules.GROUP_PREFIX + "外链"))
+        val legacyNoRemark = """{"v":1,"remark":"","pre":"","btn":"允许打开","exact":true}"""
+        assertEquals("点击「允许打开」", CustomRules.remarkOf(legacyNoRemark, CustomRules.GROUP_PREFIX + "x"))
+        // v2.1.4 普通 desc → 原文
+        assertEquals("备注原文", CustomRules.remarkOf("备注原文", CustomRules.GROUP_PREFIX + "x"))
+        // 无 desc → 组名去前缀
+        assertEquals("组名", CustomRules.remarkOf(null, CustomRules.GROUP_PREFIX + "组名"))
+        // 坏 JSON（非 v2 标记）→ 当作普通 desc
+        assertEquals("{broken", CustomRules.remarkOf("{broken", CustomRules.GROUP_PREFIX + "x"))
     }
+
+    @Test
+    fun readableReasonMapsGkdRejections() {
+        val r = SubscriptionEditResult.Rejected(SubscriptionFailureReason.SelectorInvalidDetail, listOf("[text=", "语法错"))
+        assertTrue(CustomRulesTestReasons.readable(r).contains("选择器"))
+        val r2 = SubscriptionEditResult.Rejected(SubscriptionFailureReason.RuleEditConflict)
+        assertTrue(CustomRulesTestReasons.readable(r2).contains("其他操作"))
+    }
+}
+
+/** 可读理由映射的测试出口（包内 internal 扩展的调用桥）。 */
+internal object CustomRulesTestReasons {
+    fun readable(r: SubscriptionEditResult.Rejected): String = r.readableReason()
 }

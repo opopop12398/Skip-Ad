@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.3"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89800"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.4"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89900"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,19 +64,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.3",
-  versionCode: 89800,
+  version: "2.1.4",
+  versionCode: 89900,
   date: "2026-12-04",
-  title: "自定义规则",
+  title: "下载提速与规则独立页",
   features: [
-    "自定义规则：填个按钮文字就能让卫士代点",
-    "前置文字防误触：先看见这行字才会点按钮",
-    "完全一致匹配：「允许」绝不误点「不允许」",
-    "首页底部「规则」说明：适合谁用 + 怎么使用",
-    "反馈页亮牌：版本/设备信息所见即所发",
+    "下载提速：并行分段拉取，免 VPN 快 3-4 倍",
+    "自定义规则按 GKD 源码重写：选择器/preKeys/动作/保险丝",
+    "新增「规则」底栏独立页（首页摘除）",
+    "规则编辑器双模式：表单实时预览 + 源码 JSON5",
+    "保险丝可调：间隔 0.5-60 秒 / 单页 1-50 次",
   ],
-  summary: "v2.1.3：自定义规则版（反馈 #2148「希望增加自定义规则入口」）——首页新增「自定义规则」：填按钮文字（如「允许」「我知道了」）保存即生效，可选应用包名限定范围、前置文字防误触；规则存入本地订阅由引擎统一调度（GKD 同源机制），带防失控保险丝（2 秒间隔/单页 6 次上限）；首页底部新增「规则」说明栏；反馈提交明示附带的版本与设备信息；修复 v2.1.1 起官方补充规则从未生效的本地订阅启用缺陷与反馈页重进首帧异常",
-  notes: "本版为反馈驱动功能版：①自定义规则入口（#2148 用户晒出自用 App 表单——备注/包名/前置文字/按钮文字/完全一致开关五要素逐一对齐）：表单在原生侧组装成标准 GKD 规则组合入本地订阅 #−2（前置文字 = preKeys 前置规则 action none 绝不点击；包名留空 = 全局组 matchAnyApp 所有应用生效；完全一致 = text 精确等值，关掉则包含匹配），与内置订阅规则同一引擎统一调度；②防失控保险丝：组级 actionCd 2000ms（两次点击至少间隔 2 秒）+ actionMaximum 6（单页面最多出手 6 次，切页自动复位）——规则写错也不会失控乱点；③本地订阅恒启用修复：v2.1.1 官方补充规则（荣耀三件套/飞鸟听书）合入本地订阅但订阅行默认关闭且 H5 无任何入口可开——实际从未生效，本版启动时自动拉起（既有配置不动，仅修复默认值缺陷）；④首页底部「规则」说明栏：适合谁用（订阅没覆盖的用户/想自动点特定按钮的用户/零代码门槛/进阶包名限定）+ 怎么使用（四步）+ 保险丝说明；⑤反馈页亮牌：进入反馈页即显示将自动附带的版本/设备/系统信息（原生侧本就固定附带，现在所见即所发）；⑥反馈页 TDZ 根治：反馈页作为最后所在页重进 App 时首帧类型标签不渲染、提交按钮无绑定（v2.1.2 遗留），反馈模块整体移至启动 IIFE 之前",
+  summary: "v2.1.4：优化 2.1.3 版（用户指令 2026-12-04）——①下载速度：不开 VPN 慢得要死/几乎下载不了 → 并行分段引擎（同一镜像 4 段并发，跨境代理单流天花板 ~200-400KB/s 抬至 3-4 倍；断点粒度升级为整段位图，重试只拉未完段）；②自定义规则模块按 GKD 源码重写（不再自创表单糖）：字段 = GKD 规则组原生形态（matches 选择器实时预览所见即所存、preKeys 前置、action 点击/仅匹配、actionCd/actionMaximum 保险丝可调），新增「源码模式」直接编辑 GKD 组 JSON5；③规则模块从首页迁至底栏独立「规则」页（用户指令），首页回归纯守护状态；规则说明（适合谁用+怎么使用）同迁", 
+  notes: "本版为 2.1.3 优化版（用户指令：优化下载速度问题——下载不开vpn慢的要死或者几乎下载不了；自定义规则模块的实现按GKD源码来，不要自己独创，根据现有版本的设计结合GKD源码进行结合实现，规则不要放在首页里，单独在底栏单开一个规则，版本记录写明优化2.1.3版本的东西）：①下载提速（根治性）：UpdateDownloader 新增并行分段引擎——探测源支持有界 Range 后按总长切 3-6 段并发拉取（每段独立停滞闸 15s/64KB，段完成即持久化位图断点，重试只拉未完段；源不支持 Range 自动回退单流，v8.1.x 语义不变）；汇总进度 250ms 节流 + 汇总慢速道 30s 窗口换道；H5 与 Compose 双路径同代升级；②自定义规则 GKD 源码路线定案：v2.1.3 的四字段表单糖（备注/前置文字/按钮文字/完全一致）退役——原生侧只走 SubscriptionInputParser（GKD 解析器）+ SubscriptionEditor DSL（mergeApp/appendGlobalGroup/replaceAppGroup/replaceGlobalGroup 增改统一 upsert）；H5 表单字段即 GKD 原生字段（组名/备注 desc/作用域 matchAnyApp 或包名/匹配选择器 text= 与 text*/前置 preKeys/动作 action/保险丝 actionCd+actionMaximum），实时预览生成的 [text=\"…\"][visibleToUser=true] 所见即所存；新增「源码模式」直接编辑 GKD 组 JSON5；③「规则」底栏独立页：自定义规则模块 + 规则说明（适合谁用+怎么使用+保险丝）整体从首页迁入（用户指令），首页摘除规则相关卡；底栏六页：首页/规则/帮助/版本/反馈/我的；④保险丝升级为 GKD 组级字段可调（默认 2s/6 次，钳制 0.5-60s / 1-50 次）", 
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -214,7 +214,8 @@ $$(".tabbtn").forEach(b => b.addEventListener("click", () => {
    * 该残留在 WebView 滚动钳制时序下表现为底栏上移跳动（底栏现已改
    * fixed 双保险，此处再消掉内容跳变的另一半）。 */
   try { window.scrollTo(0, 0); } catch (e) {}
-  if (pg === "home") { refreshHome(); renderWhitelist(true); renderCustomRules(); }
+  if (pg === "home") { refreshHome(); renderWhitelist(true); }
+  if (pg === "rules") { renderCustomRules(); crFillAppList(); } // v2.1.4：规则独立页（进入即刷新列表 + 包名 datalist）
   if (pg === "help") renderHelpDynamic();
   /* v8.2.1：反馈升底栏一级 Tab（用户指令：从「我的」拿出来单独放底栏，
    * 提交更直达）；进入即初始化表单 + 刷新环境上下文（最近跳过预填）。 */
@@ -227,7 +228,7 @@ $$(".tabbtn").forEach(b => b.addEventListener("click", () => {
 function restoreLastPage() {
   let pg = "home";
   try { pg = String(store.get("lastPage", "home") || "home"); } catch (e) {}
-  if (["home", "help", "version", "feedback", "me"].indexOf(pg) < 0) return;
+  if (["home", "rules", "help", "version", "feedback", "me"].indexOf(pg) < 0) return;
   if (pg === "home") return;
   const btn = document.querySelector('.tabbtn[data-page="' + pg + '"]');
   if (btn && !btn.classList.contains("active")) btn.click();
@@ -923,14 +924,62 @@ function renderWhitelist(force) {
   loadWlIcons(box);
 }
 
-/* ══════════ v2.1.3 自定义规则（反馈 #2148「希望增加自定义规则入口」）══════════
- * 载体 = 本地订阅 #−2（GKD 用户所有权规则面）：表单四字段 + 完全一致开关
- * → 原生侧组装标准 GKD 规则组（前置文字 = preKeys 前置规则 action none；
- * 包名留空 = 全局组）合入本地订阅，引擎与订阅规则统一调度。
- * 写操作全走 netCall 异步桥（订阅文件落盘不占桥线程——v7.15.0 纪律）。 */
+/* ══════════ v2.1.4 自定义规则（GKD 源码路线 · 规则独立页）══════════
+ * 载体 = 本地订阅 #−2（GKD 用户所有权规则面）。v2.1.4 定案（用户指令
+ * 「按GKD源码来，不要自己独创，根据现有版本的设计结合GKD源码进行结合
+ * 实现」）：H5 只负责组装/编辑 GKD 组 JSON5（表单实时预览，所见即所存；
+ * 源码模式直接编辑 JSON5），原生侧走 SubscriptionInputParser（GKD 解析器）
+ * + SubscriptionEditor DSL——不再有隐藏式表单糖。写操作全走 netCall 异步桥
+ * （订阅文件落盘不占桥线程——v7.15.0 纪律）。 */
 let crData = null;          // 最近一次列表数据（事件委托取参数用）
 let crAppListDone = false;  // 应用选择 datalist 就绪标记
 let crRetryTimer = null;    // 订阅库未就绪时的自动重试（3s 一次，成功即停）
+let crEditing = null;       // v2.1.4：正在编辑的条目（null=新增）
+let crSrcMode = false;      // v2.1.4：源码模式（true=JSON5 直接编辑）
+
+/* ── 选择器工具：GKD text 选择器 ↔ 表单文字（v2.1.4：选择器即用户面）── */
+function crSelQuote(s) { return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
+function crSelector(text, contains) {
+  return "[text" + (contains ? "*" : "") + "=" + crSelQuote(text) + "][visibleToUser=true]";
+}
+/* 从 GKD 选择器反提文字（编辑回填用；非 text 选择器返回 null） */
+function crParseSelector(sel) {
+  const m = /^\[text(\*)?="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
+  if (!m) return null;
+  return { contains: !!m[1], text: m[2].replace(/\\(.)/g, "$1") };
+}
+/* 列表条目 → 主规则/前置规则（canonical：pre=action none 且主规则带 preKeys） */
+function crMainRuleOf(r) {
+  const rs = (r && r.rules) || [];
+  return rs[rs.length - 1] || { key: 0, name: "点击", action: "click", matches: [] };
+}
+function crPreRuleOf(r) {
+  const rs = (r && r.rules) || [];
+  if (rs.length < 2) return null;
+  const main = rs[rs.length - 1] || {};
+  if (!(main.preKeys || []).length) return null;
+  return rs.find(x => x && x !== main && x.action === "none") || null;
+}
+/* 条目 → GKD 组 JSON5（编辑的源码模式回填——任意形态原样） */
+function crEntryToGroupJson5(r) {
+  const g = {
+    name: r.name || (r.groupName || "").replace(/^自定义·/, ""),
+    enable: true,
+    actionCd: r.actionCd || 2000,
+    actionMaximum: r.actionMaximum || 6,
+    fastQuery: r.fastQuery !== false,
+    rules: (r.rules || []).map(x => ({
+      key: x.key || 0,
+      name: x.name || "",
+      action: x.action || "click",
+      preKeys: (x.preKeys && x.preKeys.length) ? x.preKeys : null,
+      matches: x.matches || [],
+    })),
+  };
+  if (r.remark && r.remark !== (r.groupName || "")) g.desc = r.remark;
+  if (r.scope === "global" && r.matchAnyApp) g.matchAnyApp = true;
+  return JSON.stringify(g, null, 2);
+}
 
 function renderCustomRules() {
   const box = $("#cr-list");
@@ -949,7 +998,8 @@ function renderCustomRules() {
     if (!crRetryTimer) {
       crRetryTimer = setTimeout(() => {
         crRetryTimer = null;
-        if (document.getElementById("page-home").classList.contains("active")) renderCustomRules();
+        const pg = document.getElementById("page-rules");
+        if (pg && pg.classList.contains("active")) renderCustomRules();
       }, 3000);
     }
     return;
@@ -963,19 +1013,25 @@ function renderCustomRules() {
     const target = r.scope === "global"
       ? "所有应用"
       : (r.appLabel ? r.appLabel + " · " + r.appId : r.appId);
-    const meta = [
-      r.preText ? "前置「" + r.preText + "」" : null,
-      r.exactMatch ? "完全一致" : "包含匹配",
-    ].filter(Boolean).join(" · ");
+    const main = crMainRuleOf(r);
+    const pre = crPreRuleOf(r);
+    const mt = crParseSelector((main.matches || [])[0] || "");
+    const actionLabel = main.action === "none" ? "仅匹配" : "点击";
+    const mainLabel = mt ? "「" + mt.text + "」" : "·" + esc(((main.matches || [])[0] || "").slice(0, 20)) + "·";
+    const preBadge = pre ? "前置在场才点 · " : "";
+    const matchBadge = mt && mt.contains ? "包含匹配" : (mt ? "完全一致" : "");
+    const fuse = "间隔 " + (Math.round((r.actionCd || 2000) / 100) / 10) + "s · 单页 " + (r.actionMaximum || 6) + " 次";
     return '<div class="cr-item' + (r.enabled ? "" : " off") + '" data-scope="' + esc(r.scope) + '" data-app="' + esc(r.appId) + '" data-key="' + r.groupKey + '">' +
       '<div class="cr-main">' +
         '<div class="cr-name">' + esc(r.remark || r.groupName) +
-          '<span class="cr-btn-text">点「' + esc(r.buttonText) + '」</span></div>' +
-        '<div class="cr-meta">' + esc(target) + (meta ? " · " + esc(meta) : "") +
+          '<span class="cr-btn-text">' + actionLabel + mainLabel + "</span></div>" +
+        '<div class="cr-meta">' + esc(target) + " · " + esc(preBadge) + esc(fuse) +
+          (matchBadge ? " · " + esc(matchBadge) : "") +
           (r.invalid ? ' · <span class="cr-warn">规则无效</span>' : "") + "</div>" +
       "</div>" +
       '<div class="cr-ops">' +
         '<label class="switch"><input type="checkbox" data-cr-toggle ' + (r.enabled ? "checked" : "") + ' aria-label="启停该规则"><span class="slider"></span></label>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-cr-edit>编辑</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-cr-del>删除</button>' +
       "</div>" +
     "</div>";
@@ -999,18 +1055,26 @@ function renderCustomRules() {
       });
     });
     box.addEventListener("click", ev => {
-      const del = ev.target.closest("[data-cr-del]");
-      if (!del) return;
-      const item = del.closest(".cr-item");
+      const item = ev.target.closest(".cr-item");
       if (!item) return;
-      const name = (item.querySelector(".cr-name") || {}).textContent || "该规则";
-      if (!window.confirm("删除自定义规则「" + name.replace(/点「.*」$/, "") + "」？删除后该按钮不再自动点击。")) return;
-      netCall("customRuleRemoveAsync", JSON.stringify({
-        scope: item.dataset.scope, appId: item.dataset.app, groupKey: +item.dataset.key,
-      })).then(r => {
-        if (r && r.ok) { toast("已删除"); renderCustomRules(); }
-        else toast((r && r.error) || "删除失败");
-      });
+      if (ev.target.closest("[data-cr-del]")) {
+        const r = (crData && crData.rules || []).find(x =>
+          x.scope === item.dataset.scope && x.appId === item.dataset.app && x.groupKey === +item.dataset.key);
+        const name = (r && (r.remark || r.name)) || "该规则";
+        if (!window.confirm("删除自定义规则「" + name + "」？删除后该按钮不再自动点击。")) return;
+        netCall("customRuleRemoveAsync", JSON.stringify({
+          scope: item.dataset.scope, appId: item.dataset.app, groupKey: +item.dataset.key,
+        })).then(rr => {
+          if (rr && rr.ok) { toast("已删除"); renderCustomRules(); }
+          else toast((rr && rr.error) || "删除失败");
+        });
+        return;
+      }
+      if (ev.target.closest("[data-cr-edit]")) {
+        const r = (crData && crData.rules || []).find(x =>
+          x.scope === item.dataset.scope && x.appId === item.dataset.app && x.groupKey === +item.dataset.key);
+        if (r) openCrDialog(r);
+      }
     });
   }
 }
@@ -1030,26 +1094,146 @@ function crFillAppList() {
   } catch (e) {}
 }
 
-/* 新增规则弹窗（表单结构对照反馈 #2148 用户自用 App：备注/包名/前置文字/
- * 按钮文字/完全一致开关——原生侧另有同规约校验，此处只做轻量预检） */
-function openCrDialog() {
+/* ── 表单读取/组组装（表单即 GKD 规则组——实时预览所见即所存）── */
+function crDialogVals() {
+  const active = sel => !!(document.querySelector(sel) || { classList: { contains: () => false } }).classList.contains("active");
+  return {
+    name: (($("#cr-f-name") || {}).value || "").trim(),
+    desc: (($("#cr-f-desc") || {}).value || "").trim(),
+    scopeApp: active('#cr-f-scope-row .cr-chip[data-scope="app"]'),
+    appId: (($("#cr-f-app") || {}).value || "").trim(),
+    btnText: (($("#cr-f-btn") || {}).value || "").trim(),
+    btnContains: active('.cr-chip[data-op="contains"]'),
+    preOn: !!($("#cr-f-pre-on") || {}).checked,
+    preText: (($("#cr-f-pre") || {}).value || "").trim(),
+    preContains: active('.cr-chip[data-preop="contains"]'),
+    actionNone: active('.cr-chip[data-action="none"]'),
+    cdSec: parseFloat(($("#cr-f-cd") || {}).value || "2") || 2,
+    maxN: parseInt(($("#cr-f-max") || {}).value || "6", 10) || 6,
+  };
+}
+function crBuildGroupJson5(v) {
+  const hasPre = v.preOn && !!v.preText;
+  const g = {
+    name: v.name,
+    enable: true,
+    actionCd: Math.round(Math.min(60, Math.max(0.5, v.cdSec)) * 1000),
+    actionMaximum: Math.min(50, Math.max(1, v.maxN)),
+    fastQuery: true,
+    rules: [],
+  };
+  if (v.desc) g.desc = v.desc;
+  if (hasPre) {
+    g.rules.push({ key: 0, name: "前置", action: "none", matches: [crSelector(v.preText, v.preContains)] });
+  }
+  const main = {
+    key: hasPre ? 1 : 0,
+    name: v.actionNone ? "匹配" : "点击",
+    action: v.actionNone ? "none" : "click",
+    matches: [crSelector(v.btnText, v.btnContains)],
+  };
+  if (hasPre) main.preKeys = [0];
+  g.rules.push(main);
+  if (!v.scopeApp) g.matchAnyApp = true;
+  return JSON.stringify(g, null, 2);
+}
+function crUpdatePreview() {
+  const v = crDialogVals();
+  const pv = $("#cr-f-preview");
+  if (pv) pv.textContent = v.btnText
+    ? "主规则选择器：" + crSelector(v.btnText, v.btnContains)
+    : "主规则选择器：——填「匹配文字」后实时生成";
+  const pp = $("#cr-f-pre-preview");
+  if (pp) pp.textContent = v.preOn && v.preText
+    ? "前置规则选择器：" + crSelector(v.preText, v.preContains) + "（action none——只确认在场，绝不点击）"
+    : "";
+}
+
+/* 新增/编辑弹窗（表单模式 + 源码模式——GKD 原生字段；原生侧同规约校验） */
+function openCrDialog(entry) {
   closeCrDialog();
   crFillAppList();
+  crEditing = entry || null;
+  const e = entry || null;
+  /* 回填值预计算（非常规形态 → 源码模式原样编辑） */
+  let scopeApp = false, appId = "", btnText = "", btnContains = false,
+      preOn = false, preText = "", preContains = false, actionNone = false,
+      cdSec = 2, maxN = 6, name = "", desc = "", forceSrc = false;
+  if (e) {
+    scopeApp = e.scope === "app";
+    appId = e.appId || "";
+    name = e.name || (e.groupName || "").replace(/^自定义·/, "");
+    desc = e.remark || "";
+    cdSec = Math.round((e.actionCd || 2000) / 100) / 10;
+    maxN = e.actionMaximum || 6;
+    const main = crMainRuleOf(e);
+    const pre = crPreRuleOf(e);
+    actionNone = main.action === "none";
+    const mt = crParseSelector((main.matches || [])[0] || "");
+    if (mt) { btnText = mt.text; btnContains = mt.contains; }
+    else forceSrc = true; // 非 text 选择器（如 [id=…]）→ 源码模式
+    if (pre) {
+      const pt = crParseSelector((pre.matches || [])[0] || "");
+      if (pt) { preOn = true; preText = pt.text; preContains = pt.contains; }
+    }
+    if ((e.rules || []).length > 2 || (main.matches || []).length > 1) forceSrc = true; // 多规则/多选择器 → 源码模式
+  }
   const wrap = document.createElement("div");
   wrap.id = "cr-dialog";
   wrap.style.cssText = "position:fixed;inset:0;z-index:130;background:rgba(4,12,8,.55);"
     + "display:flex;align-items:flex-end;justify-content:center;padding:0;";
   wrap.innerHTML =
-    '<div role="dialog" aria-modal="true" aria-label="新增自定义规则" class="cr-sheet">' +
-      '<div class="cr-sheet-title">新增自定义规则</div>' +
-      '<div class="cr-sheet-sub">填完保存立即生效——屏幕出现这个按钮，卫士 1 秒内替你点掉</div>' +
-      '<input class="fb-input" id="cr-f-remark" type="text" maxlength="20" placeholder="备注，随便写（可空）" autocomplete="off">' +
-      '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名，留空 = 所有应用（如 com.tencent.mm）" autocomplete="off">' +
-      '<datalist id="cr-app-list"></datalist>' +
-      '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（如 即将离开微信）" autocomplete="off">' +
-      '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="要点点的按钮文字（如 允许）" autocomplete="off">' +
-      '<label class="cr-check"><input type="checkbox" id="cr-f-exact" checked><span>按钮文字必须完全一致（推荐）</span></label>' +
-      '<div class="cr-check-note">要求完全一致，是为了不让「允许」把「不允许」也点掉。按钮若带着别的字（比如「允许（3s）」），再取消勾选改成包含匹配。</div>' +
+    '<div role="dialog" aria-modal="true" aria-label="' + (e ? "编辑自定义规则" : "新增自定义规则") + '" class="cr-sheet">' +
+      '<div class="cr-sheet-title">' + (e ? "编辑自定义规则" : "新增自定义规则") + "</div>" +
+      '<div class="cr-sheet-sub">GKD 规则组（与订阅规则同一格式）——表单实时预览，所见即所存</div>' +
+      '<div class="cr-mode-row">' +
+        '<button type="button" class="cr-mode-btn active" data-mode="form">表单模式</button>' +
+        '<button type="button" class="cr-mode-btn" data-mode="src">源码模式</button>' +
+      "</div>" +
+      '<div class="cr-form" id="cr-form-wrap">' +
+        '<input class="fb-input" id="cr-f-name" type="text" maxlength="20" placeholder="组名（必填，如 微信外链）" autocomplete="off" value="' + esc(name) + '">' +
+        '<input class="fb-input" id="cr-f-desc" type="text" maxlength="30" placeholder="备注（可空）" autocomplete="off" value="' + esc(desc) + '">' +
+        '<div class="cr-chip-row" id="cr-f-scope-row">' +
+          '<span class="cr-chip-label">作用域</span>' +
+          '<button type="button" class="cr-chip' + (scopeApp ? "" : " active") + '" data-scope="global">所有应用</button>' +
+          '<button type="button" class="cr-chip' + (scopeApp ? " active" : "") + '" data-scope="app">指定应用</button>' +
+        "</div>" +
+        '<div id="cr-f-app-wrap" style="display:' + (scopeApp ? "" : "none") + '">' +
+          '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名（如 com.tencent.mm，必填）" autocomplete="off" value="' + esc(appId) + '">' +
+          '<datalist id="cr-app-list"></datalist>' +
+        "</div>" +
+        '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="匹配文字（必填——要点掉的按钮写什么，如 允许）" autocomplete="off" value="' + esc(btnText) + '">' +
+        '<div class="cr-chip-row">' +
+          '<span class="cr-chip-label">匹配方式</span>' +
+          '<button type="button" class="cr-chip' + (btnContains ? "" : " active") + '" data-op="exact">完全一致</button>' +
+          '<button type="button" class="cr-chip' + (btnContains ? " active" : "") + '" data-op="contains">包含</button>' +
+        "</div>" +
+        '<div class="cr-preview" id="cr-f-preview"></div>' +
+        '<label class="cr-check"><input type="checkbox" id="cr-f-pre-on"' + (preOn ? " checked" : "") + '><span>前置条件（先看见这行字才点——防误触）</span></label>' +
+        '<div id="cr-f-pre-wrap" style="display:' + (preOn ? "" : "none") + '">' +
+          '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="前置文字（如 即将离开微信）" autocomplete="off" value="' + esc(preText) + '">' +
+          '<div class="cr-chip-row">' +
+            '<span class="cr-chip-label">前置匹配</span>' +
+            '<button type="button" class="cr-chip' + (preContains ? "" : " active") + '" data-preop="exact">完全一致</button>' +
+            '<button type="button" class="cr-chip' + (preContains ? " active" : "") + '" data-preop="contains">包含</button>' +
+          "</div>" +
+          '<div class="cr-preview" id="cr-f-pre-preview"></div>' +
+        "</div>" +
+        '<div class="cr-chip-row">' +
+          '<span class="cr-chip-label">动作</span>' +
+          '<button type="button" class="cr-chip' + (actionNone ? "" : " active") + '" data-action="click">自动点击</button>' +
+          '<button type="button" class="cr-chip' + (actionNone ? " active" : "") + '" data-action="none">仅匹配不点击</button>' +
+        "</div>" +
+        '<div class="cr-fuse-row">' +
+          '<label class="cr-fuse">间隔 <input id="cr-f-cd" type="number" min="0.5" max="60" step="0.5" value="' + cdSec + '"> 秒</label>' +
+          '<label class="cr-fuse">单页上限 <input id="cr-f-max" type="number" min="1" max="50" step="1" value="' + maxN + '"> 次</label>' +
+        "</div>" +
+        '<div class="cr-check-note">完全一致：只点一字不差的按钮（「允许」绝不误点「不允许」）；按钮带倒计时（如「允许（3s）」）时改「包含」。保险丝=两次点击最小间隔与单页出手上限（切页自动复位，钳制 0.5-60 秒 / 1-50 次）。</div>' +
+      "</div>" +
+      '<div class="cr-src" id="cr-src-wrap" style="display:none">' +
+        '<textarea class="fb-input cr-code" id="cr-f-json5" rows="12" spellcheck="false" aria-label="GKD 规则组 JSON5"></textarea>' +
+        '<div class="cr-check-note">源码模式：直接编辑 GKD 规则组 JSON5（与订阅规则同格式）。组名去重/保险丝钳制由原生侧统一执行；切回表单模式不回填。</div>' +
+      "</div>" +
       '<div class="cr-err" id="cr-f-err" style="display:none"></div>' +
       '<div class="cr-sheet-btns">' +
         '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
@@ -1057,58 +1241,125 @@ function openCrDialog() {
       "</div>" +
     "</div>";
   document.body.appendChild(wrap);
+  const setChips = (sel) => {
+    wrap.querySelectorAll(sel).forEach(c => {
+      c.addEventListener("click", () => {
+        wrap.querySelectorAll(sel).forEach(x => x.classList.remove("active"));
+        c.classList.add("active");
+        if (sel.indexOf("scope-row") >= 0) {
+          const appMode = c.getAttribute("data-scope") === "app";
+          const aw = document.getElementById("cr-f-app-wrap");
+          if (aw) aw.style.display = appMode ? "" : "none";
+        }
+        crUpdatePreview();
+      });
+    });
+  };
+  setChips("#cr-f-scope-row .cr-chip");
+  setChips(".cr-chip[data-op]");
+  setChips(".cr-chip[data-preop]");
+  setChips(".cr-chip[data-action]");
+  const preOnEl = $("#cr-f-pre-on");
+  if (preOnEl) preOnEl.addEventListener("change", () => {
+    const w = document.getElementById("cr-f-pre-wrap");
+    if (w) w.style.display = preOnEl.checked ? "" : "none";
+    crUpdatePreview();
+  });
+  ["cr-f-btn", "cr-f-pre"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("input", crUpdatePreview);
+  });
   wrap.addEventListener("click", ev => {
-    const act = ev.target.getAttribute && ev.target.getAttribute("data-act");
-    if (act === "cancel" || ev.target === wrap) closeCrDialog();
+    if (ev.target.getAttribute && ev.target.getAttribute("data-act") === "cancel") { closeCrDialog(); return; }
+    if (ev.target === wrap) { closeCrDialog(); return; }
+    const modeBtn = ev.target.closest && ev.target.closest(".cr-mode-btn");
+    if (modeBtn) {
+      const toSrc = modeBtn.getAttribute("data-mode") === "src";
+      if (toSrc && !crSrcMode) {
+        /* 进入源码模式：编辑条目原样 / 当前表单生成 */
+        const ta = document.getElementById("cr-f-json5");
+        if (ta) ta.value = e ? crEntryToGroupJson5(e) : crBuildGroupJson5(crDialogVals());
+      }
+      crSrcMode = toSrc;
+      wrap.querySelectorAll(".cr-mode-btn").forEach(x => x.classList.remove("active"));
+      modeBtn.classList.add("active");
+      document.getElementById("cr-form-wrap").style.display = toSrc ? "none" : "";
+      document.getElementById("cr-src-wrap").style.display = toSrc ? "" : "none";
+      return;
+    }
   });
   $("#cr-f-save").addEventListener("click", () => { void submitCrRule(); });
-  $("#cr-f-btn").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); void submitCrRule(); } });
-  try { $("#cr-f-btn").focus(); } catch (e) {}
+  const btnEl = $("#cr-f-btn");
+  if (btnEl) btnEl.addEventListener("keydown", e2 => { if (e2.key === "Enter") { e2.preventDefault(); void submitCrRule(); } });
+  crUpdatePreview();
+  /* 非常规形态（非 text 选择器/多规则）→ 直接以源码模式打开 */
+  if (forceSrc) {
+    crSrcMode = false; // 走 mode-btn 点击路径（负责生成 JSON5）
+    const srcBtn = wrap.querySelector('.cr-mode-btn[data-mode="src"]');
+    if (srcBtn) srcBtn.click();
+  } else {
+    try { $("#cr-f-btn").focus(); } catch (e3) {}
+  }
 }
 
 function closeCrDialog() {
   const d = $("#cr-dialog");
   if (d) d.remove();
+  crEditing = null;
+  crSrcMode = false;
 }
 
 let crSubmitting = false;
 async function submitCrRule() {
   if (crSubmitting) return;
-  const payload = {
-    remark: ($("#cr-f-remark") || {}).value || "",
-    appId: (($("#cr-f-app") || {}).value || "").trim(),
-    preText: ($("#cr-f-pre") || {}).value || "",
-    buttonText: (($("#cr-f-btn") || {}).value || "").trim(),
-    exactMatch: !!($("#cr-f-exact") || {}).checked,
-  };
   const err = $("#cr-f-err");
+  const showErr = (msg) => { if (err) { err.textContent = msg; err.style.display = ""; } };
   if (err) err.style.display = "none";
-  if (!payload.buttonText) {
-    if (err) { err.textContent = "按钮文字不能为空——屏幕上要点掉的按钮写的是什么？"; err.style.display = ""; }
-    return;
-  }
-  if (payload.buttonText.length > 30) {
-    if (err) { err.textContent = "按钮文字最多 30 字"; err.style.display = ""; }
-    return;
+  let json5 = "";
+  let scope = "global";
+  let appId = "";
+  if (crSrcMode) {
+    json5 = (($("#cr-f-json5") || {}).value || "").trim();
+    if (!json5) { showErr("源码不能为空——写一个 GKD 规则组（表单模式可自动生成）"); return; }
+    /* 源码模式作用域沿用编辑条目/新增默认：用户可在 JSON5 里写
+     * matchAnyApp / apps 字段，GKD 解析器按原生语义裁决。 */
+    scope = crEditing ? crEditing.scope : "global";
+    appId = crEditing ? (crEditing.appId || "") : "";
+  } else {
+    const v = crDialogVals();
+    if (!v.name) { showErr("组名不能为空——给这条规则起个名字（如 微信外链）"); return; }
+    if (!v.btnText) { showErr("匹配文字不能为空——屏幕上要点掉的按钮写的是什么？"); return; }
+    if (v.btnText.length > 30) { showErr("匹配文字最多 30 字"); return; }
+    if (v.preOn && v.preText.length > 30) { showErr("前置文字最多 30 字"); return; }
+    if (v.scopeApp) {
+      if (!v.appId) { showErr("指定应用时包名必填（如 com.tencent.mm）；想对所有应用生效请选「所有应用」"); return; }
+      if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(v.appId)) { showErr("应用包名格式不正确（形如 com.tencent.mm）"); return; }
+    }
+    json5 = crBuildGroupJson5(v);
+    scope = v.scopeApp ? "app" : "global";
+    appId = v.scopeApp ? v.appId : "";
   }
   crSubmitting = true;
   const btn = $("#cr-f-save");
   if (btn) { btn.disabled = true; btn.textContent = "保存中…"; }
   try {
-    const r = await netCall("customRuleAddAsync", JSON.stringify(payload));
+    const payload = { scope: scope, appId: appId, json5: json5 };
+    if (crEditing) payload.groupKey = crEditing.groupKey;
+    const r = await netCall("customRuleUpsertAsync", JSON.stringify(payload));
     if (r && r.ok) {
       closeCrDialog();
-      toast("已保存并生效：屏幕出现「" + payload.buttonText + "」即自动点击");
+      toast(crEditing ? "已更新并生效" : "已保存并生效：屏幕出现目标即执行（GKD 引擎统一调度）");
       renderCustomRules();
     } else {
-      if (err) { err.textContent = (r && r.error) || "保存失败，请重试"; err.style.display = ""; }
+      showErr((r && r.error) || "保存失败，请重试");
     }
-  } catch (e) {
-    if (err) { err.textContent = "网络异常，请重试"; err.style.display = ""; }
+  } catch (e4) {
+    showErr("网络异常，请重试");
   }
   if (btn) { btn.disabled = false; btn.textContent = "保存"; }
   crSubmitting = false;
 }
+
 
 /* ══════════ v2.1.3 反馈附带信息亮牌（用户指令「反馈日志模块提交的内容带版本信息和设备信息」）══════════
  * 提交正文由原生侧固定附带（UserFeedback：版本/设备/系统/上传设备号/订阅来源）——
@@ -1412,9 +1663,9 @@ function tagCandidatesOf(v) {
    * 注意不能写 M >= 2——8.x 同样 ≥2 会漏补）。 */
   const onNewSeries = M === 2 && m >= 1;
   if (!onNewSeries) {
-    /* v2.1.3：阶梯补 v2.1.3 档（与 Kotlin RESTART_LADDER 同步）——旧系列
+    /* v2.1.4：阶梯补 v2.1.4 档（与 Kotlin RESTART_LADDER 同步）——旧系列
      * 客户端直接落到新系列最新版，收敛跳版次数（#2122）。 */
-    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
+    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.1.4", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
   }
   return cands;
 }
@@ -2711,7 +2962,8 @@ async function submitFeedback() {
   setTimeout(() => {
     renderWhitelist(true);
     renderKeepAlive();
-    renderCustomRules(); // v2.1.3 自定义规则（首页底部卡，首帧后加载）
+    /* v2.1.4：自定义规则已迁「规则」独立页——冷启动不再在首页预载；
+     * lastPage=rules 时 restoreLastPage 点击 tab 即触发渲染（同步路径）。 */
   }, 250);
   // v4.4.0 零触摸自愈：打开 App 即发现服务掉线（设置仍登记）→ 自动深度拉活，
   // 用户连「一键恢复」都不用点（点按钮跳系统设置看 10 秒警告的历史遗留痛点

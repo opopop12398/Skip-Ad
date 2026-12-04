@@ -99,9 +99,19 @@ plugins {
 // 实际从未生效）；⑤首页底部「规则」说明栏（适合谁用 + 怎么使用 + 保险丝）；
 // ⑥反馈页亮牌将附带的版本/设备信息；⑦反馈页 TDZ 根治（反馈页作为 lastPage
 // 重进时首帧 chips 未渲染/提交按钮无绑定——反馈模块移至启动 IIFE 之前）。
-extra["gkdVersionName"] = "2.1.3" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.4（2026-12-04）：优化 2.1.3 版（用户指令：优化下载速度——不开 VPN
+// 慢得要死/几乎下载不了；自定义规则按 GKD 源码重写，不要自己独创；规则
+// 单开底栏独立页；版本记录写明优化 2.1.3 版本的东西）——①UpdateDownloader
+// 并行分段引擎（探测有界 Range 后 3-6 段并发，每段独立停滞闸，段位图断点
+// 重试只拉未完段；无 Range 源回退单流，v8.1.x 语义不变；H5/Compose 双路径
+// 同代）；②CustomRules GKD 源码路线定案（SubscriptionInputParser +
+// SubscriptionEditor DSL 统一 upsert 增改；H5 表单即 GKD 组 JSON5，实时预览
+// 所见即所存 + 源码模式；保险丝升级为 GKD 组级字段可调 0.5-60s/1-50 次）；
+// ③自定义规则模块迁「规则」底栏独立页（首页摘除，底栏六页）；④RESTART_LADDER
+// 补 v2.1.4 档（Kotlin+JS 双侧）。
+extra["gkdVersionName"] = "2.1.4" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89800
+extra["gkdVersionCode"] = 89900
 
 object Cfg {
     val compileSdk

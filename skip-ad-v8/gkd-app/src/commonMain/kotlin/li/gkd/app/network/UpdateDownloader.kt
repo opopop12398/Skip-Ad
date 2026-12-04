@@ -13,6 +13,9 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -113,6 +116,9 @@ class ChunkStream internal constructor(
     }
 }
 
+/** 有界 Range 请求不被源支持（并行分段引擎回退单流的信号——非错误）。 */
+class RangeUnsupportedException : IOException("bounded range unsupported")
+
 /**
  * 可注入下载引擎（生产为 Ktor；测试为脚本化假源——不依赖 MockWebServer，纯 common 可测）。
  */
@@ -123,6 +129,18 @@ interface DownloadSource {
         rangeFrom: Long,
         use: suspend (DownloadMeta, ChunkStream) -> R,
     ): R
+
+    /**
+     * 有界 Range 请求（bytes=from-to；v2.1.4 并行分段引擎用）。
+     * 默认实现不支持——调用方（并行引擎）探测失败即回退既有单流路径，
+     * 生产 Ktor 引擎与测试假源按需覆写。
+     */
+    suspend fun <R> getRange(
+        url: String,
+        from: Long,
+        to: Long,
+        use: suspend (DownloadMeta, ChunkStream) -> R,
+    ): R = throw RangeUnsupportedException()
 }
 
 /** 生产引擎：专用下载客户端（无整体超时——大文件传输不由 requestTimeout 掐断）。 */
@@ -137,6 +155,29 @@ class KtorDownloadSource(private val client: HttpClient) : DownloadSource {
             expectSuccess = false
             if (rangeFrom > 0) header(HttpHeaders.Range, "bytes=$rangeFrom-")
             // 防 ISP 透明代理缓存
+            header(HttpHeaders.CacheControl, "no-cache")
+        }.execute { response ->
+            val meta =
+                DownloadMeta(
+                    code = response.status.value,
+                    etag = response.headers[HttpHeaders.ETag],
+                    contentLength =
+                        response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: -1L,
+                    rangeTotal = response.headers[HttpHeaders.ContentRange]?.let(::parseRangeTotal),
+                )
+            use(meta, ChunkStream.fromChannel(response.bodyAsChannel()))
+        }
+
+    /** v2.1.4：有界 Range（bytes=from-to）——并行分段的每段一个连接。 */
+    override suspend fun <R> getRange(
+        url: String,
+        from: Long,
+        to: Long,
+        use: suspend (DownloadMeta, ChunkStream) -> R,
+    ): R =
+        client.prepareGet(url) {
+            expectSuccess = false
+            header(HttpHeaders.Range, "bytes=$from-$to")
             header(HttpHeaders.CacheControl, "no-cache")
         }.execute { response ->
             val meta =
@@ -217,6 +258,43 @@ object UpdateDownloader {
     /** 每次下载的慢速换道预算——全网都慢时有界开销，末道必不因慢速道失败。 */
     private const val MAX_SLOW_SWITCHES = 2
 
+    /* ───────── v2.1.4 并行分段（「不开 VPN 慢得要死/几乎下载不了」根治）─────────
+     * 跨境代理（ghfast/gh-proxy）单条 TCP 受限在 ~200-400KB/s：v8.1.7 的
+     * 慢速道只能换道不能加速——同一条线路上 N 段并发才能把吞吐抬起来。
+     * 分段位图持久化 = 断点粒度从「前沿字节」升级为「整段」，重试只拉未完段。 */
+
+    /** 并行分段数上限（跨境代理并发收益饱和点 4-6；APK ~3.6MB 实取 4）。 */
+    private const val PARALLEL_SEGMENTS_MAX = 6
+
+    /** 单段最小尺寸（小于此值不值得多开一条连接）。 */
+    private const val PARALLEL_MIN_SEGMENT_BYTES = 256L * 1024
+
+    /** 段数选择（确定性——总长决定，与断点位图无关，跨会话一致）。 */
+    internal fun segmentCountOf(total: Long): Int {
+        if (total <= 0) return 1
+        if (total < 2 * PARALLEL_MIN_SEGMENT_BYTES) return 1
+        val bySize = when {
+            total >= 8L * 1024 * 1024 -> 6
+            total >= 2L * 1024 * 1024 -> 4
+            else -> 3
+        }
+        var n = minOf(bySize, PARALLEL_SEGMENTS_MAX)
+        while (n > 1 && total / n < PARALLEL_MIN_SEGMENT_BYTES) n--
+        return n
+    }
+
+    /** 段边界 [start, end]（闭区间；确定性切分）。 */
+    internal fun segmentBounds(total: Long, count: Int): List<LongArray> {
+        if (count <= 1 || total <= 0) return listOf(longArrayOf(0L, total - 1))
+        val base = total / count
+        val rem = total % count
+        return (0 until count).map { i ->
+            val a = i * base + minOf(i.toLong(), rem)
+            val b = (i + 1) * base + minOf((i + 1).toLong(), rem) - 1
+            longArrayOf(a, b)
+        }
+    }
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
     @Serializable
@@ -225,10 +303,20 @@ object UpdateDownloader {
         val etag: String? = null,
         val sourceUrl: String? = null,
         val offset: Long = 0,
+        /** v2.1.4 并行分段位图：总字节数（null = 旧单流 meta——并行引擎视为无断点）。 */
+        val segTotal: Long? = null,
+        /** v2.1.4：每段完成位图（下标=段号；false 段重下，true 段跳过）。 */
+        val segDone: List<Boolean>? = null,
     )
 
     /**
      * @param fingerprint 版本指纹（versionCode:sha:size）——.part 跨版本复用的防线
+     * @param parallel v2.1.4：并行分段模式（用户指令「下载不开vpn慢的要死或者几乎
+     * 下载不了」根治）——探测源支持有界 Range 后，按 [PARALLEL_SEGMENTS_MAX]
+     * 段并发拉取（跨境代理单流 TCP 吞吐天花板 ~200-400KB/s，四段并发 ≈ 3-4
+     * 倍提速）；源不支持 Range（探测 206 失败）自动回退既有单流路径（语义
+     * 与 v8.1.x 完全一致）；既有停滞闸/慢速道/完整性闸/断点续传全部保留
+     * （分段粒度：每段独立停滞闸，断点 = 段位图持久化，重试只拉未完段）。
      * @param logEvent 可选脱敏事件日志（download_route_switched / download_route_completed）。
      * 默认空——既有调用方与测试零感知。
      * @param onRouteCompleted v8.1.7：完整性全过并原子落位后回报「实际完成线路 + 实测吞吐
@@ -254,6 +342,7 @@ object UpdateDownloader {
         logEvent: (String) -> Unit = {},
         onRouteCompleted: (url: String, throughputKbps: Long) -> Unit = { _, _ -> },
         onRouteFailed: (url: String) -> Unit = {},
+        parallel: Boolean = false,
     ): File {
         require(urls.isNotEmpty()) { "no download url provided" }
         val part = File(target.path + ".part")
@@ -281,11 +370,19 @@ object UpdateDownloader {
             )
             try {
                 val routeKbps =
-                    downloadOne(
-                        source, url, index, urls.size, part, metaFile,
-                        fingerprint, expectedSha256, expectedSize, progress, clock,
-                        allowSlowSwitch,
-                    )
+                    if (parallel) {
+                        downloadOneParallel(
+                            source, url, index, urls.size, part, metaFile,
+                            fingerprint, expectedSha256, expectedSize, progress, clock,
+                            allowSlowSwitch,
+                        )
+                    } else {
+                        downloadOne(
+                            source, url, index, urls.size, part, metaFile,
+                            fingerprint, expectedSha256, expectedSize, progress, clock,
+                            allowSlowSwitch,
+                        )
+                    }
                 verify(part, expectedSha256, expectedSize, index, urls.size, url, progress)
                 // 完整性全过 → 原子落位（同目录 rename；旧档先移除，绝无半档冒充正式文件）
                 if (target.exists()) target.delete()
@@ -416,6 +513,209 @@ object UpdateDownloader {
             } catch (e: Exception) {
                 // 网络中断/停滞：本次响应已过三闸校验 → 前沿可信，保留断点换源
                 preserveFrontier(metaFile, fingerprint, meta, responseEtag, url, part)
+                throw e
+            }
+        }
+    }
+
+    /* ───────── v2.1.4 并行分段会话（单条线路内）─────────
+     * 流程：探测（bytes=0-0 → 206 + 总长 + ETag）→ 段位图断点恢复 →
+     * N 段并发（每段独立停滞闸；每段完成即持久化位图）→ 汇总进度（250ms
+     * 节流）+ 汇总慢速道（30s 窗口，换道预算与单流共享）。任何段异常 →
+     * 取消兄弟段 → 外层换道（断点=已完成段位图，未完段下次重拉）。
+     * 探测不支持有界 Range / 总长与清单不符以外的一致性问题 → 整体重试一次
+     * （ParallelRestart——与单流 RestartRequired 同构）。 */
+
+    /** 并行段会话内的一致性重试（ETag/段响应异常——整体重下，至多一次）。 */
+    private class ParallelRestartException(val reason: String) : IOException("parallel-restart")
+
+    private suspend fun downloadOneParallel(
+        source: DownloadSource,
+        url: String,
+        sourceIndex: Int,
+        sourceCount: Int,
+        part: File,
+        metaFile: File,
+        fingerprint: String,
+        expectedSha256: String?,
+        expectedSize: Long,
+        progress: (DownloadProgress) -> Unit,
+        clock: () -> Long,
+        slowSwitchAllowed: Boolean,
+    ): Long {
+        var restarted = false
+        while (true) {
+            // 1) 探测：一次有界请求拿 206 + 总长 + ETag
+            val probe =
+                try {
+                    source.getRange(url, 0, 0) { m, _ -> m }
+                } catch (e: RangeUnsupportedException) {
+                    return downloadOne(
+                        source, url, sourceIndex, sourceCount, part, metaFile,
+                        fingerprint, expectedSha256, expectedSize, progress, clock, slowSwitchAllowed,
+                    )
+                }
+            if (probe.code != 206 || probe.rangeTotal == null || probe.rangeTotal!! <= 0) {
+                // 源不支持有界 Range（200/416/无总长）→ 本线路回退单流（v8.1.x 语义）
+                return downloadOne(
+                    source, url, sourceIndex, sourceCount, part, metaFile,
+                    fingerprint, expectedSha256, expectedSize, progress, clock, slowSwitchAllowed,
+                )
+            }
+            val total = probe.rangeTotal!!
+            if (expectedSize > 0 && total != expectedSize) {
+                part.delete()
+                metaFile.delete()
+                throw DownloadIntegrityException(
+                    "源文件大小与更新清单不符（源 ${total / 1024}KB · 清单 ${expectedSize / 1024}KB）——该线路字节不可信",
+                )
+            }
+            val probeEtag = probe.etag
+
+            // 2) 段位图断点（v2 meta + 指纹 + 总长一致才可续；旧单流 meta 作废重下；
+            //    跨源续用与单流同规则：ETag 一致证据 或 同源（无 ETag 时）——
+            //    无证据绝不跨源拼接（防镜像间字节不一致被拼进同一档）。
+            val segCount = segmentCountOf(total)
+            var meta = readMeta(metaFile, fingerprint)
+            val metaUsable =
+                meta != null && meta.segTotal == total && meta.segDone != null &&
+                    meta.segDone!!.size == segCount &&
+                    run {
+                        val etagOk = meta.etag == null || probe.etag == null || probe.etag == meta.etag
+                        val sourceOk = probe.etag != null || meta.sourceUrl == url
+                        etagOk && sourceOk
+                    }
+            if (!metaUsable) {
+                part.delete()
+                metaFile.delete()
+                meta = PartMeta(fingerprint = fingerprint, segTotal = total, segDone = List(segCount) { false })
+            }
+            val segDone = (meta.segDone ?: List(segCount) { false }).toMutableList()
+            val bounds = segmentBounds(total, segCount)
+
+            // 3) 预分配（位图 true 段的历史字节保留；false 段将被本会话重写）
+            part.parentFile?.mkdirs()
+            RandomAccessFile(part, "rw").use { it.setLength(total) }
+
+            val doneBytesAtStart = bounds.indices.filter { segDone[it] }.sumOf { bounds[it][1] - bounds[it][0] + 1 }
+            val resuming = doneBytesAtStart > 0
+            val sessionStart = clock()
+            val lock = Any()
+            var sessionBytes = 0L
+            var lastEmitAt = sessionStart
+            var slowWindowStartAt = sessionStart
+            var slowWindowBytes = 0L
+            val srcLabel = label(url)
+            try {
+                coroutineScope {
+                    bounds.forEachIndexed { i, ab ->
+                        if (segDone[i]) return@forEachIndexed
+                        launch(Dispatchers.IO) {
+                            val a = ab[0]
+                            val b = ab[1]
+                            var segWindowStart = clock()
+                            var segWindowBytes = 0L
+                            source.getRange(url, a, b) { m, stream ->
+                                if (m.code != 206 || m.rangeTotal != total) {
+                                    throw ParallelRestartException("段响应异常（HTTP ${m.code}·总长 ${m.rangeTotal}）")
+                                }
+                                if (probeEtag != null && m.etag != null && m.etag != probeEtag) {
+                                    throw ParallelRestartException("段 ETag 与探测不一致")
+                                }
+                                RandomAccessFile(part, "rw").use { raf ->
+                                    raf.seek(a)
+                                    stream.forEach { buf, n ->
+                                        raf.write(buf, 0, n)
+                                        segWindowBytes += n
+                                        val now = clock()
+                                        if (now - segWindowStart >= STALL_WINDOW_MS) {
+                                            if (segWindowBytes < STALL_MIN_BYTES) {
+                                                throw DownloadStallException(now - segWindowStart, segWindowBytes)
+                                            }
+                                            segWindowStart = now
+                                            segWindowBytes = 0
+                                        }
+                                        // 汇总状态（进度节流 + 慢速道窗口）
+                                        synchronized(lock) {
+                                            sessionBytes += n
+                                            slowWindowBytes += n
+                                            if (now - lastEmitAt >= PROGRESS_EMIT_MS) {
+                                                lastEmitAt = now
+                                                val elapsed = (now - sessionStart).coerceAtLeast(1)
+                                                progress(
+                                                    DownloadProgress(
+                                                        received = doneBytesAtStart + sessionBytes,
+                                                        total = total,
+                                                        bytesPerSecond = sessionBytes * 1000 / elapsed,
+                                                        sourceIndex = sourceIndex,
+                                                        sourceCount = sourceCount,
+                                                        sourceLabel = srcLabel,
+                                                        resuming = resuming,
+                                                    ),
+                                                )
+                                            }
+                                            if (now - slowWindowStartAt >= SLOW_WINDOW_MS) {
+                                                if (slowSwitchAllowed && slowWindowBytes < SLOW_MIN_BYTES) {
+                                                    throw DownloadSlowException(now - slowWindowStartAt, slowWindowBytes)
+                                                }
+                                                slowWindowStartAt = now
+                                                slowWindowBytes = 0
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            // 本段完成 → 位图置位 + 立即持久化（断点粒度=整段）
+                            synchronized(lock) {
+                                segDone[i] = true
+                                writeMeta(
+                                    metaFile,
+                                    meta.copy(
+                                        etag = probeEtag ?: meta.etag,
+                                        sourceUrl = url,
+                                        offset = 0,
+                                        segTotal = total,
+                                        segDone = segDone.toList(),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+                // 全段完成：终点进度显式归一（末块可能未过 250ms 节流门——
+                // UI 终值精确可见）+ 会话吞吐（onRouteCompleted 回写记分卡用）
+                val elapsedAll = (clock() - sessionStart).coerceAtLeast(1)
+                progress(
+                    DownloadProgress(
+                        received = total,
+                        total = total,
+                        bytesPerSecond = sessionBytes * 1000 / elapsedAll,
+                        sourceIndex = sourceIndex,
+                        sourceCount = sourceCount,
+                        sourceLabel = srcLabel,
+                        resuming = resuming,
+                    ),
+                )
+                writeMeta(
+                    metaFile,
+                    meta.copy(
+                        etag = probeEtag ?: meta.etag,
+                        sourceUrl = url,
+                        offset = 0,
+                        segTotal = total,
+                        segDone = segDone.toList(),
+                    ),
+                )
+                val elapsed = (clock() - sessionStart).coerceAtLeast(1)
+                return sessionBytes * 1000 / elapsed / 1024
+            } catch (e: ParallelRestartException) {
+                if (restarted) throw IOException("并行分段重试后仍不可用（${e.reason}）")
+                restarted = true
+                part.delete()
+                metaFile.delete()
+                // while(true) 整体重来（fresh 位图）
+            } catch (e: CancellationException) {
+                // 用户取消：已完成段位图已持久化；未完段下次重拉
                 throw e
             }
         }

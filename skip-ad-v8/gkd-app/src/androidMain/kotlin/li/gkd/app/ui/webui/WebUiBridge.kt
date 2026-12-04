@@ -722,33 +722,37 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    // ───────── v2.1.3 自定义规则（反馈 #2148「希望增加自定义规则入口」）─────────
-    // 载体 = 本地订阅 #−2（GKD 用户所有权规则面）；表单四字段 + 完全一致开关
-    // → 标准 GKD 规则组（前置文字 = preKeys 前置规则 action none；包名留空 =
-    // 全局组 matchAnyApp）。读走同步短查（同 subState 口径），写一律异步
+    // ───────── v2.1.3/v2.1.4 自定义规则（反馈 #2148「希望增加自定义规则入口」）─────────
+    // 载体 = 本地订阅 #−2（GKD 用户所有权规则面）。v2.1.4 路线定案（用户指令
+    // 「按GKD源码来，不要自己独创」）：H5 提交 GKD 组 JSON5，原生侧只走
+    // SubscriptionInputParser（GKD 解析器）+ SubscriptionEditor DSL（增/改/删），
+    // 不再手工组装规则。读走同步短查（同 subState 口径），写一律异步
     // netCb（订阅文件落盘 + DB 事务绝不占桥线程——v7.15.0 桥线程纪律）。
 
-    /** 自定义规则列表（含单条启停状态与本地订阅启用态）。 */
+    /** 自定义规则列表（含单条启停状态与本地订阅启用态；GKD 组原生形态）。 */
     @JavascriptInterface
     fun customRulesJson(): String =
         runBridge("{\"ok\":false,\"error\":\"订阅库未就绪，请稍后重试\"}") {
             CustomRules.listJson()
         }
 
-    /** 新增自定义规则（payload：{remark,appId,preText,buttonText,exactMatch}）。 */
+    /**
+     * 新增/更新自定义规则（payload：{scope:"app"|"global", appId, groupKey?, json5}）。
+     * json5 = GKD 组 JSON5（H5 表单实时预览的同一份；源码模式为用户手写）。
+     */
     @JavascriptInterface
-    fun customRuleAddAsync(payloadJson: String?, cb: String?) {
+    fun customRuleUpsertAsync(payloadJson: String?, cb: String?) {
         val cbName = cb ?: return
-        val spec =
-            payloadJson?.let { CustomRules.parseSpec(it) }
+        val input =
+            parseUpsertInput(payloadJson)
                 ?: run {
-                    netCb(cbName, "{\"ok\":false,\"error\":\"表单内容解析失败\"}")
+                    netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
                     return
                 }
         appScope.launch {
             val json =
                 try {
-                    when (val r = CustomRules.add(spec)) {
+                    when (val r = CustomRules.upsert(input)) {
                         is CustomRules.OpResult.Ok ->
                             "{\"ok\":true,\"name\":${WebUiState.jsonStr(r.name)}}"
 
@@ -761,6 +765,20 @@ class WebUiBridge(activity: MainActivity) {
             netCb(cbName, json)
         }
     }
+
+    /** upsert payload → UpsertInput（org.json，androidMain 专用）。 */
+    private fun parseUpsertInput(payloadJson: String?): CustomRules.UpsertInput? =
+        try {
+            val obj = org.json.JSONObject(payloadJson ?: return null)
+            val scope = if (obj.optString("scope") == "global") "global" else "app"
+            val appId = obj.optString("appId")
+            val groupKey = obj.optInt("groupKey", -1).takeIf { it >= 0 }
+            val json5 = obj.optString("json5")
+            if (json5.isBlank()) null
+            else CustomRules.UpsertInput(scope, appId, groupKey, json5)
+        } catch (e: Throwable) {
+            null
+        }
 
     /** 删除自定义规则（target：{scope:"app"|"global",appId,groupKey}）。 */
     @JavascriptInterface
@@ -1149,6 +1167,9 @@ private object UpdateDownload {
                         MirrorRoutePlanner.onFailed(scoreStore, url)
                         LogUtils.i("download_route_demoted: ${UpdateDownloader.label(url)}")
                     },
+                    // v2.1.4：并行分段（用户指令「下载不开vpn慢的要死或者几乎
+                    // 下载不了」——H5 路径与 Compose 路径同代升级）。
+                    parallel = true,
                 )
                 state = "done"
                 bytes = total.takeIf { it > 0 } ?: file.length()
