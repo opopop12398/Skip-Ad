@@ -46,6 +46,7 @@ import li.gkd.app.settings.SettingsRepository
 import li.gkd.app.settings.SubscriptionUpdateInterval
 import li.gkd.app.storage.appStorage
 import li.gkd.app.logging.LogUtils
+import li.gkd.app.subscription.CustomRules
 import li.gkd.app.util.tryStartActivity
 import li.gkd.db.Db
 
@@ -720,6 +721,114 @@ class WebUiBridge(activity: MainActivity) {
             netCb(cbName, json)
         }
     }
+
+    // ───────── v2.1.3 自定义规则（反馈 #2148「希望增加自定义规则入口」）─────────
+    // 载体 = 本地订阅 #−2（GKD 用户所有权规则面）；表单四字段 + 完全一致开关
+    // → 标准 GKD 规则组（前置文字 = preKeys 前置规则 action none；包名留空 =
+    // 全局组 matchAnyApp）。读走同步短查（同 subState 口径），写一律异步
+    // netCb（订阅文件落盘 + DB 事务绝不占桥线程——v7.15.0 桥线程纪律）。
+
+    /** 自定义规则列表（含单条启停状态与本地订阅启用态）。 */
+    @JavascriptInterface
+    fun customRulesJson(): String =
+        runBridge("{\"ok\":false,\"error\":\"订阅库未就绪，请稍后重试\"}") {
+            CustomRules.listJson()
+        }
+
+    /** 新增自定义规则（payload：{remark,appId,preText,buttonText,exactMatch}）。 */
+    @JavascriptInterface
+    fun customRuleAddAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val spec =
+            payloadJson?.let { CustomRules.parseSpec(it) }
+                ?: run {
+                    netCb(cbName, "{\"ok\":false,\"error\":\"表单内容解析失败\"}")
+                    return
+                }
+        appScope.launch {
+            val json =
+                try {
+                    when (val r = CustomRules.add(spec)) {
+                        is CustomRules.OpResult.Ok ->
+                            "{\"ok\":true,\"name\":${WebUiState.jsonStr(r.name)}}"
+
+                        is CustomRules.OpResult.Err ->
+                            "{\"ok\":false,\"error\":${WebUiState.jsonStr(r.reason)}}"
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "保存异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /** 删除自定义规则（target：{scope:"app"|"global",appId,groupKey}）。 */
+    @JavascriptInterface
+    fun customRuleRemoveAsync(targetJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val t =
+            parseRuleTarget(targetJson)
+                ?: run {
+                    netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
+                    return
+                }
+        appScope.launch {
+            val json =
+                try {
+                    when (val r = CustomRules.remove(t.first, t.second, t.third)) {
+                        is CustomRules.OpResult.Ok -> "{\"ok\":true}"
+                        is CustomRules.OpResult.Err ->
+                            "{\"ok\":false,\"error\":${WebUiState.jsonStr(r.reason)}}"
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "删除异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /** 单条启停（target：{scope,appId,groupKey,enable}——写组级配置覆盖）。 */
+    @JavascriptInterface
+    fun customRuleToggleAsync(targetJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val parsed =
+            parseRuleTargetWithEnable(targetJson)
+                ?: run {
+                    netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
+                    return
+                }
+        val (t, enable) = parsed
+        appScope.launch {
+            val json =
+                try {
+                    when (val r = CustomRules.setEnabled(t.first, t.second, t.third, enable)) {
+                        is CustomRules.OpResult.Ok -> "{\"ok\":true}"
+                        is CustomRules.OpResult.Err ->
+                            "{\"ok\":false,\"error\":${WebUiState.jsonStr(r.reason)}}"
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    private fun parseRuleTarget(targetJson: String?): Triple<String, String, Int>? =
+        parseRuleTargetWithEnable(targetJson)?.first
+
+    private fun parseRuleTargetWithEnable(targetJson: String?): Pair<Triple<String, String, Int>, Boolean>? =
+        try {
+            val obj = org.json.JSONObject(targetJson ?: return null)
+            val scope = obj.optString("scope")
+            val groupKey = obj.optInt("groupKey", Int.MIN_VALUE)
+            if ((scope == "app" || scope == "global") && groupKey != Int.MIN_VALUE) {
+                Triple(scope, obj.optString("appId", ""), groupKey) to obj.optBoolean("enable", true)
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
 
     // ───────── 应用内更新（三源清单 + SHA-256 校验 + 页内进度）─────────
 

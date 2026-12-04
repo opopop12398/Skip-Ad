@@ -89,9 +89,19 @@ plugins {
 // 共享 + @tag 相加速通道 + 回前台周期再检查）；②match_miss 同款跨窗口节流
 // （日志降噪 ~98%）；③荣耀三件套/飞鸟听书官方补充规则（本地订阅一次性合入）；
 // ④「跳过触发提示」首页开关（12h 反馈 #2092——此前无入口可关）。
-extra["gkdVersionName"] = "2.1.2" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.3（2026-12-04）：自定义规则版（反馈 #2148「希望增加自定义规则入口」，
+// 用户晒出自用 App 表单：备注/包名/前置文字/按钮文字/完全一致开关——实现
+// 对照 GKD 本地订阅源码）——①H5 首页新增「自定义规则」卡 + 新增规则底部
+// 抽屉表单，表单 → 标准 GKD 规则组合入本地订阅 #−2（引擎统一调度）；②前置
+// 文字 = preKeys 前置规则（action none 绝不点击）防误触；③组级保险丝
+// actionCd 2000ms / actionMaximum 6（切页复位）；④本地订阅恒启用修复
+// （v2.1.1 官方补充规则合入本地订阅但种子行 enable=false 从未被拉起——
+// 实际从未生效）；⑤首页底部「规则」说明栏（适合谁用 + 怎么使用 + 保险丝）；
+// ⑥反馈页亮牌将附带的版本/设备信息；⑦反馈页 TDZ 根治（反馈页作为 lastPage
+// 重进时首帧 chips 未渲染/提交按钮无绑定——反馈模块移至启动 IIFE 之前）。
+extra["gkdVersionName"] = "2.1.3" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89700
+extra["gkdVersionCode"] = 89800
 
 object Cfg {
     val compileSdk

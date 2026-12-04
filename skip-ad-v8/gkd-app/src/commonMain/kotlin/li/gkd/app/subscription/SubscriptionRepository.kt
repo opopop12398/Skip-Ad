@@ -97,11 +97,30 @@ object SubscriptionRepository {
                             previous = SubscriptionSnapshot(),
                         )
                     }
-                    if (items.any { it.id == SubscriptionIds.LOCAL }) return@withStateLock
+                    if (items.any { it.id == SubscriptionIds.LOCAL }) {
+                        // v2.1.3 修复：本地订阅恒启用。v2.1.1 起厂商官方补充规则
+                        // 合入本地订阅（VendorSplashRules）、v2.1.3 起用户自定义规则
+                        // 也以本地订阅为载体——但种子行默认 enable=false 且 H5 无任何
+                        // 订阅管理入口可手动启用，官方补充规则实际从未生效（镜像
+                        // 8.0.5 内嵌订阅同款「开箱即用」修复）。enable=false 只可能
+                        // 来自初始默认值，一律拉回 true。
+                        val existing = items.first { it.id == SubscriptionIds.LOCAL }
+                        if (!existing.enable) {
+                            Db.subsItemDao.updateEnable(SubscriptionIds.LOCAL, true)
+                            EngineEventLogWriter.log(
+                                kind = "subscription_local_enabled",
+                                message =
+                                    "🧩 本地订阅已自动启用（官方补充规则与自定义规则的载体——" +
+                                        "修复 v2.1.1 起默认关闭从未生效的缺陷）",
+                            )
+                        }
+                        return@withStateLock
+                    }
                     val item =
                         SubsItem(
                             id = SubscriptionIds.LOCAL,
                             order = items.minByOrNull { it.order }?.order ?: 0,
+                            enable = true,
                         )
                     if (files.readBytes(SubscriptionIds.LOCAL) != null) {
                         Db.subsItemDao.upsert(item)

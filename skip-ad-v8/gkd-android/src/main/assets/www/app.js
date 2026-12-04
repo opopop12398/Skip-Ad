@@ -27,8 +27,15 @@ const store = {
 };
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.2"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89700"; }
+/* v2.1.3 TDZ 根治：反馈页模块在文件尾（let 声明），而 init IIFE 在其前执行——
+ * tab 记忆恢复到反馈页时 initFeedbackPage 先于 let fbInited 求值 -> ReferenceError
+ * （v2.1.2 遗留：反馈页作为 lastPage 重进时首帧 chips 未渲染、提交按钮无绑定）。
+ * 反馈页状态旗标前置声明（var 全局提升，init 早期即可安全访问）。 */
+var fbInited = false;
+var fbSubmitting = false;
+var fbAppListDone = false;
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.3"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89800"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -57,19 +64,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.2",
-  versionCode: 89700,
-  date: "2026-12-03",
-  title: "版本更新弹窗与下载链根治",
+  version: "2.1.3",
+  versionCode: 89800,
+  date: "2026-12-04",
+  title: "自定义规则",
   features: [
-    "下载引擎迁出主线程：首页不再卡",
-    "连接看门狗：30 秒无响应自动停止",
-    "连接期可见：第几通道·已等秒数",
-    "取消下载：断点保留，一键退出",
-    "更新横幅只留「知道了」：不再推送",
+    "自定义规则：填个按钮文字就能让卫士代点",
+    "前置文字防误触：先看见这行字才会点按钮",
+    "完全一致匹配：「允许」绝不误点「不允许」",
+    "首页底部「规则」说明：适合谁用 + 怎么使用",
+    "反馈页亮牌：版本/设备信息所见即所发",
   ],
-  summary: "v2.1.2：版本更新弹窗与下载链根治版——下载引擎整体迁出主线程（下载/校验期间首页不再卡顿）；「正在连接下载源」从无限黑盒变为有通道位置/秒数/30 秒上限/可取消（断点保留）；版本横幅只留「知道了」，点击后同版本默认不再推送；看门狗重载/重进回到最后所在页，不再弹回首页",
-  notes: "本版为版本更新链结构根治：①下载引擎（64KB 块写盘 + SHA-256 校验 + 落盘）整体迁 IO 线程——旧版跑主线程是「更新导致首页卡顿」的真身；②连接阶段三件套：每源尝试前发可见事件（第 i/N 通道 · 域名 · 已等秒数）+ 连接看门狗（30 秒无任何进度自动取消，断点保留，明确报错）+ 取消按钮（任何卡顿一键退出，断点保留不从头来）；③版本横幅重设计：只留「知道了」按钮，点击后本版本默认不再推送（可随时到「版本」页手动更新）；④轮询防死：不再因单次桥异常杀掉进度轮询；⑤tab 记忆：看门狗自动恢复/退出重进后回到最后所在页（含下载进度接续）",
+  summary: "v2.1.3：自定义规则版（反馈 #2148「希望增加自定义规则入口」）——首页新增「自定义规则」：填按钮文字（如「允许」「我知道了」）保存即生效，可选应用包名限定范围、前置文字防误触；规则存入本地订阅由引擎统一调度（GKD 同源机制），带防失控保险丝（2 秒间隔/单页 6 次上限）；首页底部新增「规则」说明栏；反馈提交明示附带的版本与设备信息；修复 v2.1.1 起官方补充规则从未生效的本地订阅启用缺陷与反馈页重进首帧异常",
+  notes: "本版为反馈驱动功能版：①自定义规则入口（#2148 用户晒出自用 App 表单——备注/包名/前置文字/按钮文字/完全一致开关五要素逐一对齐）：表单在原生侧组装成标准 GKD 规则组合入本地订阅 #−2（前置文字 = preKeys 前置规则 action none 绝不点击；包名留空 = 全局组 matchAnyApp 所有应用生效；完全一致 = text 精确等值，关掉则包含匹配），与内置订阅规则同一引擎统一调度；②防失控保险丝：组级 actionCd 2000ms（两次点击至少间隔 2 秒）+ actionMaximum 6（单页面最多出手 6 次，切页自动复位）——规则写错也不会失控乱点；③本地订阅恒启用修复：v2.1.1 官方补充规则（荣耀三件套/飞鸟听书）合入本地订阅但订阅行默认关闭且 H5 无任何入口可开——实际从未生效，本版启动时自动拉起（既有配置不动，仅修复默认值缺陷）；④首页底部「规则」说明栏：适合谁用（订阅没覆盖的用户/想自动点特定按钮的用户/零代码门槛/进阶包名限定）+ 怎么使用（四步）+ 保险丝说明；⑤反馈页亮牌：进入反馈页即显示将自动附带的版本/设备/系统信息（原生侧本就固定附带，现在所见即所发）；⑥反馈页 TDZ 根治：反馈页作为最后所在页重进 App 时首帧类型标签不渲染、提交按钮无绑定（v2.1.2 遗留），反馈模块整体移至启动 IIFE 之前",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -207,7 +214,7 @@ $$(".tabbtn").forEach(b => b.addEventListener("click", () => {
    * 该残留在 WebView 滚动钳制时序下表现为底栏上移跳动（底栏现已改
    * fixed 双保险，此处再消掉内容跳变的另一半）。 */
   try { window.scrollTo(0, 0); } catch (e) {}
-  if (pg === "home") { refreshHome(); renderWhitelist(true); }
+  if (pg === "home") { refreshHome(); renderWhitelist(true); renderCustomRules(); }
   if (pg === "help") renderHelpDynamic();
   /* v8.2.1：反馈升底栏一级 Tab（用户指令：从「我的」拿出来单独放底栏，
    * 提交更直达）；进入即初始化表单 + 刷新环境上下文（最近跳过预填）。 */
@@ -387,6 +394,12 @@ $("#btn-pause").addEventListener("click", () => {
   renderHero(heroLast.running, heroLast.enabled, false); // 乐观：立即呈已暂停
   try { AndroidApp.setMasterOn(false); toast("已暂停 · 恢复时一键即回"); } catch (e) {}
   setTimeout(refreshHome, 150);
+});
+
+/* v2.1.3 自定义规则：新增入口（反馈 #2148） */
+$("#cr-add").addEventListener("click", () => {
+  if (!HAS_BRIDGE) { toast("仅 APK 内可创建自定义规则"); return; }
+  openCrDialog();
 });
 
 $("#btn-resume").addEventListener("click", () => {
@@ -910,6 +923,202 @@ function renderWhitelist(force) {
   loadWlIcons(box);
 }
 
+/* ══════════ v2.1.3 自定义规则（反馈 #2148「希望增加自定义规则入口」）══════════
+ * 载体 = 本地订阅 #−2（GKD 用户所有权规则面）：表单四字段 + 完全一致开关
+ * → 原生侧组装标准 GKD 规则组（前置文字 = preKeys 前置规则 action none；
+ * 包名留空 = 全局组）合入本地订阅，引擎与订阅规则统一调度。
+ * 写操作全走 netCall 异步桥（订阅文件落盘不占桥线程——v7.15.0 纪律）。 */
+let crData = null;          // 最近一次列表数据（事件委托取参数用）
+let crAppListDone = false;  // 应用选择 datalist 就绪标记
+
+function renderCustomRules() {
+  const box = $("#cr-list");
+  if (!box) return;
+  if (!HAS_BRIDGE) {
+    box.innerHTML = '<div class="empty">仅 APK 内可管理——规则数据存于手机本地</div>';
+    return;
+  }
+  let d = null;
+  try { d = JSON.parse(AndroidApp.customRulesJson()); } catch (e) {}
+  if (!d || !d.ok) {
+    crData = null;
+    box.innerHTML = '<div class="empty">' + esc((d && d.error) || "订阅库加载中，稍后自动刷新") + "</div>";
+    return;
+  }
+  crData = d;
+  if (!d.rules || !d.rules.length) {
+    box.innerHTML = '<div class="empty">还没有自定义规则——点「新增规则」，填个按钮文字就能用</div>';
+    return;
+  }
+  box.innerHTML = d.rules.map(r => {
+    const target = r.scope === "global"
+      ? "所有应用"
+      : (r.appLabel ? r.appLabel + " · " + r.appId : r.appId);
+    const meta = [
+      r.preText ? "前置「" + r.preText + "」" : null,
+      r.exactMatch ? "完全一致" : "包含匹配",
+    ].filter(Boolean).join(" · ");
+    return '<div class="cr-item' + (r.enabled ? "" : " off") + '" data-scope="' + esc(r.scope) + '" data-app="' + esc(r.appId) + '" data-key="' + r.groupKey + '">' +
+      '<div class="cr-main">' +
+        '<div class="cr-name">' + esc(r.remark || r.groupName) +
+          '<span class="cr-btn-text">点「' + esc(r.buttonText) + '」</span></div>' +
+        '<div class="cr-meta">' + esc(target) + (meta ? " · " + esc(meta) : "") +
+          (r.invalid ? ' · <span class="cr-warn">规则无效</span>' : "") + "</div>" +
+      "</div>" +
+      '<div class="cr-ops">' +
+        '<label class="switch"><input type="checkbox" data-cr-toggle ' + (r.enabled ? "checked" : "") + ' aria-label="启停该规则"><span class="slider"></span></label>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-cr-del>删除</button>' +
+      "</div>" +
+    "</div>";
+  }).join("");
+  if (!box.dataset.bound) {
+    box.dataset.bound = "1";
+    box.addEventListener("change", ev => {
+      const t = ev.target.closest("[data-cr-toggle]");
+      if (!t) return;
+      const item = t.closest(".cr-item");
+      if (!item) return;
+      const enable = t.checked;
+      netCall("customRuleToggleAsync", JSON.stringify({
+        scope: item.dataset.scope, appId: item.dataset.app,
+        groupKey: +item.dataset.key, enable: enable,
+      })).then(r => {
+        if (r && r.ok) {
+          toast(enable ? "规则已启用" : "规则已停用（保留配置，随时可再开）");
+          renderCustomRules();
+        } else { toast((r && r.error) || "操作失败"); renderCustomRules(); }
+      });
+    });
+    box.addEventListener("click", ev => {
+      const del = ev.target.closest("[data-cr-del]");
+      if (!del) return;
+      const item = del.closest(".cr-item");
+      if (!item) return;
+      const name = (item.querySelector(".cr-name") || {}).textContent || "该规则";
+      if (!window.confirm("删除自定义规则「" + name.replace(/点「.*」$/, "") + "」？删除后该按钮不再自动点击。")) return;
+      netCall("customRuleRemoveAsync", JSON.stringify({
+        scope: item.dataset.scope, appId: item.dataset.app, groupKey: +item.dataset.key,
+      })).then(r => {
+        if (r && r.ok) { toast("已删除"); renderCustomRules(); }
+        else toast((r && r.error) || "删除失败");
+      });
+    });
+  }
+}
+
+/* 应用选择 datalist（与反馈页同源——whitelistJson known 列表，首次进入填一次） */
+function crFillAppList() {
+  if (crAppListDone || !HAS_BRIDGE) return;
+  const dl = document.getElementById("cr-app-list");
+  if (!dl) return;
+  try {
+    const d = JSON.parse(AndroidApp.whitelistJson());
+    const known = (d && d.known) || [];
+    if (!known.length) return;
+    crAppListDone = true;
+    dl.innerHTML = known.slice(0, 800).map(x =>
+      '<option value="' + esc(x.pkg) + '" label="' + esc(x.label) + '">' + esc(x.label) + "</option>").join("");
+  } catch (e) {}
+}
+
+/* 新增规则弹窗（表单结构对照反馈 #2148 用户自用 App：备注/包名/前置文字/
+ * 按钮文字/完全一致开关——原生侧另有同规约校验，此处只做轻量预检） */
+function openCrDialog() {
+  closeCrDialog();
+  crFillAppList();
+  const wrap = document.createElement("div");
+  wrap.id = "cr-dialog";
+  wrap.style.cssText = "position:fixed;inset:0;z-index:130;background:rgba(4,12,8,.55);"
+    + "display:flex;align-items:flex-end;justify-content:center;padding:0;";
+  wrap.innerHTML =
+    '<div role="dialog" aria-modal="true" aria-label="新增自定义规则" class="cr-sheet">' +
+      '<div class="cr-sheet-title">新增自定义规则</div>' +
+      '<div class="cr-sheet-sub">填完保存立即生效——屏幕出现这个按钮，卫士 1 秒内替你点掉</div>' +
+      '<input class="fb-input" id="cr-f-remark" type="text" maxlength="20" placeholder="备注，随便写（可空）" autocomplete="off">' +
+      '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名，留空 = 所有应用（如 com.tencent.mm）" autocomplete="off">' +
+      '<datalist id="cr-app-list"></datalist>' +
+      '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（如 即将离开微信）" autocomplete="off">' +
+      '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="要点点的按钮文字（如 允许）" autocomplete="off">' +
+      '<label class="cr-check"><input type="checkbox" id="cr-f-exact" checked><span>按钮文字必须完全一致（推荐）</span></label>' +
+      '<div class="cr-check-note">要求完全一致，是为了不让「允许」把「不允许」也点掉。按钮若带着别的字（比如「允许（3s）」），再取消勾选改成包含匹配。</div>' +
+      '<div class="cr-err" id="cr-f-err" style="display:none"></div>' +
+      '<div class="cr-sheet-btns">' +
+        '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
+        '<button type="button" class="btn btn-primary" data-act="save" id="cr-f-save">保存</button>' +
+      "</div>" +
+    "</div>";
+  document.body.appendChild(wrap);
+  wrap.addEventListener("click", ev => {
+    const act = ev.target.getAttribute && ev.target.getAttribute("data-act");
+    if (act === "cancel" || ev.target === wrap) closeCrDialog();
+  });
+  $("#cr-f-save").addEventListener("click", () => { void submitCrRule(); });
+  $("#cr-f-btn").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); void submitCrRule(); } });
+  try { $("#cr-f-btn").focus(); } catch (e) {}
+}
+
+function closeCrDialog() {
+  const d = $("#cr-dialog");
+  if (d) d.remove();
+}
+
+let crSubmitting = false;
+async function submitCrRule() {
+  if (crSubmitting) return;
+  const payload = {
+    remark: ($("#cr-f-remark") || {}).value || "",
+    appId: (($("#cr-f-app") || {}).value || "").trim(),
+    preText: ($("#cr-f-pre") || {}).value || "",
+    buttonText: (($("#cr-f-btn") || {}).value || "").trim(),
+    exactMatch: !!($("#cr-f-exact") || {}).checked,
+  };
+  const err = $("#cr-f-err");
+  if (err) err.style.display = "none";
+  if (!payload.buttonText) {
+    if (err) { err.textContent = "按钮文字不能为空——屏幕上要点掉的按钮写的是什么？"; err.style.display = ""; }
+    return;
+  }
+  if (payload.buttonText.length > 30) {
+    if (err) { err.textContent = "按钮文字最多 30 字"; err.style.display = ""; }
+    return;
+  }
+  crSubmitting = true;
+  const btn = $("#cr-f-save");
+  if (btn) { btn.disabled = true; btn.textContent = "保存中…"; }
+  try {
+    const r = await netCall("customRuleAddAsync", JSON.stringify(payload));
+    if (r && r.ok) {
+      closeCrDialog();
+      toast("已保存并生效：屏幕出现「" + payload.buttonText + "」即自动点击");
+      renderCustomRules();
+    } else {
+      if (err) { err.textContent = (r && r.error) || "保存失败，请重试"; err.style.display = ""; }
+    }
+  } catch (e) {
+    if (err) { err.textContent = "网络异常，请重试"; err.style.display = ""; }
+  }
+  if (btn) { btn.disabled = false; btn.textContent = "保存"; }
+  crSubmitting = false;
+}
+
+/* ══════════ v2.1.3 反馈附带信息亮牌（用户指令「反馈日志模块提交的内容带版本信息和设备信息」）══════════
+ * 提交正文由原生侧固定附带（UserFeedback：版本/设备/系统/上传设备号/订阅来源）——
+ * 此处进反馈页时把「将附带什么」亮给用户，所见即所发。 */
+function renderFbEnv() {
+  const box = $("#fb-env");
+  if (!box) return;
+  if (!HAS_BRIDGE) { box.style.display = "none"; return; }
+  try {
+    const d = JSON.parse(AndroidApp.deviceInfo());
+    const ver = "v" + appVer() + " (" + appCode() + ")";
+    const dev = ((d.brand || "") + " " + (d.model || "")).trim();
+    box.innerHTML =
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h.01M15 9h.01M9 12c0 2 1.3 3 3 3s3-1 3-3"/></svg>' +
+      "<span>本条反馈将自动附带：版本 <b>" + esc(ver) + "</b> · 设备 <b>" + esc(dev || "未知") + "</b> · <b>" + esc(d.os || "Android") + "</b>（SDK " + esc(String(d.sdk || "?")) + "）——帮我们精确定位你的环境</span>";
+    box.style.display = "";
+  } catch (e) { box.style.display = "none"; }
+}
+
 
 /* ══════════ v7.15.0 异步桥调用（卫士卡死根治的 JS 侧）═════════
  * Java 桥长 IO 一律后台线程执行 + window.__netCb(name, json) 回调
@@ -1194,9 +1403,9 @@ function tagCandidatesOf(v) {
    * 注意不能写 M >= 2——8.x 同样 ≥2 会漏补）。 */
   const onNewSeries = M === 2 && m >= 1;
   if (!onNewSeries) {
-    /* v2.1.2：阶梯补 v2.1.2 档（与 Kotlin RESTART_LADDER 同步）——旧系列
+    /* v2.1.3：阶梯补 v2.1.3 档（与 Kotlin RESTART_LADDER 同步）——旧系列
      * 客户端直接落到新系列最新版，收敛跳版次数（#2122）。 */
-    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
+    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
   }
   return cands;
 }
@@ -2298,6 +2507,189 @@ function dismissUpdateBanner(keepQuiet) {
  * 铁律（CLAUDE.md §十二）：任何「通知类」信息绝不通过建 Issue 发达——
  * Issue 只承载日志与反馈两类记录；通知走 App 内 UI/通知栏。 */
 
+/* ══════════════════════════════════════════════════════════════════
+ * v8.1.1 意见反馈页（底栏第 5 页 + 开屏卫士提示旁小按钮共用）
+ * 两处入口共用同一后端仓库（AndroidApp.submitFeedbackAsync →
+ * UserFeedback → FeedbackUploader），草稿存 localStorage：
+ * 提交失败草稿保留，下次进入自动恢复；诊断日志仅勾选才附带。
+ * ══════════════════════════════════════════════════════════════════ */
+const FB_TYPES = ["功能建议", "广告没跳过", "跳过太慢", "误触误跳", "更新下载问题", "界面问题", "其他"];
+/* v8.3.0：类型即提示——选中类型后就地给最对口引导（12h 反馈买证：误触类
+ * #1542 用户在旧版只能等回复；咨询类 #1786 把「网页广告能拦吗」当反馈提）。
+ * 提交前就能自助止损/自查，不等回复。 */
+const FB_TYPE_HINTS = {
+  "广告没跳过": "先确认该应用不在首页「应用白名单」里（白名单内卫士完全让路）；确认后提交，日志自动附带，我们转给规则源跟进",
+  "跳过太慢": "写清大约几秒才跳（正常 1 秒内）；也可先到「版本」页检查更新（提速优化常随版本发布）",
+  "误触误跳": "临时止损：把该应用加入首页「应用白名单」立即不再误点（规则修复后可移除）；仍请提交反馈帮我们定位规则",
+  "更新下载问题": "写清失败提示原文（如「连接被重置」）；可到「版本」页重试——下载通道固定 ghfast 优先，失败自动换道",
+  "界面问题": "写清哪个页面、点了什么、预期看到什么；截图描述比包名更有用",
+  "功能建议": "建议越具体越好（在哪个页面、希望怎么用）；常见问题速答也在本页下方",
+  "其他": "若是使用疑问，可先看本页下方「常见问题速答」；未解决再提交，我们会回复在 Issue 里",
+};
+const FB_DRAFT_KEY = "feedback_draft_v1";
+/* fbInited/fbSubmitting/fbAppListDone 已前置至文件头（v2.1.3 TDZ 根治） */
+
+function fbDraft() {
+  try { return JSON.parse(store.get(FB_DRAFT_KEY, "{}") || "{}"); } catch (e) { return {}; }
+}
+
+function fbSaveDraft() {
+  /* v8.2.10：logs 字段退役（诊断日志固定附带，用户指令）——草稿不再含该字段。 */
+  const d = {
+    type: ($("#fb-type-chips .fb-chip.active") || {}).textContent || FB_TYPES[0],
+    title: $("#fb-title").value.trim(),
+    desc: $("#fb-desc").value,
+    app: $("#fb-app").value.trim(),
+  };
+  if (d.title || d.desc) store.set(FB_DRAFT_KEY, JSON.stringify(d));
+  else store.set(FB_DRAFT_KEY, "");
+}
+
+function fbRestoreDraft() {
+  /* v8.2.1：标题已可留空——只要有任一内容（描述/应用/类型非默认）
+     就恢复草稿，不再要求草稿必须有标题。 */
+  const d = fbDraft();
+  if (!d) return;
+  if (d.title) $("#fb-title").value = d.title;
+  $("#fb-desc").value = d.desc || "";
+  if (d.app) $("#fb-app").value = d.app;
+  if (d.type) fbPickType(d.type);
+}
+
+function fbPickType(t) {
+  $$("#fb-type-chips .fb-chip").forEach(c => c.classList.toggle("active", c.textContent === t));
+  /* v8.3.0：类型即提示——选中即亮对应引导（无则隐藏） */
+  const hint = $("#fb-type-hint");
+  if (hint) {
+    const msg = FB_TYPE_HINTS[t];
+    if (msg) { hint.textContent = msg; hint.style.display = ""; }
+    else hint.style.display = "none";
+  }
+}
+
+/* v8.3.0：应用选择器 datalist 填充——复用白名单已知应用全集（含系统
+ * 应用，v8.3.0 起可见应用全量）。原生 <datalist> 自动补全：输入即搜、
+ * 点选即填包名。12h 反馈 #1444 实锤「梦游社」误附百度网盘（自动预填了
+ * 最近跳过应用）——现在用户可直接从已装列表选中目标应用纠正。 */
+function fbFillAppList() {
+  if (fbAppListDone || !HAS_BRIDGE) return;
+  const dl = document.getElementById("fb-app-list");
+  if (!dl) return;
+  try {
+    const d = JSON.parse(AndroidApp.whitelistJson());
+    const known = (d && d.known) || [];
+    if (!known.length) return; // 未就绪：下次进入反馈页再试（不置 done）
+    fbAppListDone = true;
+    /* option value = 包名（提交值），label = 应用名 + 包名（搜索命中范围更广） */
+    dl.innerHTML = known.slice(0, 800).map(x =>
+      '<option value="' + esc(x.pkg) + '" label="' + esc(x.label) + '">' + esc(x.label) + "</option>").join("");
+  } catch (e) { /* 桥未就绪/解析失败——下次进入再试 */ }
+}
+
+function initFeedbackPage() {
+  if (!fbInited) {
+    fbInited = true;
+    /* 类型 chips（静态渲染，与后端 TYPES 一致） */
+    const chips = $("#fb-type-chips");
+    chips.innerHTML = FB_TYPES.map((t, i) =>
+      '<button type="button" class="fb-chip' + (i === 0 ? " active" : "") + '">' + t + '</button>').join("");
+    chips.addEventListener("click", (ev) => {
+      const c = ev.target.closest(".fb-chip");
+      if (!c) return;
+      fbPickType(c.textContent);
+      fbSaveDraft();
+    });
+    /* 输入即存草稿 */
+    ["#fb-title", "#fb-desc", "#fb-app"].forEach(sel => {
+      $(sel).addEventListener("input", fbSaveDraft);
+    });
+    fbRestoreDraft();
+    /* v8.3.0：默认/草稿恢复类型的提示即时在场（不等用户再点一次） */
+    fbPickType(($("#fb-type-chips .fb-chip.active") || {}).textContent || FB_TYPES[0]);
+    $("#fb-submit").addEventListener("click", () => { void submitFeedback(); });
+  }
+  /* 每次进入：刷新环境上下文（最近跳过结果）+ 应用选择器选项（v8.3.0）
+   * v2.1.3：将附带的版本/设备信息亮牌刷新（所见即所发） */
+  fbFillAppList();
+  renderFbEnv();
+  void refreshFbContext();
+}
+
+async function refreshFbContext() {
+  const box = $("#fb-context");
+  if (!HAS_BRIDGE) { box.style.display = "none"; return; }
+  try {
+    const r = await netCall("feedbackContextAsync");
+    if (r && r.ok && r.lastSkip) {
+      box.textContent = "最近跳过：" + r.lastSkip;
+      box.style.display = "";
+    } else {
+      box.style.display = "none";
+    }
+    /* v8.2.1：相关应用自动预填（最近跳过应用包名）——仅当用户
+       没手填、草稿里也没有时才填，绝不覆盖已输入内容；
+       「广告没跳过/跳过太慢」类反馈从此零手打包名。 */
+    if (r && r.ok && r.lastSkipApp && !$("#fb-app").value.trim()) {
+      $("#fb-app").value = r.lastSkipApp;
+    }
+  } catch (e) { box.style.display = "none"; }
+}
+
+async function submitFeedback() {
+  if (fbSubmitting) return;
+  const type = ($("#fb-type-chips .fb-chip.active") || {}).textContent || "其他";
+  /* v8.2.1：标题可留空（原生侧自动生成「类型·应用」标题）——
+     选个类型就能提交：应用自动预填、描述可选，最短两步。
+     v8.2.10（用户指令）：诊断日志固定附带（includeLogs 恒 true，复选框
+     退役）——原生侧默认值同步改 true，双保险不漏附。 */
+  const title = $("#fb-title").value.trim();
+  const desc = $("#fb-desc").value.trim();
+  const app = $("#fb-app").value.trim();
+  const result = $("#fb-result");
+  result.style.display = "";
+  if (!HAS_BRIDGE) {
+    result.className = "fb-result err";
+    result.textContent = "仅 APK 内可提交——可到 GitHub Issues 页留言";
+    return;
+  }
+  fbSubmitting = true;
+  const btn = $("#fb-submit");
+  btn.disabled = true;
+  btn.textContent = "提交中…";
+  fbSaveDraft();
+  try {
+    const payload = JSON.stringify({ type: type, title: title, description: desc, appPackage: app || null, includeLogs: true });
+    const r = await netCall("submitFeedbackAsync", payload);
+    if (r && r.ok) {
+      result.className = "fb-result ok";
+      /* v8.2.10：成功文案升级——①明示日志已自动附带；②误触类反馈给即时
+       * 止损引导（白名单立即不误点，规则修复后可移除）。 */
+      let okMsg = "提交成功（Issue #" + r.number + "）——诊断日志已自动附带，感谢反馈，我们会跟进";
+      if (type === "误触误跳" && app) {
+        okMsg += "；临时止损：把「" + shortPkgName(app) + "」加入首页「应用白名单」即不再误点（规则修复后可移除）";
+      }
+      result.textContent = okMsg;
+      store.set(FB_DRAFT_KEY, "");
+      $("#fb-title").value = ""; $("#fb-desc").value = ""; $("#fb-app").value = "";
+      showUploadDoneModal(r.number);
+    } else {
+      result.className = "fb-result err";
+      result.textContent = "提交失败：" + ((r && r.error) || "网络异常") + "。草稿已保留，稍后再试即可"
+        + (r && r.fallbackUrl ? "；也可到 GitHub 页手动提交" : "");
+    }
+  } catch (e) {
+    result.className = "fb-result err";
+    result.textContent = "提交失败：网络异常。草稿已保留，稍后再试即可";
+  }
+  btn.disabled = false;
+  btn.textContent = "提交反馈";
+  fbSubmitting = false;
+}
+
+/* v8.1.2：开屏提示「反馈」直达深链已随开屏反馈入口一并移除——
+ * 反馈页唯一入口收敛为应用内「我的 → 意见反馈」。 */
+
+
 /* ══════════ 启动 ══════════ */
 (async function init() {
   // v8.2.0 启动顺序硬化：快桥渲染首屏 → 立即亮哨兵（看门狗解除）；
@@ -2310,6 +2702,7 @@ function dismissUpdateBanner(keepQuiet) {
   setTimeout(() => {
     renderWhitelist(true);
     renderKeepAlive();
+    renderCustomRules(); // v2.1.3 自定义规则（首页底部卡，首帧后加载）
   }, 250);
   // v4.4.0 零触摸自愈：打开 App 即发现服务掉线（设置仍登记）→ 自动深度拉活，
   // 用户连「一键恢复」都不用点（点按钮跳系统设置看 10 秒警告的历史遗留痛点
@@ -2429,185 +2822,3 @@ function dismissUpdateBanner(keepQuiet) {
   // 与此哨兵双保险——JS 卡死时 App 自动 reload 页面（无需退出重进）。
   window.__appBootOk = true;
 })();
-
-/* ══════════════════════════════════════════════════════════════════
- * v8.1.1 意见反馈页（底栏第 5 页 + 开屏卫士提示旁小按钮共用）
- * 两处入口共用同一后端仓库（AndroidApp.submitFeedbackAsync →
- * UserFeedback → FeedbackUploader），草稿存 localStorage：
- * 提交失败草稿保留，下次进入自动恢复；诊断日志仅勾选才附带。
- * ══════════════════════════════════════════════════════════════════ */
-const FB_TYPES = ["功能建议", "广告没跳过", "跳过太慢", "误触误跳", "更新下载问题", "界面问题", "其他"];
-/* v8.3.0：类型即提示——选中类型后就地给最对口引导（12h 反馈买证：误触类
- * #1542 用户在旧版只能等回复；咨询类 #1786 把「网页广告能拦吗」当反馈提）。
- * 提交前就能自助止损/自查，不等回复。 */
-const FB_TYPE_HINTS = {
-  "广告没跳过": "先确认该应用不在首页「应用白名单」里（白名单内卫士完全让路）；确认后提交，日志自动附带，我们转给规则源跟进",
-  "跳过太慢": "写清大约几秒才跳（正常 1 秒内）；也可先到「版本」页检查更新（提速优化常随版本发布）",
-  "误触误跳": "临时止损：把该应用加入首页「应用白名单」立即不再误点（规则修复后可移除）；仍请提交反馈帮我们定位规则",
-  "更新下载问题": "写清失败提示原文（如「连接被重置」）；可到「版本」页重试——下载通道固定 ghfast 优先，失败自动换道",
-  "界面问题": "写清哪个页面、点了什么、预期看到什么；截图描述比包名更有用",
-  "功能建议": "建议越具体越好（在哪个页面、希望怎么用）；常见问题速答也在本页下方",
-  "其他": "若是使用疑问，可先看本页下方「常见问题速答」；未解决再提交，我们会回复在 Issue 里",
-};
-const FB_DRAFT_KEY = "feedback_draft_v1";
-let fbInited = false;
-let fbSubmitting = false;
-let fbAppListDone = false;
-
-function fbDraft() {
-  try { return JSON.parse(store.get(FB_DRAFT_KEY, "{}") || "{}"); } catch (e) { return {}; }
-}
-
-function fbSaveDraft() {
-  /* v8.2.10：logs 字段退役（诊断日志固定附带，用户指令）——草稿不再含该字段。 */
-  const d = {
-    type: ($("#fb-type-chips .fb-chip.active") || {}).textContent || FB_TYPES[0],
-    title: $("#fb-title").value.trim(),
-    desc: $("#fb-desc").value,
-    app: $("#fb-app").value.trim(),
-  };
-  if (d.title || d.desc) store.set(FB_DRAFT_KEY, JSON.stringify(d));
-  else store.set(FB_DRAFT_KEY, "");
-}
-
-function fbRestoreDraft() {
-  /* v8.2.1：标题已可留空——只要有任一内容（描述/应用/类型非默认）
-     就恢复草稿，不再要求草稿必须有标题。 */
-  const d = fbDraft();
-  if (!d) return;
-  if (d.title) $("#fb-title").value = d.title;
-  $("#fb-desc").value = d.desc || "";
-  if (d.app) $("#fb-app").value = d.app;
-  if (d.type) fbPickType(d.type);
-}
-
-function fbPickType(t) {
-  $$("#fb-type-chips .fb-chip").forEach(c => c.classList.toggle("active", c.textContent === t));
-  /* v8.3.0：类型即提示——选中即亮对应引导（无则隐藏） */
-  const hint = $("#fb-type-hint");
-  if (hint) {
-    const msg = FB_TYPE_HINTS[t];
-    if (msg) { hint.textContent = msg; hint.style.display = ""; }
-    else hint.style.display = "none";
-  }
-}
-
-/* v8.3.0：应用选择器 datalist 填充——复用白名单已知应用全集（含系统
- * 应用，v8.3.0 起可见应用全量）。原生 <datalist> 自动补全：输入即搜、
- * 点选即填包名。12h 反馈 #1444 实锤「梦游社」误附百度网盘（自动预填了
- * 最近跳过应用）——现在用户可直接从已装列表选中目标应用纠正。 */
-function fbFillAppList() {
-  if (fbAppListDone || !HAS_BRIDGE) return;
-  const dl = document.getElementById("fb-app-list");
-  if (!dl) return;
-  try {
-    const d = JSON.parse(AndroidApp.whitelistJson());
-    const known = (d && d.known) || [];
-    if (!known.length) return; // 未就绪：下次进入反馈页再试（不置 done）
-    fbAppListDone = true;
-    /* option value = 包名（提交值），label = 应用名 + 包名（搜索命中范围更广） */
-    dl.innerHTML = known.slice(0, 800).map(x =>
-      '<option value="' + esc(x.pkg) + '" label="' + esc(x.label) + '">' + esc(x.label) + "</option>").join("");
-  } catch (e) { /* 桥未就绪/解析失败——下次进入再试 */ }
-}
-
-function initFeedbackPage() {
-  if (!fbInited) {
-    fbInited = true;
-    /* 类型 chips（静态渲染，与后端 TYPES 一致） */
-    const chips = $("#fb-type-chips");
-    chips.innerHTML = FB_TYPES.map((t, i) =>
-      '<button type="button" class="fb-chip' + (i === 0 ? " active" : "") + '">' + t + '</button>').join("");
-    chips.addEventListener("click", (ev) => {
-      const c = ev.target.closest(".fb-chip");
-      if (!c) return;
-      fbPickType(c.textContent);
-      fbSaveDraft();
-    });
-    /* 输入即存草稿 */
-    ["#fb-title", "#fb-desc", "#fb-app"].forEach(sel => {
-      $(sel).addEventListener("input", fbSaveDraft);
-    });
-    fbRestoreDraft();
-    /* v8.3.0：默认/草稿恢复类型的提示即时在场（不等用户再点一次） */
-    fbPickType(($("#fb-type-chips .fb-chip.active") || {}).textContent || FB_TYPES[0]);
-    $("#fb-submit").addEventListener("click", () => { void submitFeedback(); });
-  }
-  /* 每次进入：刷新环境上下文（最近跳过结果）+ 应用选择器选项（v8.3.0） */
-  fbFillAppList();
-  void refreshFbContext();
-}
-
-async function refreshFbContext() {
-  const box = $("#fb-context");
-  if (!HAS_BRIDGE) { box.style.display = "none"; return; }
-  try {
-    const r = await netCall("feedbackContextAsync");
-    if (r && r.ok && r.lastSkip) {
-      box.textContent = "最近跳过：" + r.lastSkip;
-      box.style.display = "";
-    } else {
-      box.style.display = "none";
-    }
-    /* v8.2.1：相关应用自动预填（最近跳过应用包名）——仅当用户
-       没手填、草稿里也没有时才填，绝不覆盖已输入内容；
-       「广告没跳过/跳过太慢」类反馈从此零手打包名。 */
-    if (r && r.ok && r.lastSkipApp && !$("#fb-app").value.trim()) {
-      $("#fb-app").value = r.lastSkipApp;
-    }
-  } catch (e) { box.style.display = "none"; }
-}
-
-async function submitFeedback() {
-  if (fbSubmitting) return;
-  const type = ($("#fb-type-chips .fb-chip.active") || {}).textContent || "其他";
-  /* v8.2.1：标题可留空（原生侧自动生成「类型·应用」标题）——
-     选个类型就能提交：应用自动预填、描述可选，最短两步。
-     v8.2.10（用户指令）：诊断日志固定附带（includeLogs 恒 true，复选框
-     退役）——原生侧默认值同步改 true，双保险不漏附。 */
-  const title = $("#fb-title").value.trim();
-  const desc = $("#fb-desc").value.trim();
-  const app = $("#fb-app").value.trim();
-  const result = $("#fb-result");
-  result.style.display = "";
-  if (!HAS_BRIDGE) {
-    result.className = "fb-result err";
-    result.textContent = "仅 APK 内可提交——可到 GitHub Issues 页留言";
-    return;
-  }
-  fbSubmitting = true;
-  const btn = $("#fb-submit");
-  btn.disabled = true;
-  btn.textContent = "提交中…";
-  fbSaveDraft();
-  try {
-    const payload = JSON.stringify({ type: type, title: title, description: desc, appPackage: app || null, includeLogs: true });
-    const r = await netCall("submitFeedbackAsync", payload);
-    if (r && r.ok) {
-      result.className = "fb-result ok";
-      /* v8.2.10：成功文案升级——①明示日志已自动附带；②误触类反馈给即时
-       * 止损引导（白名单立即不误点，规则修复后可移除）。 */
-      let okMsg = "提交成功（Issue #" + r.number + "）——诊断日志已自动附带，感谢反馈，我们会跟进";
-      if (type === "误触误跳" && app) {
-        okMsg += "；临时止损：把「" + shortPkgName(app) + "」加入首页「应用白名单」即不再误点（规则修复后可移除）";
-      }
-      result.textContent = okMsg;
-      store.set(FB_DRAFT_KEY, "");
-      $("#fb-title").value = ""; $("#fb-desc").value = ""; $("#fb-app").value = "";
-      showUploadDoneModal(r.number);
-    } else {
-      result.className = "fb-result err";
-      result.textContent = "提交失败：" + ((r && r.error) || "网络异常") + "。草稿已保留，稍后再试即可"
-        + (r && r.fallbackUrl ? "；也可到 GitHub 页手动提交" : "");
-    }
-  } catch (e) {
-    result.className = "fb-result err";
-    result.textContent = "提交失败：网络异常。草稿已保留，稍后再试即可";
-  }
-  btn.disabled = false;
-  btn.textContent = "提交反馈";
-  fbSubmitting = false;
-}
-
-/* v8.1.2：开屏提示「反馈」直达深链已随开屏反馈入口一并移除——
- * 反馈页唯一入口收敛为应用内「我的 → 意见反馈」。 */

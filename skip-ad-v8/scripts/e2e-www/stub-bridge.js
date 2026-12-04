@@ -114,7 +114,7 @@
     whitelistAdd: () => ({ ok: true }),
     whitelistRemove: () => ({ ok: true }),
     energyStats: () => '{"events":0,"scans":0}',
-    deviceInfo: () => '{"model":"E2E-Device","android":"16"}',
+    deviceInfo: () => JSON.stringify({ brand: "E2E", model: "E2E-Device", os: "Android 16", sdk: 36, version: "v2.1.2", versionCode: 89700 }),
     appIconDataUrls: () => "{}",
     keepAliveItems: () => "[]",
     engineLogDetailJson: () => "null",
@@ -151,6 +151,66 @@
     },
     netPostIssueAsync: (payload, cbName) => {
       setTimeout(() => window.__netCb(cbName, { ok: true, number: 9998 }), 0);
+    },
+
+    // —— v2.1.3 自定义规则（localStorage 持久化——复刻本地订阅跨 reload 语义）——
+    // E2E 断言面：__e2e.customRuleCalls（add/remove/toggle 计数）+ customRulesJson 快照
+    customRulesJson: () => {
+      let rules = [];
+      try { rules = JSON.parse(localStorage.getItem("stubkv_customRules") || "[]"); } catch (e) {}
+      return JSON.stringify({ ok: true, localEnabled: true, rules: rules });
+    },
+    customRuleAddAsync: (payload, cbName) => {
+      window.__e2e.customRuleCalls = (window.__e2e.customRuleCalls || 0) + 1;
+      let spec = null;
+      try { spec = JSON.parse(payload); } catch (e) {}
+      if (!spec || !spec.buttonText || !String(spec.buttonText).trim()) {
+        setTimeout(() => window.__netCb(cbName, { ok: false, error: "按钮文字不能为空" }), 0);
+        return;
+      }
+      let rules = [];
+      try { rules = JSON.parse(localStorage.getItem("stubkv_customRules") || "[]"); } catch (e) {}
+      const key = rules.reduce((m, r) => Math.max(m, r.groupKey), 0) + 1;
+      rules.push({
+        scope: spec.appId ? "app" : "global",
+        appId: spec.appId || "",
+        appLabel: spec.appId ? "应用" + spec.appId : "",
+        groupKey: key,
+        groupName: "自定义·" + (spec.remark || spec.buttonText),
+        remark: spec.remark || "",
+        preText: spec.preText || "",
+        buttonText: spec.buttonText,
+        exactMatch: spec.exactMatch !== false,
+        enabled: true,
+        invalid: false,
+      });
+      localStorage.setItem("stubkv_customRules", JSON.stringify(rules));
+      window.__e2e.lastCustomRule = spec;
+      setTimeout(() => window.__netCb(cbName, { ok: true, name: "自定义·" + (spec.remark || spec.buttonText) }), 0);
+    },
+    customRuleRemoveAsync: (target, cbName) => {
+      window.__e2e.customRuleCalls = (window.__e2e.customRuleCalls || 0) + 1;
+      let t = null;
+      try { t = JSON.parse(target); } catch (e) {}
+      let rules = [];
+      try { rules = JSON.parse(localStorage.getItem("stubkv_customRules") || "[]"); } catch (e) {}
+      const next = rules.filter((r) => !(r.scope === t.scope && r.appId === (t.appId || "") && r.groupKey === t.groupKey));
+      localStorage.setItem("stubkv_customRules", JSON.stringify(next));
+      setTimeout(() => window.__netCb(cbName, { ok: true, removed: rules.length - next.length }), 0);
+    },
+    customRuleToggleAsync: (target, cbName) => {
+      window.__e2e.customRuleCalls = (window.__e2e.customRuleCalls || 0) + 1;
+      let t = null;
+      try { t = JSON.parse(target); } catch (e) {}
+      let rules = [];
+      try { rules = JSON.parse(localStorage.getItem("stubkv_customRules") || "[]"); } catch (e) {}
+      rules.forEach((r) => {
+        if (r.scope === t.scope && r.appId === (t.appId || "") && r.groupKey === t.groupKey) {
+          r.enabled = !!t.enable;
+        }
+      });
+      localStorage.setItem("stubkv_customRules", JSON.stringify(rules));
+      setTimeout(() => window.__netCb(cbName, { ok: true }), 0);
     },
   };
 })();

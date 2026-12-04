@@ -770,3 +770,70 @@ body {
   .ub-icon { animation: none; }
   .upd-banner { transition: none; }
 }
+
+/* ───────── v2.1.3 自定义规则（反馈 #2148——本地订阅 #−2 载体）───────── */
+.cr-list { margin-top: 10px; }
+.cr-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px;
+  background: #fff; margin-bottom: 8px;
+}
+.cr-item.off { opacity: .55; }
+.cr-item.off .cr-name { text-decoration: line-through; text-decoration-thickness: 1px; }
+.cr-main { flex: 1; min-width: 0; }
+.cr-name {
+  font-size: 14px; font-weight: 700; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cr-btn-text { font-weight: 600; color: var(--brand-deep); margin-left: 6px; }
+.cr-meta {
+  margin-top: 3px; font-size: 11.5px; line-height: 1.5; color: var(--sub);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cr-warn { color: var(--warn); font-weight: 700; }
+.cr-ops { display: flex; align-items: center; gap: 8px; flex: none; }
+
+/* 新增规则底部抽屉（移动端单手可达；入场只走 translateY 合成器动画——
+ * v2.1.2 弹层动画规约：布局属性禁入过渡）。 */
+#cr-dialog .cr-sheet {
+  width: 100%; max-width: 480px; background: var(--card);
+  border-radius: 22px 22px 0 0; padding: 18px 18px calc(16px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -12px 40px rgba(12, 32, 21, .18);
+  animation: crSheetIn .22s ease;
+  max-height: 86vh; overflow-y: auto;
+}
+@keyframes crSheetIn { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { #cr-dialog .cr-sheet { animation: none; } }
+.cr-sheet-title { font-size: 17px; font-weight: 800; color: var(--ink); }
+.cr-sheet-sub { font-size: 12px; color: var(--sub); margin: 4px 0 2px; line-height: 1.55; }
+.cr-check {
+  display: flex; align-items: center; gap: 8px; margin-top: 12px;
+  font-size: 13.5px; font-weight: 600; color: var(--ink); cursor: pointer;
+}
+.cr-check input { width: 18px; height: 18px; accent-color: var(--brand); flex: none; }
+.cr-check-note { margin-top: 6px; font-size: 11.5px; line-height: 1.65; color: var(--sub); background: #F3F9F4; border-radius: 10px; padding: 8px 10px; }
+.cr-err { margin-top: 10px; font-size: 12.5px; line-height: 1.55; color: #B3261E; background: #FDF3F2; border: 1px solid #F3D1CE; border-radius: 10px; padding: 8px 11px; }
+.cr-sheet-btns { display: flex; gap: 10px; margin-top: 14px; }
+.cr-sheet-btns .btn { flex: 1; }
+
+/* v2.1.3 反馈附带信息亮牌（版本/设备——所见即所发） */
+.fb-env {
+  display: flex; align-items: flex-start; gap: 7px; margin-top: 8px;
+  font-size: 12.5px; line-height: 1.6; color: #3D6B4F;
+  background: #F0FAF3; border: 1px solid #BFE3CC; border-radius: 10px; padding: 9px 11px;
+}
+.fb-env svg { flex: 0 0 14px; margin-top: 2px; color: var(--brand-deep); }
+.fb-env b { color: var(--brand-deep); }
+
+/* ───────── v2.1.3 规则说明（首页底部一栏：内容解释适合谁用+怎么用）───────── */
+.rules-guide { border: 1px solid var(--line); }
+.rg-block { margin-top: 10px; }
+.rg-title {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 13px; font-weight: 800; color: var(--brand-deep);
+}
+.rg-title::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
+.rg-safety {
+  margin-top: 12px; font-size: 11.5px; line-height: 1.65; color: var(--sub);
+  background: var(--warn-bg); border-radius: 10px; padding: 8px 11px;
+}
