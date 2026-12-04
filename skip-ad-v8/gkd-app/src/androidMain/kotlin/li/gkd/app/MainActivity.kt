@@ -3,8 +3,10 @@ package li.gkd.app
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.webkit.MimeTypeMap
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -16,6 +18,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -172,10 +175,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             // v8.0.8：首帧底色兑底（与 windowBackground / WebView 底色三色一致 #F2F7F3）——
             // WebView 首个合成帧异步就绪前，Compose 首帧即绘制品牌底色，窗口不再真空闪黑
+            // v2.1.6：imePadding——edge-to-edge（DecorFitsSystemWindows=false）下
+            // adjustResize 不再自动缩视图，键盘弹出时 WebView 必须由 Compose 让位。
+            // 用户实锤 v2.1.5「手动填写也不能用」的病灶：底部抽屉被键盘整块盖住。
             Box(
                 modifier =
                     androidx.compose.ui.Modifier
                         .fillMaxSize()
+                        .imePadding()
                         .background(androidx.compose.ui.graphics.Color(0xFFF2F7F3)),
             ) {
                 // v2.1.5 WebView 重建代际（「？」冻结终极自愈）：key 变化 → AndroidView
@@ -199,6 +206,31 @@ class MainActivity : ComponentActivity() {
                             visibility = View.INVISIBLE
                             addJavascriptInterface(WebUiBridge(this@MainActivity), "AndroidApp")
                             webViewClient = object : WebViewClient() {
+                                /* v2.1.6「？」回前台冻结真根治（第 11+ 次复发）：挂后台期间
+                                 * 渲染器进程被系统杀 → WebView 对象成僵尸（表面停在上
+                                 * 一帧「？/检查中」，reload() 永远无效）。v2.1.5 的心跳
+                                 * 阶梯走到重建要 ~41s——用户根本等不到，感知就是
+                                 * 「又 ？ 了，必须退出重进」。本回调是 Chromium 渲染器
+                                 * 死亡的权威信号（minSdk 26 全设备可用）：即刻隐藏死
+                                 * 视图（兑底色接管，不再显示僵尸帧）+ post 整体重建
+                                 * （回调内禁止直接 destroy——Chromium 约束，post 出去
+                                 * 走既有 recreateWebView 协议）。返回 true = App 自行
+                                 * 处理，系统不再杀 App。 */
+                                override fun onRenderProcessGone(
+                                    view: WebView,
+                                    detail: RenderProcessGoneDetail,
+                                ): Boolean {
+                                    try {
+                                        view.visibility = View.GONE
+                                    } catch (_: Throwable) {
+                                    }
+                                    Log.w(
+                                        "AdShield",
+                                        "WebView renderer gone (crashed=" + detail.didCrash() + ") → recreate",
+                                    )
+                                    view.post { recreateWebView() }
+                                    return true
+                                }
                                 // v8.0.8：主帧加载失败兑底：本地 asset 加载失败自动重试一次；
                                 // 仍失败则展示可读错误页（广告跳过不受影响），不再永久空白
                                 private var retried = false
@@ -379,11 +411,11 @@ class MainActivity : ComponentActivity() {
     private var pageLoadedAt = 0L
     private val reloadHistory = java.util.ArrayDeque<Long>()
 
-    /* v2.1.5 升级阶梯：reload ≥20s 后仍无心跳 = reload 无效；连续 2 次无效
-     * → 放弃 reload、整体重建 WebView（recreateWebView）。用户实锤「挂后台
-     * 回来首页又 ？ 了，必须退出重进」的第 8-10 次复发，病灶是 reload 救不活
-     * 的僵尸 WebView（渲染器被杀后定时器态卡死）——唯一有效手段就是用户一直
-     * 在做的「退出重进」，现在由 App 代办。健康恢复（JS 心跳到场）计数清零。 */
+    /* v2.1.5→v2.1.6 升级阶梯：reload ≥12s 后仍无心跳 = reload 无效；1 发无效
+     * 即放弃 reload、整体重建 WebView（recreateWebView）——v2.1.5 的 ×2/20s
+     * 阶梯走到重建要 ~41s，用户实锤等不到（感知就是「又 ？ 了」）。主根治
+     * 已由 onRenderProcessGone 携接（渲染器死亡即刻重建），本阶梯只兜
+     * JS 冻死但回调未及的残余场景，越快越好。健康恢复（JS 心跳到场）计数清零。 */
     @Volatile private var ineffectiveReloads = 0
     @Volatile private var lastReloadEffectCheckAt = 0L
 
@@ -396,10 +428,23 @@ class MainActivity : ComponentActivity() {
     }
 
     /** v2.1.5 WebView 整体重建（「？」僵尸态终极自愈）：与「退出重进」等效但零用户操作。
-     *  reload ×N 仍不活时由看门狗升级路径调用；UI 线程释放旧实例 + 代际 +1
-     *  （key 变化 → AndroidView 销毁重建，factory 重新装载页面）。 */
+     *  reload ×N 仍不活时由看门狗升级路径调用；v2.1.6 主入口 = onRenderProcessGone
+     *  （渲染器死亡权威信号，即刻调用）。UI 线程释放旧实例 + 代际 +1（key 变化 →
+     *  AndroidView 销毁重建，factory 重新装载页面）。
+     *  v2.1.6 风暴闸：10 分钟滑窗内最多 3 次——后台渲染器反复被杀时不再无限
+     *  空转重建（闸满后交回回前台看门狗接管）。 */
+    private val rebuildHistory = java.util.ArrayDeque<Long>()
     private fun recreateWebView() {
         runOnUiThread {
+            val now = System.currentTimeMillis()
+            while (rebuildHistory.isNotEmpty() && now - rebuildHistory.first() > 600_000L) {
+                rebuildHistory.removeFirst()
+            }
+            if (rebuildHistory.size >= 3) {
+                Log.w("AdShield", "recreateWebView: storm guard hit (${rebuildHistory.size}/10min), skip")
+                return@runOnUiThread
+            }
+            rebuildHistory.addLast(now)
             try {
                 webView?.let { releaseWebViewSafely(it) }
             } catch (_: Throwable) {
@@ -441,29 +486,16 @@ class MainActivity : ComponentActivity() {
         if (wv != null && resumedNow && pageAgeOk &&
             !WebUiBoot.healthy() && reloadSpacingOk && reloadBudgetOk
         ) {
-            /* v2.1.5 升级阶梯：先判「上一发 reload 是否无效」（距其 ≥20s 仍无
-             * 心跳）——连续 2 次无效直接重建 WebView；否则按原逻辑 reload。 */
-            if (lastReloadAt > 0 && now - lastReloadAt >= 20_000L &&
+            /* v2.1.6 提速阶梯：reload 满 12s 仍无心跳 = 无效；1 发无效直接重建
+             * （不再 ×2）——主根治已是 onRenderProcessGone，这里只兜残余。 */
+            if (lastReloadAt > 0 && now - lastReloadAt >= 12_000L &&
                 now - lastReloadEffectCheckAt >= 10_000L
             ) {
                 lastReloadEffectCheckAt = now
-                ineffectiveReloads++
-                if (ineffectiveReloads >= 2) {
-                    ineffectiveReloads = 0
-                    bootReloads++
-                    lastReloadAt = now
-                    reloadHistory.addLast(now)
-                    recreateWebView()
-                } else {
-                    bootReloads++
-                    lastReloadAt = now
-                    reloadHistory.addLast(now)
-                    try {
-                        markPageLoaded()
-                        wv.reload()
-                    } catch (_: Throwable) {
-                    }
-                }
+                bootReloads++
+                lastReloadAt = now
+                reloadHistory.addLast(now)
+                recreateWebView()
             } else {
                 bootReloads++
                 lastReloadAt = now

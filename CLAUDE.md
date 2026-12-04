@@ -496,3 +496,24 @@ v2.1.4 的「GKD 源码路线」把表单做成 9 字段全暴露——用户判
 ### 5. 日志免费文件库定案（§二十九限流天花板的结构性答案）
 
 用户指令「用别的方法把日志和反馈放到免费数据库里去，不要被限流」。定案：**仓库 git 文件库 = 免费数据库**——72h 自动引擎日志每设备一文件（`device-logs` 分支 `logs/<短设备号>.md`，Contents API PUT）：文件级写入不属于 issue 创建类二级限流；每设备 72h 仅 3 请求（主限流 5000/h 天花板不可触及）；「库表」= 每设备一行文件，正文整体重写（与 Issue 归并更新同口径）。失败回退存量 Issue 通道（存量设备优先 PATCH——创建量零增量）；意见反馈/手动上传仍走 Issue（低频、人工可见性）。旧版（≤8.1.3）无法改造仍建 Issue——园丁消化（§二十三.2）+ 本通道把 v2.1.5+ 的创建量归零 = 天花板只由存量构成，随升级自然消退。分支首次由客户端自动从 main 创建（422 已存在容忍）；仓库无 push 触发工作流（提交信息仍带 [skip ci] 双保险）。
+
+## 三十一、v2.1.6 三件定案：弹窗体系居中化 · 键盘让位双保险 · 渲染器死亡即重建（用户实锤 v2.1.5「拍照选按钮根本看不见也不能用，手动填写也不能用」+「？」冻结第 11+ 次复发 · 「永远记录那个？冻结根治问题」）
+
+### 1. 弹窗体系定案：居中卡片 + 类选择器共用，底部抽屉形态退役
+
+v2.1.5 两弹窗（新增规则 + 快照选点）真机全灭的两病灶（E2E stub 桌面全绿掩盖了它们——**stub 桥测试不能替代真机形态验证**，教训永久记录）：
+
+- **病灶①（快照面板透底）**：样式按 `#cr-dialog .cr-sheet` ID 作用域书写，快照面板用 `#snap-dialog` → 未命中任何规则 → 无背景/无圆角/无高度钳制，文字直接叠在页面上（用户截图实锤「根本看不见」）。**规约：弹窗/浮层样式一律用类选择器（.dlg-mask/.dlg-card）共用，多个弹窗共用一套样式时严禁按 #id 作用域隔离**——ID 只作语义标识，不作样式钩子。
+- **病灶②（抽屉被键盘/底栏盖住）**：底部抽屉（align-items:flex-end）+ `enableEdgeToEdge()`（DecorFitsSystemWindows=false）下 **adjustResize 失效** → 键盘弹出 WebView 不缩 → fixed 底部抽屉整块埋在键盘后面（用户截图2：只露一行输入框在底栏下缘）。**规约：edge-to-edge 工程里弹窗一律居中卡片（.dlg-card max-height:100% + mask JS 贴合 visualViewport），严禁底部抽屉作为输入表单容器**；居中形态天然对 IME 鲁棒（上下留白收缩），且对照用户晒图（FuckAds 式 Material 对话框）。
+
+新表单字段与顺序**逐项对照用户晒图**：备注（可空）→ 应用包名（留空=所有应用）→ 前置条件文字（可空）→ 按钮文字（必填）→「按钮文字必须完全一致（推荐）」勾选 + 防误点解释——作用域芯片组/前置开关全部删除（包名留空即全局，前置填字即启用）：**能用「留空=默认」表达的就不要加开关**。
+
+### 2. 键盘让位双保险定案：原生 imePadding 为主，H5 visualViewport 守卫为兜底
+
+- **主**（原生）：manifest `windowSoftInputMode="adjustResize"` + MainActivity Compose `Modifier.imePadding()`——edge-to-edge 下 IME insets 由 Compose 应用到 WebView 容器，视图随键盘收缩。
+- **兜**（H5）：`.dlg-mask` 的 top/left/width/height 由 JS 显式写为 `visualViewport` 尺寸（resize/scroll 事件重算）——不依赖 vh/fixed 重排（Chromium 键盘场景下 fixed 元素重排不可靠）；输入框 focusin 后 260ms `scrollIntoView({block:"center"})`。
+- 表单打开**不自动 focus**（v2.1.5 自动弹键盘是真机体验崩坏的一环）。
+
+### 3. 「？」冻结终局：onRenderProcessGone 是唯一权威信号，心跳阶梯永远只是兜底
+
+v2.1.5 看门狗阶梯（reload×2 无效→重建）逻辑正确但**时序致命**：走到重建要 ~41s，用户回到卫士的瞬间看到的还是「？」（感知 = 没修）。真根因链：挂后台 → 系统 OEM 杀 WebView 渲染进程 → WebView 对象成僵尸（reload() 空操作、表面冻结在最后一帧）→ 无 `RenderProcessClient`/`onRenderProcessGone` 处理 → 僵尸一直躺到用户手动退出重进。**v2.1.6：WebViewClient.onRenderProcessGone（minSdk 26 全设备）→ 即刻 view.visibility=GONE（兑底色接管，不再显示僵尸帧）+ post recreateWebView()（回调内禁 destroy——Chromium 约束）+ 返回 true 防 App 被杀**；重建带 10 分钟 3 次风暴闸；看门狗阶梯提速为「1 发无效 reload（12s）即重建」纯兜底。规约：**Android WebView 工程从第一天起就必须挂 onRenderProcessGone**——渲染器死亡不是异常态，是后台常态；任何「等 N 秒没心跳再处理」的方案都是把用户当倒计时的代价。

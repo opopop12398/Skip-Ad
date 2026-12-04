@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.5"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90000"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.6"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90100"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,19 +64,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.5",
-  versionCode: 90000,
-  date: "2026-12-04",
-  title: "下载点击即下 + GKD 快照建规则 + ？冻结根治",
+  version: "2.1.6",
+  versionCode: 90100,
+  date: "2026-12-05",
+  title: "自定义规则弹窗重做 + ？冻结根治（渲染器死亡即重建）",
   features: [
-    "下载点击即下：多源竞速并发，不再等测速换道",
-    "新增规则拍屏选按钮：音量键拍屏点一下就建（GKD 同款）",
-    "手动表单简化：填个按钮文字就能用（反馈 #2148）",
-    "回前台首页 ？ 冻结自动重建自愈（第 8-10 次复发根治）",
-    "引擎日志改存免费文件库：不再受 issue 限流断流",
+    "新增/快照弹窗改居中卡片：不再被底栏和键盘遮挡",
+    "手动填写对照用户晒图重排：备注/包名/前置/按钮/完全一致",
+    "键盘弹出界面自动让位：输入框和保存按钮始终可见",
+    "回前台 ？ 冻结根治：渲染器被杀即刻整体重建（不再等看门狗）",
+    "2.1.5 已召回：自定义规则弹层机型不可用，本版为修复版",
   ],
-  summary: "v2.1.5：用户实锤四项根治（2026-12-04）——①下载还是慢/拖拉：多源并行竞速引擎（全部镜像同时探测、段在源间自动流转，首位镜像黑洞 5s 内淘汰不再吃 30s 看门狗，慢速道 30s 判断窗口整体退役——点击即开满速拉取，3.6MB 实测秒级完成）；②新增规则啥也不能用：双入口重做——拍屏选按钮（GKD 同款快照路线：音量键拍屏 → 点一下目标按钮文字 → 包名/文字自动填）+ 手动表单回归 #2148 五要素简形态（填个按钮文字就能用，高级项折叠）；③挂后台回来首页又 ？：看门狗升级阶梯（reload 无效 ×2 → 整体重建 WebView——App 代办退出重进）+ 回前台 0.3s 快检 + 重载即心跳重置；④日志断流限流：自动引擎日志改写 device-logs 分支每设备一文件（免费 git 文件库，零 issue 创建——不再触二级限流）", 
-  notes: "本版为 2.1.3/2.1.4 召回后修复版（用户指令 2026-12-04）：①下载多源并行竞速（点击即下）：全部线路同时发 bytes=0-0 探测（5s 预算，应答 206 的进池），段级工作队列 + 每源 4 工人，段在源间自动流转（快源多干/死源退场/段失败转投），首位镜像黑洞当场淘汰；段数只由总长决定（位图跨会话稳定）；段级 ETag 与本源探测比对 + 最终 SHA-256 完整性闸；②自定义规则 GKD 快照路线（参考 GKD 新增规则功能引入）：广告页按音量下键拍屏（captureVolumeChange）→ 规则页「拍屏选按钮」→ 选快照 → 点一下目标按钮文字 → 包名/按钮文字自动预填 → 确认保存（[text=\"…\"] 与 GKD 生成形态一致）；手动表单简化为反馈 #2148 五要素（按钮文字/匹配方式/前置条件/作用域/备注，高级项折叠，GKD 组名自动生成）；③「？」回前台冻结自愈：看门狗升级阶梯——reload 后心跳重置（旧心跳不再掩盖冻死检测）、回前台 300ms 快检、连续 2 发 reload 无效自动整体重建 WebView（与退出重进等效，零用户操作）；④自动引擎日志免费文件库通道：每设备一文件（device-logs 分支 logs/<短设备号>.md，Contents API PUT），零 issue 创建不再触二级限流；失败自动回退存量 Issue 通道（优先 PATCH 零创建）；意见反馈/手动上传仍走 Issue；⑤2.1.3/2.1.4 已召回（GitHub 预发布 + 清单回滚 2.1.2），本版 versionCode 90000 接续升级链", 
+  summary: "v2.1.6：用户实锤 v2.1.5「拍照选按钮根本看不见也不能用、手动填写也不能用」——两病灶根治：①快照面板 CSS 作用域失配（#snap-dialog 未命中 #cr-dialog .cr-sheet 样式）→ 面板无背景透底叠页；②底部抽屉 + edge-to-edge 键盘弹出时 WebView 不缩 → 抽屉被键盘/底栏整块盖住。重做：两个弹窗统一居中卡片（对照用户晒图形态：备注/包名/前置文字/按钮文字/完全一致勾选）+ 类选择器共用样式 + visualViewport 键盘守卫 + 原生 adjustResize/imePadding；「？」冻结补真正的根：WebView 渲染器后台被杀（onRenderProcessGone）即刻整体重建（v2.1.5 的心跳阶梯要 ~41s，用户等不到），看门狗保留为兜底并提速（1 发无效 reload 即重建）",
+  notes: "本版为 2.1.5 召回后修复版（用户指令 2026-12-05）：①自定义规则弹窗整体重做——居中对话框体系（.dlg-mask/.dlg-card 类选择器共用，杜绝 ID 作用域失配复发），字段与顺序对照用户晒图：备注（可空）→ 应用包名（留空=所有应用）→ 前置条件文字（可空）→ 按钮文字（必填）→「按钮文字必须完全一致（推荐）」勾选（带防误点解释文案），高级项（前置匹配/动作/保险丝）折叠，源码模式保留；GKD 实时选择器预览保留（所见即所存）；②键盘遮挡根治——MainActivity 补 windowSoftInputMode=adjustResize + Compose imePadding（edge-to-edge 下 WebView 随键盘让位），H5 侧 visualViewport 守卫双保险（mask 显式贴合可视区 + 聚焦输入框滚动到中心）；表单不再自动弹键盘；③「？」回前台冻结终局根治——onRenderProcessGone（渲染器死亡，minSdk 26 全设备可用）回调即刻隐藏死视图并 post 整体重建 WebView（v2.1.5 病灶：渲染器僵尸态 reload 永远无效，心跳阶梯走到重建要 ~41s），重建带 10 分钟 3 次风暴闸；看门狗兜底提速（reload 无效 1 发即重建）；④快照选点流程保留 GKD 同款（音量键拍屏 → 选快照 → 点按钮文字 → 自动预填），面板同样居中化；⑤v2.1.5 已召回（GitHub 预发布 + 清单回滚 2.1.2），本版 versionCode 90100 接续", 
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -1097,18 +1097,18 @@ function crFillAppList() {
   } catch (e) {}
 }
 
-/* ── 表单读取/组组装（v2.1.5 简化为反馈 #2148 五要素——按钮文字/匹配方式/前置
- 条件/作用域/备注；GKD 组名自动生成；高级项（动作/保险丝）折叠；表单即 GKD
- 规则组——实时预览所见即所存）── */
+/* ── 表单读取/组组装（v2.1.6 对照用户晒图五要素——备注/包名（留空=所有应用）/
+ * 前置文字（可空）/按钮文字（必填）/完全一致勾选；GKD 组名自动生成；高级项
+ * （前置匹配/动作/保险丝）折叠；表单即 GKD 规则组——实时预览所见即所存）── */
 function crDialogVals() {
   const active = sel => !!(document.querySelector(sel) || { classList: { contains: () => false } }).classList.contains("active");
   return {
     remark: (($("#cr-f-desc") || {}).value || "").trim(),
-    scopeApp: active('#cr-f-scope-row .cr-chip[data-scope="app"]'),
+    scopeApp: !!((($("#cr-f-app") || {}).value || "").trim()),
     appId: (($("#cr-f-app") || {}).value || "").trim(),
     btnText: (($("#cr-f-btn") || {}).value || "").trim(),
-    btnContains: active('.cr-chip[data-op="contains"]'),
-    preOn: !!($("#cr-f-pre-on") || {}).checked,
+    btnContains: (function () { const el = $("#cr-f-exact"); return el ? !el.checked : false; })(),
+    preOn: !!((($("#cr-f-pre") || {}).value || "").trim()),
     preText: (($("#cr-f-pre") || {}).value || "").trim(),
     preContains: active('.cr-chip[data-preop="contains"]'),
     actionNone: active('.cr-chip[data-action="none"]'),
@@ -1147,17 +1147,86 @@ function crBuildGroupJson5(v) {
 function crUpdatePreview() {
   const v = crDialogVals();
   const pv = $("#cr-f-preview");
-  if (pv) pv.textContent = v.btnText
-    ? "主规则选择器：" + crSelector(v.btnText, v.btnContains)
-    : "主规则选择器：——填「按钮文字」后实时生成";
+  if (pv) {
+    pv.textContent = v.btnText
+      ? "主规则选择器：" + crSelector(v.btnText, v.btnContains)
+      : "主规则选择器：——填「按钮文字」后实时生成";
+    pv.style.display = "";
+  }
   const pp = $("#cr-f-pre-preview");
-  if (pp) pp.textContent = v.preOn && v.preText
-    ? "前置规则选择器：" + crSelector(v.preText, v.preContains) + "（只确认在场，绝不点击）"
-    : "";
+  if (pp) {
+    /* 前置预览只在前置文字非空时占位显示（空预览不留虚线空框） */
+    pp.textContent = v.preText
+      ? "前置规则选择器：" + crSelector(v.preText, v.preContains) + "（只确认在场，绝不点击）"
+      : "";
+    pp.style.display = v.preText ? "" : "none";
+  }
 }
 
-/* 新增/编辑弹窗（v2.1.5 简化版：反馈 #2148 五要素为默认视图，高级项折叠；
- * prefill = 快照选点入口带入 {btnText, appId}——包名与按钮文字自动填好） */
+/* ═══ v2.1.6 居中对话框体系（用户实锤 v2.1.5「拍照选按钮看不见也不能用、
+ * 手动填写也不能用」——两病灶：①快照面板 CSS 按 #cr-dialog .cr-sheet 作用域
+ * 书写，#snap-dialog 未命中 → 面板无背景透底叠页；②底部抽屉 + 键盘弹出时
+ * WebView 不缩（edge-to-edge）→ 抽屉被键盘/底栏整块盖住。重做：居中卡片
+ * （参考用户晒图 FuckAds「新增自定义规则」对话框形态）+ 类选择器共用样式 +
+ * visualViewport 键盘守卫；原生侧配套 adjustResize + imePadding 双保险）═══ */
+let dlgGuardVV = null;
+function dlgFitToViewport(wrap) {
+  /* 键盘守卫：mask 的 top/left/width/height 显式对齐 visualViewport（键盘弹出
+   * 时 Chromium 的 vv 高度即时收缩，而 vh/fixed 元素可能不重排——v2.1.5 病灶②
+   * 的 H5 侧兜底；原生 imePadding 生效时二者相等，本函数为空操作） */
+  const vv = window.visualViewport;
+  const w = Math.round(vv && vv.width ? vv.width : window.innerWidth);
+  const h = Math.round(vv && vv.height ? vv.height : window.innerHeight);
+  const t = Math.round(vv && vv.offsetTop ? vv.offsetTop : 0);
+  const l = Math.round(vv && vv.offsetLeft ? vv.offsetLeft : 0);
+  wrap.style.top = t + "px";
+  wrap.style.left = l + "px";
+  wrap.style.width = w + "px";
+  wrap.style.height = h + "px";
+}
+function dlgOpen(id, cardHtml) {
+  dlgClose();
+  const wrap = document.createElement("div");
+  wrap.id = id;
+  wrap.className = "dlg-mask";
+  wrap.setAttribute("role", "dialog");
+  wrap.setAttribute("aria-modal", "true");
+  wrap.innerHTML = cardHtml;
+  document.body.appendChild(wrap);
+  /* 键盘弹出/收起 → mask 即刻贴合可视区；输入框始终滚动到可视中心 */
+  dlgFitToViewport(wrap);
+  const onVvResize = () => dlgFitToViewport(wrap);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", onVvResize);
+    window.visualViewport.addEventListener("scroll", onVvResize);
+  }
+  window.addEventListener("resize", onVvResize);
+  dlgGuardVV = { wrap: wrap, fn: onVvResize };
+  wrap.addEventListener("focusin", ev => {
+    setTimeout(() => {
+      try { ev.target.scrollIntoView({ block: "center" }); } catch (e) {}
+    }, 260);
+  });
+  return wrap;
+}
+function dlgClose() {
+  if (dlgGuardVV) {
+    try {
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener("resize", dlgGuardVV.fn);
+        window.visualViewport.removeEventListener("scroll", dlgGuardVV.fn);
+      }
+      window.removeEventListener("resize", dlgGuardVV.fn);
+    } catch (e) {}
+    dlgGuardVV = null;
+  }
+  const d = document.querySelector(".dlg-mask");
+  if (d) d.remove();
+}
+
+/* 新增/编辑弹窗（v2.1.6 居中形态——字段与顺序对照用户晒图：备注 → 应用包名 →
+ * 前置条件文字 → 按钮文字 → 完全一致勾选；高级项折叠；源码模式保留给极客）
+ * prefill = 快照选点入口带入 {btnText, appId}——包名与按钮文字自动填好 */
 function openCrDialog(entry, prefill) {
   closeCrDialog();
   closeSnapPicker();
@@ -1166,11 +1235,10 @@ function openCrDialog(entry, prefill) {
   const e = entry || null;
   const pf = prefill || null;
   /* 回填值预计算（非常规形态 → 源码模式原样编辑） */
-  let scopeApp = false, appId = "", btnText = "", btnContains = false,
+  let appId = "", btnText = "", btnContains = false,
       preOn = false, preText = "", preContains = false, actionNone = false,
       cdSec = 2, maxN = 6, remark = "", forceSrc = false;
   if (e) {
-    scopeApp = e.scope === "app";
     appId = e.appId || "";
     remark = e.remark || "";
     cdSec = Math.round((e.actionCd || 2000) / 100) / 10;
@@ -1190,100 +1258,74 @@ function openCrDialog(entry, prefill) {
   /* v2.1.5 快照预填：按钮文字 + 包名（快照所在应用）——GKD 快照建规则路线 */
   if (pf) {
     if (pf.btnText) btnText = pf.btnText;
-    if (pf.appId) { scopeApp = true; appId = pf.appId; }
+    if (pf.appId) appId = pf.appId;
   }
-  const wrap = document.createElement("div");
-  wrap.id = "cr-dialog";
-  wrap.style.cssText = "position:fixed;inset:0;z-index:130;background:rgba(4,12,8,.55);"
-    + "display:flex;align-items:flex-end;justify-content:center;padding:0;";
-  wrap.innerHTML =
-    '<div role="dialog" aria-modal="true" aria-label="' + (e ? "编辑自定义规则" : "新增自定义规则") + '" class="cr-sheet">' +
-      '<div class="cr-sheet-title">' + (e ? "编辑自定义规则" : "新增自定义规则") + "</div>" +
-      '<div class="cr-sheet-sub">填个按钮文字就能用——其余都可选（GKD 引擎，保存即生效）</div>' +
-      '<div class="cr-mode-row">' +
-        '<button type="button" class="cr-mode-btn active" data-mode="form">表单模式</button>' +
-        '<button type="button" class="cr-mode-btn" data-mode="src">源码模式</button>' +
+  const wrap = dlgOpen("cr-dialog",
+    '<div class="dlg-card" aria-label="' + (e ? "编辑自定义规则" : "新增自定义规则") + '">' +
+      '<div class="dlg-head">' +
+        '<div class="dlg-title">' + (e ? "编辑自定义规则" : "新增自定义规则") + "</div>" +
+        '<div class="dlg-sub">填个按钮文字就能用，其余都可选——保存立即生效</div>' +
+        '<div class="cr-mode-row">' +
+          '<button type="button" class="cr-mode-btn active" data-mode="form">表单模式</button>' +
+          '<button type="button" class="cr-mode-btn" data-mode="src">源码模式</button>' +
+        "</div>" +
       "</div>" +
-      '<div class="cr-form" id="cr-form-wrap">' +
-        '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="按钮文字（必填——要自动点掉的按钮写什么，如 允许）" autocomplete="off" value="' + esc(btnText) + '">' +
-        '<div class="cr-chip-row">' +
-          '<span class="cr-chip-label">匹配方式</span>' +
-          '<button type="button" class="cr-chip' + (btnContains ? "" : " active") + '" data-op="exact">完全一致</button>' +
-          '<button type="button" class="cr-chip' + (btnContains ? " active" : "") + '" data-op="contains">包含</button>' +
-        "</div>" +
-        '<div class="cr-preview" id="cr-f-preview"></div>' +
-        '<label class="cr-check"><input type="checkbox" id="cr-f-pre-on"' + (preOn ? " checked" : "") + '><span>前置条件（先看见这行字才点——防误触，可空）</span></label>' +
-        '<div id="cr-f-pre-wrap" style="display:' + (preOn ? "" : "none") + '">' +
-          '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="前置文字（如 即将离开微信）" autocomplete="off" value="' + esc(preText) + '">' +
-          '<div class="cr-chip-row">' +
-            '<span class="cr-chip-label">前置匹配</span>' +
-            '<button type="button" class="cr-chip' + (preContains ? "" : " active") + '" data-preop="exact">完全一致</button>' +
-            '<button type="button" class="cr-chip' + (preContains ? " active" : "") + '" data-preop="contains">包含</button>' +
-          "</div>" +
-          '<div class="cr-preview" id="cr-f-pre-preview"></div>' +
-        "</div>" +
-        '<div class="cr-chip-row" id="cr-f-scope-row">' +
-          '<span class="cr-chip-label">作用域</span>' +
-          '<button type="button" class="cr-chip' + (scopeApp ? "" : " active") + '" data-scope="global">所有应用</button>' +
-          '<button type="button" class="cr-chip' + (scopeApp ? " active" : "") + '" data-scope="app">指定应用</button>' +
-        "</div>" +
-        '<div id="cr-f-app-wrap" style="display:' + (scopeApp ? "" : "none") + '">' +
-          '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名（如 com.tencent.mm，必填）" autocomplete="off" value="' + esc(appId) + '">' +
+      '<div class="dlg-body">' +
+        '<div class="cr-form" id="cr-form-wrap">' +
+          '<input class="fb-input" id="cr-f-desc" type="text" maxlength="20" placeholder="备注，随便写（可空）" autocomplete="off" value="' + esc(remark) + '">' +
+          '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名，留空 = 所有应用（如 com.tencent.mm）" autocomplete="off" value="' + esc(appId) + '">' +
           '<datalist id="cr-app-list"></datalist>' +
+          '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（如 即将离开微信，可空）" autocomplete="off" value="' + esc(preText) + '">' +
+          '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="要点点的按钮文字（如 允许）" autocomplete="off" value="' + esc(btnText) + '">' +
+          '<label class="cr-check"><input type="checkbox" id="cr-f-exact"' + (btnContains ? "" : " checked") + '><span>按钮文字必须完全一致（推荐）</span></label>' +
+          '<div class="cr-check-note">要求完全一致，是为了不让「允许」把「不允许」也点掉。按钮若带着别的字（比如「允许（3s）」），再取消勾选改成包含匹配。</div>' +
+          '<div class="cr-preview" id="cr-f-preview"></div>' +
+          '<div class="cr-preview" id="cr-f-pre-preview"></div>' +
+          '<details class="cr-adv"><summary>高级（前置匹配 · 动作 · 保险丝）</summary>' +
+            '<div class="cr-chip-row">' +
+              '<span class="cr-chip-label">前置匹配</span>' +
+              '<button type="button" class="cr-chip' + (preContains ? "" : " active") + '" data-preop="exact">完全一致</button>' +
+              '<button type="button" class="cr-chip' + (preContains ? " active" : "") + '" data-preop="contains">包含</button>' +
+            "</div>" +
+            '<div class="cr-chip-row">' +
+              '<span class="cr-chip-label">动作</span>' +
+              '<button type="button" class="cr-chip' + (actionNone ? "" : " active") + '" data-action="click">自动点击</button>' +
+              '<button type="button" class="cr-chip' + (actionNone ? " active" : "") + '" data-action="none">仅匹配不点击</button>' +
+            "</div>" +
+            '<div class="cr-fuse-row">' +
+              '<label class="cr-fuse">间隔 <input id="cr-f-cd" type="number" min="0.5" max="60" step="0.5" value="' + cdSec + '"> 秒</label>' +
+              '<label class="cr-fuse">单页上限 <input id="cr-f-max" type="number" min="1" max="50" step="1" value="' + maxN + '"> 次</label>' +
+            "</div>" +
+          "</details>" +
         "</div>" +
-        '<input class="fb-input" id="cr-f-desc" type="text" maxlength="20" placeholder="备注（可空——不填就按按钮文字自动命名）" autocomplete="off" value="' + esc(remark) + '">' +
-        '<details class="cr-adv"><summary>高级（动作 · 保险丝）</summary>' +
-          '<div class="cr-chip-row">' +
-            '<span class="cr-chip-label">动作</span>' +
-            '<button type="button" class="cr-chip' + (actionNone ? "" : " active") + '" data-action="click">自动点击</button>' +
-            '<button type="button" class="cr-chip' + (actionNone ? " active" : "") + '" data-action="none">仅匹配不点击</button>' +
-          "</div>" +
-          '<div class="cr-fuse-row">' +
-            '<label class="cr-fuse">间隔 <input id="cr-f-cd" type="number" min="0.5" max="60" step="0.5" value="' + cdSec + '"> 秒</label>' +
-            '<label class="cr-fuse">单页上限 <input id="cr-f-max" type="number" min="1" max="50" step="1" value="' + maxN + '"> 次</label>' +
-          "</div>" +
-        "</details>" +
-        '<div class="cr-check-note">完全一致：只点一字不差的按钮（「允许」绝不误点「不允许」）；按钮带倒计时（如「允许（3s）」）时改「包含」。</div>' +
+        '<div class="cr-src" id="cr-src-wrap" style="display:none">' +
+          '<textarea class="fb-input cr-code" id="cr-f-json5" rows="12" spellcheck="false" aria-label="GKD 规则组 JSON5"></textarea>' +
+          '<div class="cr-check-note">源码模式：直接编辑 GKD 规则组 JSON5（与订阅规则同格式）。新规则建议先用表单填好再切过来；组名去重/保险丝钳制由原生侧统一执行。</div>' +
+        "</div>" +
+        '<div class="cr-err" id="cr-f-err" style="display:none"></div>' +
       "</div>" +
-      '<div class="cr-src" id="cr-src-wrap" style="display:none">' +
-        '<textarea class="fb-input cr-code" id="cr-f-json5" rows="12" spellcheck="false" aria-label="GKD 规则组 JSON5"></textarea>' +
-        '<div class="cr-check-note">源码模式：直接编辑 GKD 规则组 JSON5（与订阅规则同格式）。组名去重/保险丝钳制由原生侧统一执行；切回表单模式不回填。</div>' +
-      "</div>" +
-      '<div class="cr-err" id="cr-f-err" style="display:none"></div>' +
-      '<div class="cr-sheet-btns">' +
+      '<div class="dlg-foot">' +
         '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
         '<button type="button" class="btn btn-primary" data-act="save" id="cr-f-save">保存</button>' +
       "</div>" +
-    "</div>";
-  document.body.appendChild(wrap);
+    "</div>");
   const setChips = (sel) => {
     wrap.querySelectorAll(sel).forEach(c => {
       c.addEventListener("click", () => {
         wrap.querySelectorAll(sel).forEach(x => x.classList.remove("active"));
         c.classList.add("active");
-        if (sel.indexOf("scope-row") >= 0) {
-          const appMode = c.getAttribute("data-scope") === "app";
-          const aw = document.getElementById("cr-f-app-wrap");
-          if (aw) aw.style.display = appMode ? "" : "none";
-        }
         crUpdatePreview();
       });
     });
   };
-  setChips("#cr-f-scope-row .cr-chip");
-  setChips(".cr-chip[data-op]");
   setChips(".cr-chip[data-preop]");
   setChips(".cr-chip[data-action]");
-  const preOnEl = $("#cr-f-pre-on");
-  if (preOnEl) preOnEl.addEventListener("change", () => {
-    const w = document.getElementById("cr-f-pre-wrap");
-    if (w) w.style.display = preOnEl.checked ? "" : "none";
-    crUpdatePreview();
-  });
   ["cr-f-btn", "cr-f-pre"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("input", crUpdatePreview);
   });
+  const exactEl = $("#cr-f-exact");
+  if (exactEl) exactEl.addEventListener("change", crUpdatePreview);
   wrap.addEventListener("click", ev => {
     if (ev.target.getAttribute && ev.target.getAttribute("data-act") === "cancel") { closeCrDialog(); return; }
     if (ev.target === wrap) { closeCrDialog(); return; }
@@ -1312,26 +1354,31 @@ function openCrDialog(entry, prefill) {
     crSrcMode = false; // 走 mode-btn 点击路径（负责生成 JSON5）
     const srcBtn = wrap.querySelector('.cr-mode-btn[data-mode="src"]');
     if (srcBtn) srcBtn.click();
-  } else {
-    try { $("#cr-f-btn").focus(); } catch (e3) {}
   }
+  /* v2.1.6：不再自动 focus 首个输入框——自动弹键盘正是 v2.1.5 真机
+   * 「表单一打开就被键盘顶住」体验的一部分；让用户自己点要填的格子 */
 }
 
 function closeCrDialog() {
   const d = $("#cr-dialog");
   if (d) d.remove();
+  if (dlgGuardVV && dlgGuardVV.wrap === d) dlgClose();
   crEditing = null;
   crSrcMode = false;
 }
 
-/* ═══ v2.1.5 从屏幕快照选按钮（GKD 快照建规则路线——用户指令「参考GKD新增规则
+/* ═══ v2.1.5→v2.1.6 从屏幕快照选按钮（GKD 快照建规则路线——用户指令「参考GKD新增规则
  * 的功能怎么把它引入我们项目的模块」）═══
  * 流程与 GKD 一致：到广告页按【音量下键】拍屏（captureVolumeChange）→
  * 本面板列出最近快照 → 点选 → 屏上文字清单点一下目标按钮 → 预填表单
- * （包名/按钮文字自动带入，确认即保存生效）。 */
+ * （包名/按钮文字自动带入，确认即保存生效）。
+ * v2.1.6：面板改居中对话框（v2.1.5 底部抽屉在真机被底栏/键盘遮挡 +
+ * #snap-dialog 未命中 .cr-sheet 作用域 → 无背景透底——用户实锤「根本看不见
+ * 也不能用」）；与新增规则对话框共用 .dlg-mask/.dlg-card 样式，杜绝再失配。 */
 function closeSnapPicker() {
   const d = $("#snap-dialog");
   if (d) d.remove();
+  if (dlgGuardVV && dlgGuardVV.wrap === d) dlgClose();
 }
 function snapCaptureOn() {
   if (!HAS_BRIDGE || !AndroidApp.snapshotCaptureEnabled) return false;
@@ -1399,22 +1446,21 @@ function openSnapPicker() {
   if (!HAS_BRIDGE) { toast("仅 APK 内可用——快照存于手机本地"); return; }
   closeSnapPicker();
   closeCrDialog();
-  const wrap = document.createElement("div");
-  wrap.id = "snap-dialog";
-  wrap.style.cssText = "position:fixed;inset:0;z-index:130;background:rgba(4,12,8,.55);"
-    + "display:flex;align-items:flex-end;justify-content:center;padding:0;";
-  wrap.innerHTML =
-    '<div role="dialog" aria-modal="true" aria-label="从屏幕快照选按钮" class="cr-sheet">' +
-      '<div class="cr-sheet-title">从屏幕快照选按钮</div>' +
-      '<div class="cr-sheet-sub">GKD 同款路线：到广告页按【音量下键】拍一张 → 回来选快照 → 点一下要自动点掉的按钮文字</div>' +
-      '<div class="snap-cap-row" id="snap-cap-row"></div>' +
-      '<div class="cr-list snap-list" id="snap-list" style="max-height:42vh;overflow-y:auto"><div class="empty">读取快照中…</div></div>' +
-      '<div class="cr-sheet-btns">' +
+  const wrap = dlgOpen("snap-dialog",
+    '<div class="dlg-card" aria-label="从屏幕快照选按钮">' +
+      '<div class="dlg-head">' +
+        '<div class="dlg-title">从屏幕快照选按钮</div>' +
+        '<div class="dlg-sub">到广告页按【音量下键】拍一张 → 回来选快照 → 点一下要自动点掉的按钮文字</div>' +
+      "</div>" +
+      '<div class="dlg-body">' +
+        '<div class="snap-cap-row" id="snap-cap-row"></div>' +
+        '<div class="cr-list snap-list" id="snap-list"><div class="empty">读取快照中…</div></div>' +
+      "</div>" +
+      '<div class="dlg-foot">' +
         '<button type="button" class="btn btn-ghost" data-act="reload">刷新快照</button>' +
         '<button type="button" class="btn btn-primary" data-act="close">关闭</button>' +
       "</div>" +
-    "</div>";
-  document.body.appendChild(wrap);
+    "</div>");
   wrap.addEventListener("click", ev => {
     if (ev.target === wrap) { closeSnapPicker(); return; }
     const item = ev.target.closest && ev.target.closest(".snap-item");

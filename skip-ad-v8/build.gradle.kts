@@ -109,9 +109,19 @@ plugins {
 // 所见即所存 + 源码模式；保险丝升级为 GKD 组级字段可调 0.5-60s/1-50 次）；
 // ③自定义规则模块迁「规则」底栏独立页（首页摘除，底栏六页）；④RESTART_LADDER
 // 补 v2.1.4 档（Kotlin+JS 双侧）。
-extra["gkdVersionName"] = "2.1.5" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.6（2026-12-05）：召回修复版（用户实锤 v2.1.5「拍照选按钮根本看不见
+// 也不能用，手动填写也不能用」+「？」冻结仍复发）——①自定义规则弹窗整体
+// 重做：居中对话框体系（.dlg-mask/.dlg-card 类选择器共用——v2.1.5 #snap-dialog
+// 未命中 #cr-dialog .cr-sheet 作用域 → 快照面板无背景透底叠页的结构性复发
+// 根），字段对照用户晒图（备注/包名/前置文字/按钮文字/完全一致勾选）；②键盘
+// 遮挡根治：manifest 补 adjustResize + Compose imePadding（edge-to-edge 下
+// WebView 随键盘让位），H5 visualViewport 守卫双保险；③「？」冻结真根治：
+// onRenderProcessGone（渲染器死亡权威信号，minSdk 26 全设备）即刻整体重建
+// WebView——v2.1.5 心跳阶梯要 ~41s 用户等不到；看门狗提速（1 发无效 reload
+// 即重建）；④2.1.5 已召回（Release 预发布 + 清单回滚 2.1.2），本版 90100 接续。
+extra["gkdVersionName"] = "2.1.6" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 90000
+extra["gkdVersionCode"] = 90100
 
 object Cfg {
     val compileSdk

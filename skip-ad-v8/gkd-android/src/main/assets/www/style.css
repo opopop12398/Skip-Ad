@@ -793,19 +793,41 @@ body {
 .cr-warn { color: var(--warn); font-weight: 700; }
 .cr-ops { display: flex; align-items: center; gap: 8px; flex: none; }
 
-/* 新增规则底部抽屉（移动端单手可达；入场只走 translateY 合成器动画——
- * v2.1.2 弹层动画规约：布局属性禁入过渡）。 */
-#cr-dialog .cr-sheet {
-  width: 100%; max-width: 480px; background: var(--card);
-  border-radius: 22px 22px 0 0; padding: 18px 18px calc(16px + env(safe-area-inset-bottom, 0px));
-  box-shadow: 0 -12px 40px rgba(12, 32, 21, .18);
-  animation: crSheetIn .22s ease;
-  max-height: 86vh; overflow-y: auto;
+/* ───────── v2.1.6 居中对话框体系（用户实锤 v2.1.5 两弹窗真机不可用：
+     ①#snap-dialog .cr-sheet 未命中下方 #cr-dialog 作用域样式 → 面板无背景
+     透底叠页；②底部抽屉在 edge-to-edge 键盘弹出时被整块盖住。重做：居中
+     卡片 + 类选择器（两弹窗共用一套——杜绝 ID 作用域失配复发），按钮行
+     固定底部永不出视野）───────── */
+.dlg-mask {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  z-index: 200;  /* 高于 .tabbar（底栏）与一切页面元素——v2.1.5 遮挡病灶的结构性保险 */
+  background: rgba(4, 12, 8, .55);
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
 }
-@keyframes crSheetIn { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: translateY(0); } }
-@media (prefers-reduced-motion: reduce) { #cr-dialog .cr-sheet { animation: none; } }
-.cr-sheet-title { font-size: 17px; font-weight: 800; color: var(--ink); }
-.cr-sheet-sub { font-size: 12px; color: var(--sub); margin: 4px 0 2px; line-height: 1.55; }
+.dlg-card {
+  width: 100%; max-width: 400px;
+  background: #fff; border-radius: 20px;
+  box-shadow: 0 18px 50px rgba(12, 32, 21, .25);
+  display: flex; flex-direction: column;
+  max-height: 100%;  /* 受 .dlg-mask（JS 键盘守卫已贴合可视区）约束 */
+  overflow: hidden;
+  animation: dlgIn .18s ease;
+}
+@keyframes dlgIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dlg-card { animation: none; } }
+.dlg-head { padding: 16px 18px 0; flex: none; }
+.dlg-title { font-size: 17px; font-weight: 800; color: var(--ink); text-align: center; }
+.dlg-sub { font-size: 12px; color: var(--sub); text-align: center; margin-top: 4px; line-height: 1.55; padding: 0 4px; }
+.dlg-body { padding: 6px 18px 10px; overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1 1 auto; min-height: 0; }
+.dlg-foot {
+  display: flex; gap: 10px; flex: none;
+  padding: 10px 18px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line); background: #fff;
+}
+.dlg-foot .btn { flex: 1; }
+/* 旧 .cr-sheet 底部抽屉样式退役（v2.1.6 居中化；保留 .cr-item/.cr-chip 等
+   列表与控件样式——规则列表和高级项仍使用） */
 .cr-check {
   display: flex; align-items: center; gap: 8px; margin-top: 12px;
   font-size: 13.5px; font-weight: 600; color: var(--ink); cursor: pointer;
@@ -813,8 +835,6 @@ body {
 .cr-check input { width: 18px; height: 18px; accent-color: var(--brand); flex: none; }
 .cr-check-note { margin-top: 6px; font-size: 11.5px; line-height: 1.65; color: var(--sub); background: #F3F9F4; border-radius: 10px; padding: 8px 10px; }
 .cr-err { margin-top: 10px; font-size: 12.5px; line-height: 1.55; color: #B3261E; background: #FDF3F2; border: 1px solid #F3D1CE; border-radius: 10px; padding: 8px 11px; }
-.cr-sheet-btns { display: flex; gap: 10px; margin-top: 14px; }
-.cr-sheet-btns .btn { flex: 1; }
 
 /* v2.1.3 反馈附带信息亮牌（版本/设备——所见即所发） */
 .fb-env {
@@ -877,7 +897,6 @@ body {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 12px; line-height: 1.6; min-height: 220px; white-space: pre; overflow-x: auto;
 }
-#cr-f-app-wrap, #cr-f-pre-wrap { display: block; }
 
 
 /* ═══ v2.1.5 自定义规则双入口 + 快照选点（GKD 快照建规则路线）═══ */
