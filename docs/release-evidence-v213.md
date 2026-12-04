@@ -45,14 +45,14 @@
 - E2E（agent-browser × e2e-www 真实资产注入 + stub-bridge 扩展四方法）：新增全局规则（前置文字+完全一致）→ 列表渲染「微信外链 点「允许」所有应用 · 前置「即将离开微信」 · 完全一致」✓ · 应用级规则（包名+包含匹配）跨 reload 持久化 ✓ · 启停开关（off 态划线样式+数据同步）✓ · 删除（confirm 后移除）✓ · 规则说明栏 VLM 核验（适合谁用 4 条 + 怎么使用 4 步 + 保险丝黄条）✓ · 表单弹窗 VLM 核验（4 输入框+复选框默认勾选+防误点说明+取消/保存，无截断）✓ · 反馈亮牌「版本 v2.1.2 (89700) · 设备 E2E E2E-Device · Android 16（SDK 36）」✓ · TDZ 修复（feedback 页作为 lastPage 重进：tab 恢复+7 chips 渲染+零页错误）✓ · v2.1.2 回归（横幅 1 按钮可见→点击 dismissed→reload 钉住不重弹→version 页 tab 记忆恢复）✓。
 - dist 纪律：移除 8.3.0（非夹具最旧），新增 2.1.3（在场 8 个全量钉死）。
 
-## 五、发布后核验（六通道）
+## 五、发布后核验（六通道 · 2026-12-04 全绿回填）
 
-- [ ] push main + v2.1.3-build + v2.1.3 tags（本地 SHA == 远端 SHA）
-- [ ] GitHub Release v2.1.3 资产 adshield-v2.1.3.apk 上传 + 哈希核对
-- [ ] @main 清单新鲜（raw.githubusercontent update/latest.json = 2.1.3/89800）
-- [ ] @tag 清单新鲜（cdn.jsdelivr.net @v2.1.3）
-- [ ] 双代理镜像字节级一致（ghfast.top / gh-proxy.com == GitHub 官方资产 SHA-256）
-- [ ] 反馈 #2148 回复（功能已上线 + 版本引导 + 实现说明）
+- [x] push main + v2.1.3-build + v2.1.3 tags（远端 SHA == 本地：main/v2.1.3 = bf8143f · v2.1.3-build = b2469ca，ls-remote 逐一核对）
+- [x] GitHub Release v2.1.3（release 468682552）资产 adshield-v2.1.3.apk 上传 + 哈希核对（GitHub asset digest `sha256:44953405…1e72b` == 本地 SHA-256，字节级闭环）
+- [x] @main 清单新鲜（raw.githubusercontent update/latest.json = 2.1.3/89800/v2.1.3/44953405…）
+- [x] @tag 清单新鲜（cdn.jsdelivr.net @v2.1.3 update/latest.json = 2.1.3/89800）
+- [x] 双代理镜像字节级一致（ghfast.top 与 gh-proxy.com 全量下载 SHA-256 均 == 44953405…1e72b）
+- [x] 反馈 #2148 回复（五要素对齐表 + 入口指引 + 保险丝说明 + 荣耀规则根治披露 + 升级直链，issuecomment-7401044072）
 
 ## 六、规则说明栏（用户指令的「底栏」）
 
