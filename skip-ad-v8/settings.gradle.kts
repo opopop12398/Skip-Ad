@@ -15,7 +15,8 @@ pluginManagement {
 }
 
 plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+    // 镜像环境取不到该插件（仅用于自动下载 JDK），本机已备 JDK 21
+    // id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
 rootProject.name = "gkd"

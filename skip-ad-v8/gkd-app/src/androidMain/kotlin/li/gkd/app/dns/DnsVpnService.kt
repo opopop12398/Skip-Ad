@@ -1,0 +1,1236 @@
+package li.gkd.app.dns
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.drawable.Icon
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.VpnService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.PowerManager
+import android.view.View
+import java.io.FileInputStream
+import li.gkd.app.MainActivity
+import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.Socket
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * 本地 VPN 形式的 DNS 过滤：
+ * 把虚拟接口地址（10.111.0.1/32）注册成系统 DNS，只给这一个地址加路由，
+ * 因此只有发往它的 DNS 流量（UDP:53 与 TCP:53）会进 tun，其它流量完全不经过 VPN。
+ *
+ * 进 tun 的查询交给 DnsPipeline：命中规则就本地造 NXDOMAIN / 0.0.0.0 应答，
+ * 没命中就经 protect() 的 socket 转发上游并把结果写回；TCP 由 TcpDnsProxy 负责封装。
+ */
+class DnsVpnService : VpnService() {
+
+    companion object {
+        const val ACTION_STOP = "li.gkd.app.dns.STOP"
+        const val ACTION_RELOAD = "li.gkd.app.dns.RELOAD"
+
+        private const val CHANNEL_ID = "shielddns"
+
+        /**
+         * 「防护已失效」用单独的渠道，重要级别 DEFAULT。
+         *
+         * 运行中那条挂在 LOW 渠道上没问题（前台服务通知本身不会被折叠），但失效提示如果
+         * 也是 LOW/静默，MIUI 会把它收进「更多通知」——用户得点开才能看到，等于提醒失效。
+         * DEFAULT + ongoing 之后它会作为一张独立卡片直接出现。
+         */
+        private const val STATUS_CHANNEL_ID = "shielddns_status"
+        private const val NOTIF_ID = 1
+
+        /** 关掉防护后留在通知栏的「已失效」提示，和运行中的那条分开，互不覆盖。 */
+        private const val NOTIF_ID_OFF = 1002
+        private const val VPN_ADDR = "10.111.0.2"
+
+        /**
+         * 注册给系统的 DNS 地址，也是 tun 自己在这一侧的地址。
+         *
+         * 公开出来是给界面用的：判断「系统当前下发的 DNS 是不是已经指过来了」，
+         * 只能拿这个地址去比对，写死两份字符串迟早会漂。
+         */
+        const val DNS_ADDR = "10.111.0.1"
+        private const val DEFAULT_ENHANCE_PKG = "com.phoenix.read"
+
+        /**
+         * 连续转发失败多少次就重采一次上游。
+         *
+         * 8 次是个折中：太敏感会在"某个域名本身就解析不了"时被误触发，太迟钝则
+         * 一次切网要等几十个查询才恢复。单个查询最长 4 秒超时，8 次大致相当于
+         * 十几秒的持续失败——已经是"确实不对"而不是"偶发丢包"。
+         */
+        private const val HEAL_AFTER_FAILS = 8
+
+        /** 两次自愈之间的最小间隔，防"上游真的没救"时按查询速率反复采集。 */
+        private const val HEAL_MIN_GAP_MS = 2_000L
+
+        @Volatile
+        private var alive = false
+
+        /** 用户最后一次点「关闭」的时间，界面用它避免刚关又被告知「还在运行」。 */
+        @Volatile
+        var lastStopAt: Long = 0L
+
+        /** 同进程单实例引用：关闭时直接调 teardownAll，不依赖 stopService 的时序。 */
+        @Volatile
+        private var instance: DnsVpnService? = null
+
+        /** 服务与界面同进程，这个标志比查 VPN 传输类型更准（不会把别的 VPN 应用当成自己）。 */
+        fun isRunning(): Boolean = alive
+
+        /** 已经有一次 stop→start 在 1.5 秒的等待里，别再叠第二次。 */
+        private val restartPending = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        /** 配置被外部改过（导入备份、恢复默认）时，让运行中的服务立刻重建规则表。 */
+        fun reloadIfRunning(ctx: Context) {
+            val inst = instance ?: return
+            inst.main.post { inst.reloadRules() }
+        }
+
+        /**
+         * 改了「只能重启才生效」的项之后调用：增强模式开关、上游接入方式、自定义上游地址。
+         *
+         * tun 的路由集合是在 startProxy 里一次性用 Builder 建好的，运行期改 Prefs
+         * 不会动它 —— 恢复备份把增强模式打开后，规则表会重建，但 tun 仍然只路由
+         * 10.111.0.1/32，443 的 TCP 根本进不来，用户看到的是「设置对了但就是不拦」。
+         * 所以这里干脆停掉再起：状态一定一致，代价是约 1.5 秒的断网空窗。
+         */
+        fun restartIfRunning(ctx: Context) {
+            if (!Stats.running) return
+            // 连点两次「恢复备份」会在 1.5 秒里叠出两次 stop+start：第二次 start 很可能
+            // 撞上「上一次连接还在撤销」，反而弹一个建立失败。这里把它折成一次。
+            if (!restartPending.compareAndSet(false, true)) return
+            stop(ctx, notifyOff = false)
+            Handler(Looper.getMainLooper()).postDelayed({
+                restartPending.set(false)
+                // 用户在这 1.5 秒里自己点了关闭，就别再拉起来
+                if (Stats.running) return@postDelayed
+                runCatching {
+                    val i = startIntent(ctx)
+                    if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+                }
+            }, 1500)
+        }
+
+        /**
+         * 设置页改了上游地址后调用：让运行中的服务立刻按新配置重采上游。
+         *
+         * 和 [reloadIfRunning] 分开是因为两者管的是两份状态：那个只重建规则表，
+         * 上游列表是独立维护的。以前改完上游没有任何人通知服务，只能等下一次
+         * 网络变化顺手刷新，或者用户手动关开一次过滤（等于重启整个服务）才生效。
+         */
+        fun applyUpstreamsIfRunning() {
+            val inst = instance ?: return
+            // 没在跑就不用管：下次 startProxy 本来就会按新配置采集一遍。
+            // 这里只认 Stats.running，不看 alive：点开开关到 tun 建好之间有几百毫秒，
+            // 上游采集并不依赖 tun，这段窗口里改的地址也该立刻算数。
+            if (!Stats.running) return
+            // 采集要读 allNetworks / getLinkProperties，几个 Binder 调用，
+            // 不压在主线程上；这条线程只跑一次，采完即退。
+            Thread({ runCatching { inst.refreshUpstreams(force = true) } }, "upstream-reload").start()
+        }
+
+        fun startIntent(ctx: Context): Intent = Intent(ctx, DnsVpnService::class.java)
+
+        fun stop(ctx: Context, notifyOff: Boolean = true) {
+            // 先把状态置为「已停止」，界面立刻有反馈。
+            val wasRunning = alive || Stats.running
+            Stats.running = false
+            Stats.vpnUp = false
+            lastStopAt = System.currentTimeMillis()
+            // 用户主动关闭才留「已失效」提示；备份恢复引起的自动重启不能报失效
+            if (notifyOff && wasRunning) postOffNotice(ctx)
+
+            // 同进程直接调用实例收尾：绕开 stopService 的生命周期时序，
+            // 关 tun、撤前台、取消通知一次做完，不会出现「开关关了但图标还在」。
+            val inst = instance
+            if (inst != null) {
+                inst.main.post {
+                    inst.teardownAll()
+                    inst.stopSelf()
+                }
+                // 自检：1.2 秒后还没退（tun 仍活着），再补一刀直接停服务
+                inst.main.postDelayed({
+                    if (alive) {
+                        runCatching {
+                            ctx.stopService(Intent(ctx, DnsVpnService::class.java))
+                        }
+                    }
+                }, 1200)
+                return
+            }
+            // 实例还没建起来（或已销毁）时退回系统接口
+            val stopped = runCatching {
+                ctx.stopService(Intent(ctx, DnsVpnService::class.java))
+            }.getOrDefault(false)
+            if (!stopped) {
+                runCatching {
+                    ctx.startService(Intent(ctx, DnsVpnService::class.java).setAction(ACTION_STOP))
+                }
+            }
+        }
+
+        fun reload(ctx: Context) {
+            runCatching {
+                ctx.startService(Intent(ctx, DnsVpnService::class.java).setAction(ACTION_RELOAD))
+            }
+        }
+
+        /**
+         * 关掉防护后留在通知栏的红盾提示。
+         *
+         * 不复用运行中那条通知：那条是 ongoing 的前台通知，撤掉之后必须换成一条
+         * 能划走的普通通知，否则用户会以为「还在防护」。点一下回首页，可以手动清掉。
+         * 没有通知权限时 notify 会被系统静默丢弃，不会抛异常，所以这里不做额外判断。
+         */
+        fun postOffNotice(ctx: Context, text: String = "点击重新开启 DNS 过滤") {
+            ensureChannel(ctx)
+            val open = PendingIntent.getActivity(
+                ctx, 2, Intent(ctx, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val n = notifBuilder(ctx, STATUS_CHANNEL_ID)
+                .setSmallIcon(notifSmallIcon())
+                .setColor(DnsColors.DANGER)
+                .setContentTitle("DNS 防护已失效")
+                .setContentText(text)
+                // MIUI/HyperOS 的通知栏左图标固定用应用图标、改不了，所以红/绿只能靠右侧大图兜住
+                .setLargeIcon(shieldLargeIcon(off = true))
+                // ongoing：MIUI 不会把常驻通知折叠进「更多通知」，关掉防护后一眼就能看到
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_SERVICE)
+                .setContentIntent(open)
+                .setPriority(Notification.PRIORITY_LOW)
+                .addAction(Notification.Action.Builder(notifSmallIcon(), "重新开启", open).build())
+                .build()
+            runCatching { ctx.getSystemService(NotificationManager::class.java).notify(NOTIF_ID_OFF, n) }
+        }
+
+        /** 通知构造器：API 26 起必须绑定渠道，26 以下只能用无渠道构造。 */
+        internal fun notifBuilder(ctx: Context, channel: String): Notification.Builder {
+            return if (Build.VERSION.SDK_INT >= 26) {
+                Notification.Builder(ctx, channel)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(ctx)
+            }
+        }
+
+        /**
+         * 建通知渠道（幂等）。服务启动时建一次；「已失效」提示可能在服务已经销毁后
+         * 才发（比如系统撤销 VPN 授权），所以那条也自己建一遍，不然通知会被系统丢掉。
+         */
+        internal fun ensureChannel(ctx: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val ch = NotificationChannel(CHANNEL_ID, "DNS 防护", NotificationManager.IMPORTANCE_LOW)
+            ch.setShowBadge(false)
+            ch.enableVibration(false)
+            ch.setSound(null, null)
+            val status = NotificationChannel(
+                STATUS_CHANNEL_ID, "防护状态", NotificationManager.IMPORTANCE_DEFAULT
+            )
+            status.setShowBadge(false)
+            status.enableVibration(false)
+            status.setSound(null, null)
+            ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+            ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(status)
+        }
+
+        /**
+         * 盾牌图形。
+         *
+         * 原来用 R.drawable 里的矢量图。改成注入式交付后不能带任何资源（宿主 APK 的
+         * resources.arsc 一个字节都不动），所以直接 Canvas 画：小图标画纯白形状交给
+         * 系统着色，大图标画绿/红圆底再叠一层白盾。
+         */
+        internal fun shieldBitmap(size: Int, color: Int): Bitmap {
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            val w = size.toFloat()
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+            val path = Path().apply {
+                moveTo(w * 0.50f, w * 0.08f)
+                lineTo(w * 0.88f, w * 0.26f)
+                lineTo(w * 0.88f, w * 0.52f)
+                cubicTo(w * 0.88f, w * 0.76f, w * 0.70f, w * 0.90f, w * 0.50f, w * 0.96f)
+                cubicTo(w * 0.30f, w * 0.90f, w * 0.12f, w * 0.76f, w * 0.12f, w * 0.52f)
+                lineTo(w * 0.12f, w * 0.26f)
+                close()
+            }
+            c.drawPath(path, paint)
+            return bmp
+        }
+
+        /** 通知小图标：状态栏用，纯白由系统着色（setColor）。 */
+        internal fun notifSmallIcon(): Icon =
+            Icon.createWithBitmap(shieldBitmap(72, 0xFFFFFFFF.toInt()))
+
+        /** 通知大图标：绿盾=防护中，红盾=已失效。 */
+        internal fun shieldLargeIcon(off: Boolean): Icon {
+            val size = 96
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.drawCircle(
+                size / 2f, size / 2f, size / 2f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (off) DnsColors.DANGER else DnsColors.ACCENT }
+            )
+            val inner = 56
+            c.drawBitmap(
+                shieldBitmap(inner, 0xFFFFFFFF.toInt()),
+                (size - inner) / 2f, (size - inner) / 2f, null
+            )
+            return Icon.createWithBitmap(bmp)
+        }
+
+        /** 重新开启防护时把「已失效」那条撤掉，避免两条通知并存。 */
+        fun cancelOffNotice(ctx: Context) {
+            runCatching { ctx.getSystemService(NotificationManager::class.java).cancel(NOTIF_ID_OFF) }
+        }
+    }
+
+    /** DNS 层规则：内置 dns 段 + 订阅 + 自定义 */
+    private val engine = RuleEngine()
+
+    /**
+     * SNI 层规则：内置 dns 段 + 内置 sni 段 + 订阅 + 自定义。
+     *
+     * 只在开启增强模式时才建。默认配置下 [enhanceActive] 永远是 false，
+     * `sniBlocks` 一次都不会被调用，建出来只是白占一份订阅规则的内存。
+     * 订阅与自定义那部分与 [engine] 共享同一批层实例（[RuleEngine.prepare]），
+     * 所以增强模式下多出来的也只是一批引用加一段几百条的内置规则。
+     */
+    // 在 ruleExec 线程重建、在 relay / 转发线程上判定，跨线程读写所以是 volatile。
+    // 不加的话关闭增强模式后 relay 线程可能还在读旧引擎，继续按旧规则拦
+    @Volatile
+    private var sniEngine: RuleEngine? = null
+
+    /**
+     * 规则解析专用线程。解析十几万条规则要 100ms 左右，放在主线程会让界面卡一下；
+     * 单线程还顺带把「启动重建」和「改规则重建」串行化，不会有两条线互相覆盖。
+     */
+    private val ruleExec = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "rule-rebuild").apply { priority = Thread.NORM_PRIORITY }
+    }
+
+    /**
+     * 启动/停止的代次。后台的 [startProxy] 每过一个阶段就核对一次，
+     * 一旦发现代次变了（用户点了关闭、或又点了一次开启）就立刻收手，
+     * 避免「刚关掉又被旧任务建出 tun」这种 fd 泄漏。
+     */
+    @Volatile
+    private var generation = 0
+
+    /** 保护 tun / output 的「核对代次 + 赋值」与关闭动作，防止关闭与建立并发时漏关 fd。 */
+    private val tunLock = Any()
+
+    private lateinit var pipeline: DnsPipeline
+    private lateinit var resolver: Resolver
+    private lateinit var tcpProxy: TcpDnsProxy
+    private lateinit var relay: TcpRelay
+
+    /** UDP:443 → ICMP 端口不可达的限速，见 [IcmpLimiter]。只在增强模式用到。 */
+    private val icmpLimiter = IcmpLimiter()
+
+    /** 本次 tun 是否真的挂上了白名单应用（establish 时确定，运行期只读）。 */
+    @Volatile
+    private var enhanceActive = false
+
+    /** 在后台线程建、在主线程读，所以是 volatile；读写都在 [tunLock] 里对齐代次。 */
+    @Volatile
+    private var tun: ParcelFileDescriptor? = null
+
+    @Volatile
+    private var output: FileOutputStream? = null
+    private var reader: Thread? = null
+    private val writeLock = Any()
+
+    @Volatile
+    private var upstreams: List<InetAddress> = emptyList()
+
+    /** 连续转发失败计数，成功一次就清零。攒够 [HEAL_AFTER_FAILS] 次主动重采上游。 */
+    private val forwardFailStreak = AtomicInteger(0)
+
+    /**
+     * 上一次自愈重采的时刻。
+     *
+     * 上游真不可达时（公共 Wi-Fi 没认证、自定义地址写错），失败会持续发生，
+     * 每 8 次触发一次就等于按查询速率做 Binder 采集。加这道闸把最坏情况压到
+     * 每 [HEAL_MIN_GAP_MS] 一次——恢复晚一两秒没感觉，风暴是有代价的。
+     */
+    private val lastHealAt = AtomicLong(0L)
+
+    private val main = Handler(Looper.getMainLooper())
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        Prefs.init(this)
+        // 服务可能被系统单独拉起（进程被杀后 stopWithTask=false 会重建），
+        // 那时 Activity 没跑过，版本号还没读到，诊断导出会显示 "?"
+        DnsInfo.init(this)
+        createChannel()
+        resolver = Resolver(
+            protectUdp = { socket: DatagramSocket -> protect(socket) },
+            protectTcp = { socket: Socket -> protect(socket) }
+        )
+        tcpProxy = TcpDnsProxy(deliver = { packet -> writeOut(packet) })
+        pipeline = DnsPipeline(
+            engine = engine,
+            forward = { raw, viaTcp ->
+                val resp = if (viaTcp) resolver.queryTcp(raw, upstreams, 6000)
+                else resolver.query(raw, upstreams, 4000, 53)
+                if (resp != null) forwardFailStreak.set(0)
+                resp
+            },
+            blockMode = { Prefs.blockMode },
+            cacheEnabled = { Prefs.cacheEnabled },
+            onQuery = { host, blocked, tcp, cached, rule ->
+                Stats.onQuery(host, blocked, tcp, cached, rule)
+            },
+            onCached = { Stats.cached.incrementAndGet() },
+            onForwardFailed = {
+                Stats.failed.incrementAndGet()
+                // 连着失败通常意味着「手上这份上游已经不是当前网络的了」——切了网但
+                // 没收到 NetworkCallback 的 ROM 上会这样，表现出来就是网页打不开。
+                // 等 ticker 兜底最长要五分钟，这里攒够 8 次就自己重采一次
+                // （force 会绕过 refreshUpstreams 里的 500ms 节流，所以另设 2 秒闸门）。
+                if (forwardFailStreak.incrementAndGet() >= HEAL_AFTER_FAILS) {
+                    forwardFailStreak.set(0)
+                    val now = System.currentTimeMillis()
+                    val last = lastHealAt.get()
+                    if (now - last >= HEAL_MIN_GAP_MS && lastHealAt.compareAndSet(last, now)) {
+                        runCatching {
+                            ruleExec.execute { runCatching { refreshUpstreams(force = true) } }
+                        }
+                    }
+                }
+            },
+            deliver = { packet -> writeOut(packet) },
+            sniBlocks = { host -> if (enhanceActive) sniMatchTag(host) else null }
+        )
+        tcpProxy.onMessage = { msg, respond -> pipeline.onDnsMessage(msg, true, respond) }
+        relay = TcpRelay(
+            protect = { socket: Socket -> protect(socket) },
+            deliver = { packet -> writeOut(packet) }
+        )
+        relay.onSni = { host, ech -> Stats.onSni(host, ech) }
+        relay.onConnect = { ok -> Stats.onTcpConnect(ok) }
+        relay.onRelayError = { target, reason -> Stats.onRelayError(target, reason) }
+        relay.blockPolicy = { host -> shouldBlockSni(host) }
+        relay.onBlock = { host -> Stats.onSniBlock(host) }
+        instance = this
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                teardownAll()
+                postOffNotice(this)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_RELOAD -> {
+                if (tun != null) reloadRules()
+                return START_NOT_STICKY
+            }
+        }
+
+        // intent == null：系统按 START_STICKY 重新拉起一个占位实例。
+        // 不能借这个时机替用户把 VPN 重新建起来，否则「关掉后图标又回来」。
+        if (intent == null) {
+            if (tun == null) {
+                Stats.running = false
+                Stats.vpnUp = false
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
+
+        if (tun != null) {
+            // 已经有一套连接：真正在跑就只重载规则；处在「刚 stop 还没销毁」的中间态则先清掉重建
+            if (Stats.running && alive) {
+                reloadRules()
+                return START_NOT_STICKY
+            }
+            closeTun()
+        }
+
+        // 主线程只做「置状态位 + 起前台通知」，耗时的规则解析与 tun 建立都丢给后台线程：
+        // 解析十几万条约 100ms，以前这段时间主线程是卡住的，开关点下去界面会顿一下。
+        // startForeground 已经在前面调过，所以挪到后台不会踩 5 秒 ANR 红线。
+        Stats.reset()
+        Stats.running = true
+        Stats.vpnUp = false
+        // 前台通知起不来（缺特殊用途权限 / 被系统限制）时，服务必须在 onStartCommand 里
+        // 自己退出：硬撑下去 5 秒后系统会带着异常杀掉进程，界面只会看到「点了没反应」。
+        val fgErr = runCatching { beginForeground() }.exceptionOrNull()
+        if (fgErr != null) {
+            val detail = fgErr.message?.takeIf { it.isNotBlank() }
+            Stats.lastError =
+                buildString {
+                    append("无法启动前台服务：")
+                    append(fgErr.javaClass.simpleName)
+                    if (detail != null) append(" · ").append(detail)
+                }
+            Stats.running = false
+            Stats.vpnUp = false
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val gen = ++generation
+        ruleExec.execute { startProxy(gen) }
+        return START_NOT_STICKY
+    }
+
+    private fun createChannel() = ensureChannel(this)
+
+    private fun buildNotification(): Notification {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, DnsVpnService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val text = buildString {
+            append("${Stats.networkText} · 拦截 ${Stats.blocked.get()} / 查询 ${Stats.total.get()}")
+        }
+        return notifBuilder(this, CHANNEL_ID)
+            // 小图标是代码画的纯白盾，由 setColor 染成品牌绿；透明背景，不会缩成一圈黑
+            .setSmallIcon(notifSmallIcon())
+            .setLargeIcon(shieldLargeIcon(off = false))
+            .setColor(DnsColors.ACCENT)
+            .setContentTitle("DNS 防护中")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .addAction(0, "暂停防护", stop)
+            .setPriority(Notification.PRIORITY_LOW)
+            .build()
+    }
+
+    private fun beginForeground() {
+        cancelOffNotice(this)
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else 0
+        val n = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIF_ID, n)
+        }
+    }
+
+    /** 撤前台状态 + 取消通知：关开关、被系统撤销权限时都要走这里，否则图标会挂在通知栏。 */
+    private fun removeNotification() {
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIF_ID) }
+    }
+
+    private var lastInteractive = true
+
+    /**
+     * 亮屏刷新间隔。拦截计数不是秒表，5 分钟足够——用户真要看实时数字会打开概览页，
+     * 那里的读数是直接的，不经过通知栏。
+     */
+    private val gapAwake = 5 * 60_000L
+
+    /** 息屏刷新间隔。看不到，比亮屏再慢一倍，够维持「没失联」的观感。 */
+    private val gapAsleep = 10 * 60_000L
+
+    /**
+     * 通知 ticker。
+     *
+     * 原来是每秒一次：即使拦截数一个都没变，也要新建两个 PendingIntent、组一个 Notification
+     * 再走一趟 Binder 到 system_server，一天一万七千多次。现在亮屏 5 分钟、息屏 10 分钟
+     * 各刷一次，息屏 8 小时的唤醒次数从 28800 降到 48。
+     *
+     * 换挡时（[screenReceiver]）会立刻补刷一次，所以解锁瞬间看到的仍然是最新计数，
+     * 不必等下一个 5 分钟。
+     */
+    private val notifTicker = object : Runnable {
+        override fun run() {
+            if (!Stats.running) return
+            main.postDelayed(this, tickNotification())
+        }
+    }
+
+    /**
+     * 屏幕开关广播：状态一变立刻换挡。
+     *
+     * 只靠 ticker 自己查的话，降档要等一个亮屏周期（5 分钟），升档要等一个息屏周期
+     * （10 分钟）——解锁瞬间看到的就是十分钟前的计数。所以状态一变就立刻换挡并补刷。
+     */
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            val on = intent?.action == Intent.ACTION_SCREEN_ON
+            if (on == lastInteractive) return
+            lastInteractive = on
+            // 亮屏＝用户拿起手机，顺手看一眼订阅该不该更新。
+            // 内部有 24 小时闸门和五分钟敲门闸门，绝大多数亮屏只是一次内存比较。
+            if (on) maybeAutoUpdate()
+            if (!Stats.running) return
+            // 换挡立刻补刷一次，人已经看着屏幕了，不该再等下一个整点
+            main.removeCallbacks(notifTicker)
+            main.post(notifTicker)
+        }
+    }
+
+    /**
+     * 刷新一次通知，返回下一次该隔多久再来。
+     *
+     * 节奏已经压到分钟级，每个 tick 都刷一次即可；再叠一层「数字没变就跳过」省不下什么，
+     * 反而让"上次刷于何时"变得难以解释。构造 Notification 加一次 Binder 依旧不便宜，
+     * 但 5 分钟才一次，这个代价换的是通知栏里那几个数字始终说得清是几点的。
+     */
+    private fun tickNotification(): Long {
+        // 兜底：系统没给网络回调时，跟着这个节奏重算上游与网络类型（内部还有 500ms 节流）
+        refreshUpstreams()
+        runCatching {
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIF_ID, buildNotification())
+        }
+        return if (lastInteractive) gapAwake else gapAsleep
+    }
+
+    private fun watchScreen() {
+        if (screenOn) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        // 系统广播不受 NOT_EXPORTED 影响；targetSdk 33+ 动态注册必须显式给标志
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(screenReceiver, filter)
+            }
+        }.onSuccess { screenOn = true }
+    }
+
+    private fun unwatchScreen() {
+        if (!screenOn) return
+        runCatching { unregisterReceiver(screenReceiver) }
+        screenOn = false
+    }
+
+    private var screenOn = false
+
+    /**
+     * 建连接。跑在 [ruleExec] 的后台线程上，[g] 是本轮的代次。
+     *
+     * 每个可能拖时间的阶段之后都核对一次代次：只要用户点了关闭（或又点了一次开启），
+     * 立刻放弃并把已经拿到的资源还回去，绝不让上一轮把 tun 建出来之后没人管。
+     */
+    private fun startProxy(g: Int) {
+        // Stats 的初始状态已在主线程置好（reset + running=true），这里只做重活
+        Stats.notice = ""
+        reloadRulesNow()
+        if (g != generation) return
+
+        val nets = underlayNetworks()
+        // 和 refreshUpstreams 抢同一份状态：用户在服务建立的这几十毫秒里改上游时，
+        // 不加锁就可能让这边算出的旧结果盖掉刚生效的新配置
+        synchronized(upstreamLock) {
+            upstreams = collectUpstreams(nets)
+            Stats.upstreamText = upstreamText()
+            Stats.networkText = currentNetworkText(nets)
+        }
+
+        val pfd = establishTun()
+        if (pfd == null) {
+            if (g == generation) {
+                val reason =
+                    if (lastEstablishError.isNotBlank()) "（$lastEstablishError）" else ""
+                Stats.lastError =
+                    "无法建立本地 VPN$reason：系统没给授权，或另一个 VPN / 代理正占用连接。" +
+                        "请先关掉其它 VPN，等一两秒再开；仍失败就重启手机。"
+                Stats.running = false
+                Stats.vpnUp = false
+                removeNotification()
+                stopSelf()
+            }
+            return
+        }
+        // 建立期间用户可能已经点了关闭：这一代作废，直接把 fd 关掉
+        if (!bindTun(g, pfd)) {
+            runCatching { pfd.close() }
+            return
+        }
+        alive = true
+        Stats.vpnUp = true
+        Stats.enhanceMode = enhanceActive
+        Stats.listenText = if (enhanceActive) {
+            "$DNS_ADDR:53（DNS）+ 白名单应用全部 TCP（SNI 增强）"
+        } else {
+            "$DNS_ADDR:53（UDP + TCP，本地 VPN）"
+        }
+        Stats.running = true
+        Stats.lastError = ""
+        Stats.startedAt = System.currentTimeMillis()
+
+        watchNetworks()
+        watchScreen()
+
+        reader = Thread({ readLoop(pfd) }, "dns-reader").apply {
+            priority = Thread.NORM_PRIORITY + 1
+            start()
+        }
+
+        // 校一次真实屏幕状态再让 ticker 跑起来。服务有可能是在息屏状态下起来的
+        // （系统按占位实例重新拉起、锁屏时点到开关），这时永远等不到 SCREEN_ON/OFF，
+        // lastInteractive 会一直停在初始值 true，整夜按亮屏的间隔唤醒。
+        main.post {
+            lastInteractive = runCatching {
+                getSystemService(PowerManager::class.java)?.isInteractive ?: true
+            }.getOrDefault(true)
+        }
+        main.post(notifTicker)
+
+        maybeAutoUpdate()
+        runSelfTest(g)
+    }
+
+    /**
+     * 启动自检：从本进程向 tun 自己的 53 端口发一条探针查询，看它能不能从 tun 原路回来。
+     *
+     * 为什么需要它：tun 建好不等于系统已经把 DNS 指过来，中间可能要等一次「网络重评」
+     * （「锁屏再解锁才出现日志」就是这一类）。用户点完开关看不到查询，会以为开关没生效。
+     * 自检至少能把话说清楚：探针回得来＝本机这一侧（收包、规则、上游、回包）全通；
+     * 一条报文都没有＝过滤器这一侧没建立成功。
+     *
+     * 探针 socket 故意不 protect：不 protect 才会走 tun，protect 反而绕开自己。
+     * 最多试三回，结论只写进 [Stats]，不参与任何过滤判定。
+     */
+    private fun runSelfTest(g: Int) {
+        // 增强模式只把目标应用放进 tun，本进程的探针根本进不去，发出去只会白等 3 秒后
+        // 得出「未接管」的错误结论。这种情况直接说明「以应用流量为准」。
+        if (enhanceActive) {
+            Stats.selftest = "增强模式 · 以目标应用流量为准"
+            Stats.selftestOk = true
+            Stats.selftestAt = System.currentTimeMillis()
+            return
+        }
+        Thread({
+            var rx = 0L
+            var replied = false
+            for (attempt in 0 until 3) {
+                if (g != generation || !Stats.running) return@Thread
+                // 系统切 DNS 是异步的，头一两次可能刚好赶在切换之前
+                if (attempt > 0) runCatching { Thread.sleep(1200L * attempt) }
+                if (g != generation || !Stats.running) return@Thread
+                val before = Stats.tunRx.get()
+                replied = probeOnce()
+                rx = Stats.tunRx.get() - before
+                if (replied || rx > 0) break
+            }
+            if (g != generation) return@Thread
+            Stats.selftest =
+                when {
+                    replied -> "通过 · 探针已从 tun 返回"
+                    rx > 0 -> "通过 · tun 已在收包"
+                    else -> "异常 · tun 没收到任何报文"
+                }
+            Stats.selftestOk = replied || rx > 0
+            Stats.selftestAt = System.currentTimeMillis()
+        }, "dns-selftest").start()
+    }
+
+    /** 发一条探针查询并等回包；3 秒没等到就算失败。探针不进统计、不进日志。 */
+    private fun probeOnce(): Boolean {
+        val id = (System.nanoTime() and 0xFFFF).toInt()
+        val name = "probe-" + id.toString(16) + DnsPackets.SELFTEST_SUFFIX
+        val query = DnsPackets.buildQuery(name, id)
+        return runCatching {
+            DatagramSocket().use { s ->
+                s.soTimeout = 3000
+                s.send(DatagramPacket(query, query.size, InetAddress.getByName(DNS_ADDR), 53))
+                val buf = ByteArray(1500)
+                val pkt = DatagramPacket(buf, buf.size)
+                s.receive(pkt)
+                val rid = ((buf[0].toInt() and 0xFF) shl 8) or (buf[1].toInt() and 0xFF)
+                // ID 和 QR 位都要对：自检端口上可能同时收到别的应答
+                pkt.length >= 12 && rid == id && (buf[2].toInt() and 0x80) != 0
+            }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 核对代次后把 tun / output 落进字段。返回 false 表示这一代已经被取消，
+     * 由调用方负责关掉 pfd —— 这样「关闭」与「建立」并发时不会漏掉一个 fd。
+     */
+    private fun bindTun(g: Int, pfd: ParcelFileDescriptor): Boolean {
+        synchronized(tunLock) {
+            if (g != generation) return false
+            val out = runCatching { FileOutputStream(pfd.fileDescriptor) }.getOrNull() ?: return false
+            tun = pfd
+            output = out
+            return true
+        }
+    }
+
+    /** establish 在上一次连接刚撤销时偶尔会返回 null，短重试两次再判定失败。 */
+    /** 上一次 establish() 抛出的原因，用来把「建不起来」说得具体些，而不是笼统提示。 */
+    @Volatile
+    private var lastEstablishError: String = ""
+
+    private fun establishTun(): ParcelFileDescriptor? {
+        repeat(3) { i ->
+            val enhance = Prefs.enhanceEnabled
+            val builder = Builder()
+                .setSession(if (enhance) "DNS 过滤+SNI" else "DNS 过滤")
+                .setMtu(1500)
+                .addAddress(VPN_ADDR, 32)
+                .addDnsServer(DNS_ADDR)
+                .setBlocking(true)
+
+            enhanceActive = false
+            if (enhance) {
+                // 增强模式：只让目标应用进 tun，再把全部流量路由进来，这样它的
+                // TCP:443 都能被我们看见；其它应用不受影响（它们的包根本不过 VPN）。
+                val pkg = Prefs.enhancePackage.ifBlank { DEFAULT_ENHANCE_PKG }
+                val added = runCatching { builder.addAllowedApplication(pkg) }.isSuccess
+                if (added) {
+                    builder.addRoute("0.0.0.0", 0)
+                    enhanceActive = true
+                } else {
+                    // 包名不存在/已卸载：退回普通模式，别让整条链路起不来
+                    Stats.notice = "增强模式：找不到应用 $pkg，已按普通模式启动"
+                }
+            }
+            if (!enhanceActive) builder.addRoute(DNS_ADDR, 32)
+
+            val pfd =
+                runCatching { builder.establish() }
+                    .onFailure { lastEstablishError = "${it.javaClass.simpleName}${it.message?.let { m -> " · " + m } ?: ""}" }
+                    .getOrNull()
+            if (pfd != null) return pfd
+            if (i < 2) runCatching { Thread.sleep(400) }
+        }
+        return null
+    }
+
+    /** 只关连接，不动通知；重复开启时先清掉上一次残留的 tun。 */
+    private fun closeTun() {
+        // 先把代次推进一格：还在后台跑的 startProxy 会在下一个检查点自动放弃
+        generation++
+        alive = false
+        Stats.vpnUp = false
+        // 停掉旧的刷新循环：这条路径之后会重新 startProxy 再 post 一个，
+        // 不清的话两个循环会一起跑，从此每次重开都多一条
+        main.removeCallbacks(notifTicker)
+        unwatchScreen()
+        runCatching { reader?.interrupt() }
+        reader = null
+        synchronized(tunLock) {
+            runCatching { tun?.close() }
+            tun = null
+            runCatching { output?.close() }
+            output = null
+        }
+        enhanceActive = false
+        if (::relay.isInitialized) relay.clear()
+        stopWatchingNetworks()
+        if (::pipeline.isInitialized) pipeline.clearCache()
+    }
+
+    /** 完整收尾：置状态、关 tun、停 ticker、撤前台与通知。停止与撤销权限都走这里。 */
+    private fun teardownAll() {
+        Stats.running = false
+        closeTun()
+        if (::tcpProxy.isInitialized) tcpProxy.clear()
+        if (::relay.isInitialized) relay.clear()
+        Stats.startedAt = 0L
+        // 只停刷新循环，不要 removeCallbacksAndMessages(null)：
+        // [stop] 里那条「1.2 秒后还没退就直接 stopService」的兜底也挂在这个 Handler 上，
+        // 一刀全清会把兜底一起清掉，正好在最需要它的时候失效
+        runCatching { main.removeCallbacks(notifTicker) }
+        unwatchScreen()
+        removeNotification()
+    }
+
+    // ---------- 网络变化 ----------
+
+    /**
+     * 监听 WLAN / 蜂窝的变化。
+     *
+     * 注意别用 registerDefaultNetworkCallback：VPN 一旦建立起，默认网络就是本应用的 VPN，
+     * 那个回调只会跟自己的 VPN 走，底层切网根本收不到（v1/v2 只显示开服务那一刻网络的根因）。
+     * 这里注册「所有具备 INTERNET 能力」的网络，回调里再统一过滤掉 VPN。
+     */
+    private fun watchNetworks() {
+        if (netCallback != null) return
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val req = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                refreshUpstreams()
+                // 换到新网络是「马上要开始上网」的信号，顺便看一眼订阅。
+                // 只在有网时检查：断网时下载必然失败，白白记一次失败。
+                maybeAutoUpdate()
+            }
+
+            override fun onLost(network: Network) {
+                refreshUpstreams()
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
+                refreshUpstreams()
+            }
+        }
+        runCatching { cm.registerNetworkCallback(req, cb) }.onSuccess { netCallback = cb }
+    }
+
+    private fun stopWatchingNetworks() {
+        val cb = netCallback ?: return
+        netCallback = null
+        runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) }
+    }
+
+    /** 串行化上游采集：网络回调与设置页的手动刷新会从不同线程进来。 */
+    private val upstreamLock = Any()
+
+    @Volatile
+    private var lastRefreshAt = 0L
+
+    /** 上一次 [collectUpstreams] 的实际来源：custom / system / fallback，用来区分「填了但没生效」。 */
+    @Volatile
+    private var upstreamSource = "system"
+
+    private fun refreshUpstreams(force: Boolean = false) {
+        // 网络回调在 Binder 线程、手动改配置在另一条线程，两个入口会撞上，
+        // 而采集和写回是「读-改-写」，不加锁就可能一次旧结果盖掉新结果
+        synchronized(upstreamLock) {
+            if (!Stats.running) return
+            // 回调可能被各类网络事件连着触发，500ms 内只算一次。
+            // 但 force 要穿过去：人的操作只发生一次，被前面某个网络回调挡掉
+            // 就等于「改了没生效」，正是这个毛病让用户以为必须关开一次过滤。
+            val now = System.currentTimeMillis()
+            if (!force && now - lastRefreshAt < 500) return
+            lastRefreshAt = now
+
+            // 网络清单只扫一次：两个文案都要用它，各扫一遍等于把 allNetworks 加每网络一次
+            // getNetworkCapabilities（都是 Binder）做两遍
+            val nets = underlayNetworks()
+            val fresh = collectUpstreams(nets)
+            Stats.networkText = currentNetworkText(nets)
+            if (fresh == upstreams) {
+                Stats.upstreamText = upstreamText()
+                // 地址没变也清：手改配置时用户期待的就是「从现在起按新的来」，
+                // 缓存里躺的却是上一轮的结果，不清会让人觉得改动没起作用
+                if (force && ::pipeline.isInitialized) pipeline.clearCache()
+                return
+            }
+            upstreams = fresh
+            Stats.upstreamText = upstreamText()
+            if (::pipeline.isInitialized) pipeline.clearCache()
+        }
+    }
+
+    /**
+     * 收集上游：只看「底层网络」（排除我们自己的 VPN 网络），有线上网优先，WLAN 次之，蜂窝兜底。
+     *
+     * 关键点：VPN 建起来后 activeNetwork 往往就是我们的 VPN，它的 dnsServers 是 10.111.0.1 自己，
+     * 拿它当上游会绕回自己形成回环；所以必须按 transport 过滤。
+     */
+    private fun collectUpstreams(nets: List<Network>): List<InetAddress> {
+        if (Prefs.upstreamMode == "custom") {
+            val list = Upstreams.parseCustom(Prefs.customUpstream)
+                .mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
+                .filter { it is Inet4Address && !it.isLoopbackAddress && !isOwnDns(it) }
+                // 文本层去过重了，这里再按地址去一次：'223.5.5.5' 和 '223.000.005.005'
+                // 是两条不同字符串、同一个地址，重复占位会白等一轮 stagger
+                .distinct()
+            if (list.isNotEmpty()) {
+                upstreamSource = "custom"
+                return list
+            }
+            // 填了却一个合法地址都没有（写错、IPv6、填了自己的地址）：继续往后走系统 DNS，
+            // 但把来源记成 system，界面才能显示「已回退」而不是骗人的「自定义」
+            upstreamSource = "system"
+        } else {
+            upstreamSource = "system"
+        }
+
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val out = LinkedHashSet<InetAddress>()
+        nets.forEach { n ->
+            runCatching {
+                cm.getLinkProperties(n)?.dnsServers?.forEach { d ->
+                    if (d is Inet4Address && !d.isLoopbackAddress &&
+                        !d.isAnyLocalAddress && !isOwnDns(d)
+                    ) out.add(d)
+                }
+            }
+        }
+        if (out.isNotEmpty()) return out.toList()
+        upstreamSource = "fallback"
+        return listOf(
+            runCatching { InetAddress.getByName("223.5.5.5") }.getOrThrow(),
+            runCatching { InetAddress.getByName("8.8.8.8") }.getOrThrow()
+        )
+    }
+
+    /** 10.111.0.0/30 是本应用自己的 tun 地址段，永远不能当上游。 */
+    private fun isOwnDns(addr: InetAddress): Boolean {
+        val b = addr.address
+        return b.size == 4 && b[0] == 10.toByte() && b[1] == 111.toByte() &&
+            b[2] == 0.toByte() && (b[3] == 1.toByte() || b[3] == 2.toByte())
+    }
+
+    /** 底层网络（排除 VPN），按「有线上网 > WLAN > 蜂窝 > 其它」排序。 */
+    private fun underlayNetworks(): List<Network> {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val nets = runCatching { cm.allNetworks.toList() }.getOrDefault(emptyList())
+        return nets.filter { n ->
+            val caps = cm.getNetworkCapabilities(n) ?: return@filter false
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }.sortedBy { n ->
+            val caps = cm.getNetworkCapabilities(n)
+            when {
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> 0
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> 1
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> 2
+                else -> 3
+            }
+        }
+    }
+
+    private fun upstreamText(): String {
+        if (upstreams.isEmpty()) return "未获取"
+        // 模式名放在这里，页面不要再拼一次，否则会出现「自定义 · 自定义」
+        val head = when {
+            Prefs.upstreamMode != "custom" -> "跟随系统"
+            upstreamSource == "custom" -> "自定义"
+            else -> "自定义地址无效，已回退系统"
+        }
+        return "$head · ${upstreams.size} 个（${upstreams.joinToString(", ") { it.hostAddress ?: "?" }}）"
+    }
+
+    /** 当前参与上游的底层网络类型（已排除自己的 VPN 网络）。 */
+    private fun currentNetworkText(nets: List<Network>): String {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        // 只认「有互联网能力」的网络：双卡和 IMS/MMS 专用 APN 在 allNetworks 里各算一个，
+        // 全算进来会得到「蜂窝+蜂窝+蜂窝」。全都过滤空时退回不过滤的结果，避免误报无网络。
+        fun kinds(internetOnly: Boolean): List<String> = nets.mapNotNull { n ->
+            val caps = cm.getNetworkCapabilities(n) ?: return@mapNotNull null
+            if (internetOnly && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                return@mapNotNull null
+            }
+            when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WLAN"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "蜂窝"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "有线"
+                else -> null
+            }
+        }
+        return Upstreams.joinKinds(kinds(true).ifEmpty { kinds(false) })
+    }
+
+    /** 自动更新的并发闸门。写入发生在 sub-refresh 线程，读在主线程与网络回调线程。 */
+    @Volatile
+    private var autoBusy = false
+
+    /** 上一次「认真看表」的时刻，用来挡掉亮屏、切网连着来的重复敲门。只做内存比较，不读盘。 */
+    private val autoGateAt = AtomicLong(0L)
+
+    /**
+     * 到期规则：从没更新过、或距上次成功更新满 24 小时。
+     *
+     * 不装定时器，也不在运行期轮询 —— 只在三个「本来就会发生的时刻」顺带看一眼：
+     * VPN 建立（[startProxy] 末尾）、屏幕亮起、切换网络。平时这里只花一次内存里的
+     * 长整型比较，不读配置、不联网、不新增任何唤醒；真过了 24 小时才走一次下载。
+     * 想立刻更新还是去概览页点「更新全部」。
+     */
+    private fun maybeAutoUpdate() {
+        val now = System.currentTimeMillis()
+        // 先过敲门闸门，再碰配置：五分钟内的重复调用连 SharedPreferences 都不读。
+        // 用 CAS 抢占而不是先读后写，跨线程同时进来时只有一个能把这个窗口推开。
+        val gate = autoGateAt.get()
+        if (!UpdateSchedule.shouldProbe(now, gate)) return
+        if (!autoGateAt.compareAndSet(gate, now + UpdateSchedule.PROBE_MS)) return
+
+        if (autoBusy || !Prefs.autoUpdate) return
+        // 失败也算试过一次：只看「上次成功」的话，地址填错就会变成每次亮屏都白拉一遍
+        val lastTry = maxOf(Prefs.lastUpdateAll, Prefs.lastAutoTry)
+        if (!UpdateSchedule.isDue(now, lastTry)) return
+        autoBusy = true
+        // loadSubs 要解析订阅 JSON，不能占着主线程（亮屏广播、网络回调都在别人线程上）做
+        runCatching { ruleExec.execute { autoRefreshSubs() } }
+            .onFailure { autoBusy = false }
+    }
+
+    private fun autoRefreshSubs() {
+        val subs = Prefs.loadSubs()
+        if (subs.isEmpty()) {
+            autoBusy = false
+            return
+        }
+        SubStore.refreshAll(this, subs, { _ -> }, { changed, _, _ ->
+            autoBusy = false
+            // 退避标记在真的跑完之后才写：进程中途被杀时不算「试过」，
+            // 下次亮屏还能接着试，不会被一次中断冻住一整天
+            Prefs.lastAutoTry = System.currentTimeMillis()
+            // 后台自动更新一跑就是几十秒，期间用户可能正在改订阅列表；
+            // 按最新配置合并，避免把新增/删除覆盖掉
+            Prefs.saveSubs(SubStore.mergeInto(Prefs.loadSubs(), subs))
+            if (changed > 0) reloadRules()
+        })
+    }
+
+    /** 把规则重建排进后台线程：调用方（界面、服务回调）立刻返回，不阻塞主线程。 */
+    private fun reloadRules() {
+        // 服务销毁后 executor 已关闭，这时收到重建请求直接丢弃即可
+        runCatching { ruleExec.execute { reloadRulesNow() } }
+    }
+
+    /**
+     * 真正干活的版本，只在 [ruleExec] 线程上跑。
+     *
+     * 订阅文本只解析一次（[RuleEngine.prepare]），DNS 与 SNI 两个引擎共用同一批层实例：
+     * 十几万条规则的内存和解析时间都省一半；SNI 引擎多出来的只有几百条内置规则。
+     */
+    private fun reloadRulesNow() {
+        // 只有启用的订阅参与，顺序就是用户拖出来的优先级
+        val subs = Prefs.loadSubs().filter { it.enabled }
+        // 标签跟着正文一起走：缺缓存的订阅会被跳过，按下标对标签会错位
+        val loaded = SubStore.loadTagged(this, subs)
+        val sources = loaded.map { it.second }
+        val sourceTags = loaded.map { it.first.id }
+        val disabled = Prefs.builtinDisabled
+        val on = Prefs.builtinEnabled
+        val builtinDns = if (on) BuiltinRules.text(this, BuiltinRules.SCOPE_DNS, disabled) else ""
+
+        // 层序：自定义（最高）> 关键域名放行 > 内置 > 订阅（按列表顺序）
+        val shared = engine.prepare(sources, Prefs.customRules, sourceTags)
+        engine.use(shared, listOf(builtinDns))
+        Stats.rules = engine.ruleCount
+
+        // 增强模式没开时 sniBlocks 一次都不会被调用，不留这份内存
+        if (Prefs.enhanceEnabled) {
+            val builtinSni = if (on) BuiltinRules.text(this, BuiltinRules.SCOPE_SNI, disabled) else ""
+            val sni = sniEngine ?: RuleEngine().also { sniEngine = it }
+            sni.use(shared, listOf(builtinDns, builtinSni))
+            Stats.sniRules = sni.ruleCount
+        } else {
+            sniEngine = null
+            Stats.sniRules = 0
+        }
+        if (::pipeline.isInitialized) pipeline.clearCache()
+    }
+
+    /** SNI 层判定：直播 CDN 特判 + 规则引擎（例外永远先于拦截）。 */
+    private fun shouldBlockSni(host: String): Boolean = sniMatchTag(host) != null
+
+    /** 同一次判定，但回传命中的规则来源，用来把拦截次数归到具体规则上。 */
+    private fun sniMatchTag(host: String): String? {
+        if (!Prefs.sniBlockEnabled) return null
+        val sni = sniEngine ?: return null
+        return SniRules.matchTag(sni, host, Prefs.blockLiveCdn)
+    }
+
+    private fun readLoop(pfd: ParcelFileDescriptor) {
+        val input = FileInputStream(pfd.fileDescriptor)
+        val buf = ByteArray(32767)
+        while (Stats.running) {
+            val n = try {
+                input.read(buf)
+            } catch (_: Exception) {
+                break
+            }
+            // -1 是 EOF：tun 已经不在了，继续读只会立刻再返回 -1，把整个核跑满。
+            // 以前这里写的是 n <= 0 就 continue，等于给自己埋了个死循环。
+            if (n < 0) break
+            if (n == 0) continue
+            Stats.tunRx.incrementAndGet()
+            // 6 = TCP，17 = UDP
+            val proto = buf[9].toInt() and 0xFF
+            if (proto == 6) {
+                val seg = runCatching { DnsPackets.parseTcp(buf, n) }.getOrNull()
+                if (seg != null && seg.dstPort == 53) {
+                    runCatching { tcpProxy.onPacket(buf, n) }
+                } else if (enhanceActive) {
+                    // 增强模式：非 53 的 TCP 全部交给转发层（443 顺便取 SNI）
+                    runCatching { relay.onPacket(buf, n) }
+                }
+            } else if (proto == 17) {
+                val port = DnsPackets.udpDstPort(buf, n)
+                if (port == 53) {
+                    runCatching { pipeline.onPacket(buf, n) }
+                } else if (enhanceActive && port == 443) {
+                    // 增强模式：tun 收走了目标应用的全部 UDP，而这里只转发 DNS。
+                    // QUIC 用的 UDP:443 不能只是静默丢 —— 那样它要等自己的退避超时
+                    // （几百毫秒到数秒）才回退 TCP，用户看到的是「第一下点不出图、再点一下才好」。
+                    // 回一条 ICMP 端口不可达，内核会立刻把这个 socket 判失败，客户端快速降级。
+                    //
+                    // 只针对 443：其它 UDP（语音、视频 RTP、mDNS）故意保持「静默丢弃」，
+                    // 对它们来说「丢包」是可以容忍的语义，而 ECONNREFUSED 往往会直接判死。
+                    // 按 socket 限速：QUIC 重试一秒能发几十个包，每个都回 ICMP 会把读线程打满。
+                    val srcKey = DnsPackets.udpSrcKey(buf, n)
+                    if (icmpLimiter.allow(srcKey)) {
+                        runCatching { DnsPackets.wrapIcmpPortUnreachable(buf, n) }.getOrNull()
+                            ?.let { writeOut(it) }
+                    }
+                }
+            }
+        }
+        runCatching { input.close() }
+    }
+
+    private fun writeOut(packet: ByteArray) {
+        val out = output ?: return
+        synchronized(writeLock) {
+            runCatching { out.write(packet) }
+        }
+    }
+
+    override fun onRevoke() {
+        teardownAll()
+        postOffNotice(this, "VPN 权限被系统收回，点击重新开启")
+        stopSelf()
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        teardownAll()
+        if (instance === this) instance = null
+        if (::pipeline.isInitialized) pipeline.shutdown()
+        // 服务销毁后不该再有解析任务在跑：直接中断，进程内也不会留着旧规则表
+        ruleExec.shutdownNow()
+        super.onDestroy()
+    }
+}

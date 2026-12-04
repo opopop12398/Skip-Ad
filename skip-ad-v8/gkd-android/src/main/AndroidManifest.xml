@@ -139,6 +139,36 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- DNS 过滤：H5「我的 → DNS 过滤」经桥接拉起，不对外暴露入口 -->
+        <activity
+            android:name="li.gkd.app.ui.dns.DnsActivity"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:theme="@style/AppTheme"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+
+        <!-- DNS 过滤：备份/诊断导出用的文件通道，authority 随包名派生 -->
+        <provider
+            android:name="li.gkd.app.dns.DnsFileProvider"
+            android:authorities="${applicationId}.dnsfileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- DNS 过滤：本地 VPN 形态的 DNS 代理，与无障碍服务互不影响 -->
+        <service
+            android:name="li.gkd.app.dns.DnsVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:stopWithTask="false">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="本地 DNS 过滤代理" />
+        </service>
+
         <service
             android:name="com.google.android.accessibility.selecttospeak.SelectToSpeakService"
             android:exported="false"

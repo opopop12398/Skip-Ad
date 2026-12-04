@@ -109,9 +109,11 @@ plugins {
 // 所见即所存 + 源码模式；保险丝升级为 GKD 组级字段可调 0.5-60s/1-50 次）；
 // ③自定义规则模块迁「规则」底栏独立页（首页摘除，底栏六页）；④RESTART_LADDER
 // 补 v2.1.4 档（Kotlin+JS 双侧）。
-extra["gkdVersionName"] = "2.1.4" + project.gitInfo.versionNameSuffix.orEmpty()
+// versionName 固定为上游正式版号：git hash 后缀（-1d0af96）会让 H5 顶栏版本 chip
+// 过长且难读；版本比较以 versionCode 优先，去掉后缀不影响更新链
+extra["gkdVersionName"] = "2.1.4"
 
-extra["gkdVersionCode"] = 89900
+extra["gkdVersionCode"] = 89901
 
 object Cfg {
     val compileSdk

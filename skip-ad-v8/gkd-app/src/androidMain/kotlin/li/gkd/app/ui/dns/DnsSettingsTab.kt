@@ -1,0 +1,386 @@
+package li.gkd.app.ui.dns
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import li.gkd.app.dns.Backup
+import li.gkd.app.dns.DnsInfo
+import li.gkd.app.dns.DnsVpnService
+import li.gkd.app.dns.Prefs
+import li.gkd.app.dns.Stats
+import li.gkd.app.dns.Upstreams
+import li.gkd.app.ui.component.GkPageBottomSpace
+import li.gkd.app.ui.component.GkSettingItem
+import li.gkd.app.ui.component.GkTextSwitch
+
+/** 设置页里所有弹窗的目标，避免为每个对话框单开一个状态位。 */
+private enum class SettingsDialog {
+    BlockMode,
+    UpstreamMode,
+    CustomUpstream,
+    EnhancePackage,
+}
+
+@Composable
+internal fun DnsSettingsTab() {
+    val ctx = LocalContext.current
+    var logEnabled by remember { mutableStateOf(Prefs.logEnabled) }
+    var cacheEnabled by remember { mutableStateOf(Prefs.cacheEnabled) }
+    var autoUpdate by remember { mutableStateOf(Prefs.autoUpdate) }
+    var enhanceEnabled by remember { mutableStateOf(Prefs.enhanceEnabled) }
+    var sniBlockEnabled by remember { mutableStateOf(Prefs.sniBlockEnabled) }
+    var blockLiveCdn by remember { mutableStateOf(Prefs.blockLiveCdn) }
+    var hideRecents by remember { mutableStateOf(Prefs.hideRecents) }
+    var upstreamMode by remember { mutableStateOf(Prefs.upstreamMode) }
+    var customUpstream by remember { mutableStateOf(Prefs.customUpstream) }
+    var enhancePackage by remember { mutableStateOf(Prefs.enhancePackage) }
+    var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        SectionTitle("过滤行为")
+        GkTextSwitch(
+            title = "记录查询明细",
+            subtitle = "关闭后只保留计数，不再记录域名",
+            checked = logEnabled,
+            onCheckedChange = {
+                logEnabled = it
+                Prefs.logEnabled = it
+            },
+        )
+        GkTextSwitch(
+            title = "启用 DNS 缓存",
+            subtitle = "命中缓存的查询不再上行，降低延迟",
+            checked = cacheEnabled,
+            onCheckedChange = {
+                cacheEnabled = it
+                Prefs.cacheEnabled = it
+            },
+        )
+        GkSettingItem(
+            title = "拦截响应方式",
+            subtitle = blockModeLabel(Prefs.blockMode),
+            onClick = { dialog = SettingsDialog.BlockMode },
+        )
+
+        SectionTitle("上游 DNS")
+        GkSettingItem(
+            title = "上游来源",
+            subtitle = if (upstreamMode == "custom") "自定义" else "跟随系统",
+            onClick = { dialog = SettingsDialog.UpstreamMode },
+        )
+        GkSettingItem(
+            title = "自定义上游地址",
+            subtitle = customUpstream.ifBlank { "未设置，将使用系统 DNS" },
+            onClick = { dialog = SettingsDialog.CustomUpstream },
+        )
+        Upstreams.PRESETS.forEach { preset ->
+            GkSettingItem(
+                title = "快速填入 ${preset.label}",
+                subtitle = Upstreams.format(preset.servers),
+                imageVector = null,
+                onClick = {
+                    customUpstream = Upstreams.format(preset.servers)
+                    Prefs.customUpstream = customUpstream
+                    Prefs.upstreamMode = "custom"
+                    upstreamMode = "custom"
+                    DnsVpnService.restartIfRunning(ctx)
+                },
+            )
+        }
+
+        SectionTitle("增强模式")
+        GkTextSwitch(
+            title = "按 SNI 拦截 TCP 流量",
+            subtitle = "只对下面指定的应用生效，需要重连 VPN",
+            checked = enhanceEnabled,
+            onCheckedChange = {
+                enhanceEnabled = it
+                Prefs.enhanceEnabled = it
+                DnsVpnService.restartIfRunning(ctx)
+            },
+        )
+        GkSettingItem(
+            title = "生效应用包名",
+            subtitle = enhancePackage,
+            onClick = { dialog = SettingsDialog.EnhancePackage },
+        )
+        GkTextSwitch(
+            title = "命中广告域名时断开连接",
+            checked = sniBlockEnabled,
+            enabled = enhanceEnabled,
+            onCheckedChange = {
+                sniBlockEnabled = it
+                Prefs.sniBlockEnabled = it
+            },
+        )
+        GkTextSwitch(
+            title = "连带拦截直播 CDN",
+            subtitle = "会同时影响直播功能，默认关闭",
+            checked = blockLiveCdn,
+            enabled = enhanceEnabled,
+            onCheckedChange = {
+                blockLiveCdn = it
+                Prefs.blockLiveCdn = it
+            },
+        )
+
+        SectionTitle("订阅与后台")
+        GkTextSwitch(
+            title = "自动更新过滤订阅",
+            checked = autoUpdate,
+            onCheckedChange = {
+                autoUpdate = it
+                Prefs.autoUpdate = it
+            },
+        )
+        GkTextSwitch(
+            title = "从最近任务中隐藏",
+            subtitle = "防止连 VPN 服务一起被划掉",
+            checked = hideRecents,
+            onCheckedChange = {
+                hideRecents = it
+                Prefs.hideRecents = it
+            },
+        )
+
+        SectionTitle("备份与诊断")
+        GkSettingItem(
+            title = "导出配置备份",
+            subtitle = "复制到剪贴板，可粘贴保存",
+            imageVector = null,
+            onClick = {
+                copyToClipboard(ctx, Backup.buildJson())
+                toast(ctx, "备份已复制到剪贴板")
+            },
+        )
+        GkSettingItem(
+            title = "从剪贴板恢复",
+            subtitle = "读取剪贴板里的备份内容",
+            imageVector = null,
+            onClick = {
+                val text = readClipboard(ctx)
+                if (text.isBlank()) {
+                    toast(ctx, "剪贴板为空")
+                } else {
+                    val result = runCatching { Backup.applyJson(ctx, text) }
+                    toast(
+                        ctx,
+                        result.fold(
+                            onSuccess = { it.message },
+                            onFailure = { "恢复失败：${it.message}" },
+                        ),
+                    )
+                }
+            },
+        )
+
+        SectionTitle("关于")
+        GkSettingItem(
+            title = "DNS 过滤模块版本",
+            subtitle = DnsInfo.VERSION_NAME,
+            imageVector = null,
+            onClick = null,
+        )
+        GkSettingItem(
+            title = "当前生效规则",
+            subtitle = "${Stats.rules} 条",
+            imageVector = null,
+            onClick = null,
+        )
+        GkPageBottomSpace()
+    }
+
+    when (dialog) {
+        SettingsDialog.BlockMode ->
+            ChoiceDialog(
+                title = "拦截响应方式",
+                options =
+                    listOf(
+                        "nxdomain" to "NXDOMAIN · 返回域名不存在（推荐）",
+                        "zero" to "0.0.0.0 · 返回零地址",
+                        "nodata" to "NOERROR + SOA · 返回空应答（最隐蔽）",
+                    ),
+                selected = Prefs.blockMode,
+                onSelect = {
+                    // 拦截响应方式由 DnsPipeline 每次实时读取，落盘即生效，不必重载。
+                    Prefs.blockMode = it
+                    dialog = null
+                },
+                onDismiss = { dialog = null },
+            )
+        SettingsDialog.UpstreamMode ->
+            ChoiceDialog(
+                title = "上游来源",
+                options =
+                    listOf(
+                        "system" to "跟随系统网络",
+                        "custom" to "使用自定义地址",
+                    ),
+                selected = Prefs.upstreamMode,
+                onSelect = {
+                    // 上游地址影响 tun 的路由集合，必须停起重连才能生效。
+                    Prefs.upstreamMode = it
+                    upstreamMode = it
+                    dialog = null
+                    DnsVpnService.restartIfRunning(ctx)
+                },
+                onDismiss = { dialog = null },
+            )
+        SettingsDialog.CustomUpstream ->
+            TextInputDialog(
+                title = "自定义上游地址",
+                initial = customUpstream,
+                placeholder = "多个地址用逗号分隔，如 223.5.5.5, 119.29.29.29",
+                onConfirm = {
+                    customUpstream = it
+                    Prefs.customUpstream = it
+                    Prefs.upstreamMode = "custom"
+                    upstreamMode = "custom"
+                    DnsVpnService.restartIfRunning(ctx)
+                },
+                onDismiss = { dialog = null },
+            )
+        SettingsDialog.EnhancePackage ->
+            TextInputDialog(
+                title = "生效应用包名",
+                initial = enhancePackage,
+                placeholder = "如 com.phoenix.read",
+                onConfirm = {
+                    enhancePackage = it
+                    Prefs.enhancePackage = it
+                    DnsVpnService.restartIfRunning(ctx)
+                },
+                onDismiss = { dialog = null },
+            )
+        null -> Unit
+    }
+}
+
+private fun blockModeLabel(key: String): String =
+    when (key) {
+        "zero" -> "0.0.0.0 · 返回零地址"
+        "nodata" -> "NOERROR + SOA · 返回空应答"
+        else -> "NXDOMAIN · 返回域名不存在"
+    }
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun ChoiceDialog(
+    title: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEach { (key, label) ->
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .clickable { onSelect(key) }
+                                .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = key == selected, onClick = { onSelect(key) })
+                        Text(label, modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
+}
+
+@Composable
+private fun TextInputDialog(
+    title: String,
+    initial: String,
+    placeholder: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember(title) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(placeholder) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(text.trim())
+                    onDismiss()
+                },
+            ) {
+                Text("确定")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
+}
+
+private fun copyToClipboard(ctx: Context, text: String) {
+    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    cm.setPrimaryClip(ClipData.newPlainText("dns-backup", text))
+}
+
+private fun readClipboard(ctx: Context): String {
+    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clip = cm.primaryClip ?: return ""
+    if (clip.itemCount == 0) return ""
+    return clip.getItemAt(0).coerceToText(ctx).toString()
+}
+
+private fun toast(ctx: Context, msg: String) {
+    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+}

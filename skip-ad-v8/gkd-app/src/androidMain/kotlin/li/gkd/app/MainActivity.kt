@@ -3,7 +3,6 @@ package li.gkd.app
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.view.View
 import android.webkit.MimeTypeMap
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -181,16 +180,31 @@ class MainActivity : ComponentActivity() {
                     modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                     factory = { ctx ->
                         WebView(ctx).apply {
+                            // v8.2.5 关键修复：resumeTimers 必须在这里补一次。
+                            // pauseTimers/resumeTimers 虽是实例方法，作用域却是整个进程；
+                            // 组合（factory）晚于 Activity.onResume 执行，所以重进 app 时
+                            // onResume 里那句 webView?.resumeTimers() 因为 webView 仍为 null
+                            // 被整句跳过，上一次退出时打的「全进程暂停」就再没人解除。
+                            // 后果：JS 的 rAF / 定时器全部不走，而 H5 首屏正是在 rAF 里上屏，
+                            // 所有 .page 停在 display:none —— 白屏；触摸驱动出一帧后 rAF 才
+                            // 执行，界面立刻出现（用户看到的就是「点一下就好」）。
+                            // 只有「开过 DNS 过滤」才复现，因为 VPN 前台服务让进程常驻，
+                            // 退出时的暂停才会被下一次启动继承。
+                            if (this@MainActivity.resumedNow) {
+                                resumeTimers()
+                                onResume()
+                            }
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.allowFileAccess = true
                             setBackgroundColor(0xFFF2F7F3.toInt())
-                            // v8.0.9 首帧门控（移植 WebViewPage.android.kt 模式）：
-                            // 创建即 VISIBLE 时，SurfaceView 首个合成帧就绪前会闪现
-                            // 旧 buffer（上一会话残留帧）→ 进入残影。先 INVISIBLE，
-                            // onPageCommitVisible 置 VISIBLE；门控期间由 v8.0.8 的
-                            // Compose Box #F2F7F3 背景兑底，背景色链三色一致无真空帧
-                            visibility = View.INVISIBLE
+                            // v8.2.4 首帧门控改为「浮层遮盖」：WebView 本身从创建起
+                            // 完全可见（visibility 与 alpha 都不动），Chromium 因此从
+                            // 第一帧起就正常渲染；上一会话残留的旧 buffer 由上层那块
+                            // 不透明浮层遮住，onPageCommitVisible 时撤掉。前两版用
+                            // INVISIBLE / alpha=0 隐藏 WebView 本体，都依赖「解除门控的
+                            // 那一刻 Chromium 愿意重画一帧」——实测部分设备不肯重画，
+                            // 窗口停在底色上等第一次触摸，就是「偶发白屏，点一下才好」。
                             addJavascriptInterface(WebUiBridge(this@MainActivity), "AndroidApp")
                             webViewClient = object : WebViewClient() {
                                 // v8.0.8：主帧加载失败兑底：本地 asset 加载失败自动重试一次；
@@ -230,19 +244,16 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
-                                // v8.0.9 首帧门控解除：主帧首个合成帧已提交，
-                                // 此刻置 VISIBLE（进入残影根治的另一半）
+                                // 首帧门控解除：主帧首个合成帧已提交，此刻撤掉浮层
                                 override fun onPageCommitVisible(view: WebView, url: String?) {
-                                    view.visibility = View.VISIBLE
+                                    revealWebView(view)
                                 }
 
-                                // v8.0.9 首帧门控兜底：个别 WebView 版本/错误页路径
-                                // 不回调 onPageCommitVisible——加载完成仍未显式时
+                                // 首帧门控兜底：个别 WebView 版本/错误页路径
+                                // 不回调 onPageCommitVisible——加载完成仍未解除时
                                 // 在此解除，防门控卡死
                                 override fun onPageFinished(view: WebView, url: String?) {
-                                    if (view.visibility != View.VISIBLE) {
-                                        view.visibility = View.VISIBLE
-                                    }
+                                    if (webViewCovered.value) revealWebView(view)
                                 }
 
                                 override fun shouldOverrideUrlLoading(
@@ -271,6 +282,17 @@ class MainActivity : ComponentActivity() {
                             }
                             loadUrl("file:///android_asset/www/index.html")
                             this@MainActivity.webView = this
+                            // 门控保险丝：页面连 onPageFinished 都没回调（资源损坏、
+                            // 渲染进程崩溃重建）时，别让浮层永远盖着——那时用户看到
+                            // 的就是纯底色白屏，比露出未完成内容更糟
+                            postDelayed(
+                                {
+                                    if (webViewCovered.value) {
+                                        this@MainActivity.revealWebView(this)
+                                    }
+                                },
+                                3_000L,
+                            )
                             // v8.2.0 启动看门狗：JS 线程卡死/启动未完成时自动重载页面
                             this@MainActivity.markPageLoaded()
                             this@MainActivity.scheduleBootWatchdog(8000)
@@ -283,6 +305,18 @@ class MainActivity : ComponentActivity() {
                         this@MainActivity.releaseWebViewSafely(view)
                     },
                 )
+                // v8.2.4 首帧门控浮层：WebView 全程可见，残影与真空帧都由这层
+                // 不透明底色遮住（SurfaceView 默认 z-order 在窗口之下，窗口内容
+                // 天然画在它上面）。onPageCommitVisible / onPageFinished / 3s
+                // 保险丝三处任一到达即撤。浮层不拦截点击，覆盖期极短（首帧提交前）。
+                if (webViewCovered.value) {
+                    Box(
+                        modifier =
+                            androidx.compose.ui.Modifier
+                                .fillMaxSize()
+                                .background(androidx.compose.ui.graphics.Color(0xFFF2F7F3)),
+                    )
+                }
             }
             LaunchedEffect(Unit) {
                 MainActivityIntents.pending(intent)?.let {
@@ -366,9 +400,33 @@ class MainActivity : ComponentActivity() {
     private var pageLoadedAt = 0L
     private val reloadHistory = java.util.ArrayDeque<Long>()
 
+    /**
+     * v8.2.4 首帧门控状态（Compose 状态驱动浮层显隐）：
+     * true＝页面首帧还没提交，不透明底色浮层盖在 WebView 上面。
+     */
+    private val webViewCovered = androidx.compose.runtime.mutableStateOf(true)
+
     /** 页面导航时刻登记（WebView 创建 / reload 前调用——看门狗的加载宽限基准） */
     private fun markPageLoaded() {
         pageLoadedAt = System.currentTimeMillis()
+    }
+
+    /**
+     * 解除 WebView 首帧门控：撤掉上层遮盖浮层。
+     *
+     * WebView 本体全程可见（v8.2.4 起不再动它的 visibility/alpha），所以这里
+     * 不再需要强制重绘兜底——Chromium 从创建起就在持续产出帧，浮层一撤，
+     * 最近一帧就在屏幕上。invalidate 保留一次无害调用，覆盖个别旧 WebView
+     * 版本浮层移除当帧不重排的时序。
+     */
+    private fun revealWebView(view: WebView) {
+        webViewCovered.value = false
+        // 页面能提交首帧，说明确实在前台跑着；此时再确认一次定时器处于恢复态。
+        // 只在 resumedNow 为真时调用——退后台期间保持暂停才算省电，别在这里破功。
+        if (resumedNow) {
+            runCatching { view.resumeTimers() }
+        }
+        view.invalidate()
     }
 
     private fun scheduleBootWatchdog(delayMs: Long) {

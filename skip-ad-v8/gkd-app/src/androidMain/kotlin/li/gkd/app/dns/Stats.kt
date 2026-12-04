@@ -1,0 +1,350 @@
+package li.gkd.app.dns
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+data class LogEntry(
+    val time: Long,
+    val host: String,
+    val blocked: Boolean,
+    val tcp: Boolean = false,
+    val cached: Boolean = false,
+)
+
+/** 增强模式下从 TLS 握手取到的域名。 */
+data class SniEntry(
+    val time: Long,
+    val host: String,
+    val ech: Boolean = false,
+)
+
+/** 运行期状态：进程内共享，UI 每秒拉一次即可。 */
+object Stats {
+
+    /** 日志在内存里最多留这么多条；页面按需分页展示，不再一刀切只看 100 条。 */
+    const val MAX_LOG = 2000
+
+    val total = AtomicLong(0)
+    val blocked = AtomicLong(0)
+    val cached = AtomicLong(0)
+    val failed = AtomicLong(0)
+
+    /** 增强模式下的 TCP 建连结果，用来区分「连不上」和「连上但数据不对」。 */
+    val tcpOk = AtomicLong(0)
+    val tcpFail = AtomicLong(0)
+
+    /** 转发失败的细分原因，诊断包里逐条输出。 */
+    val relayErrors = ArrayDeque<String>()
+
+    /** SNI 层命中的拦截记录：域名 → 次数。同一域名被反复重试只累加计数，不会刷爆队列。 */
+    val sniBlocked = LinkedHashMap<String, Int>()
+
+    /** 拦截总次数（含重复重试），域名去重后的条数看 sniBlocked.size。 */
+    @Volatile
+    var sniBlockedTotal: Int = 0
+        private set
+
+    /**
+     * 是否记录查询明细（域名级日志）。
+     * 关闭后计数照走（总查询 / 拦截 / 拦截率 / 缓存命中都还在），只是不再往内存里存域名，
+     * 诊断导出的明细段也会是空的。由 Prefs.logEnabled 在进程启动时同步过来。
+     */
+    @Volatile
+    var logEnabled: Boolean = true
+
+    @Volatile
+    var running: Boolean = false
+
+    /** tun 是否真的建立成功。UI 用它区分「开关开着但 VPN 没起来」。 */
+    @Volatile
+    var vpnUp: Boolean = false
+
+    /**
+     * tun 累计收到的 IP 报文数，含非 DNS。
+     *
+     * 和 [total]（DNS 查询数）分开看才有诊断价值：系统还没把 DNS 切过来时，tun 是一条报文
+     * 都收不到的；切过来了但对方不是 53 端口的，[tunRx] 会涨而 [total] 不动。
+     * 这两个数字的组合能区分「没接管」和「接管了但没人问」。
+     */
+    val tunRx = AtomicLong(0)
+
+    /**
+     * 启动自检的结论，空串表示还没跑完。
+     *
+     * 判定只看两件事：探针包有没有从 tun 原路回来、这段时间 tun 有没有收到报文。
+     * 它证明的是「本机这一侧的链路通不通」；系统有没有把 DNS 指过来是另一回事，
+     * 那个由界面实时比对默认网络的 DNS 地址（见 systemDnsPointsToUs）。
+     */
+    @Volatile
+    var selftest: String = ""
+
+    /** 自检是否判定 tun 这一侧可用。UI 用它决定要不要把话说重一点。 */
+    @Volatile
+    var selftestOk: Boolean = false
+
+    @Volatile
+    var selftestAt: Long = 0L
+
+    /**
+     * 本次连接是不是「增强模式」：只把目标应用放进 tun，不走全局 DNS。
+     *
+     * 界面要用它区分提示语：增强模式下查询为 0 只说明那个应用还没发起新解析，
+     * 不能按「系统没把 DNS 指过来」去提醒，那条判断在增强模式下本来就不成立。
+     */
+    @Volatile
+    var enhanceMode: Boolean = false
+
+    @Volatile
+    var startedAt: Long = 0L
+
+    @Volatile
+    var listenText: String = "10.111.0.1:53"
+
+    @Volatile
+    var upstreamText: String = "未获取"
+
+    /** 当前默认网络类型：WLAN / 蜂窝 / WLAN+蜂窝 */
+    @Volatile
+    var networkText: String = "—"
+
+    @Volatile
+    var lastError: String = ""
+
+    /**
+     * 非致命的提示（例如增强模式找不到目标应用、已按普通模式启动）。
+     *
+     * 和 [lastError] 分开：那个只在「没跑起来」时才该显示，被这里覆盖掉的话
+     * 用户会看到「防护运行中」旁边挂着一句本该提示的警告却永远看不到。
+     */
+    @Volatile
+    var notice: String = ""
+
+    /** 当前生效规则条数，由服务重建引擎后写入 */
+    @Volatile
+    var rules: Int = 0
+
+    /** SNI 层生效规则条数（内置 sni 段比 DNS 层多一批 SDK 整域） */
+    @Volatile
+    var sniRules: Int = 0
+
+    /**
+     * 每条规则来源的拦截命中次数：key 是订阅 id、[RuleEngine.TAG_CUSTOM] 或 [RuleEngine.TAG_BUILTIN]。
+     *
+     * 结构上只是一个 Hash 表 + 每个来源一个计数器，命中时做一次查表加一次自增，
+     * 跟已有的 total/blocked 自增在同一个代码路径里，不新增线程、定时器或磁盘写入。
+     */
+    private val ruleHits = ConcurrentHashMap<String, AtomicInteger>()
+
+    val recent = ConcurrentLinkedDeque<LogEntry>()
+
+    /** 增强模式采集到的 SNI，最多 1500 条，诊断导出时单独成段。 */
+    val sniHits = ConcurrentLinkedDeque<SniEntry>()
+
+    /**
+     * 两个队列的长度计数器。
+     *
+     * [ConcurrentLinkedDeque.size] 是一次完整遍历（JDK 明确说不是常数时间），队列攒到
+     * 2000 条以后每来一个查询都要走 2000 个节点——比规则判定的 1.4µs 还贵好几倍。
+     * 这里自己数，只在超上限时进一次锁批量砍。
+     */
+    private val recentCount = AtomicInteger(0)
+    private val sniCount = AtomicInteger(0)
+    private val trimLock = Any()
+
+    private const val MAX_SNI = 1500
+    private const val MAX_BLOCK_HOSTS = 60
+
+    private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+    /**
+     * 清空查询明细。
+     *
+     * 必须和计数器一起清：外部（设置页关日志、日志页清空）如果只 clear 队列，
+     * [recentCount] 还停在两千上，下一次 add 立刻触发一次 `trim`，
+     * 对着一个空队列一路 poll 到底再把自己置零。不致命，但白白做一次两万次循环。
+     */
+    fun clearLog() {
+        synchronized(trimLock) {
+            recent.clear()
+            recentCount.set(0)
+        }
+    }
+
+    fun reset() {
+        total.set(0)
+        blocked.set(0)
+        cached.set(0)
+        failed.set(0)
+        tcpOk.set(0)
+        tcpFail.set(0)
+        tunRx.set(0)
+        selftest = ""
+        selftestOk = false
+        selftestAt = 0L
+        enhanceMode = false
+        synchronized(relayErrors) { relayErrors.clear() }
+        synchronized(sniBlocked) { sniBlocked.clear() }
+        sniBlockedTotal = 0
+        startedAt = 0L
+        ruleHits.clear()
+        clearLog()
+        sniHits.clear()
+        sniCount.set(0)
+        lastError = ""
+        notice = ""
+    }
+
+    fun onTcpConnect(ok: Boolean) {
+        if (ok) tcpOk.incrementAndGet() else tcpFail.incrementAndGet()
+    }
+
+    fun onRelayError(target: String, reason: String) {
+        synchronized(relayErrors) {
+            if (relayErrors.size >= 40) relayErrors.removeFirst()
+            relayErrors.addLast("$target $reason")
+        }
+    }
+
+    fun onSniBlock(host: String) {
+        synchronized(sniBlocked) {
+            sniBlockedTotal++
+            if (!sniBlocked.containsKey(host) && sniBlocked.size >= MAX_BLOCK_HOSTS) {
+                val itr = sniBlocked.keys.iterator()
+                if (itr.hasNext()) {
+                    itr.next()
+                    itr.remove()
+                }
+            }
+            sniBlocked[host] = (sniBlocked[host] ?: 0) + 1
+        }
+    }
+
+    fun sniBlockedSnapshot(): List<Pair<String, Int>> =
+        synchronized(sniBlocked) { sniBlocked.entries.map { it.key to it.value } }
+
+    /** SNI 命中域名按次数聚合，避免单个域名刷满队列后看不到别的。 */
+    fun sniTop(limit: Int = 40): List<Pair<String, Int>> {
+        val m = HashMap<String, Int>()
+        for (e in sniHits) m[e.host] = (m[e.host] ?: 0) + 1
+        return m.entries.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
+    }
+
+    fun onSni(host: String, ech: Boolean = false) {
+        sniHits.addFirst(SniEntry(System.currentTimeMillis(), host, ech))
+        if (sniCount.incrementAndGet() > MAX_SNI) trim(sniHits, sniCount, MAX_SNI)
+    }
+
+    /**
+     * 一次性砍到上限的 7/8。
+     *
+     * 加锁是为了防止几个线程各砍一轮把队列砍穿；进锁后按计数器砍到 target 就退出，
+     * 所以真正的遍历只在每 1/8 个容量填满时发生一次，而不是每次插入。
+     */
+    private fun <T> trim(q: ConcurrentLinkedDeque<T>, counter: AtomicInteger, max: Int) {
+        synchronized(trimLock) {
+            val target = max * 7 / 8
+            while (counter.get() > target) {
+                if (q.pollLast() == null) {
+                    counter.set(0)
+                    return
+                }
+                counter.decrementAndGet()
+            }
+        }
+    }
+
+    fun sniSnapshot(): List<SniEntry> = sniHits.toList()
+
+    /** SNI 明细条数。用计数器读，别对 [sniHits] 取 size——那是 O(n) 遍历。 */
+    val sniLogSize: Int get() = sniCount.get()
+
+    /** 某条规则命中一次拦截。 */
+    fun onRuleHit(tag: String) {
+        ruleHits.computeIfAbsent(tag) { AtomicInteger() }.incrementAndGet()
+    }
+
+    /** 各规则来源的命中次数快照，key 与 [onRuleHit] 的参数一致。 */
+    fun ruleHitCounts(): Map<String, Int> = ruleHits.mapValues { it.value.get() }
+
+    /**
+     * 单条规则的命中次数。
+     *
+     * 概览页只需要自己那几行的数字，用 [ruleHitCounts] 会每秒复制一整张表；
+     * 这里直接查一次 Hash 表，不分配。
+     */
+    fun hitCount(tag: String): Int = ruleHits[tag]?.get() ?: 0
+
+    fun onQuery(
+        host: String,
+        isBlocked: Boolean,
+        tcp: Boolean = false,
+        fromCache: Boolean = false,
+        rule: String? = null
+    ) {
+        // 启动自检的探针包走的是同一条真实链路，但它不是用户的查询：
+        // 计入总数会让「查询 N 条」在刚开机时凭空多一条，日志里也会冒出一个陌生域名。
+        if (host.endsWith(DnsPackets.SELFTEST_SUFFIX)) return
+        total.incrementAndGet()
+        if (isBlocked) {
+            blocked.incrementAndGet()
+            // rule 为 null 表示这次拦截不来自规则（例如缓存/上游错误），不归属到任何一层
+            if (rule != null) onRuleHit(rule)
+        }
+        // 计数与明细解耦：关掉日志只砍掉明细，统计数字照样准
+        if (!logEnabled) return
+        recent.addFirst(LogEntry(System.currentTimeMillis(), host, isBlocked, tcp, fromCache))
+        if (recentCount.incrementAndGet() > MAX_LOG) trim(recent, recentCount, MAX_LOG)
+    }
+
+    fun snapshot(): List<LogEntry> = recent.toList()
+
+    /**
+     * 日志页专用：只取「最近的 [limit] 条」，同时数出筛选后的总条数。
+     *
+     * [snapshot] 会把整个队列（最多 2000 条）复制成 List 再交给界面 filter/take，
+     * 界面按秒刷新，等于每秒复制 2000 个引用、再各扫一遍。这里一趟遍历：只装前 limit 条，
+     * 命中与否顺便计数，分配量从 O(队列) 降到 O(limit)。
+     *
+     * @param blockedOnly null=不过滤，true=只看拦截，false=只看放行
+     */
+    fun slice(limit: Int, blockedOnly: Boolean? = null): LogSlice {
+        if (limit <= 0) return LogSlice(emptyList(), 0)
+        var total = 0
+        val out = ArrayList<LogEntry>(limit.coerceAtMost(256))
+        for (e in recent) {
+            if (blockedOnly != null && e.blocked != blockedOnly) continue
+            total++
+            if (out.size < limit) out.add(e)
+        }
+        return LogSlice(out, total)
+    }
+
+    /** 日志明细条数。用计数器读，别对 [recent] 取 size——那是 O(n) 遍历。 */
+    val logSize: Int get() = recentCount.get()
+
+    /** [slice] 的结果：前 N 条 + 筛选后的总数。 */
+    class LogSlice(val items: List<LogEntry>, val total: Int)
+
+    fun formatTime(t: Long): String = timeFmt.format(Date(t))
+
+    fun uptimeText(): String {
+        if (!running || startedAt == 0L) return "—"
+        val sec = (System.currentTimeMillis() - startedAt) / 1000
+        return when {
+            sec < 60 -> "${sec} 秒"
+            sec < 3600 -> "${sec / 60} 分钟"
+            else -> "${sec / 3600} 小时 ${sec % 3600 / 60} 分"
+        }
+    }
+
+    fun blockRateText(): String {
+        val t = total.get()
+        if (t <= 0) return "—"
+        return String.format(Locale.US, "%.1f%%", blocked.get() * 100.0 / t)
+    }
+}

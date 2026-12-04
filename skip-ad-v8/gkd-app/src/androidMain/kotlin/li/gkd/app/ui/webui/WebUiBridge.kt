@@ -25,6 +25,7 @@ import li.gkd.app.MainActivity
 import li.gkd.app.META
 import li.gkd.app.app
 import li.gkd.app.appScope
+import li.gkd.app.ui.dns.DnsActivity
 import li.gkd.app.network.DownloadFailures
 import li.gkd.app.network.FeedbackUploader
 import li.gkd.app.network.KtorDownloadSource
@@ -292,6 +293,39 @@ class WebUiBridge(activity: MainActivity) {
             )
         }
     }
+
+    /**
+     * 原生功能入口清单（JSON 数组），供 H5「我的」页渲染。
+     *
+     * 为什么做成数据：以前每加一个原生功能都要同时改 `index.html`（写一段卡片）
+     * 和 `app.js`（写一段绑定），而这两个文件是上游每个版本必改的高频区，
+     * 等于每加一个功能就给未来的 merge 多埋两处冲突。改成桥给数据、JS 只渲染后，
+     * 新功能只需在 [openWebEntry] 加一个分支，H5 两个文件完全不用动。
+     */
+    @JavascriptInterface
+    fun webEntries(): String =
+        "[" +
+            "{\"id\":\"dns\",\"title\":\"DNS 过滤\"," +
+            "\"desc\":\"按规则在 DNS 层拦截广告域名，与跳过广告互不影响\"}" +
+            "]"
+
+    /** 按 id 打开对应的原生页面；返回 {ok} / {ok:false} / {ok:false,reason:unknown} */
+    @JavascriptInterface
+    fun openWebEntry(id: String): String {
+        val act = activityRef.get() ?: return "{\"ok\":false}"
+        // 从 Activity 上下文启动，不加 NEW_TASK：页面落在当前任务栈，
+        // 返回键回到主界面而不是直接退出到桌面。
+        val intent =
+            when (id) {
+                "dns" -> Intent(act, DnsActivity::class.java)
+                else -> return "{\"ok\":false,\"reason\":\"unknown\"}"
+            }
+        return if (startActivitySafe(intent)) "{\"ok\":true}" else "{\"ok\":false}"
+    }
+
+    /** 兼容旧页面（v8.2.4 之前 index.html 直接调这个名字），等价于 openWebEntry("dns")。 */
+    @JavascriptInterface
+    fun openDnsFilter(): String = openWebEntry("dns")
 
     /** 系统设置中无障碍是否仍登记本服务（精确解析，非 contains；TTL 缓存直返，声明见类头） */
     @JavascriptInterface

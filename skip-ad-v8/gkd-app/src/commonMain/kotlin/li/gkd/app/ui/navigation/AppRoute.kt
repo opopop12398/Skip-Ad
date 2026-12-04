@@ -48,6 +48,8 @@ data class ImagePreviewRoute(
 
 @Serializable data object PrivilegeServiceRoute : AppRoute
 
+@Serializable data object DnsFilterRoute : AppRoute
+
 @Serializable
 data class DocumentRoute(val document: LocalDocument) : AppRoute
 

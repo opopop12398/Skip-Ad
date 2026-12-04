@@ -7,6 +7,7 @@ import li.gkd.app.ui.MainViewModel
 import li.gkd.app.ui.PrivilegeServicePage
 import li.gkd.app.ui.WebViewPage
 import li.gkd.app.ui.crash.CrashReportPage
+import li.gkd.app.ui.dns.DnsFilterPage
 import li.gkd.app.ui.home.ActionToastPage
 import li.gkd.app.ui.home.BlockA11ySetupPage
 import li.gkd.app.ui.home.HomePage
@@ -93,6 +94,7 @@ fun GkAppNavigation() {
                 ExternalCallsRoute -> ExternalCallsPage()
                 QuickSettingsTilesRoute -> QuickSettingsTilesPage()
                 PrivilegeServiceRoute -> PrivilegeServicePage()
+                DnsFilterRoute -> DnsFilterPage(onBack = mainVm.navigator::pop)
                 SnapshotSettingsRoute -> SnapshotSettingsPage(entry)
                 CrashReportRoute -> CrashReportPage()
             }

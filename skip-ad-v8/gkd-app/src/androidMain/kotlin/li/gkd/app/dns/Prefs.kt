@@ -1,0 +1,197 @@
+package li.gkd.app.dns
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class SubEntry(
+    val id: String,
+    val name: String,
+    val url: String,
+    var count: Int = 0,
+    var updatedAt: Long = 0L,
+    var enabled: Boolean = true
+)
+
+/**
+ * 所有配置都落在 SharedPreferences 里。启动永远「待命」：
+ * 保护开关不持久化，进程起来就是暂停态，跟桌面版语义一致。
+ */
+object Prefs {
+
+    private const val NAME = "shielddns"
+    private lateinit var sp: SharedPreferences
+
+    fun init(ctx: Context) {
+        sp = ctx.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+        // 0.4.9 的「阿里+腾讯」预设写的是 4 个地址，0.4.10 收缩成两家的主地址。
+        // 只搬值与旧预设完全一致的那种，用户自己改过的不动。
+        val migrated = Upstreams.migrateLegacyCombo(customUpstream)
+        if (migrated != customUpstream) customUpstream = migrated
+        syncRuntime()
+    }
+
+    /** 把只影响运行期行为的开关推给 Stats，服务/界面在别的线程读的是这两个 volatile。 */
+    fun syncRuntime() {
+        Stats.logEnabled = sp.getBoolean("logEnabled", true)
+    }
+
+    /**
+     * 查询明细日志开关。关闭时计数继续，但不留域名；
+     * 顺手清掉已经攒下的明细，避免「关了还看得见旧记录」。
+     */
+    var logEnabled: Boolean
+        get() = sp.getBoolean("logEnabled", true)
+        set(v) {
+            sp.edit().putBoolean("logEnabled", v).apply()
+            Stats.logEnabled = v
+            if (!v) Stats.clearLog()
+        }
+
+    /**
+     * 把应用从「最近任务」里摘掉，防止在后台被顺手划掉时连 VPN 前台服务一起带走。
+     * 隐藏后回到应用要从桌面图标进，这是刻意的取舍。
+     */
+    var hideRecents: Boolean
+        get() = sp.getBoolean("hideRecents", true)
+        set(v) = sp.edit().putBoolean("hideRecents", v).apply()
+
+    var upstreamMode: String
+        get() = sp.getString("upstreamMode", "system") ?: "system"
+        set(v) = sp.edit().putString("upstreamMode", v).apply()
+
+    var customUpstream: String
+        get() = sp.getString("customUpstream", "") ?: ""
+        set(v) = sp.edit().putString("customUpstream", v).apply()
+
+    /** nxdomain | zero | nodata，含义见 [DnsPackets.BlockMode]。 */
+    var blockMode: String
+        get() = sp.getString("blockMode", "nxdomain") ?: "nxdomain"
+        set(v) = sp.edit().putString("blockMode", v).apply()
+
+    var cacheEnabled: Boolean
+        get() = sp.getBoolean("cacheEnabled", true)
+        set(v) = sp.edit().putBoolean("cacheEnabled", v).apply()
+
+    var autoUpdate: Boolean
+        get() = sp.getBoolean("autoUpdate", true)
+        set(v) = sp.edit().putBoolean("autoUpdate", v).apply()
+
+    var customRules: String
+        get() = sp.getString("customRules", "") ?: ""
+        set(v) = sp.edit().putString("customRules", v).apply()
+
+    /** 内置策略的显示名，可以改。 */
+    var builtinName: String
+        get() = sp.getString("builtinName", "内置策略") ?: "内置策略"
+        set(v) = sp.edit().putString("builtinName", v).apply()
+
+    /** 内置策略最近一次成功更新后的规则条数（0 表示还没更新过，用打包副本）。 */
+    var builtinCount: Int
+        get() = sp.getInt("builtinCount", 0)
+        set(v) = sp.edit().putInt("builtinCount", v).apply()
+
+    /** 内置策略最近一次成功更新的时间。 */
+    var builtinUpdatedAt: Long
+        get() = sp.getLong("builtinUpdatedAt", 0L)
+        set(v) = sp.edit().putLong("builtinUpdatedAt", v).apply()
+
+    /** 内置策略整条是否启用（对应订阅列表里置顶的那一行）。 */
+    var builtinEnabled: Boolean
+        get() = sp.getBoolean("builtinEnabled", true)
+        set(v) = sp.edit().putBoolean("builtinEnabled", v).apply()
+
+    /** 被停用的内置规则（按整行文本记录），空集表示全部启用。 */
+    var builtinDisabled: Set<String>
+        get() = sp.getStringSet("builtinDisabled", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("builtinDisabled", v).apply()
+
+    var lastUpdateAll: Long
+        get() = sp.getLong("lastUpdateAll", 0L)
+        set(v) = sp.edit().putLong("lastUpdateAll", v).apply()
+
+    /**
+     * 上次「自动更新尝试」的时间，不论成败。0 = 从没试过。
+     *
+     * 和 [lastUpdateAll]（上次成功）分开：只看成功时间的话，拉取失败后下一次亮屏
+     * 会立刻再拉，地址填错或服务器挂着就变成每天几十次无用请求。这条只用来给自动
+     * 更新自己退避，概览页显示的仍然是成功时间。不进备份，理由同跳过规则那一份。
+     */
+    var lastAutoTry: Long
+        get() = sp.getLong("lastAutoTry", 0L)
+        set(v) = sp.edit().putLong("lastAutoTry", v).apply()
+
+    /** 增强模式：接管指定应用的 TCP 流量，按 SNI 拦截。默认关闭。 */
+    var enhanceEnabled: Boolean
+        get() = sp.getBoolean("enhanceEnabled", false)
+        set(v) = sp.edit().putBoolean("enhanceEnabled", v).apply()
+
+    /** 增强模式作用的应用包名，只挂这一个，其它应用完全不进 tun。 */
+    /** 命中 SNI 广告规则时是否直接阻断连接。 */
+    var sniBlockEnabled: Boolean
+        get() = sp.getBoolean("sniBlockEnabled", true)
+        set(v) = sp.edit().putBoolean("sniBlockEnabled", v).apply()
+
+    /** 连带拦抖音直播 CDN（会断红果直播功能），默认关 */
+    var blockLiveCdn: Boolean
+        get() = sp.getBoolean("blockLiveCdn", false)
+        set(v) = sp.edit().putBoolean("blockLiveCdn", v).apply()
+
+    var enhancePackage: String
+        get() = sp.getString("enhancePackage", "com.phoenix.read") ?: "com.phoenix.read"
+        set(v) = sp.edit().putString("enhancePackage", v.trim()).apply()
+
+    /**
+     * 最近一次解析结果。
+     *
+     * 概览页每秒要读一次订阅列表（算「N 条订阅」和规则榜），每次都 new 一遍 JSONArray +
+     * 每个订阅一个 JSONObject，纯属白烧 CPU。这里按原始 JSON 字符串做键缓存：
+     * 内容没变就直接返回，[saveSubs] 写入后 raw 必然变化，缓存自动失效，不需要手动清。
+     */
+    private var subsCacheRaw: String? = null
+    private var subsCacheList: List<SubEntry> = emptyList()
+
+    @Synchronized
+    fun loadSubs(): MutableList<SubEntry> {
+        val raw = sp.getString("subs", "") ?: ""
+        if (raw == subsCacheRaw) return subsCacheList.toMutableList()
+        val out = mutableListOf<SubEntry>()
+        if (raw.isNotBlank()) {
+            runCatching {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    out.add(
+                        SubEntry(
+                            id = o.optString("id"),
+                            name = o.optString("name"),
+                            url = o.optString("url"),
+                            count = o.optInt("count", 0),
+                            updatedAt = o.optLong("updatedAt", 0L),
+                            enabled = o.optBoolean("enabled", true)
+                        )
+                    )
+                }
+            }
+        }
+        subsCacheRaw = raw
+        subsCacheList = out
+        return out.toMutableList()
+    }
+
+    fun saveSubs(list: List<SubEntry>) {
+        val arr = JSONArray()
+        list.forEach {
+            val o = JSONObject()
+            o.put("id", it.id)
+            o.put("name", it.name)
+            o.put("url", it.url)
+            o.put("count", it.count)
+            o.put("updatedAt", it.updatedAt)
+            o.put("enabled", it.enabled)
+            arr.put(o)
+        }
+        sp.edit().putString("subs", arr.toString()).apply()
+    }
+}

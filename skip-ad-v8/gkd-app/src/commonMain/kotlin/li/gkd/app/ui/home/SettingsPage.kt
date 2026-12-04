@@ -35,6 +35,7 @@ import li.gkd.app.ui.navigation.BlockA11yAppListRoute
 import li.gkd.app.ui.navigation.BlockA11ySetupRoute
 import li.gkd.app.ui.navigation.HelpCenterRoute
 import li.gkd.app.ui.navigation.InterfaceSettingsRoute
+import li.gkd.app.ui.navigation.DnsFilterRoute
 import li.gkd.app.ui.navigation.KeepAliveRoute
 import li.gkd.app.ui.navigation.NotificationTextRoute
 import li.gkd.app.ui.navigation.TouchOptimizationRoute
@@ -172,6 +173,13 @@ fun settingsPage(
                 GkSettingItem(
                     title = stringResource(Res.string.keep_alive_strategy),
                     onClick = { mainVm.navigator.navigate(KeepAliveRoute) },
+                )
+
+                // DNS 过滤：Android 端入口在 H5「我的」页；这里是桌面端入口
+                GkSettingItem(
+                    title = "DNS 过滤",
+                    subtitle = "按规则在 DNS 层拦截广告域名",
+                    onClick = { mainVm.navigator.navigate(DnsFilterRoute) },
                 )
 
                 val gestureServices by mainVm.gestureServices.collectAsStateWithLifecycle()

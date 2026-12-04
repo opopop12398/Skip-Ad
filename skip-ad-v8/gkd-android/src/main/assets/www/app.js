@@ -2502,6 +2502,36 @@ function openUrl(u) {
 }
 $("#link-repo").addEventListener("click", () => openUrl("https://github.com/xiaobaiba999/Skip-Ad"));
 
+/* 原生功能入口（数据驱动，v8.2.6）：
+ * 列表来自 AndroidApp.webEntries()，这里只负责渲染与事件委托——新增原生功能
+ * 不必再改本文件与 index.html（这两个是上游高频改动区，少改一处就少一处冲突）。 */
+(function renderAppEntries() {
+  const box = $("#app-entries");
+  if (!box) return;
+  if (!HAS_BRIDGE || typeof AndroidApp.webEntries !== "function") {
+    box.remove();
+    return;
+  }
+  let list = [];
+  try { list = JSON.parse(AndroidApp.webEntries()) || []; } catch (e) { list = []; }
+  if (!Array.isArray(list) || !list.length) { box.remove(); return; }
+  box.innerHTML = list.map((e) =>
+    '<button class="link-row" type="button" data-entry="' + esc(e.id) + '">' +
+      "<span>" + esc(e.title) +
+        '<span style="display:block;font-size:12px;font-weight:400;color:var(--sub);margin-top:3px">' +
+          esc(e.desc || "") + "</span></span>" +
+      '<span class="arrow">›</span></button>'
+  ).join("");
+  box.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-entry]");
+    if (!btn) return;
+    try {
+      const r = JSON.parse(AndroidApp.openWebEntry(btn.getAttribute("data-entry")));
+      if (!r || r.ok === false) toast("打开失败，请重试");
+    } catch (e) { toast("打开失败，请重试"); }
+  });
+})();
+
 /* v8.2.1：反馈入口已升底栏一级 Tab（首页/帮助/版本/反馈/我的）——
  * 我的页「意见反馈」行与反馈页「‹ 返回我的」返回键均已移除（一级页
  * 无需返回键；v8.1.2 的「收敛为我的二级页」历史方案废除）。 */
