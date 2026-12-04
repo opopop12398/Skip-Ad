@@ -1,5 +1,23 @@
 # 变更记录
 
+## v2.1.8 · 2026-12-04 · ？冻结终局 + 删除按钮修复 + 下载再提速（2.1.7 召回后修复版）（versionCode 90300）
+
+> 用户指令：「优化下载2.1.7的问题并召回，2.1.7又经常性出现？然后无法点击控制，只能退出重进。新增的规则那个删除按钮点了没用，还有就是下载更新下载的还是太慢，去搜索方法怎么解决，把遇到多次还出现单独问题永久记录起来」——三病灶根治 + v2.1.7 召回（GitHub 预发布 + 清单回滚 2.1.2）+ 永久问题档案制度建立。详细证据见 [release-evidence-v218.md](release-evidence-v218.md) 与 [recurring-problems.md](recurring-problems.md)（永久问题档案）。
+
+### 更新内容
+
+- **「？」冻结 + 无法点击终局（第 12+ 次复发根治——回前台秒级自愈）**：病灶链 = ①`WebView.pauseTimers()` 是进程级全局暂停，Activity.onPause 后 WebView 在暂停态被 destroy（后台渲染器被杀 → onRenderProcessGone → 重建链）时全局暂停态**泄漏**——此后进程内任何新建 WebView 的 JS 定时器/解析全部挂起（页面停在静态 HTML「v?」、点击零响应、reload 与重建都救不回，只有进程重启=用户「退出重进」能复位）；7.15.14 原版从未用过此调用，v8.0.9 注释声称「对齐 MainActivity 语义」实为讹传引入。修复五件套：全局移除 pauseTimers/resumeTimers（回归原版，仅留 per-WebView onPause/onResume）+ WebViewRelease 销毁协议首步 resumeIfPaused（泄漏兜底，协议单测钉死）+ 后台渲染器死亡改 pendingRendererRebuild 待办（回前台第一时间重建——后台抢重建=白烧风暴预算且新实例大概率再被杀）+ 风暴闸 3→6 且闸满转待办（死视图永不永久搁浅）+ 回前台快路（曾活过后冻死直接重建，跳过 reload 阶梯）。
+- **删除按钮修复（「新增的规则那个删除按钮点了没用」根治）**：病灶 = 删除确认走 `window.confirm()`——Android WebView 的 JS 对话框必须由 WebChromeClient（onJsConfirm）实现才显示，本应用主界面从未设置 WebChromeClient → confirm() **静默返回 false**，删除分支第一行 return。旧 7.15.14 app.js 从未用过 window.confirm（grep 实证），v2.1.5 自定义规则模块引入时踩中。修复 = 页内确认弹窗 `uiConfirm()`（.dlg-mask/.dlg-card 类选择器体系 + .btn-danger 破坏性按钮样式）；check-appjs.sh 新增禁令层断言三件套零调用（永久闸）。
+- **下载第六轮提速（网络实测证据 2026-12-06 批次）**：①gh-proxy.com 除名——实测 Range 探测 206 应答但正文 25s 零字节（半死黑洞态；半死比全死更糟：探测通过进池、正文黑洞）；②新增 @cdn 孤儿分支 CDN 通道（gcore + testingcf jsDelivr @branch——主仓 @tag 通道因 git pack 91MB 超 50MB 上限永久死亡（v8.2.7 裁决），孤儿分支树内仅当版 APK（pack ~4MB）绕开；实测双线 206 + Range ✓ 且字节与 Release 资产逐一致）；③车道三方对齐：段数 2-8MB 档 4→6（实测 ghfast 四流聚合 ≈2.7× 单流）+ 下载客户端 OkHttp maxRequestsPerHost 5→16（默认 5 会把第 6 个工人静默排队——并行车道被砍成伪并行）。
+- **永久问题档案制度（用户指令「把遇到多次还出现单独问题永久记录起来」）**：`docs/recurring-problems.md` P1-P10 一题一档（症状 + 病程表 + 终局修法 + 永久规约）+ §0 防复发检查清单（每轮发布前逐条过）；CLAUDE.md §三十三 双索引沉淀规约。
+- **v2.1.7 召回**：GitHub Release 预发布 + 警示置顶 + `update/latest.json` 回滚 2.1.2；versionCode 90200 作废，90300 接续。重启阶梯补 v2.1.8 档（跳过已召回的 v2.1.6/v2.1.7——召回版不作落点）+ 修复 v2.1.5 起失同步的 candidateTags 测试期望。
+
+### 构建与测试
+
+- 验签（§5.1）：v2 证书 SHA-256 `05ada6e3…6f79` == 历史正式签名 ✓ · versionName `2.1.8` 无 git 后缀（tag `v2.1.8-build` 打在构建提交 dcd8d89）✓ · versionCode `90300` ✓ · APK 3683495 字节 · SHA-256 `0aaf2171fb79e4128226b34a12ada9e87d21869b1ac6a6d2869ce48368be1988`
+- 测试：network 套件 97/97（含 6 段新断言）· subscription 套件 95/95 · WebViewReleaseProtocolTest 4/4（含新增 resumeRebalanceIsTheFirstStep 协议首步断言）· check-appjs.sh 14 符号 + JS 对话框禁令零调用 ✓ · check-version-record.py 三方一致 ✓ · 发布预检 §5.3 exit 0
+- 注：UpdateDownloaderParallelTest.segmentEtagFlipRestartsThenFailsOver 为既有并发 flaky（复跑通过；与本版改动无关——multiSourceSegmentCountOf 未动，900KB 恒 3 段）
+
 ## v2.1.7 · 2026-12-04 · 音量下键拍屏真拦截 + 图标按钮规则执行修复（2.1.6 召回后修复版）（versionCode 90200）
 
 > 用户指令：「2.1.6版本召回，拍屏选快照不行，你设置的音量下键触发不了，还是直接减音量了，没有实现拍快照，你看看怎么优化这个问题，添加快照如果实现了，执行添加的快照更是一个难的实现，优化好你进行测试」——两病灶根治 + v2.1.6 召回（GitHub 预发布 + 清单回滚 2.1.2）。详细证据见 [release-evidence-v217.md](release-evidence-v217.md)。
