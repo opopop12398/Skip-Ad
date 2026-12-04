@@ -70,12 +70,13 @@ ghfast.top（固定首选）→ gh-proxy.com（同类备）→ GitHub 官方（a
 
 ## 六、发布后核验（六通道 · 2026-12-04 全绿回填）
 
-- [ ] push main + v2.1.4-build + v2.1.4 tags（远端 SHA == 本地逐一对账）
-- [ ] GitHub Release v2.1.4 资产 adshield-v2.1.4.apk 上传 + 哈希核对（asset digest == 本地 SHA-256）
-- [ ] @main 清单新鲜（raw.githubusercontent update/latest.json = 2.1.4/89900）
-- [ ] @tag 清单新鲜（cdn.jsdelivr.net @v2.1.4 update/latest.json = 2.1.4/89900）
-- [ ] 双代理镜像字节级一致（ghfast.top 与 gh-proxy.com 全量下载 SHA-256 均 == 0c56e928…d907）
-- [ ] （并行分段实测：模拟弱网/多源场景由 jvmTest 假源矩阵覆盖；真机免 VPN 实测留待用户反馈回传）
+- [x] push main + v2.1.4-build + v2.1.4 tags（远端 SHA == 本地逐一对账：main/v2.1.4 = 500a165 · v2.1.4-build = d11d1d1，ls-remote 核对）
+- [x] GitHub Release v2.1.4（release 468755983）资产 adshield-v2.1.4.apk 上传 + 哈希核对（GitHub asset digest `sha256:0c56e928…d907` == 本地 SHA-256，字节级闭环；3657147 字节）
+- [x] @main 清单新鲜（api.github.com contents 权威读 + ghfast raw 镜像均 = 2.1.4/89900/v2.1.4/0c56e928…；与本地逐字段一致）
+- [x] @tag 清单新鲜（cdn.jsdelivr.net @v2.1.4 update/latest.json = 2.1.4/89900）
+- [x] 双代理镜像字节级一致（ghfast.top 与 gh-proxy.com 全量下载 SHA-256 均 == 0c56e928…d907）
+- [x] 工作流 update-manifest @v2.1.4 completed/success（幂等——发布前清单已就位）；jsDelivr APK 镜像不回通道（§八 50MB 上限永久禁令遵守）
+- [x] （并行分段实测：模拟弱网/多源/停滞/投毒场景由 jvmTest 假源矩阵 11 项覆盖；真机免 VPN 实测留待用户反馈回传）
 
 ## 七、遗留与跟进
 
