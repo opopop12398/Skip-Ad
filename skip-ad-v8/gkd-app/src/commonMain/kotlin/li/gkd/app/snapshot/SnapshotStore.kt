@@ -125,6 +125,23 @@ object SnapshotStore {
         minSnapshot
     }
 
+    /**
+     * v2.1.5：完整读取一条快照（含节点树）——「从屏幕快照选按钮」规则入口用
+     * （用户指令「参考GKD新增规则的功能怎么把它引入我们项目的模块」：GKD 的
+     * 快照选点建规则路线在 H5 的落地第一步）。文件缺失/损坏返回 null（H5 提示
+     * 快照已过期或被清理）。
+     */
+    suspend fun getComplexSnapshot(id: Long): ComplexSnapshot? = withMigratedFiles {
+        val files = fileLayout.committed(id)
+        val text =
+            withContext(Dispatchers.IO) {
+                files.snapshotFile.takeIf { it.isFile }?.readText()
+            } ?: return@withMigratedFiles null
+        withContext(Dispatchers.Default) {
+            runCatching { json.decodeFromString<ComplexSnapshot>(text) }.getOrNull()
+        }
+    }
+
     suspend fun delete(snapshot: Snapshot) {
         withMigratedFiles {
             currentCoroutineContext().ensureActive()

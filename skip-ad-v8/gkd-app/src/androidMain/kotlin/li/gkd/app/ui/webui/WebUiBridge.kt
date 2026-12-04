@@ -43,21 +43,31 @@ import li.gkd.app.record.EngineEventLogWriter
 import li.gkd.app.service.A11yService
 import li.gkd.app.settings.FileSettingsStorage
 import li.gkd.app.settings.SettingsRepository
+import li.gkd.app.settings.SettingsRepository.settings
 import li.gkd.app.settings.SubscriptionUpdateInterval
 import li.gkd.app.storage.appStorage
 import li.gkd.app.logging.LogUtils
 import li.gkd.app.subscription.CustomRules
+import li.gkd.app.subscription.SnapshotRulePicks
 import li.gkd.app.util.tryStartActivity
 import li.gkd.db.Db
 
 /** v8.2.0 启动心跳（JS init 完成 → bridge.bootOk()；MainActivity 看门狗
- *  据此判定页面是否卡死——卡死时自动 reload，「只能退出重进」由 App 代办） */
+ *  据此判定页面是否卡死——卡死时自动 reload，「只能退出重进」由 App 代办）。
+ *  v2.1.5 新增 [reset]：页面导航/重载前清零——旧心跳在重载后最多还能“新鲜”
+ *  25s，看门狗要等它过期才判死，拖慢恢复节奏；重载即清零，新页面 JS 首次
+ *  报到才能重新判活（加载宽限 8s 覆盖启动期，不会误杀）。 */
 object WebUiBoot {
     @Volatile var bootOkAt: Long = 0L
         private set
 
     fun ok() {
         bootOkAt = System.currentTimeMillis()
+    }
+
+    /** v2.1.5：页面导航/重载前调用（markPageLoaded 同点）——旧心跳作废。 */
+    fun reset() {
+        bootOkAt = 0L
     }
 
     fun healthy(): Boolean {
@@ -847,6 +857,94 @@ class WebUiBridge(activity: MainActivity) {
         } catch (_: Throwable) {
             null
         }
+
+    // ───────── v2.1.5 从屏幕快照新增规则（GKD 快照路线——用户指令「参考GKD
+    // 新增规则的功能怎么把它引入我们项目的模块」）─────────
+    // GKD 的建规则主路线 = 快照选点：广告页按音量键拍屏（captureVolumeChange，
+    // App 启动即注册）→ 快照入库（SnapshotStore）→ 本组桥方法把「快照列表 +
+    // 可点选文字清单」交给 H5 → 用户点一下目标按钮文字 → 预填规则表单
+    // （[text="…"] 与 GKD 生成形态一致）→ 既有 upsert 链路入本地订阅。
+    // 读文件/DB 一律异步 netCb（v7.15.0 桥线程纪律），开关读写走 TTL 缓存语义。
+
+    /** 音量键拍屏开关状态（快照选点入口的前置闸——GKD 同名设置）。 */
+    @JavascriptInterface
+    fun snapshotCaptureEnabled(): Boolean = settings.value.captureVolumeChange
+
+    /** 音量键拍屏开关（规则页快照流程一键开/关——写设置，服务监听自动生效）。 */
+    @JavascriptInterface
+    fun setSnapshotCaptureEnabled(on: Boolean) {
+        appScope.launch(Dispatchers.IO) {
+            SettingsRepository.updateSettings { it.copy(captureVolumeChange = on) }
+        }
+    }
+
+    /** 快照列表（最近 20 条：id/appId/appLabel/at——id 为捕获时刻毫秒）。 */
+    @JavascriptInterface
+    fun snapshotListAsync(cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) { buildSnapshotListJson() }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "读取快照失败")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    private suspend fun buildSnapshotListJson(): String {
+        val snaps = Db.snapshotDao.queryAll().take(20)
+        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
+        val sb = StringBuilder("{\"ok\":true,\"items\":[")
+        snaps.forEachIndexed { i, s ->
+            if (i > 0) sb.append(',')
+            sb.append("{\"id\":").append(s.id)
+            sb.append(",\"appId\":").append(WebUiState.jsonStr(s.appId))
+            sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[s.appId]?.name ?: s.appId))
+            sb.append(",\"activity\":").append(WebUiState.jsonStr(s.activityId ?: ""))
+            sb.append('}')
+        }
+        sb.append("]}")
+        return sb.toString()
+    }
+
+    /** 单条快照的可点选文字清单（去重、面积升序——点一下即预填规则表单）。 */
+    @JavascriptInterface
+    fun snapshotNodesAsync(id: Long, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
+                    if (snap == null) {
+                        "{\"ok\":false,\"error\":\"快照不存在或已清理——去广告页按音量下键重新拍一张\"}"
+                    } else {
+                        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
+                        val picks = SnapshotRulePicks.picksOf(snap.nodes)
+                        val sb = StringBuilder("{\"ok\":true")
+                        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
+                        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
+                        sb.append(",\"captureAt\":").append(if (snap.id > 1_000_000_000_000L) snap.id else 0L)
+                        sb.append(",\"nodes\":[")
+                        picks.forEachIndexed { i, p ->
+                            if (i > 0) sb.append(',')
+                            sb.append("{\"text\":").append(WebUiState.jsonStr(p.text))
+                            sb.append(",\"desc\":").append(p.fromDesc)
+                            sb.append(",\"clickable\":").append(p.clickable)
+                            sb.append(",\"w\":").append(p.width)
+                            sb.append(",\"h\":").append(p.height)
+                            sb.append('}')
+                        }
+                        sb.append("]}")
+                        sb.toString()
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "读取节点失败")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
 
     // ───────── 应用内更新（三源清单 + SHA-256 校验 + 页内进度）─────────
 

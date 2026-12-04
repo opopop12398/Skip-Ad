@@ -109,9 +109,9 @@ plugins {
 // 所见即所存 + 源码模式；保险丝升级为 GKD 组级字段可调 0.5-60s/1-50 次）；
 // ③自定义规则模块迁「规则」底栏独立页（首页摘除，底栏六页）；④RESTART_LADDER
 // 补 v2.1.4 档（Kotlin+JS 双侧）。
-extra["gkdVersionName"] = "2.1.4" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.5" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 89900
+extra["gkdVersionCode"] = 90000
 
 object Cfg {
     val compileSdk

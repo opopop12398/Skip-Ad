@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
@@ -176,6 +178,10 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(androidx.compose.ui.graphics.Color(0xFFF2F7F3)),
             ) {
+                // v2.1.5 WebView 重建代际（「？」冻结终极自愈）：key 变化 → AndroidView
+                // 整体重建（旧实例 onRelease 销毁、新实例 factory 重建）——与「退出重进」
+                // 等效但零用户操作。挂后台渲染器被杀后 reload 救不活的僵尸态由它兜底。
+                key(webViewGeneration.intValue) {
                 // 7.15.14 WebView UI（绿色主题底色与 style.css --bg 对齐）
                 AndroidView(
                     modifier = androidx.compose.ui.Modifier.fillMaxSize(),
@@ -283,6 +289,7 @@ class MainActivity : ComponentActivity() {
                         this@MainActivity.releaseWebViewSafely(view)
                     },
                 )
+                }
             }
             LaunchedEffect(Unit) {
                 MainActivityIntents.pending(intent)?.let {
@@ -296,11 +303,17 @@ class MainActivity : ComponentActivity() {
 
     @Volatile private var resumedNow = false
 
+    /** v2.1.5 WebView 重建代际（0 起单调递增——「？」僵尸态终极自愈）。 */
+    private val webViewGeneration = mutableIntStateOf(0)
+
     override fun onResume() {
         resumedNow = true
         webView?.resumeTimers()
         webView?.onResume()
         super.onResume()
+        /* v2.1.5：回前台 300ms 即刻体检——挂后台期间渲染器被杀/JS 冻死的页面
+         * 不必等下一个 10s 巡检周期，返回卫士 ≈0.3s 内开始自愈流程。 */
+        android.os.Handler(mainLooper).postDelayed({ watchdogCheck() }, 300)
     }
 
     override fun onPause() {
@@ -366,33 +379,92 @@ class MainActivity : ComponentActivity() {
     private var pageLoadedAt = 0L
     private val reloadHistory = java.util.ArrayDeque<Long>()
 
-    /** 页面导航时刻登记（WebView 创建 / reload 前调用——看门狗的加载宽限基准） */
+    /* v2.1.5 升级阶梯：reload ≥20s 后仍无心跳 = reload 无效；连续 2 次无效
+     * → 放弃 reload、整体重建 WebView（recreateWebView）。用户实锤「挂后台
+     * 回来首页又 ？ 了，必须退出重进」的第 8-10 次复发，病灶是 reload 救不活
+     * 的僵尸 WebView（渲染器被杀后定时器态卡死）——唯一有效手段就是用户一直
+     * 在做的「退出重进」，现在由 App 代办。健康恢复（JS 心跳到场）计数清零。 */
+    @Volatile private var ineffectiveReloads = 0
+    @Volatile private var lastReloadEffectCheckAt = 0L
+
+    /** 页面导航时刻登记（WebView 创建 / reload 前调用——看门狗的加载宽限基准）。
+     *  v2.1.5：同点 [WebUiBoot.reset]——重载后旧心跳作废，新页面 JS 首次报到才判活
+     *  （否则旧心跳还能“新鲜”最长 25s，拖慢冻死检测）。 */
     private fun markPageLoaded() {
         pageLoadedAt = System.currentTimeMillis()
+        WebUiBoot.reset()
+    }
+
+    /** v2.1.5 WebView 整体重建（「？」僵尸态终极自愈）：与「退出重进」等效但零用户操作。
+     *  reload ×N 仍不活时由看门狗升级路径调用；UI 线程释放旧实例 + 代际 +1
+     *  （key 变化 → AndroidView 销毁重建，factory 重新装载页面）。 */
+    private fun recreateWebView() {
+        runOnUiThread {
+            try {
+                webView?.let { releaseWebViewSafely(it) }
+            } catch (_: Throwable) {
+            }
+            webViewGeneration.intValue += 1
+        }
     }
 
     private fun scheduleBootWatchdog(delayMs: Long) {
         if (watchdogPending) return
         watchdogPending = true
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            // SAM(Runnable) lambda 内禁用 label return——条件链等价表达
             watchdogPending = false
-            val stillAlive = !isDestroyed && !isFinishing
-            val wv = if (stillAlive) webView else null
-            val now = System.currentTimeMillis()
-            // 加载宽限（与 v8.2.0 首检 8s 对齐）：页面刚导航过（创建/reload）
-            // 给足 8s 重新报到，不误杀
-            val pageAgeOk = pageLoadedAt == 0L || now - pageLoadedAt >= 8_000L
-            // 防抖闸 1：两次 reload 至少隔 15s
-            val reloadSpacingOk = now - lastReloadAt >= 15_000L
-            // 防抖闸 2：10 分钟滑窗内最多 5 次（病理性反复冻死不致重启风暴）
-            while (reloadHistory.isNotEmpty() && now - reloadHistory.first() > 600_000L) {
-                reloadHistory.removeFirst()
+            watchdogCheck()
+            // 常驻周期执法（活动已销毁则链条终止防泄漏；WebView 已释放则
+            // 条件全 false 自然空转，零开销）
+            if (!isDestroyed && !isFinishing) {
+                scheduleBootWatchdog(10_000L)
             }
-            val reloadBudgetOk = reloadHistory.size < 5
-            if (wv != null && resumedNow && pageAgeOk &&
-                !WebUiBoot.healthy() && reloadSpacingOk && reloadBudgetOk
+        }, delayMs)
+    }
+
+    /** v2.1.5 抽出：看门狗单次体检（周期链与回前台快检共用同一判定）。 */
+    private fun watchdogCheck() {
+        // SAM(Runnable) lambda 内禁用 label return——条件链等价表达
+        val stillAlive = !isDestroyed && !isFinishing
+        val wv = if (stillAlive) webView else null
+        val now = System.currentTimeMillis()
+        // 加载宽限（与 v8.2.0 首检 8s 对齐）：页面刚导航过（创建/reload）
+        // 给足 8s 重新报到，不误杀
+        val pageAgeOk = pageLoadedAt == 0L || now - pageLoadedAt >= 8_000L
+        // 防抖闸 1：两次 reload 至少隔 15s
+        val reloadSpacingOk = now - lastReloadAt >= 15_000L
+        // 防抖闸 2：10 分钟滑窗内最多 5 次（病理性反复冻死不致重启风暴）
+        while (reloadHistory.isNotEmpty() && now - reloadHistory.first() > 600_000L) {
+            reloadHistory.removeFirst()
+        }
+        val reloadBudgetOk = reloadHistory.size < 5
+        if (wv != null && resumedNow && pageAgeOk &&
+            !WebUiBoot.healthy() && reloadSpacingOk && reloadBudgetOk
+        ) {
+            /* v2.1.5 升级阶梯：先判「上一发 reload 是否无效」（距其 ≥20s 仍无
+             * 心跳）——连续 2 次无效直接重建 WebView；否则按原逻辑 reload。 */
+            if (lastReloadAt > 0 && now - lastReloadAt >= 20_000L &&
+                now - lastReloadEffectCheckAt >= 10_000L
             ) {
+                lastReloadEffectCheckAt = now
+                ineffectiveReloads++
+                if (ineffectiveReloads >= 2) {
+                    ineffectiveReloads = 0
+                    bootReloads++
+                    lastReloadAt = now
+                    reloadHistory.addLast(now)
+                    recreateWebView()
+                } else {
+                    bootReloads++
+                    lastReloadAt = now
+                    reloadHistory.addLast(now)
+                    try {
+                        markPageLoaded()
+                        wv.reload()
+                    } catch (_: Throwable) {
+                    }
+                }
+            } else {
                 bootReloads++
                 lastReloadAt = now
                 reloadHistory.addLast(now)
@@ -402,12 +474,10 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Throwable) {
                 }
             }
-            // 常驻周期执法（活动已销毁则链条终止防泄漏；WebView 已释放则
-            // 条件全 false 自然空转，零开销）
-            if (stillAlive) {
-                scheduleBootWatchdog(10_000L)
-            }
-        }, delayMs)
+        } else if (WebUiBoot.healthy()) {
+            // v2.1.5：健康恢复 → reload 无效计数清零
+            ineffectiveReloads = 0
+        }
     }
 
     private fun fixTransparentNavigationBar() {

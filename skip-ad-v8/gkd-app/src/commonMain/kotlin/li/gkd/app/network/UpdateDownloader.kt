@@ -14,8 +14,11 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -347,6 +350,43 @@ object UpdateDownloader {
         require(urls.isNotEmpty()) { "no download url provided" }
         val part = File(target.path + ".part")
         val metaFile = File(target.path + ".part.meta")
+        /* v2.1.5 多源并行竞速（用户指令「点击下载就开始下载，不要在那切通道
+         * 判断速度……5-10秒下载完成」）：并行模式下先对全部线路同时发 1 字节
+         * 探测（bytes=0-0），应答 206 的线路进池——段级工作队列 + 每源 4 工人，
+         * 段在源间自动流转（快源多干、死源工人退场、段失败自动转投其他源）。
+         * 首位镜像黑洞（连上但不应答）在 5s 探测预算内被淘汰，不再吃 30s
+         * 连接看门狗；慢速道 30s 观测窗整体退役（多源并发本身就是「不判断、
+         * 直接全部用」）。池空（全线路不支持 Range/全超时）→ 顺序单流循环
+         * 兜底（v8.1.x 语义零变化）。 */
+        if (parallel && urls.size > 1) {
+            val (pool, probeFailed) =
+                probeRace(source, urls, expectedSize, progress, logFailure, logEvent)
+            // 探测失败线路回报记分卡（降权——下次排序不再首位）
+            probeFailed.forEach { url -> runCatching { onRouteFailed(url) } }
+            if (pool.isNotEmpty()) {
+                runMultiSourceSession(
+                    source, pool, part, metaFile,
+                    fingerprint, expectedSha256, expectedSize, progress, clock,
+                    onRouteCompleted, onRouteFailed, logEvent,
+                )
+                verify(
+                    part, expectedSha256, expectedSize, 0, pool.size,
+                    "${pool.size}源并行", progress,
+                )
+                if (target.exists()) target.delete()
+                if (!part.renameTo(target)) {
+                    part.copyTo(target, overwrite = true)
+                    part.delete()
+                }
+                metaFile.delete()
+                logEvent(
+                    "download_route_completed: ${pool.size}源并行(" +
+                        pool.joinToString("·") { label(it.url) } + ")",
+                )
+                return target
+            }
+            // 池空 → 顺序单流循环兜底（v8.1.x 语义）
+        }
         var lastError: Exception? = null
         var slowSwitchesUsed = 0
         for (index in urls.indices) {
@@ -719,6 +759,331 @@ object UpdateDownloader {
                 throw e
             }
         }
+    }
+
+    /* ───────── v2.1.5 多源并行竞速（「点击即下、5-10 秒完成」根治）─────────
+     *
+     * v2.1.4 的并行分段在单条线路上提速 3-4 倍，但三件事仍在拖后腿：
+     * ① 首位镜像黑洞（TCP 连上但响应头永不到达——DNS 不受 connectTimeout
+     *   约束 + 代理挂死）要吃满 30s 连接看门狗才换道；
+     * ② 慢速道 30s 观测窗：线路慢而未停时用户盯着爬行进度等系统「判断速度」；
+     * ③ 单源天花板：同镜像 per-IP 限速时 6 段并发也抬不动总吞吐。
+     *
+     * v2.1.5 对策 = 不判断、全部用：
+     * · 探测竞速：全部线路同时发 bytes=0-0（1 字节探测），5s 预算内应答
+     *   206 + 总长的进池（黑洞线路当场淘汰，零等待）；
+     * · 段级工作队列：文件按总长确定性切 N 段（N 只由总长决定——位图跨会话
+     *   稳定），每源 4 个工人从公共队列抢段；快源多干、慢源少干（工作窃取
+     *   语义），死源工人连续 2 次失败即退场；
+     * · 段失败自动转投：段异常（停滞/网络/响应异常）回队尾，其他源的工人
+     *   接手；每段至多 池数+1 次尝试，超限判 hopeless → 会话失败（位图
+     *   保留，重新下载从未完段续）；
+     * · 一致性：所有池源探测总长必须一致且与清单相符；段响应 206 +
+     *   rangeTotal==总长；最终 SHA-256 + 大小闸兜底（多源混拼字节的唯一
+     *   权威裁决——镜像投毒在落位前被拦）。
+     * 断点：segDone 位图与单源并行会话同格式；meta.sourceUrl="multi"
+     * （多源会话本就混源——续传只认 指纹+总长+段数，字节一致性交给 SHA-256）。 */
+
+    /** 多源探测预算（ms）：1 字节探测的健康线路 <2s 应答；黑洞线路 5s 淘汰。 */
+    private const val MULTI_PROBE_BUDGET_MS = 5_000L
+
+    /** 并行池上限（记分卡排序后的前三条健康线路）。 */
+    private const val MULTI_SOURCE_MAX = 3
+
+    /** 每源工人数（OkHttp 同域并发上限 16 内；3 源 × 4 = 12 连接）。 */
+    private const val MULTI_WORKERS_PER_SOURCE = 4
+
+    /** 多源会话段数上限。 */
+    private const val MULTI_SEGMENTS_CAP = 12
+
+    /** 探测成功的池源（url + 总长 + ETag）。 */
+    private class ProbedSource(
+        val url: String,
+        val total: Long,
+        val etag: String?,
+    )
+
+    /** 多源段数（只由总长决定——与会话池大小无关，位图跨会话稳定）。 */
+    internal fun multiSourceSegmentCountOf(total: Long): Int {
+        if (total <= 0) return 1
+        val byMinSeg = (total / PARALLEL_MIN_SEGMENT_BYTES).toInt().coerceAtLeast(1)
+        return minOf(byMinSeg, MULTI_SEGMENTS_CAP).coerceAtLeast(1)
+    }
+
+    /**
+     * 探测竞速：全部线路并发 bytes=0-0；返回 (池源列表, 探测失败线路)。
+     * 「应答」= 206 + 总长（非 206 = 不支持有界 Range，归入探测失败——不是投毒）；
+     * 应答但总长与清单不符 = 不可信（投毒镜像）丢弃；若全部应答线路均不符则抛
+     * 完整性异常（与单源探测同语义）。丢弃线路记 logEvent + 回报记分卡降权。
+     */
+    private suspend fun probeRace(
+        source: DownloadSource,
+        urls: List<String>,
+        expectedSize: Long,
+        progress: (DownloadProgress) -> Unit,
+        logFailure: (String, Exception) -> Unit,
+        logEvent: (String) -> Unit,
+    ): Pair<List<ProbedSource>, List<String>> {
+        progress(
+            DownloadProgress(
+                received = 0,
+                total = expectedSize,
+                bytesPerSecond = 0,
+                sourceIndex = 0,
+                sourceCount = urls.size,
+                sourceLabel = "${urls.size}源竞速",
+                resuming = false,
+                connecting = true,
+            ),
+        )
+        data class ProbeOutcome(val url: String, val meta: DownloadMeta?)
+
+        val outcomes =
+            coroutineScope {
+                urls.map { url ->
+                    async(Dispatchers.IO) {
+                        try {
+                            val m =
+                                withTimeoutOrNull(MULTI_PROBE_BUDGET_MS) {
+                                    source.getRange(url, 0, 0) { m, _ -> m }
+                                }
+                            ProbeOutcome(url, m)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logFailure("Multi-source probe failed: ${label(url)}", e)
+                            ProbeOutcome(url, null)
+                        }
+                    }
+                }.awaitAll()
+            }
+        val answered =
+            outcomes.mapNotNull { o ->
+                o.meta
+                    ?.takeIf { it.code == 206 && it.rangeTotal != null && it.rangeTotal > 0 }
+                    ?.let { o.url to it }
+            }
+        val probeFailed =
+            outcomes
+                .filter { it.meta == null || it.meta!!.code != 206 || it.meta!!.rangeTotal == null || it.meta!!.rangeTotal <= 0 }
+                .map { it.url }
+        val sizeOk =
+            answered.filter { (_, m) -> expectedSize <= 0L || m.rangeTotal == expectedSize }
+        val sizeBad = answered.map { it.first } - sizeOk.map { it.first }.toSet()
+        sizeBad.forEach { url ->
+            logEvent("download_route_dropped: ${label(url)} (探测总长与清单不符——字节不可信)")
+        }
+        if (answered.isNotEmpty() && sizeOk.isEmpty() && expectedSize > 0) {
+            throw DownloadIntegrityException(
+                "全部应答线路的文件大小均与更新清单不符（${answered.size} 条线路，期望 ${expectedSize / 1024}KB）——镜像字节不可信",
+            )
+        }
+        val pool =
+            sizeOk
+                .sortedBy { urls.indexOf(it.first) } // 保记分卡优先序
+                .take(MULTI_SOURCE_MAX)
+                .map { (url, m) -> ProbedSource(url, m.rangeTotal!!, m.etag) }
+        // 大小不符但应答了的线路同样降权（不可信）
+        return pool to (probeFailed + sizeBad)
+    }
+
+    /**
+     * 多源会话主体：段级工作队列 + 每源工人。任何段 hopeless / 全源退场且
+     * 仍有段未完 → 抛最后异常（位图保留供续传）。成功返回并回报每源实测吞吐。
+     */
+    private suspend fun runMultiSourceSession(
+        source: DownloadSource,
+        pool: List<ProbedSource>,
+        part: File,
+        metaFile: File,
+        fingerprint: String,
+        expectedSha256: String?,
+        expectedSize: Long,
+        progress: (DownloadProgress) -> Unit,
+        clock: () -> Long,
+        onRouteCompleted: (String, Long) -> Unit,
+        onRouteFailed: (String) -> Unit,
+        logEvent: (String) -> Unit,
+    ) {
+        val total = pool.first().total
+        val segCount = multiSourceSegmentCountOf(total)
+        val bounds = segmentBounds(total, segCount)
+
+        // 位图断点：指纹 + 总长 + 段数一致才可续（多源会话不校验 ETag/同源——
+        // 混源是设计内行为，字节一致性由最终 SHA-256 闸裁决）
+        var meta = readMeta(metaFile, fingerprint)
+        val metaUsable =
+            meta != null && meta.segTotal == total && meta.segDone != null &&
+                meta.segDone!!.size == segCount
+        if (!metaUsable) {
+            part.delete()
+            metaFile.delete()
+            meta = PartMeta(fingerprint = fingerprint, segTotal = total, segDone = List(segCount) { false })
+        }
+        val segDone = (meta.segDone ?: List(segCount) { false }).toMutableList()
+
+        part.parentFile?.mkdirs()
+        RandomAccessFile(part, "rw").use { it.setLength(total) }
+
+        val doneBytesAtStart = bounds.indices.filter { segDone[it] }.sumOf { bounds[it][1] - bounds[it][0] + 1 }
+        val resuming = doneBytesAtStart > 0
+        val sessionStart = clock()
+        val lock = Any()
+        var sessionBytes = 0L
+        var lastEmitAt = sessionStart
+        val queue = java.util.concurrent.ConcurrentLinkedDeque<Int>()
+        /* 段×源失败矩阵：某源在某段上败过 → 本源工人不再接手该段（防同源工人
+         * 烧穿尝试预算；全源都败过的段留在队中，终检判失败——位图保留供续传）。 */
+        val failedBy = java.util.concurrent.ConcurrentHashMap<Int, MutableSet<String>>()
+        val sourceBytes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        val lastErrorRef = java.util.concurrent.atomic.AtomicReference<Exception?>(null)
+        bounds.indices.filterNot { segDone[it] }.forEach { queue.addLast(it) }
+        val srcLabel = "${pool.size}源×${segCount}段"
+
+        try {
+            kotlinx.coroutines.coroutineScope {
+                pool.forEach { ps ->
+                    val workerCount = minOf(MULTI_WORKERS_PER_SOURCE, segCount)
+                    repeat(workerCount) {
+                        launch(Dispatchers.IO) {
+                            var consecutiveFailures = 0
+                            var cycled = mutableSetOf<Int>()
+                            while (true) {
+                                val seg = queue.pollFirst() ?: break
+                                if (segDone[seg]) continue
+                                val failedSources = failedBy[seg]
+                                if (failedSources != null && ps.url in failedSources) {
+                                    // 本源已在该段败过 → 回队尾，其他源的工人接手；
+                                    // 整队都轮过且无一段可接 → 本工人退场（防自旋）
+                                    queue.addLast(seg)
+                                    cycled += seg
+                                    if (cycled.size >= queue.size) break
+                                    continue
+                                }
+                                cycled = mutableSetOf()
+                                val a = bounds[seg][0]
+                                val b = bounds[seg][1]
+                                try {
+                                    var segWindowStart = clock()
+                                    var segWindowBytes = 0L
+                                    source.getRange(ps.url, a, b) { m, stream ->
+                                        if (m.code != 206 || m.rangeTotal != total) {
+                                            throw ParallelRestartException(
+                                                "段响应异常（HTTP ${m.code}·总长 ${m.rangeTotal}）",
+                                            )
+                                        }
+                                        // 段级 ETag 一致性：与本源探测 ETag 比对（多源各认各的
+                                        // 探测证据；不一致 = 该源字节不可信 → 段转投他源）
+                                        if (ps.etag != null && m.etag != null && m.etag != ps.etag) {
+                                            throw ParallelRestartException("段 ETag 与本源探测不一致")
+                                        }
+                                        RandomAccessFile(part, "rw").use { raf ->
+                                            raf.seek(a)
+                                            stream.forEach { buf, n ->
+                                                raf.write(buf, 0, n)
+                                                segWindowBytes += n
+                                                sourceBytes.merge(ps.url, n.toLong(), Long::plus)
+                                                val now = clock()
+                                                if (now - segWindowStart >= STALL_WINDOW_MS) {
+                                                    if (segWindowBytes < STALL_MIN_BYTES) {
+                                                        throw DownloadStallException(
+                                                            now - segWindowStart,
+                                                            segWindowBytes,
+                                                        )
+                                                    }
+                                                    segWindowStart = now
+                                                    segWindowBytes = 0
+                                                }
+                                                synchronized(lock) {
+                                                    sessionBytes += n
+                                                    if (now - lastEmitAt >= PROGRESS_EMIT_MS) {
+                                                        lastEmitAt = now
+                                                        val elapsed = (now - sessionStart).coerceAtLeast(1)
+                                                        progress(
+                                                            DownloadProgress(
+                                                                received = doneBytesAtStart + sessionBytes,
+                                                                total = total,
+                                                                bytesPerSecond = sessionBytes * 1000 / elapsed,
+                                                                sourceIndex = 0,
+                                                                sourceCount = pool.size,
+                                                                sourceLabel = srcLabel,
+                                                                resuming = resuming,
+                                                            ),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    // 段完成 → 位图置位 + 持久化
+                                    synchronized(lock) {
+                                        segDone[seg] = true
+                                        writeMeta(
+                                            metaFile,
+                                            meta.copy(
+                                                etag = null,
+                                                sourceUrl = "multi",
+                                                offset = 0,
+                                                segTotal = total,
+                                                segDone = segDone.toList(),
+                                            ),
+                                        )
+                                    }
+                                    consecutiveFailures = 0
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (e: Exception) {
+                                    lastErrorRef.set(e)
+                                    // 本源记败（本源工人不再接手该段）→ 段回队尾；
+                                    // 本源连续 2 败 → 本工人退场（死源退场，其他源工人接管）
+                                    failedBy.computeIfAbsent(seg) { java.util.concurrent.ConcurrentHashMap.newKeySet() }.add(ps.url)
+                                    queue.addLast(seg)
+                                    consecutiveFailures++
+                                    if (consecutiveFailures >= 2) return@launch
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        }
+        // 全工人退场后仍有段在队（或 hopeless）→ 会话失败（位图已保留）
+        if (segDone.any { !it }) {
+            throw lastErrorRef.get() ?: IOException("多源下载未完成（${segDone.count { !it }} 段缺失）")
+        }
+        // 终点进度显式归一 + 每源实测吞吐回报（记分卡：干活源升权，零字节源降权）
+        val elapsedAll = (clock() - sessionStart).coerceAtLeast(1)
+        progress(
+            DownloadProgress(
+                received = total,
+                total = total,
+                bytesPerSecond = sessionBytes * 1000 / elapsedAll,
+                sourceIndex = 0,
+                sourceCount = pool.size,
+                sourceLabel = srcLabel,
+                resuming = resuming,
+            ),
+        )
+        pool.forEach { ps ->
+            val b = sourceBytes[ps.url] ?: 0L
+            if (b > 0) {
+                runCatching { onRouteCompleted(ps.url, b * 1000 / elapsedAll / 1024) }
+            } else {
+                runCatching { onRouteFailed(ps.url) }
+            }
+        }
+        writeMeta(
+            metaFile,
+            meta.copy(
+                etag = null,
+                sourceUrl = "multi",
+                offset = 0,
+                segTotal = total,
+                segDone = segDone.toList(),
+            ),
+        )
     }
 
     /** 中止后把断点前沿写入 .meta（responseEtag 为本次已验证响应的证据）。 */

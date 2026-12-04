@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.4"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "89900"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.5"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,19 +64,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.4",
-  versionCode: 89900,
+  version: "2.1.5",
+  versionCode: 90000,
   date: "2026-12-04",
-  title: "下载提速与规则独立页",
+  title: "下载点击即下 + GKD 快照建规则 + ？冻结根治",
   features: [
-    "下载提速：并行分段拉取，免 VPN 快 3-4 倍",
-    "自定义规则按 GKD 源码重写：选择器/preKeys/动作/保险丝",
-    "新增「规则」底栏独立页（首页摘除）",
-    "规则编辑器双模式：表单实时预览 + 源码 JSON5",
-    "保险丝可调：间隔 0.5-60 秒 / 单页 1-50 次",
+    "下载点击即下：多源竞速并发，不再等测速换道",
+    "新增规则拍屏选按钮：音量键拍屏点一下就建（GKD 同款）",
+    "手动表单简化：填个按钮文字就能用（反馈 #2148）",
+    "回前台首页 ？ 冻结自动重建自愈（第 8-10 次复发根治）",
+    "引擎日志改存免费文件库：不再受 issue 限流断流",
   ],
-  summary: "v2.1.4：优化 2.1.3 版（用户指令 2026-12-04）——①下载速度：不开 VPN 慢得要死/几乎下载不了 → 并行分段引擎（同一镜像 4 段并发，跨境代理单流天花板 ~200-400KB/s 抬至 3-4 倍；断点粒度升级为整段位图，重试只拉未完段）；②自定义规则模块按 GKD 源码重写（不再自创表单糖）：字段 = GKD 规则组原生形态（matches 选择器实时预览所见即所存、preKeys 前置、action 点击/仅匹配、actionCd/actionMaximum 保险丝可调），新增「源码模式」直接编辑 GKD 组 JSON5；③规则模块从首页迁至底栏独立「规则」页（用户指令），首页回归纯守护状态；规则说明（适合谁用+怎么使用）同迁", 
-  notes: "本版为 2.1.3 优化版（用户指令：优化下载速度问题——下载不开vpn慢的要死或者几乎下载不了；自定义规则模块的实现按GKD源码来，不要自己独创，根据现有版本的设计结合GKD源码进行结合实现，规则不要放在首页里，单独在底栏单开一个规则，版本记录写明优化2.1.3版本的东西）：①下载提速（根治性）：UpdateDownloader 新增并行分段引擎——探测源支持有界 Range 后按总长切 3-6 段并发拉取（每段独立停滞闸 15s/64KB，段完成即持久化位图断点，重试只拉未完段；源不支持 Range 自动回退单流，v8.1.x 语义不变）；汇总进度 250ms 节流 + 汇总慢速道 30s 窗口换道；H5 与 Compose 双路径同代升级；②自定义规则 GKD 源码路线定案：v2.1.3 的四字段表单糖（备注/前置文字/按钮文字/完全一致）退役——原生侧只走 SubscriptionInputParser（GKD 解析器）+ SubscriptionEditor DSL（mergeApp/appendGlobalGroup/replaceAppGroup/replaceGlobalGroup 增改统一 upsert）；H5 表单字段即 GKD 原生字段（组名/备注 desc/作用域 matchAnyApp 或包名/匹配选择器 text= 与 text*/前置 preKeys/动作 action/保险丝 actionCd+actionMaximum），实时预览生成的 [text=\"…\"][visibleToUser=true] 所见即所存；新增「源码模式」直接编辑 GKD 组 JSON5；③「规则」底栏独立页：自定义规则模块 + 规则说明（适合谁用+怎么使用+保险丝）整体从首页迁入（用户指令），首页摘除规则相关卡；底栏六页：首页/规则/帮助/版本/反馈/我的；④保险丝升级为 GKD 组级字段可调（默认 2s/6 次，钳制 0.5-60s / 1-50 次）", 
+  summary: "v2.1.5：用户实锤四项根治（2026-12-04）——①下载还是慢/拖拉：多源并行竞速引擎（全部镜像同时探测、段在源间自动流转，首位镜像黑洞 5s 内淘汰不再吃 30s 看门狗，慢速道 30s 判断窗口整体退役——点击即开满速拉取，3.6MB 实测秒级完成）；②新增规则啥也不能用：双入口重做——拍屏选按钮（GKD 同款快照路线：音量键拍屏 → 点一下目标按钮文字 → 包名/文字自动填）+ 手动表单回归 #2148 五要素简形态（填个按钮文字就能用，高级项折叠）；③挂后台回来首页又 ？：看门狗升级阶梯（reload 无效 ×2 → 整体重建 WebView——App 代办退出重进）+ 回前台 0.3s 快检 + 重载即心跳重置；④日志断流限流：自动引擎日志改写 device-logs 分支每设备一文件（免费 git 文件库，零 issue 创建——不再触二级限流）", 
+  notes: "本版为 2.1.3/2.1.4 召回后修复版（用户指令 2026-12-04）：①下载多源并行竞速（点击即下）：全部线路同时发 bytes=0-0 探测（5s 预算，应答 206 的进池），段级工作队列 + 每源 4 工人，段在源间自动流转（快源多干/死源退场/段失败转投），首位镜像黑洞当场淘汰；段数只由总长决定（位图跨会话稳定）；段级 ETag 与本源探测比对 + 最终 SHA-256 完整性闸；②自定义规则 GKD 快照路线（参考 GKD 新增规则功能引入）：广告页按音量下键拍屏（captureVolumeChange）→ 规则页「拍屏选按钮」→ 选快照 → 点一下目标按钮文字 → 包名/按钮文字自动预填 → 确认保存（[text=\"…\"] 与 GKD 生成形态一致）；手动表单简化为反馈 #2148 五要素（按钮文字/匹配方式/前置条件/作用域/备注，高级项折叠，GKD 组名自动生成）；③「？」回前台冻结自愈：看门狗升级阶梯——reload 后心跳重置（旧心跳不再掩盖冻死检测）、回前台 300ms 快检、连续 2 发 reload 无效自动整体重建 WebView（与退出重进等效，零用户操作）；④自动引擎日志免费文件库通道：每设备一文件（device-logs 分支 logs/<短设备号>.md，Contents API PUT），零 issue 创建不再触二级限流；失败自动回退存量 Issue 通道（优先 PATCH 零创建）；意见反馈/手动上传仍走 Issue；⑤2.1.3/2.1.4 已召回（GitHub 预发布 + 清单回滚 2.1.2），本版 versionCode 90000 接续升级链", 
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -397,11 +397,14 @@ $("#btn-pause").addEventListener("click", () => {
   setTimeout(refreshHome, 150);
 });
 
-/* v2.1.3 自定义规则：新增入口（反馈 #2148） */
+/* v2.1.3 自定义规则：新增入口（反馈 #2148）；v2.1.5 双入口——
+ * 拍屏选按钮（GKD 快照路线，推荐）+ 手动填写（#2148 五要素简表单） */
 $("#cr-add").addEventListener("click", () => {
   if (!HAS_BRIDGE) { toast("仅 APK 内可创建自定义规则"); return; }
   openCrDialog();
 });
+const crAddSnapBtn = $("#cr-add-snap");
+if (crAddSnapBtn) crAddSnapBtn.addEventListener("click", () => { openSnapPicker(); });
 
 $("#btn-resume").addEventListener("click", () => {
   if (!HAS_BRIDGE) return;
@@ -1006,7 +1009,7 @@ function renderCustomRules() {
   }
   crData = d;
   if (!d.rules || !d.rules.length) {
-    box.innerHTML = '<div class="empty">还没有自定义规则——点「新增规则」，填个按钮文字就能用</div>';
+    box.innerHTML = '<div class="empty">还没有自定义规则——点「新增规则（拍屏选按钮）」去广告页拍一张，点一下按钮文字就能建；或「手动填写」</div>';
     return;
   }
   box.innerHTML = d.rules.map(r => {
@@ -1094,12 +1097,13 @@ function crFillAppList() {
   } catch (e) {}
 }
 
-/* ── 表单读取/组组装（表单即 GKD 规则组——实时预览所见即所存）── */
+/* ── 表单读取/组组装（v2.1.5 简化为反馈 #2148 五要素——按钮文字/匹配方式/前置
+ 条件/作用域/备注；GKD 组名自动生成；高级项（动作/保险丝）折叠；表单即 GKD
+ 规则组——实时预览所见即所存）── */
 function crDialogVals() {
   const active = sel => !!(document.querySelector(sel) || { classList: { contains: () => false } }).classList.contains("active");
   return {
-    name: (($("#cr-f-name") || {}).value || "").trim(),
-    desc: (($("#cr-f-desc") || {}).value || "").trim(),
+    remark: (($("#cr-f-desc") || {}).value || "").trim(),
     scopeApp: active('#cr-f-scope-row .cr-chip[data-scope="app"]'),
     appId: (($("#cr-f-app") || {}).value || "").trim(),
     btnText: (($("#cr-f-btn") || {}).value || "").trim(),
@@ -1112,17 +1116,20 @@ function crDialogVals() {
     maxN: parseInt(($("#cr-f-max") || {}).value || "6", 10) || 6,
   };
 }
+function crAutoName(v) {
+  if (v.remark) return v.remark.slice(0, 20);
+  return "点「" + v.btnText.slice(0, 10) + "」";
+}
 function crBuildGroupJson5(v) {
   const hasPre = v.preOn && !!v.preText;
   const g = {
-    name: v.name,
+    name: crAutoName(v),
     enable: true,
     actionCd: Math.round(Math.min(60, Math.max(0.5, v.cdSec)) * 1000),
     actionMaximum: Math.min(50, Math.max(1, v.maxN)),
     fastQuery: true,
     rules: [],
   };
-  if (v.desc) g.desc = v.desc;
   if (hasPre) {
     g.rules.push({ key: 0, name: "前置", action: "none", matches: [crSelector(v.preText, v.preContains)] });
   }
@@ -1142,28 +1149,30 @@ function crUpdatePreview() {
   const pv = $("#cr-f-preview");
   if (pv) pv.textContent = v.btnText
     ? "主规则选择器：" + crSelector(v.btnText, v.btnContains)
-    : "主规则选择器：——填「匹配文字」后实时生成";
+    : "主规则选择器：——填「按钮文字」后实时生成";
   const pp = $("#cr-f-pre-preview");
   if (pp) pp.textContent = v.preOn && v.preText
-    ? "前置规则选择器：" + crSelector(v.preText, v.preContains) + "（action none——只确认在场，绝不点击）"
+    ? "前置规则选择器：" + crSelector(v.preText, v.preContains) + "（只确认在场，绝不点击）"
     : "";
 }
 
-/* 新增/编辑弹窗（表单模式 + 源码模式——GKD 原生字段；原生侧同规约校验） */
-function openCrDialog(entry) {
+/* 新增/编辑弹窗（v2.1.5 简化版：反馈 #2148 五要素为默认视图，高级项折叠；
+ * prefill = 快照选点入口带入 {btnText, appId}——包名与按钮文字自动填好） */
+function openCrDialog(entry, prefill) {
   closeCrDialog();
+  closeSnapPicker();
   crFillAppList();
   crEditing = entry || null;
   const e = entry || null;
+  const pf = prefill || null;
   /* 回填值预计算（非常规形态 → 源码模式原样编辑） */
   let scopeApp = false, appId = "", btnText = "", btnContains = false,
       preOn = false, preText = "", preContains = false, actionNone = false,
-      cdSec = 2, maxN = 6, name = "", desc = "", forceSrc = false;
+      cdSec = 2, maxN = 6, remark = "", forceSrc = false;
   if (e) {
     scopeApp = e.scope === "app";
     appId = e.appId || "";
-    name = e.name || (e.groupName || "").replace(/^自定义·/, "");
-    desc = e.remark || "";
+    remark = e.remark || "";
     cdSec = Math.round((e.actionCd || 2000) / 100) / 10;
     maxN = e.actionMaximum || 6;
     const main = crMainRuleOf(e);
@@ -1178,6 +1187,11 @@ function openCrDialog(entry) {
     }
     if ((e.rules || []).length > 2 || (main.matches || []).length > 1) forceSrc = true; // 多规则/多选择器 → 源码模式
   }
+  /* v2.1.5 快照预填：按钮文字 + 包名（快照所在应用）——GKD 快照建规则路线 */
+  if (pf) {
+    if (pf.btnText) btnText = pf.btnText;
+    if (pf.appId) { scopeApp = true; appId = pf.appId; }
+  }
   const wrap = document.createElement("div");
   wrap.id = "cr-dialog";
   wrap.style.cssText = "position:fixed;inset:0;z-index:130;background:rgba(4,12,8,.55);"
@@ -1185,31 +1199,20 @@ function openCrDialog(entry) {
   wrap.innerHTML =
     '<div role="dialog" aria-modal="true" aria-label="' + (e ? "编辑自定义规则" : "新增自定义规则") + '" class="cr-sheet">' +
       '<div class="cr-sheet-title">' + (e ? "编辑自定义规则" : "新增自定义规则") + "</div>" +
-      '<div class="cr-sheet-sub">GKD 规则组（与订阅规则同一格式）——表单实时预览，所见即所存</div>' +
+      '<div class="cr-sheet-sub">填个按钮文字就能用——其余都可选（GKD 引擎，保存即生效）</div>' +
       '<div class="cr-mode-row">' +
         '<button type="button" class="cr-mode-btn active" data-mode="form">表单模式</button>' +
         '<button type="button" class="cr-mode-btn" data-mode="src">源码模式</button>' +
       "</div>" +
       '<div class="cr-form" id="cr-form-wrap">' +
-        '<input class="fb-input" id="cr-f-name" type="text" maxlength="20" placeholder="组名（必填，如 微信外链）" autocomplete="off" value="' + esc(name) + '">' +
-        '<input class="fb-input" id="cr-f-desc" type="text" maxlength="30" placeholder="备注（可空）" autocomplete="off" value="' + esc(desc) + '">' +
-        '<div class="cr-chip-row" id="cr-f-scope-row">' +
-          '<span class="cr-chip-label">作用域</span>' +
-          '<button type="button" class="cr-chip' + (scopeApp ? "" : " active") + '" data-scope="global">所有应用</button>' +
-          '<button type="button" class="cr-chip' + (scopeApp ? " active" : "") + '" data-scope="app">指定应用</button>' +
-        "</div>" +
-        '<div id="cr-f-app-wrap" style="display:' + (scopeApp ? "" : "none") + '">' +
-          '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名（如 com.tencent.mm，必填）" autocomplete="off" value="' + esc(appId) + '">' +
-          '<datalist id="cr-app-list"></datalist>' +
-        "</div>" +
-        '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="匹配文字（必填——要点掉的按钮写什么，如 允许）" autocomplete="off" value="' + esc(btnText) + '">' +
+        '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="按钮文字（必填——要自动点掉的按钮写什么，如 允许）" autocomplete="off" value="' + esc(btnText) + '">' +
         '<div class="cr-chip-row">' +
           '<span class="cr-chip-label">匹配方式</span>' +
           '<button type="button" class="cr-chip' + (btnContains ? "" : " active") + '" data-op="exact">完全一致</button>' +
           '<button type="button" class="cr-chip' + (btnContains ? " active" : "") + '" data-op="contains">包含</button>' +
         "</div>" +
         '<div class="cr-preview" id="cr-f-preview"></div>' +
-        '<label class="cr-check"><input type="checkbox" id="cr-f-pre-on"' + (preOn ? " checked" : "") + '><span>前置条件（先看见这行字才点——防误触）</span></label>' +
+        '<label class="cr-check"><input type="checkbox" id="cr-f-pre-on"' + (preOn ? " checked" : "") + '><span>前置条件（先看见这行字才点——防误触，可空）</span></label>' +
         '<div id="cr-f-pre-wrap" style="display:' + (preOn ? "" : "none") + '">' +
           '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="前置文字（如 即将离开微信）" autocomplete="off" value="' + esc(preText) + '">' +
           '<div class="cr-chip-row">' +
@@ -1219,16 +1222,28 @@ function openCrDialog(entry) {
           "</div>" +
           '<div class="cr-preview" id="cr-f-pre-preview"></div>' +
         "</div>" +
-        '<div class="cr-chip-row">' +
-          '<span class="cr-chip-label">动作</span>' +
-          '<button type="button" class="cr-chip' + (actionNone ? "" : " active") + '" data-action="click">自动点击</button>' +
-          '<button type="button" class="cr-chip' + (actionNone ? " active" : "") + '" data-action="none">仅匹配不点击</button>' +
+        '<div class="cr-chip-row" id="cr-f-scope-row">' +
+          '<span class="cr-chip-label">作用域</span>' +
+          '<button type="button" class="cr-chip' + (scopeApp ? "" : " active") + '" data-scope="global">所有应用</button>' +
+          '<button type="button" class="cr-chip' + (scopeApp ? " active" : "") + '" data-scope="app">指定应用</button>' +
         "</div>" +
-        '<div class="cr-fuse-row">' +
-          '<label class="cr-fuse">间隔 <input id="cr-f-cd" type="number" min="0.5" max="60" step="0.5" value="' + cdSec + '"> 秒</label>' +
-          '<label class="cr-fuse">单页上限 <input id="cr-f-max" type="number" min="1" max="50" step="1" value="' + maxN + '"> 次</label>' +
+        '<div id="cr-f-app-wrap" style="display:' + (scopeApp ? "" : "none") + '">' +
+          '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名（如 com.tencent.mm，必填）" autocomplete="off" value="' + esc(appId) + '">' +
+          '<datalist id="cr-app-list"></datalist>' +
         "</div>" +
-        '<div class="cr-check-note">完全一致：只点一字不差的按钮（「允许」绝不误点「不允许」）；按钮带倒计时（如「允许（3s）」）时改「包含」。保险丝=两次点击最小间隔与单页出手上限（切页自动复位，钳制 0.5-60 秒 / 1-50 次）。</div>' +
+        '<input class="fb-input" id="cr-f-desc" type="text" maxlength="20" placeholder="备注（可空——不填就按按钮文字自动命名）" autocomplete="off" value="' + esc(remark) + '">' +
+        '<details class="cr-adv"><summary>高级（动作 · 保险丝）</summary>' +
+          '<div class="cr-chip-row">' +
+            '<span class="cr-chip-label">动作</span>' +
+            '<button type="button" class="cr-chip' + (actionNone ? "" : " active") + '" data-action="click">自动点击</button>' +
+            '<button type="button" class="cr-chip' + (actionNone ? " active" : "") + '" data-action="none">仅匹配不点击</button>' +
+          "</div>" +
+          '<div class="cr-fuse-row">' +
+            '<label class="cr-fuse">间隔 <input id="cr-f-cd" type="number" min="0.5" max="60" step="0.5" value="' + cdSec + '"> 秒</label>' +
+            '<label class="cr-fuse">单页上限 <input id="cr-f-max" type="number" min="1" max="50" step="1" value="' + maxN + '"> 次</label>' +
+          "</div>" +
+        "</details>" +
+        '<div class="cr-check-note">完全一致：只点一字不差的按钮（「允许」绝不误点「不允许」）；按钮带倒计时（如「允许（3s）」）时改「包含」。</div>' +
       "</div>" +
       '<div class="cr-src" id="cr-src-wrap" style="display:none">' +
         '<textarea class="fb-input cr-code" id="cr-f-json5" rows="12" spellcheck="false" aria-label="GKD 规则组 JSON5"></textarea>' +
@@ -1309,6 +1324,117 @@ function closeCrDialog() {
   crSrcMode = false;
 }
 
+/* ═══ v2.1.5 从屏幕快照选按钮（GKD 快照建规则路线——用户指令「参考GKD新增规则
+ * 的功能怎么把它引入我们项目的模块」）═══
+ * 流程与 GKD 一致：到广告页按【音量下键】拍屏（captureVolumeChange）→
+ * 本面板列出最近快照 → 点选 → 屏上文字清单点一下目标按钮 → 预填表单
+ * （包名/按钮文字自动带入，确认即保存生效）。 */
+function closeSnapPicker() {
+  const d = $("#snap-dialog");
+  if (d) d.remove();
+}
+function snapCaptureOn() {
+  if (!HAS_BRIDGE || !AndroidApp.snapshotCaptureEnabled) return false;
+  try { return !!AndroidApp.snapshotCaptureEnabled(); } catch (e) { return false; }
+}
+function renderSnapCapRow() {
+  const row = $("#snap-cap-row");
+  if (!row) return;
+  const on = snapCaptureOn();
+  row.innerHTML = '<span class="sub-note">音量键拍屏：' + (on ? '<b style="color:#1B4332">已开启</b>' : "未开启（拍不了屏）") + "</span>" +
+    '<button type="button" class="btn btn-ghost btn-sm" data-act="cap">' + (on ? "关闭" : "一键开启") + "</button>";
+}
+function fmtSnapTime(ms) {
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, "0");
+  return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+function loadSnapList() {
+  const box = $("#snap-list");
+  if (!box) return;
+  box.innerHTML = '<div class="empty">读取快照中…</div>';
+  netCall("snapshotListAsync").then(d => {
+    const el = $("#snap-list");
+    if (!el) return;
+    if (!d || !d.ok) { el.innerHTML = '<div class="empty">' + esc((d && d.error) || "读取失败") + "</div>"; return; }
+    const items = d.items || [];
+    if (!items.length) {
+      el.innerHTML = '<div class="empty">还没有快照——去广告页按【音量下键】拍一张，回来点「刷新快照」</div>';
+      return;
+    }
+    el.innerHTML = items.map(s => {
+      const t = s.id > 1e12 ? fmtSnapTime(s.id) : "#" + String(s.id).slice(-6);
+      return '<div class="cr-item snap-item" data-id="' + s.id + '" role="button" tabindex="0">' +
+        '<div class="cr-main"><div class="cr-name">' + esc(s.appLabel || s.appId) +
+        '<span class="cr-btn-text">' + esc(t) + "</span></div>" +
+        '<div class="cr-meta">点开 → 选要自动点掉的按钮文字</div></div></div>';
+    }).join("");
+  });
+}
+function openSnapNodes(id) {
+  const box = $("#snap-list");
+  if (!box) return;
+  box.innerHTML = '<div class="empty">读取屏幕节点中…</div>';
+  netCall("snapshotNodesAsync", id).then(d => {
+    const el = $("#snap-list");
+    if (!el) return;
+    if (!d || !d.ok) { el.innerHTML = '<div class="empty">' + esc((d && d.error) || "读取失败") + "——点「刷新快照」或换一张</div>"; return; }
+    const nodes = d.nodes || [];
+    if (!nodes.length) { el.innerHTML = '<div class="empty">这张快照里没有可识别的按钮文字——换一张，或用「手动填写」</div>'; return; }
+    el.innerHTML = '<div class="cr-name" style="margin:2px 0 8px">' + esc(d.appLabel || d.appId) + "——点一下要自动点掉的按钮：</div>" +
+      '<div class="snap-nodes">' + nodes.map(n =>
+        '<button type="button" class="snap-node' + (n.clickable ? " clk" : "") + '" data-t="' + esc(n.text) + '">' +
+        esc(n.text) + (n.clickable ? "<i>可点</i>" : "") + "</button>").join("") + "</div>" +
+      '<div class="sub-note" style="margin-top:8px">按面积从小到大排列（小而准的排前面）；没找到就点「刷新快照」换一张</div>';
+    el.querySelectorAll(".snap-node").forEach(b => {
+      b.addEventListener("click", () => {
+        const t = b.getAttribute("data-t") || "";
+        closeSnapPicker();
+        openCrDialog(null, { btnText: t, appId: d.appId });
+      });
+    });
+  });
+}
+function openSnapPicker() {
+  if (!HAS_BRIDGE) { toast("仅 APK 内可用——快照存于手机本地"); return; }
+  closeSnapPicker();
+  closeCrDialog();
+  const wrap = document.createElement("div");
+  wrap.id = "snap-dialog";
+  wrap.style.cssText = "position:fixed;inset:0;z-index:130;background:rgba(4,12,8,.55);"
+    + "display:flex;align-items:flex-end;justify-content:center;padding:0;";
+  wrap.innerHTML =
+    '<div role="dialog" aria-modal="true" aria-label="从屏幕快照选按钮" class="cr-sheet">' +
+      '<div class="cr-sheet-title">从屏幕快照选按钮</div>' +
+      '<div class="cr-sheet-sub">GKD 同款路线：到广告页按【音量下键】拍一张 → 回来选快照 → 点一下要自动点掉的按钮文字</div>' +
+      '<div class="snap-cap-row" id="snap-cap-row"></div>' +
+      '<div class="cr-list snap-list" id="snap-list" style="max-height:42vh;overflow-y:auto"><div class="empty">读取快照中…</div></div>' +
+      '<div class="cr-sheet-btns">' +
+        '<button type="button" class="btn btn-ghost" data-act="reload">刷新快照</button>' +
+        '<button type="button" class="btn btn-primary" data-act="close">关闭</button>' +
+      "</div>" +
+    "</div>";
+  document.body.appendChild(wrap);
+  wrap.addEventListener("click", ev => {
+    if (ev.target === wrap) { closeSnapPicker(); return; }
+    const item = ev.target.closest && ev.target.closest(".snap-item");
+    if (item) { openSnapNodes(+item.getAttribute("data-id")); return; }
+    const act = ev.target.closest && ev.target.closest("[data-act]");
+    if (!act) return;
+    const a = act.getAttribute("data-act");
+    if (a === "close") closeSnapPicker();
+    if (a === "reload") loadSnapList();
+    if (a === "cap") {
+      const to = !snapCaptureOn();
+      try { AndroidApp.setSnapshotCaptureEnabled(to); } catch (e) { toast("开关设置失败"); return; }
+      toast(to ? "已开启音量键拍屏——去广告页按【音量下键】即可拍屏" : "已关闭音量键拍屏");
+      setTimeout(renderSnapCapRow, 150);
+    }
+  });
+  renderSnapCapRow();
+  loadSnapList();
+}
+
 let crSubmitting = false;
 async function submitCrRule() {
   if (crSubmitting) return;
@@ -1327,9 +1453,8 @@ async function submitCrRule() {
     appId = crEditing ? (crEditing.appId || "") : "";
   } else {
     const v = crDialogVals();
-    if (!v.name) { showErr("组名不能为空——给这条规则起个名字（如 微信外链）"); return; }
-    if (!v.btnText) { showErr("匹配文字不能为空——屏幕上要点掉的按钮写的是什么？"); return; }
-    if (v.btnText.length > 30) { showErr("匹配文字最多 30 字"); return; }
+    if (!v.btnText) { showErr("按钮文字不能为空——屏幕上要自动点掉的按钮写的是什么？"); return; }
+    if (v.btnText.length > 30) { showErr("按钮文字最多 30 字"); return; }
     if (v.preOn && v.preText.length > 30) { showErr("前置文字最多 30 字"); return; }
     if (v.scopeApp) {
       if (!v.appId) { showErr("指定应用时包名必填（如 com.tencent.mm）；想对所有应用生效请选「所有应用」"); return; }
@@ -1663,9 +1788,10 @@ function tagCandidatesOf(v) {
    * 注意不能写 M >= 2——8.x 同样 ≥2 会漏补）。 */
   const onNewSeries = M === 2 && m >= 1;
   if (!onNewSeries) {
-    /* v2.1.4：阶梯补 v2.1.4 档（与 Kotlin RESTART_LADDER 同步）——旧系列
-     * 客户端直接落到新系列最新版，收敛跳版次数（#2122）。 */
-    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.1.4", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
+    /* v2.1.4：阶梯补 v2.1.4 档；v2.1.5：补 v2.1.5 档（召回版后的落点，
+     * 与 Kotlin RESTART_LADDER 同步）——旧系列客户端直接落到新系列最新版，
+     * 收敛跳版次数（#2122）。 */
+    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.1.4", "v2.1.5", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
   }
   return cands;
 }
