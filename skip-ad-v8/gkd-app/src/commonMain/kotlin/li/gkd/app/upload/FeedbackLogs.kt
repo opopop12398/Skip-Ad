@@ -25,6 +25,10 @@ import li.gkd.db.Db
  * v8.1.6 频率降噪（用户指令「24小时3次自动提交取消，72小时自动提交一次」）：
  * 自动间隔 8 小时 → 72 小时（旧形态 12h 窗口实测 149 份 Issue 中绝大多数为
  * 8 小时自动引擎日志）。配合 v8.1.4 归并更新，自动通道 Issue 增量双闸压制。
+ *
+ * v2.1.5 断流自愈（CLAUDE.md §二十九 12-03 断流事故）：①关闭态 Issue 原地
+ * PATCH 归档不再重建（反馈到 FeedbackUploader.updateIssue）；②403/429 二级
+ * 限流感知退避——重试地板 1h → 6h，封锁窗口内不再每小时空转。
  */
 object FeedbackLogs {
     const val AUTO_UPLOAD_INTERVAL_MS = 72 * 60 * 60 * 1000L
@@ -35,6 +39,15 @@ object FeedbackLogs {
      *  尝试前先落 at = now-72h+1h：成功/跳过覆盖为完整 72h；失败 1 小时后才
      *  重试（不再每 30 分钟风暴，也不必等完整 72h）。 */
     private const val AUTO_RETRY_FLOOR_MS = 60 * 60 * 1000L
+
+    /**
+     * v2.1.5 二级限流退避地板（6 小时，CLAUDE.md §二十九 12-03 断流事故）：
+     * GitHub 对单账号 issue 创建有独立于 5000/h 主限流的二级限流（abuse 检测），
+     * 触发后时长达小时级~天级且与关闭/PATCH 权限无关。403/429 时自动通道把
+     * 重试地板从 1h 拉长到 6h——封锁窗口内不再每小时空转冲击，加速解封后
+     * 自然恢复（下次窗口重试成功即回正常 72h 节奏）。
+     */
+    private const val RATE_LIMIT_RETRY_FLOOR_MS = 6 * 60 * 60 * 1000L
     private const val STATE_FILE = "auto_log_upload.json"
 
     /** 自动上传单次结果（「无新内容」跳过可识别：不 POST、不建空 Issue）。 */
@@ -235,10 +248,14 @@ object FeedbackLogs {
                     else -> {
                         when (val next = planAutoUploadAction(state, outcome)) {
                             is AutoUploadAction.GiveUp -> {
+                                // v2.1.5：403/429 二级限流 → 6h 退避地板
+                                if (outcome is FeedbackUploader.UpdateOutcome.Error && outcome.rateLimited) {
+                                    claimRateLimitBackoff(state)
+                                }
                                 LogUtils.w("auto feedback update failed: ${next.message}")
                                 return AutoUploadOutcome.Failed(next.message)
                             }
-                            // Gone → 新建专属 Issue（维护者已关闭/删除旧的）
+                            // Gone → 新建专属 Issue（存量已被删除；v2.1.5 起关闭态原地 PATCH 不在此列）
                             AutoUploadAction.CreateNew -> {
                                 LogUtils.i("归并 Issue 不可用，转新建")
                             }
@@ -274,6 +291,10 @@ object FeedbackLogs {
                 AutoUploadOutcome.Uploaded(result.url, result.number, updated = false)
             }
             is FeedbackUploader.Result.Failure -> {
+                // v2.1.5：403/429 二级限流 → 6h 退避地板（新建路径同样适用）
+                if (result.rateLimited) {
+                    claimRateLimitBackoff(state)
+                }
                 LogUtils.w("auto feedback upload failed: ${result.message}")
                 AutoUploadOutcome.Failed(result.message)
             }
@@ -283,10 +304,22 @@ object FeedbackLogs {
     /**
      * v8.2.3 尝试预占（纯函数式落盘）：at = now - 72h + 1h——比当前 at 新才写
      * （不回拨已结清的窗口）。网络在途被杀不再触发立即重传风暴；失败路径
-     * 1 小时后自然重试。
+     * 1 小时后自然重试。v2.1.5：403/429 二级限流时改用 [claimRateLimitBackoff]
+     * （6h 地板）。
      */
     private fun claimAutoUploadAttempt(state: AutoUploadState) {
         val claimedAt = System.currentTimeMillis() - AUTO_UPLOAD_INTERVAL_MS + AUTO_RETRY_FLOOR_MS
+        if (claimedAt > state.at) {
+            runCatching { writeAutoUploadState(state.copy(at = claimedAt)) }
+        }
+    }
+
+    /**
+     * v2.1.5 限流退避预占（纯函数式）：at = now - 72h + 6h。仅在 403/429 失败后
+     * 调用——覆盖预占的 1h 地板，封锁窗口内不再每小时重试。
+     */
+    private fun claimRateLimitBackoff(state: AutoUploadState) {
+        val claimedAt = System.currentTimeMillis() - AUTO_UPLOAD_INTERVAL_MS + RATE_LIMIT_RETRY_FLOOR_MS
         if (claimedAt > state.at) {
             runCatching { writeAutoUploadState(state.copy(at = claimedAt)) }
         }

@@ -36,19 +36,33 @@ object FeedbackUploader {
     sealed interface Result {
         data class Success(val url: String, val number: Int) : Result
 
-        data class Failure(val message: String, val fallbackUrl: String?) : Result
+        /** [rateLimited]=true：403/429（GitHub 二级限流），见 [UpdateOutcome.Error]。 */
+        data class Failure(
+            val message: String,
+            val fallbackUrl: String?,
+            val rateLimited: Boolean = false,
+        ) : Result
     }
 
     /**
      * v8.1.4 归并更新结果（自动日志通道专用）：同一设备不再新建 Issue，而是持续
-     * 更新其专属 Issue。[Gone] 表示存量 Issue 已关闭/被删——调用方应转新建。
+     * 更新其专属 Issue。[Gone] 表示存量 Issue 已不存在（404/410，含被删）——调用方应转新建；
+     * 已关闭（v2.1.5 起）原地 PATCH 归档，不再触发新建。
      */
     sealed interface UpdateOutcome {
         data class Updated(val url: String, val number: Int) : UpdateOutcome
 
         data class Gone(val reason: String) : UpdateOutcome
 
-        data class Error(val message: String, val fallbackUrl: String?) : UpdateOutcome
+        /**
+         * v2.1.5：[rateLimited]=true 表示 403/429（GitHub 二级限流）——自动通道
+         * 据此把重试地板从 1h 拉长到 6h，降低封锁窗口内的无效冲击。
+         */
+        data class Error(
+            val message: String,
+            val fallbackUrl: String?,
+            val rateLimited: Boolean = false,
+        ) : UpdateOutcome
     }
 
     /** GET 存量 Issue 的解析结果（纯函数 [resolveIssueLookup] 的输出）。 */
@@ -152,7 +166,14 @@ object FeedbackUploader {
                 }
                 return when (status) {
                     401 -> Result.Failure("内置令牌无效（401）", fallbackUrl(title, body))
-                    403 -> Result.Failure("触发限流或权限不足（403）", fallbackUrl(title, body))
+                    // v2.1.5：403/429 标记 rateLimited——自动通道据此拉长退避（见 FeedbackLogs）
+                    403 ->
+                        Result.Failure(
+                            "触发 GitHub 二级限流或权限不足（403）",
+                            fallbackUrl(title, body),
+                            rateLimited = true,
+                        )
+                    429 -> Result.Failure("GitHub 限流（429）", fallbackUrl(title, body), rateLimited = true)
                     else -> Result.Failure("GitHub 返回 $status", fallbackUrl(title, body))
                 }
             } catch (e: CancellationException) {
@@ -167,8 +188,13 @@ object FeedbackUploader {
 
     /**
      * v8.1.4 归并更新：把最新报告写入本设备已有 Issue（PATCH 正文与标题），
-     * 不再新建。GET 先查存量状态——已关闭/被删返回 [UpdateOutcome.Gone] 由调用方
-     * 转新建；开放则 PATCH。自动通道自带 72 小时 + 签名去重门，跳过 15s 频控。
+     * 不再新建。GET 先查存量状态——不存在（404/410）返回 [UpdateOutcome.Gone]
+     * 由调用方转新建；开放则 PATCH。自动通道自带 72 小时 + 签名去重门，跳过 15s 频控。
+     *
+     * v2.1.5 关闭态不再转新建（CLAUDE.md §二十九 12-03 断流事故归因）：GitHub 允许
+     * PATCH 已关闭 Issue 的正文——「维护者关闭 → 设备重建」回路是创建量风暴的
+     * 放大器之一。只有真正不存在（404/410，含被删）才转新建；已关闭则原地
+     * PATCH 归档（open 列表不受影响，创建量不增加）。
      */
     suspend fun updateIssue(
         number: Int,
@@ -192,10 +218,10 @@ object FeedbackUploader {
             }
         when (lookup) {
             is IssueLookup.Missing -> return UpdateOutcome.Gone("Issue #$number 不存在或已删除")
-            is IssueLookup.Closed -> return UpdateOutcome.Gone("Issue #$number 已关闭")
+            // v2.1.5：Closed 不再 Gone 转新建——原地 PATCH 归档（见函数 KDoc）
             is IssueLookup.Invalid ->
                 return UpdateOutcome.Error("存量 Issue 状态异常（${lookup.reason}）", fallbackUrl(title, body))
-            IssueLookup.Open -> {}
+            IssueLookup.Open, IssueLookup.Closed -> {}
         }
         // 2) PATCH 更新正文与标题
         var networkError: Exception? = null
@@ -218,7 +244,13 @@ object FeedbackUploader {
                 }
                 return when (status) {
                     401 -> UpdateOutcome.Error("内置令牌无效（401）", fallbackUrl(title, body))
-                    403 -> UpdateOutcome.Error("触发限流或权限不足（403）", fallbackUrl(title, body))
+                    403 ->
+                        UpdateOutcome.Error(
+                            "触发 GitHub 二级限流或权限不足（403）",
+                            fallbackUrl(title, body),
+                            rateLimited = true,
+                        )
+                    429 -> UpdateOutcome.Error("GitHub 限流（429）", fallbackUrl(title, body), rateLimited = true)
                     404, 410 -> UpdateOutcome.Gone("Issue #$number 更新时不存在（$status）")
                     422 -> UpdateOutcome.Error("Issue #$number 更新被拒（422）", fallbackUrl(title, body))
                     else -> UpdateOutcome.Error("GitHub 返回 $status", fallbackUrl(title, body))
