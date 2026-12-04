@@ -1,5 +1,30 @@
 # 变更记录
 
+## v2.1.7 · 2026-12-04 · 音量下键拍屏真拦截 + 图标按钮规则执行修复（2.1.6 召回后修复版）（versionCode 90200）
+
+> 用户指令：「2.1.6版本召回，拍屏选快照不行，你设置的音量下键触发不了，还是直接减音量了，没有实现拍快照，你看看怎么优化这个问题，添加快照如果实现了，执行添加的快照更是一个难的实现，优化好你进行测试」——两病灶根治 + v2.1.6 召回（GitHub 预发布 + 清单回滚 2.1.2）。详细证据见 [release-evidence-v217.md](release-evidence-v217.md)。
+
+### 更新内容
+
+- **音量下键拍快照真拦截（「还是直接减音量了，没有实现拍快照」根治）**：病灶 = v2.1.5/2.1.6 沿用 GKD 上游 `VOLUME_CHANGED_ACTION` 隐式广播——①时序缺陷：广播在音量已变化后才发，拦不住系统，音量必然先减小；②投递缺陷：该广播为 hidden API，Android 14+/部分国产 ROM（HyperOS/ColorOS 等）限投甚至不投，按了收不到。修复（超越上游）：`a11y_info_standard/privileged.xml` 静态声明 `canRequestFilterKeyEvents` + `flagRequestFilterKeyEvents`（服务无 setServiceInfo 调用，标志不会被覆写）→ `A11yService.onKeyEvent` 装载 `VolumeKeySnapshotTrigger`：拍屏模式开启时**消费**音量下键（return true——音量不再变化）并触发快照（首帧 repeatCount==0 触发，1.5s 防抖，长按只拍一张）；放行清单（音量行为完全正常）：非音量下键 · 开关关 · 锁屏 · 通话/响铃/VOIP · 本应用前台。广播路径降级为兜底并收严（仅音量减小方向 + 非本应用前台；按键被消费 → 音量不变 → 无广播，两路天然互斥不双拍）。
+- **快照规则执行链修复（「执行添加的快照更是一个难的实现」根治）**：病灶 = 快照选点挑出的图标按钮（关闭 ×、跳过 ▶ 等 ImageView，无 text 只有 contentDescription）被一律生成 `[text=…]` 选择器——保存成功但永不匹配，执行永远空转。修复（`SnapshotRulePicks.fromDesc` 标记全链贯通）：快照选点「描述」徽标（data-d）→ 预填 fromDesc → 表单「按钮类型」芯片（文字按钮/图标无字按钮）→ `crSelector(field)` 生成 `[desc=…]` → 编辑回填反提 field → 列表「描述」徽标 → 实时预览同链（含预览漏传 btnField 修复——v2.1.6 预览显示 [text=…] 而保存 [desc=…] 的所见非所存）。
+- **文案与 Compose 快照设置页同步新语义**（音量下键=拍快照、音量不再减小；上键/锁屏/通话正常）。
+- **v2.1.6 召回**：GitHub Release 预发布 + `update/latest.json` 回滚 2.1.2；versionCode 90100 作废，90200 接续。
+
+### 构建与测试
+
+- 验签（§5.1）：v2 证书 SHA-256 `05ada6e3…6f79` == 历史正式签名 ✓ · versionName `2.1.7` 无 git 后缀（tag `v2.1.7-build` 打在构建提交 9c561fd）✓ · versionCode `90200` ✓ · APK 3681959 字节 · SHA-256 `27fe56d9610a3739bcb8afc5159030f364e9e0f0a3d02044aa73467627c90401`
+- jvmTest：**CustomRuleExecutionCheck 新增 6/6**（H5 表单 JSON5 形态 → parseAndClamp → Selector.compile → 模拟广告节点树真实命中；含**病灶存在性证明**——旧形态 `[text="关闭"]` 在图标按钮树上必须不命中防回退；visibleToUser 闸/完全一致 vs 包含/前置链/app+desc 组合）· subscription 包全量 95/95 · matching.query 包与本改动无关的既有 flaky（MatchNodeReaderTest 时序用例在干净 HEAD 同样失败，沙箱内存受限所致，非回归）
+- 发布预检（§5.3）：`update_manifest.py --release-json` exit 0（签名闸/同名同码/元数据行/SHA/大小全过）
+
+## v2.1.6 · 2026-12-04 · 自定义规则弹窗居中化重做 + ？冻结终局（versionCode 90100 · 已召回）
+
+> 用户指令：「你自己看看着做的什么，拍照选按钮根本看不见也不能用，手动填写也不能用，召回2.1.5版本……」修复版；发布后用户实锤音量下键拍屏不触发（详见 v2.1.7），本版召回。证据见 [release-evidence-v216.md](release-evidence-v216.md)。
+
+### 更新内容（摘要）
+
+- 自定义规则弹窗居中卡片体系（.dlg-mask/.dlg-card 类选择器共用——根治 v2.1.5 面板无背景透底叠页）；键盘让位双保险（adjustResize + imePadding + visualViewport 守卫）；「？」冻结终局（onRenderProcessGone 渲染器死亡即刻重建 WebView）。
+
 ## v2.1.5 · 2026-12-04 · 下载点击即下 + GKD 快照建规则 + ？冻结根治（2.1.3/2.1.4 召回后修复版）（versionCode 90000）
 
 > 用户指令：「你这新增规则功能做的什么玩意，啥也不能用，你可以参考GKD新增规则的功能怎么把它引入我们项目的模块，也可以参考那个用户的反馈，看人家提的类似意见。还有就是下载还是慢，能不能实现点击下载就开始下载，不要在那切通道判断速度，我现在不想管速度，点击下载就开始下载不拖拉，并且5-10秒下载完成。2.1.3和2.1.4召回，不要让用户下载这两个垃圾版本了，还有就是2.1.4，我这使用过程成卫士挂后台，我在别的app玩一会再回去，卫士首页又是？了，必须得退出重新进入才行，这个问题怎么还没有修复呢？没有十遍也有八遍了吧。那就用别的方法把日志和反馈放到免费数据库里去，不要被限流」五项全落地；2.1.3/2.1.4 同日召回（GitHub 预发布标记 + update/latest.json 回滚 v2.1.2）。
