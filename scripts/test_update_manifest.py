@@ -388,14 +388,14 @@ class TestRealApkMetadata(unittest.TestCase):
             "adshield-v7.15.14.apk": ("7.15.14", 86400),
             "adshield-v8.0.8.apk": ("8.0.8", 88000),
             "adshield-v8.0.9.apk": ("8.0.9", 88100),
-            # v2.1.3 dist 纪律（基线 + 夹具版 + 近四版 = 8 个）：8.3.0（非夹具
+            # v2.1.4 dist 纪律（基线 + 夹具版 + 近四版 = 8 个）：2.1.0（非夹具
             # 最旧）移除；8.2.5 事故夹具钉住不动；在场全量元数据钉死
             # （每轮 dist 轮换必须同步本表——同名替换/错签在此全量拦截）
             "adshield-v8.2.5.apk": ("8.2.5", 89250),
-            "adshield-v2.1.0.apk": ("2.1.0", 89500),
             "adshield-v2.1.1.apk": ("2.1.1", 89600),
             "adshield-v2.1.2.apk": ("2.1.2", 89700),
             "adshield-v2.1.3.apk": ("2.1.3", 89800),
+            "adshield-v2.1.4.apk": ("2.1.4", 89900),
         }
         for name, (vn, vc) in expect.items():
             p = apk_path(name)
