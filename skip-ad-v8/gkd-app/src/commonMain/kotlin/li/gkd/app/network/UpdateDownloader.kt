@@ -272,13 +272,16 @@ object UpdateDownloader {
     /** 单段最小尺寸（小于此值不值得多开一条连接）。 */
     private const val PARALLEL_MIN_SEGMENT_BYTES = 256L * 1024
 
-    /** 段数选择（确定性——总长决定，与断点位图无关，跨会话一致）。 */
+    /** 段数选择（确定性——总长决定，与断点位图无关，跨会话一致）。
+     *  v2.1.8：2-8MB 档 4→6 段（用户指令「下载更新下载的还是太慢」——实测
+     *  ghfast.top 四流聚合 ≈2.7× 单流吞吐，段数=并行车道数，6 段对 3.6MB
+     *  APK 再 +50% 车道；PARALLEL_MIN_SEGMENT_BYTES 守住小文件不虚开）。 */
     internal fun segmentCountOf(total: Long): Int {
         if (total <= 0) return 1
         if (total < 2 * PARALLEL_MIN_SEGMENT_BYTES) return 1
         val bySize = when {
             total >= 8L * 1024 * 1024 -> 6
-            total >= 2L * 1024 * 1024 -> 4
+            total >= 2L * 1024 * 1024 -> 6
             else -> 3
         }
         var n = minOf(bySize, PARALLEL_SEGMENTS_MAX)

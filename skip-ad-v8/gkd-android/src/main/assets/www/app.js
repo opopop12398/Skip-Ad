@@ -1069,13 +1069,17 @@ function renderCustomRules() {
         const r = (crData && crData.rules || []).find(x =>
           x.scope === item.dataset.scope && x.appId === item.dataset.app && x.groupKey === +item.dataset.key);
         const name = (r && (r.remark || r.name)) || "该规则";
-        if (!window.confirm("删除自定义规则「" + name + "」？删除后该按钮不再自动点击。")) return;
-        netCall("customRuleRemoveAsync", JSON.stringify({
-          scope: item.dataset.scope, appId: item.dataset.app, groupKey: +item.dataset.key,
-        })).then(rr => {
-          if (rr && rr.ok) { toast("已删除"); renderCustomRules(); }
-          else toast((rr && rr.error) || "删除失败");
-        });
+        /* v2.1.8：window.confirm → 页内确认弹窗（无 WebChromeClient 下
+         * confirm 恒 false——v2.1.7「删除按钮点了没用」的病灶，本行根治） */
+        uiConfirm("删除这条规则？", "「" + name + "」删除后，对应按钮不再自动点击。",
+          () => {
+            netCall("customRuleRemoveAsync", JSON.stringify({
+              scope: item.dataset.scope, appId: item.dataset.app, groupKey: +item.dataset.key,
+            })).then(rr => {
+              if (rr && rr.ok) { toast("已删除"); renderCustomRules(); }
+              else { toast((rr && rr.error) || "删除失败"); renderCustomRules(); }
+            });
+          }, "删除");
         return;
       }
       if (ev.target.closest("[data-cr-edit]")) {
@@ -1230,6 +1234,36 @@ function dlgClose() {
   }
   const d = document.querySelector(".dlg-mask");
   if (d) d.remove();
+}
+
+/* ═══ v2.1.8 页内确认弹窗（删除按钮修复的根 ═══
+ * 病灶（用户实锤 v2.1.7「新增的规则那个删除按钮点了没用」）：删除走
+ * window.confirm()——Android WebView 的 JS 对话框（alert/confirm/prompt）
+ * 必须由 WebChromeClient 的 onJsAlert/onJsConfirm/onJsPrompt 实现才会显示，
+ * 本应用主界面从未设置 WebChromeClient → confirm() 静默返回 false →
+ * 删除分支第一行就 return，点击毫无反应。
+ * 规约（永久记录 CLAUDE.md §三十三）：H5 一律用页内弹窗表达确认/提示，
+ * 禁用 window.confirm/alert/prompt——不依赖 WebChromeClient，样式与
+ * .dlg-mask/.dlg-card 弹窗体系一致（类选择器共用，§三十一.1）。 */
+function uiConfirm(title, message, onYes, yesLabel) {
+  dlgClose();
+  const wrap = dlgOpen("confirm-dialog",
+    '<div class="dlg-card dlg-confirm" role="alertdialog" aria-label="' + esc(title) + '">' +
+      '<div class="dlg-head">' +
+        '<div class="dlg-title">' + esc(title) + "</div>" +
+        (message ? '<div class="dlg-sub">' + esc(message) + "</div>" : "") +
+      "</div>" +
+      '<div class="dlg-foot">' +
+        '<button type="button" class="btn btn-ghost" data-act="no">取消</button>' +
+        '<button type="button" class="btn btn-danger" data-act="yes">' + esc(yesLabel || "确认") + "</button>" +
+      "</div>" +
+    "</div>");
+  wrap.addEventListener("click", ev => {
+    if (ev.target === wrap) { dlgClose(); return; }
+    const act = ev.target.getAttribute && ev.target.getAttribute("data-act");
+    if (act === "no") { dlgClose(); return; }
+    if (act === "yes") { dlgClose(); try { onYes && onYes(); } catch (e) {} }
+  });
 }
 
 /* 新增/编辑弹窗（v2.1.6 居中形态——字段与顺序对照用户晒图：备注 → 应用包名 →

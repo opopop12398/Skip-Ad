@@ -286,30 +286,35 @@ def main(argv):
         "manifestUpdatedAt": rel.get("published_at") or "",
     }
 
-    # ── v8.2.7 apkMirrors 修订：jsDelivr APK 镜像永久移除（gcore/cdn）──
-    # 死因（v8.2.7 发布时实测定案，2026-12-02）：仓库 git pack 已达
-    # 91.43 MiB（GitHub API size 实测）—— jsDelivr 对 /gh/ 的包体上限
-    # 50 MB，v8.2.7 起 @tag 新路径 APK 一律返回
-    # 「Package size exceeded the configured limit of 50 MB」（@tag 小文本
-    # 文件如 update/latest.json 仍可服务；@v8.2.6 及更早 tag 的 APK 沿
-    # 旧缓存照常可下）。git 历史只增不减（CLAUDE.md §七：不 force push）
-    # → 该通道对新 tag 永久死亡，任何未来会话不得把 jsDelivr APK 镜像
-    # 加回 apkMirrors。
+    # ── v2.1.8 apkMirrors 修订：三活通道（CDN 双线 + ghfast），gh-proxy.com 除名 ──
+    # 演进史：
+    # · v8.2.7 永久移除 jsDelivr @tag APK 镜像——主仓 git pack 91.43 MiB 超过
+    #   jsDelivr /gh/@tag 的 50MB 包体上限（@tag 新路径 APK 一律
+    #   「Package size exceeded」）。该裁决针对【主仓 @tag 通道】，继续有效。
+    # · v2.1.8 新增【@cdn 孤儿分支通道】：仓库新建 `cdn` 孤儿分支（树内仅
+    #   APK 一个 blob，无主仓历史包袱，pack ~4MB 远低于 50MB 上限）——
+    #   jsDelivr @branch 走逐文件 API 路径（单文件上限 20MB，APK 3.6MB ✓），
+    #   2026-12-06 实测 gcore/testingcf @branch 均返回 206 + Range 支持。
+    #   每版本 APK 文件名不同（adshield-vX.Y.Z.apk）→ 新 URL 首请求必为
+    #   缓存 MISS → 无 12h 陈旧缓存风险（分支缓存 TTL 只影响同路径覆盖）。
+    # · gh-proxy.com 除名（2026-12-06 实测定案）：Range 探测 206 应答但正文
+    #   25s 零字节（黑洞半死态）——多源竞速下白耗 5s 探测预算，顺序兜底
+    #   路径上更是一整段超时窗。
     # 现行通道结构（CLAUDE.md §一同步修订）：
-    #   ghfast.top（固定首选主通道）→ gh-proxy.com（同类备）→ GitHub
-    #   官方（apkUrl 恒殿后，客户端侧拼接）。三通道全部代理/直连 Release
-    #   资产——恒新鲜、无包体上限。记分卡（MirrorRoutePlanner）照常按
-    #   真实下载结果微调个人排序。
-    # 客户端清单链不受影响：@tag/@main 的 update/latest.json 走 jsDelivr
-    # 小文件路径仍健康（v8.2.7 实测 200 + 新鲜 8.2.7 内容）。
-    # 本修订自 v8.2.8 起生效；v8.2.7 清单已发布（含 2 个死镜像，
-    # 客户端快速失败换道 + 官方殿后兜底，发布证据如实归档）。
+    #   gcore.jsdelivr.net @cdn（CDN 主线）→ testingcf.jsdelivr.net @cdn
+    #   （CDN 备线）→ ghfast.top（代理主线）→ GitHub 官方（apkUrl 恒殿后，
+    #   客户端侧拼接）。四通道全部过同一 SHA-256/大小闸；记分卡
+    #   （MirrorRoutePlanner）照常按真实下载结果微调个人排序。
+    # 前置条件（发布流程铁律）：Release 发布【之前】必须先把当版 APK 推到
+    # `cdn` 孤儿分支（scripts/push-cdn-branch.sh）——清单先上线而 CDN 通道
+    # 404 会把新版本下载变成「全部通道失败」。
     apk_name = apk_asset.get("name") or "adshield.apk"
     dl_url = apk_asset.get("browser_download_url") or ""
     if dl_url:
         manifest["apkMirrors"] = [
+            "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,
+            "https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,
             "https://ghfast.top/%s" % dl_url,
-            "https://gh-proxy.com/%s" % dl_url,
         ]
 
     if args.out:

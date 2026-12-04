@@ -185,6 +185,10 @@ body {
 .btn:active { transform: scale(.97); }
 .btn-primary { background: var(--brand); color: #fff; }
 .btn-primary:active { background: var(--brand-deep); }
+/* v2.1.8：危险操作确认按钮（页内确认弹窗 uiConfirm 的「删除」——
+ * 与品牌绿区分，破坏性动作一眼可辨） */
+.btn-danger { background: #DC2626; color: #fff; }
+.btn-danger:active { background: #B91C1C; }
 .btn-ghost {
   background: var(--brand-soft);
   color: var(--brand-deep);

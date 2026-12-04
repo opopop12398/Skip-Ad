@@ -226,9 +226,22 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Log.w(
                                         "AdShield",
-                                        "WebView renderer gone (crashed=" + detail.didCrash() + ") → recreate",
+                                        "WebView renderer gone (crashed=" + detail.didCrash() +
+                                            ", resumed=" + resumedNow + ") → " +
+                                            (if (resumedNow) "recreate now" else "defer to next resume"),
                                     )
-                                    view.post { recreateWebView() }
+                                    /* v2.1.8：后台不重建——重建的新渲染器大概率再被杀
+                                     * （白烧风暴预算，3 次烧完后续真死就永远搁浅）；
+                                     * 死实例留 GONE 态（Compose 底色兜底），回前台
+                                     * onResume 由 pendingRendererRebuild 立即重建。
+                                     * 前台（用户正在看）仍即刻重建。 */
+                                    view.post {
+                                        if (resumedNow) {
+                                            recreateWebView()
+                                        } else {
+                                            pendingRendererRebuild = true
+                                        }
+                                    }
                                     return true
                                 }
                                 // v8.0.8：主帧加载失败兑底：本地 asset 加载失败自动重试一次；
@@ -338,23 +351,49 @@ class MainActivity : ComponentActivity() {
     /** v2.1.5 WebView 重建代际（0 起单调递增——「？」僵尸态终极自愈）。 */
     private val webViewGeneration = mutableIntStateOf(0)
 
+    /* v2.1.8：后台渲染器死亡 → 回前台第一时间重建的待办标记。
+     * onRenderProcessGone 在后台触发时不再立即 recreateWebView——
+     * 后台重建的实例大概率又被系统杀掉（白烧风暴预算），且用户看不见。
+     * 标记后回 onResume 立即重建（见 onResume）。 */
+    @Volatile private var pendingRendererRebuild = false
+
     override fun onResume() {
         resumedNow = true
-        webView?.resumeTimers()
         webView?.onResume()
         super.onResume()
-        /* v2.1.5：回前台 300ms 即刻体检——挂后台期间渲染器被杀/JS 冻死的页面
-         * 不必等下一个 10s 巡检周期，返回卫士 ≈0.3s 内开始自愈流程。 */
-        android.os.Handler(mainLooper).postDelayed({ watchdogCheck() }, 300)
+        /* v2.1.8（「？」冻结第 12+ 次复发终局修复，用户实锤 v2.1.7「经常性
+         * 出现？然后无法点击控制，只能退出重进」）：
+         * ① 全局 pauseTimers()/resumeTimers() 彻底移除——pauseTimers 是进程级
+         * 全局暂停，Activity.onPause 后 WebView 在暂停态被 destroy（后台
+         * 渲染器被杀→重建链）会泄漏全局暂停态：此后新建的所有 WebView
+         * JS 定时器/解析全部挂起（页面停在静态 HTML「v?」、点击零响应、
+         * reload 与重建都救不回，只有进程重启能复位 = 用户被迫「退出重进」）。
+         * 7.15.14 原版 MainActivity 从未用过 pauseTimers（仅 per-WebView 的
+         * onPause/onResume，无全局语义、无泄漏面）——v8.0.9 所谓「对齐
+         * MainActivity 语义」实际引入了原版没有的全局调用。本版回归原版：
+         * 只保留 webView.onPause()/onResume()。后台 5s 轮询的功耗可忽略，
+         * 且后台 JS 存活 = 心跳持续 = 回前台 healthy() 判定准确（无误判
+         * 误 reload 的另一面收益）。
+         * ② 后台渲染器死亡（pendingRendererRebuild）回前台立即重建；
+         * ③ 「曾活过后冻死」的页面（bootOkAt>0 但心跳断流）回前台跳过
+         * reload 阶梯直接重建——reload 对僵尸渲染器无效（v2.1.5 实锤），
+         * 阶梯拖到 ~15-27s 就是用户感知的「？又出现了」。 */
+        if (pendingRendererRebuild) {
+            pendingRendererRebuild = false
+            recreateWebView()
+        } else {
+            android.os.Handler(mainLooper).postDelayed({ watchdogCheck() }, 300)
+        }
     }
 
     override fun onPause() {
-        // 后台功耗：退后台暂停 WebView 布局与全局 JS 定时器（首页 5s/3s setInterval 不再唤醒 CPU）。
-        // v8.2.3：同步标记退后台——看门狗仅在前台执法（后台 JS 定时器被冻结、
-        // 心跳断流属预期，绝不误判误 reload）。
+        // 后台功耗：退后台暂停 WebView 布局与渲染（per-WebView 语义，无全局副作用）。
+        // v8.2.3：同步标记退后台——看门狗仅在前台执法。
+        // v2.1.8：移除 pauseTimers()（全局 JS 定时器冻结）——全局暂停态在
+        // 「暂停中 destroy」场景泄漏，是「？」+点击无响应只能退出重进的
+        // 结构性根因（详见 onResume ① 与 WebViewRelease.resumeIfPaused）。
         resumedNow = false
         webView?.onPause()
-        webView?.pauseTimers()
         super.onPause()
     }
 
@@ -432,7 +471,11 @@ class MainActivity : ComponentActivity() {
      *  （渲染器死亡权威信号，即刻调用）。UI 线程释放旧实例 + 代际 +1（key 变化 →
      *  AndroidView 销毁重建，factory 重新装载页面）。
      *  v2.1.6 风暴闸：10 分钟滑窗内最多 3 次——后台渲染器反复被杀时不再无限
-     *  空转重建（闸满后交回回前台看门狗接管）。 */
+     *  空转重建（闸满后交回回前台看门狗接管）。
+     *  v2.1.8：限额 3→6 + 闸满转待办——后台死亡已改由 pendingRendererRebuild
+     *  延迟到回前台重建（不再烧预算），闸内消耗只剩「用户在场」的重建，
+     *  6 次覆盖重度前后台切换；闸满时置 pendingRendererRebuild，下一轮
+     *  onResume（滑窗前移后）自动重试，死视图不再永久搁浅。 */
     private val rebuildHistory = java.util.ArrayDeque<Long>()
     private fun recreateWebView() {
         runOnUiThread {
@@ -440,8 +483,9 @@ class MainActivity : ComponentActivity() {
             while (rebuildHistory.isNotEmpty() && now - rebuildHistory.first() > 600_000L) {
                 rebuildHistory.removeFirst()
             }
-            if (rebuildHistory.size >= 3) {
-                Log.w("AdShield", "recreateWebView: storm guard hit (${rebuildHistory.size}/10min), skip")
+            if (rebuildHistory.size >= 6) {
+                Log.w("AdShield", "recreateWebView: storm guard hit (${rebuildHistory.size}/10min), defer")
+                pendingRendererRebuild = true
                 return@runOnUiThread
             }
             rebuildHistory.addLast(now)
@@ -467,7 +511,12 @@ class MainActivity : ComponentActivity() {
         }, delayMs)
     }
 
-    /** v2.1.5 抽出：看门狗单次体检（周期链与回前台快检共用同一判定）。 */
+    /** v2.1.5 抽出：看门狗单次体检（周期链与回前台快检共用同一判定）。
+     *  v2.1.8 快路：回前台体检发现「曾活过后冻死」（bootOkAt>0 且心跳断流）
+     *  时直接重建，跳过 reload 阶梯——reload 对僵尸渲染器无效（v2.1.5 实锤），
+     *  阶梯耗时 15-27s 恰是用户反复实锤的「？又出现了」。仅「从未活过」
+     *  （bootOkAt==0，启动加载卡住）保留 reload 优先（加载慢/首次桥阻塞，
+     *  reload 代价小且多数有效）。 */
     private fun watchdogCheck() {
         // SAM(Runnable) lambda 内禁用 label return——条件链等价表达
         val stillAlive = !isDestroyed && !isFinishing
@@ -486,6 +535,14 @@ class MainActivity : ComponentActivity() {
         if (wv != null && resumedNow && pageAgeOk &&
             !WebUiBoot.healthy() && reloadSpacingOk && reloadBudgetOk
         ) {
+            // v2.1.8 快路：「曾活过后冻死」直接重建（等效用户手动退出重进）
+            if (WebUiBoot.bootOkAt > 0L) {
+                lastReloadAt = now
+                lastReloadEffectCheckAt = now
+                reloadHistory.addLast(now)
+                recreateWebView()
+                return
+            }
             /* v2.1.6 提速阶梯：reload 满 12s 仍无心跳 = 无效；1 发无效直接重建
              * （不再 ×2）——主根治已是 onRenderProcessGone，这里只兜残余。 */
             if (lastReloadAt > 0 && now - lastReloadAt >= 12_000L &&

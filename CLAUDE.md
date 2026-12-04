@@ -531,3 +531,25 @@ v2.1.5/2.1.6 病灶（用户实锤「按了只减音量，没拍快照」）：�
 ### 3. 触发类功能的验证边界定案：stub 桌面绿 ≠ ROM 行为绿
 
 v2.1.6 教训（§三十一：E2E stub 全绿 vs 真机全灭）在触发器维度的延伸：E2E stub 桥与单测只能证明**代码逻辑**（面板形态/预填/选择器命中），证明不了 **ROM 行为**（onKeyEvent 是否被尊重、广播是否投递）。沙箱无真机（历史基线），本版以四重对冲 ROM 差异：静态声明（XML capability）+ 消费制主路（onKeyEvent）+ 广播兜底 + 快设磁贴。规约：**触发类功能发布说明必须如实标注「真机未验」**；用户实锤后按本节归因（先查 ROM 行为层，再查代码层），禁止把 ROM 问题误诊为代码回归（反之亦然）。
+
+## 三十三、v2.1.8 四件定案：JS 原生对话框禁令 · WebView 全局定时器禁令 · 后台重建延迟 · 下载车道三方对齐（用户实锤 v2.1.7「新增的规则那个删除按钮点了没用」+「经常性出现？然后无法点击控制，只能退出重进」+「下载更新下载的还是太慢，去搜索方法怎么解决」+ 指令「把遇到多次还出现单独问题永久记录起来」）
+
+### 0. 永久问题档案制度（用户指令「把遇到多次还出现单独问题永久记录起来」）
+
+复发 ≥2 次的问题单独建档于 `docs/recurring-problems.md`（一题一档，永不删除）：症状 + 病程表（每轮修法与「为何仍复发」）+ 终局修法 + 永久规约。本文件记「规约」，档案记「病程」——双索引。**每轮发布前过档案 §0 防复发检查清单**；新会话接手维护第一步 = 读该档案。修复复发问题前先读对应条目，禁止重复已证伪修法。
+
+### 1. H5 原生 JS 对话框禁令：window.confirm/alert/prompt 永远不出现（v2.1.7「删除按钮点了没用」根因）
+
+Android WebView 的 JS 对话框必须由 WebChromeClient（onJsAlert/onJsConfirm/onJsPrompt）实现才显示；本应用主界面（7.15.14 基座）从未设置 WebChromeClient → `window.confirm()` **静默返回 false**，删除分支第一行 return，点击毫无反应。旧 7.15.14 app.js 从未用过 window.confirm（grep 实证），v2.1.5 自定义规则模块新引入时踩中。修复 = 页内确认弹窗 `uiConfirm()`（.dlg-mask/.dlg-card 类选择器体系 §三十一.1 + .btn-danger 破坏性按钮）。**规约：H5 一切确认/提示用页内弹窗，禁用三件套；check-appjs.sh 语义闸断言三件套零出现。**
+
+### 2. WebView 全局定时器禁令：pauseTimers()/resumeTimers() 永不调用（「？」冻结第 12+ 次复发的结构性根因）
+
+`WebView.pauseTimers()` 是**进程级全局**暂停（文档明示 global request）：Activity.onPause 后 WebView 在暂停态被 destroy（后台渲染器被杀→onRenderProcessGone→重建链），全局暂停态随实例销毁而**泄漏**——此后进程内任何新建 WebView 的 JS 定时器/解析全部挂起：页面停在静态 HTML「v?」、点击零响应、**reload 与整体重建都救不回**（新实例同样被全局暂停钉死），只有进程重启（=用户「退出重进」）复位。7.15.14 原版 MainActivity 从未用过 pauseTimers（仅 per-WebView onPause/onResume）——v8.0.9 注释声称「对齐 MainActivity 语义」实为引入原版没有的全局调用。**规约：①任何 WebView 宿主禁用 pauseTimers/resumeTimers（省电诉求用 per-WebView onPause/onResume）；②WebView 销毁协议（WebViewRelease）必须以 resumeIfPaused（onResume+resumeTimers）开头——历史残留兜底，协议单测钉死顺序；③自愈手段必须恢复到用户手动处置终态（§三十.4 延伸）：后台渲染器死亡的正确处置 = pendingRendererRebuild 待办 + 回前台第一时间重建（后台抢重建 = 白烧风暴预算 + 新实例大概率再被杀）；④回前台快路：「曾活过后冻死」（bootOkAt>0 且心跳断流）直接重建，跳过 reload 阶梯（reload 对僵尸无效是 v2.1.5 已实锤事实）。**
+
+### 3. 下载车道三方对齐 + 镜像清单运维化（第六轮「下载慢」定案，实测证据 2026-12-06）
+
+三件事：①**gh-proxy.com 除名**——Range 探测 206 应答但正文 25s 零字节（半死黑洞态；半死比全死更糟：探测通过进池、正文黑洞）；②**@cdn 孤儿分支通道**（gcore+testingcf jsDelivr @branch，实测 206+Range ✓）——主仓 @tag 通道因 git pack 91MB 超 50MB 上限永久死亡（§v8.2.7 裁决继续有效），孤儿分支树内仅当版 APK（pack ~4MB）绕开，每版文件名不同→新 URL 首请求缓存 MISS 无陈旧风险；③**车道三方对齐**：段数（2-8MB 档 6）× 每源工人（4）× OkHttp maxRequestsPerHost（默认 5 把第 6 工人静默排队=伪并行，下载客户端显式 16）。**规约：①任何「加并发」改动必须三方核对缺一即伪并行；②镜像清单是运维资产——发布前实测（206+正文首块），死/半死即除名；③发布流程铁律：Release 发布前必须先推 cdn 分支（scripts/push-cdn-branch.sh），否则清单前两位镜像 404=全通道失败。**
+
+### 4. v2.1.8 召回与版本
+
+v2.1.7 已按 §三十.1 召回（Release 预发布+警示 / 清单回滚 2.1.2 / versionCode 90200 永久作废）。v2.1.8 = 90300。
