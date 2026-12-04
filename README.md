@@ -8,7 +8,7 @@
 
 在开源项目 [GKD](https://github.com/gkd-kit/gkd)（GPL-3.0，本项目基线为上游 1.13.2）核心技术基础上重构、融合与产品化开发：开屏 · 弹窗 · 信息流 · 反馈面板，无障碍事件驱动匹配，只点应用自带的「跳过 / 关闭」键。
 
-[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v2.1.2-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
+[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v2.1.3-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![最新发布](https://img.shields.io/github/v/release/xiaobaiba999/Skip-Ad?style=flat-square&label=%E6%9C%80%E6%96%B0%E5%8F%91%E5%B8%83)](https://github.com/xiaobaiba999/Skip-Ad/releases/latest)
 [![APK](https://img.shields.io/badge/APK-3.5MB-orange?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![系统](https://img.shields.io/badge/Android-8.0%2B-green?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
@@ -205,21 +205,21 @@
 
 ## ⬇️ 下载与安装
 
-**当前版本 [v2.1.2](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v2.1.2)（2026-12-03）** · versionName 2.1.2 · versionCode 89700 · APK `adshield-v2.1.2.apk` · 3627827 字节
+**当前版本 [v2.1.3](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v2.1.3)（2026-12-04）** · versionName 2.1.3 · versionCode 89800 · APK `adshield-v2.1.3.apk` · 3644431 字节
 
 > **📌 版本号已重启（v2 系列，自本版起）**：8.x 版本号太高，自 v2.1.0 起压档重启（v1.0.0-v1.3.0 / v2.0.0 为项目首批历史 tag，新系列自 v2.1.0 起步）——**不是降级**：安装包 versionCode 持续递增（89400 → 89500），Android 只认码；v7.x / v8.x 任意旧版**直接覆盖安装即升级**，无障碍授权与数据保留；更新链已全面 versionCode 优先比较（v8.3.0 桥接就绪），不断链。
 
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
-| **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v2.1.2.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.2/adshield-v2.1.2.apk) |
-| **ghfast.top 镜像** | GitHub Release 资产加速（国内推荐） | [下载 adshield-v2.1.2.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.2/adshield-v2.1.2.apk) |
-| **gh-proxy.com 镜像** | GitHub Release 资产加速（备用） | [下载 adshield-v2.1.2.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.2/adshield-v2.1.2.apk) |
+| **GitHub Releases** | 官方主源（Release 资产） | [下载 adshield-v2.1.3.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.3/adshield-v2.1.3.apk) |
+| **ghfast.top 镜像** | GitHub Release 资产加速（国内推荐） | [下载 adshield-v2.1.3.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.3/adshield-v2.1.3.apk) |
+| **gh-proxy.com 镜像** | GitHub Release 资产加速（备用） | [下载 adshield-v2.1.3.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.3/adshield-v2.1.3.apk) |
 
 > 注：jsDelivr 仓库 APK 直链自 v8.2.7 起停用（仓库体积已越其 50MB 上限）；ghfast/gh-proxy 代理 Release 资产恒新鲜，App 内更新链自动走该二通道 + GitHub 官方兜底。
 
 - **完整 SHA-256**：`e460b81c6fa5cd5fc0eeb9854f36131c2be09de04285e0996c44084eaab2718f`
 - **签名证书 SHA-256**：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与 v7.x 全系及 v8.0.x-8.2.10 一致）
-- **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x / 8.2.x 任何版本——**直接覆盖安装即升级**（versionCode 89700 大于旧版全部（含 v8.3.0），签名一致，无障碍授权与数据保留）；v8.2.4 页内安装弹窗根治 + 更新通知秒弹；v8.2.5 弱网检测链加固；v8.2.6 版本横幅直达收起；v8.2.7 日志反馈规范化 + 后台隐藏开关；v8.2.8 暂停按钮状态根治 + 首页卡死根因修复 + 横幅只留查看详情；v8.2.9 下载中/重进场景弹窗免打扰收尾；v8.2.10 通知并入总日志 + 反馈自动附诊断日志 + 弹窗再提速；v8.3.0 白名单可搜全部系统应用 + 反馈应用选择器/类型引导/速答 + 版本号重启桥接；v2.1.0 版本号重启首版（8.x → 2.x 新纪元，v8.3.0 修复全量继承）；v2.1.1 反馈驱动版（版本横幅提速三件套 + 荣耀三件套/飞鸟听书官方补充规则 + 「跳过触发提示」开关 + 引擎日志降噪）；v2.1.2 版本更新弹窗与下载链根治版（下载引擎迁出主线程 + 连接看门狗/取消下载 + 横幅只留「知道了」+ tab 记忆）；
+- **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x / 8.2.x 任何版本——**直接覆盖安装即升级**（versionCode 89800 大于旧版全部（含 v8.3.0），签名一致，无障碍授权与数据保留）；v8.2.4 页内安装弹窗根治 + 更新通知秒弹；v8.2.5 弱网检测链加固；v8.2.6 版本横幅直达收起；v8.2.7 日志反馈规范化 + 后台隐藏开关；v8.2.8 暂停按钮状态根治 + 首页卡死根因修复 + 横幅只留查看详情；v8.2.9 下载中/重进场景弹窗免打扰收尾；v8.2.10 通知并入总日志 + 反馈自动附诊断日志 + 弹窗再提速；v8.3.0 白名单可搜全部系统应用 + 反馈应用选择器/类型引导/速答 + 版本号重启桥接；v2.1.0 版本号重启首版（8.x → 2.x 新纪元，v8.3.0 修复全量继承）；v2.1.1 反馈驱动版（版本横幅提速三件套 + 荣耀三件套/飞鸟听书官方补充规则 + 「跳过触发提示」开关 + 引擎日志降噪）；v2.1.2 版本更新弹窗与下载链根治版（下载引擎迁出主线程 + 连接看门狗/取消下载 + 横幅只留「知道了」+ tab 记忆）；v2.1.3 自定义规则版（首页新增规则入口——填按钮文字即生效 + 前置文字防误触 + 防失控保险丝 + 本地订阅启用根治 + 反馈信息亮牌）；
 - **全新安装**：下载 → 允许「安装未知应用」→ 安装 → 首页开启无障碍服务；内嵌三订阅开箱即用，无需手动导入规则；
 - **系统要求**：Android 8.0+（minSdk 26）；
 - 任一通道下载的 APK 与 Release 资产**同字节、同 SHA-256**，App 更新链安装前会自动做 SHA-256 + 大小双校验。
