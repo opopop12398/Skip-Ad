@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "versionName": "2.1.2",
-  "versionCode": 89700,
-  "releaseTag": "v2.1.2",
-  "releaseName": "开屏卫士 v2.1.2 · 版本更新弹窗与下载链根治",
-  "releaseNotes": "versionCode: 89700\n\n# 开屏卫士 v2.1.2 · 版本更新弹窗与下载链根治\n\n用户实锤驱动：「2.1.0 下载一直卡在下载中，正在连接下载源」「弹窗导致首页卡顿」「还一直给我往首页跳」「来来回回改多少次了」——v8.2.0~v2.1.1 六轮修补停留在横幅层，本轮解剖出三条结构根因全部根治。\n\n## 更新内容\n\n- 下载引擎迁出主线程：下载/校验期间首页不再卡顿\n- 连接看门狗：30 秒无响应自动停止（断点保留）\n- 连接期可见：第几通道 · 域名 · 已等秒数\n- 取消下载：任何卡顿一键退出，断点保留不从头来\n- 更新横幅只留「知道了」：点击后同版本默认不再推送\n- 重进/自动恢复回到最后所在页：不再弹回首页\n\n## 版本信息\n\nversionCode: 89700\n\n覆盖安装即升级（versionCode 持续递增，非降级）；签名证书不变。详版记录见仓库 docs/release-evidence-v212.md",
-  "publishedAt": "2026-12-03T08:20:00Z",
-  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.2/adshield-v2.1.2.apk",
-  "apkFileName": "adshield-v2.1.2.apk",
-  "apkSha256": "e460b81c6fa5cd5fc0eeb9854f36131c2be09de04285e0996c44084eaab2718f",
-  "apkSize": 3627827,
+  "versionName": "2.1.5",
+  "versionCode": 90000,
+  "releaseTag": "v2.1.5",
+  "releaseName": "开屏卫士 v2.1.5 · 下载点击即下 + GKD 快照建规则 + ？冻结根治",
+  "releaseNotes": "versionCode: 90000\n\n# 开屏卫士 v2.1.5 · 下载点击即下 + GKD 快照建规则 + ？冻结根治\n\n2.1.3/2.1.4 召回后修复版（versionCode 90000，覆盖安装即升级）。用户实锤五项根治：下载拖拉、新增规则不可用、挂后台回来首页「？」、日志限流断流、两垃圾版本召回。\n\n## 更新内容\n\n- 下载点击即下：全部镜像同时探测并发拉取——不再等测速/换道，黑洞镜像 5 秒内淘汰；3.6MB 实测秒级完成\n- 新增规则·拍屏选按钮（GKD 同款）：广告页按音量下键拍屏 → 点一下目标按钮文字 → 包名/文字自动填好，确认即生效\n- 手动表单简化（反馈 #2148 五要素）：填个按钮文字就能用；高级项折叠\n- 挂后台回来首页「？」冻结：自动整体重建自愈（App 代办退出重进，无需手动重开）\n- 引擎日志改存免费文件库（device-logs 分支每设备一文件）：不再受 issue 创建限流——12-03 断流根治\n- 2.1.3/2.1.4 已召回：请勿安装（Release 页已标记预发布）\n\n## 版本信息\n\nversionCode: 90000\n\n覆盖安装即升级（versionCode 持续递增，非降级）；签名证书不变。本版记录见仓库 docs/release-evidence-v215.md\n",
+  "publishedAt": "2026-12-04T08:25:27Z",
+  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.5/adshield-v2.1.5.apk",
+  "apkFileName": "adshield-v2.1.5.apk",
+  "apkSha256": "1492b0befa2ade6b1788f36b5f2c779b4c68d6f814166338cc9ddccd6472ca5a",
+  "apkSize": 3674543,
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-03T08:20:00Z",
+  "manifestUpdatedAt": "2026-12-04T08:25:27Z",
   "apkMirrors": [
-    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.2/adshield-v2.1.2.apk",
-    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.2/adshield-v2.1.2.apk"
+    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.5/adshield-v2.1.5.apk",
+    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.5/adshield-v2.1.5.apk"
   ]
 }
