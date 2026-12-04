@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.7"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90200"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.8"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90300"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,19 +64,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.7",
-  versionCode: 90200,
+  version: "2.1.8",
+  versionCode: 90300,
   date: "2026-12-04",
-  title: "音量下键拍屏真拦截 + 图标按钮规则修复",
+  title: "？冻结终局 + 删除按钮修复 + 下载再提速",
   features: [
-    "音量下键拍屏真拦截：按了就拍，音量不再减小",
-    "改无障碍按键拦截：Android 14+/国产 ROM 也稳定触发",
-    "锁屏/通话中/应用内音量键完全正常（自动放行）",
-    "快照选到图标按钮自动按内容描述建规则（不再永不生效）",
-    "2.1.6 已召回：本版为其修复版",
+    "？冻结/点不动第 12+ 次复发根治（回前台秒级自愈）",
+    "修复：自定义规则「删除」按钮点了没反应",
+    "更新包下载再提速：CDN 双线 + 六段并行",
+    "死镜像除名，下载不再白等黑洞源",
+    "2.1.7 已召回：本版为其修复版",
   ],
-  summary: "v2.1.7：用户实锤 v2.1.6「音量下键触发不了，还是直接减音量了，没有实现拍快照」——根因：v2.1.5/2.1.6 沿用 GKD 上游的 VOLUME_CHANGED_ACTION 隐式广播，①拦不住系统音量（广播在音量已变化后才发）②Android 14+/部分国产 ROM 对该广播限投/不投（按了收不到）。本版改无障碍按键拦截（canRequestFilterKeyEvents + onKeyEvent）：拍屏模式开启时音量下键被消费——音量不减小、必定拍屏；锁屏/通话响铃/本应用前台自动放行（音量行为完全正常）。执行链修复：快照选点遇到图标按钮（无文字只有内容描述）原先生成永不匹配的 [text=…] 规则，现自动改用 [desc=…]（表单可切换按钮类型）；拍屏模式开关与引导文案全面对齐新语义",
-  notes: "本版为 2.1.6 召回后修复版（用户指令 2026-12-06）：①音量下键拍快照真拦截——a11y_info_standard/privileged.xml 声明 canRequestFilterKeyEvents + flagRequestFilterKeyEvents，A11yService.onKeyEvent 装载 VolumeKeySnapshotTrigger：拍屏模式开启时消费音量下键（音量不再减小）并触发快照，长按防抖只拍一张；放行清单：非音量下键/开关关/锁屏/通话·响铃·VOIP/本应用前台——音量行为完全正常；原广播路径降级为兜底（仅音量减小方向+非本应用前台，与按键路径互斥不双拍）；②快照规则执行修复——SnapshotRulePicks 挑出的描述型节点（图标按钮：关闭×/跳过▶，无 text 只有 contentDescription）原先预填生成 [text=…] 选择器，保存成功但永不匹配；现快照选点自动按 [desc=…] 建规则，表单新增「按钮类型」切换（文字按钮/图标无字按钮），编辑回填/列表徽标/实时预览全链支持 desc；③文案与 Compose 快照设置页同步新语义（音量下键=拍快照，音量不再减小）；④2.1.6 已召回（Release 预发布 + 清单回滚），本版 versionCode 90200 接续",
+  summary: "v2.1.8：用户实锤 v2.1.7 三问题——①「经常性出现？然后无法点击控制，只能退出重进」（第 12+ 次复发）：根因是 WebView 全局定时器暂停（pauseTimers）在后台渲染器被杀重建时泄漏——此后所有新建页面 JS 全部挂起，重载/重建都救不回，只有退出重进能复位。本版彻底移除全局暂停（回归 7.15.14 原版行为）+ 销毁前强制复位 + 后台死亡改回前台第一时间重建（不再白烧重建预算），回前台曾活过后冻死的页面直接重建（秒级，不再等 reload 阶梯）；②「新增的规则那个删除按钮点了没用」：删除确认用了 window.confirm——WebView 未设置 JS 对话框支持时它永远返回「取消」，点了自然没反应。现改为页内确认弹窗（红色删除按钮，取消/删除二选一）；③「下载更新下载的还是太慢」：实测一枚镜像已半死（能连上但正文 25 秒零字节）——已除名；新增 jsDelivr CDN 双线镜像（gcore+testingcf，实测支持断点分段）；并行段数 4→6，并修复下载并发配额（第六条连接被系统静默排队导致并行变伪并行的隐藏缺陷）",
+  notes: "本版为 2.1.7 召回后修复版（用户指令 2026-12-04）：①「？」冻结终局——MainActivity 移除 pauseTimers()/resumeTimers() 全局调用（进程级全局暂停态在「暂停中 destroy」场景泄漏：后台渲染器被杀→重建链销毁暂停态实例→此后新建的所有 WebView JS 定时器/解析全部挂起，页面停在静态 HTML「v?」、点击零响应、reload 与重建都无效，只有进程重启能复位；7.15.14 原版从未用过此调用，回归原版）；WebViewRelease 销毁协议新增首步 resumeIfPaused（onResume+resumeTimers 再销毁，历史残留兜底，协议单测钉死）；后台渲染器死亡不再立即重建（pendingRendererRebuild 待办，回前台第一时间重建——后台重建的新实例大概率再被杀，白烧风暴预算）；风暴闸 3→6 次/10 分钟且闸满转待办（死视图不再永久搁浅）；回前台快路：曾活过后冻死（bootOkAt>0 且心跳断流）直接重建跳过 reload 阶梯；②删除按钮修复——window.confirm 在无 WebChromeClient 的 WebView 恒静默返回 false（v2.1.7 删除分支第一行就 return，点击毫无反应），改为页内确认弹窗 uiConfirm（.dlg-mask/.dlg-card 体系 + .btn-danger 破坏性按钮样式）；③下载第六轮提速——gh-proxy.com 除名（实测 206 应答但正文 25s 零字节半死态）；新增 @cdn 孤儿分支 CDN 通道（gcore.jsdelivr.net + testingcf.jsdelivr.net，实测 206+Range 支持，绕开主仓 git 包体超 jsDelivr 50MB 上限的死限）；并行段数 2-8MB 档 4→6；下载客户端 OkHttp maxRequestsPerHost 5→16（默认 5 会把第 6 个工人静默排队，并行车道被砍成伪并行）；④永久问题档案制度建立（docs/recurring-problems.md：复发问题一题一档 + 防复发检查清单）；⑤2.1.7 已召回（Release 预发布 + 清单回滚 2.1.2），本版 versionCode 90300 接续",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。

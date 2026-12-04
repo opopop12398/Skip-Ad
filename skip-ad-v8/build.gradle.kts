@@ -131,9 +131,26 @@ plugins {
 // [text=…] 规则，现自动按 [desc=…] 建规则（H5 表单新增按钮类型切换，回填/
 // 徽标/预览全链支持 desc）；③2.1.6 已召回（Release 预发布 + 清单回滚 2.1.2），
 // 本版 90200 接续。
-extra["gkdVersionName"] = "2.1.7" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.8（2026-12-06）：召回修复版（用户实锤 v2.1.7「新增的规则那个删除按钮
+// 点了没用」+「经常性出现？然后无法点击控制，只能退出重进」+「下载更新下载的
+// 还是太慢」）——①删除按钮根治：window.confirm 在无 WebChromeClient 的 WebView
+// 恒静默 false → 页内确认弹窗 uiConfirm（.dlg-mask/.dlg-card + .btn-danger；
+// CLAUDE.md §三十三.1 JS 对话框禁令）；②「？」冻结第 12+ 次复发终局：
+// 全局移除 pauseTimers/resumeTimers（进程级暂停态在「暂停中 destroy」泄漏 =
+// 新建 WebView 全部 JS 挂起、reload/重建全无效、只有进程重启能救——7.15.14
+// 原版从未用过此调用，v8.0.9 讹传引入；§三十三.2）+ WebViewRelease 协议首步
+// resumeIfPaused（泄漏兜底，单测钉死）+ 后台渲染器死亡改 pendingRendererRebuild
+// 回前台重建（不再白烧风暴预算）+ 风暴闸 3→6 闸满转待办（死视图永不永久搁浅）
+// + 回前台快路（曾活过后冻死直接重建，跳过 reload 阶梯）；③下载第六轮提速：
+// gh-proxy.com 除名（206 应答正文 25s 零字节半死态实测）+ @cdn 孤儿分支通道
+// （gcore/testingcf jsDelivr，实测 206+Range ✓）+ 车道三方对齐（段数 2-8MB 档
+// 4→6 + 下载客户端 maxRequestsPerHost 5→16 防工人静默排队伪并行）；④永久问题
+// 档案制度（docs/recurring-problems.md P1-P10 一题一档 + §0 防复发检查清单；
+// CLAUDE.md §三十三.0）；⑤2.1.7 已召回（Release 预发布 + 清单回滚 2.1.2），
+// 本版 90300 接续。
+extra["gkdVersionName"] = "2.1.8" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 90200
+extra["gkdVersionCode"] = 90300
 
 object Cfg {
     val compileSdk

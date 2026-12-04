@@ -141,7 +141,10 @@ class UpdateDownloaderParallelTest {
         assertEquals(1, UpdateDownloader.segmentCountOf(100_000))
         assertEquals(1, UpdateDownloader.segmentCountOf(300 * 1024))
         assertEquals(3, UpdateDownloader.segmentCountOf(900 * 1024), "900KB → 3 段（每段 300KB ≥ 256KB）")
-        assertEquals(4, UpdateDownloader.segmentCountOf(3 * 1024 * 1024), "3MB → 4 段")
+        // v2.1.8：2-8MB 档 4→6 段（车道扩容——3.6MB APK 六段并发，
+        // 实测 ghfast 四流聚合 ≈2.7× 单流；用户指令「下载更新下载的还是太慢」）
+        assertEquals(6, UpdateDownloader.segmentCountOf(3 * 1024 * 1024), "3MB → 6 段（v2.1.8 车道扩容）")
+        assertEquals(6, UpdateDownloader.segmentCountOf(3_644_431L), "3.6MB（本产线 APK 量级）→ 6 段")
         assertEquals(6, UpdateDownloader.segmentCountOf(9 * 1024 * 1024), "9MB → 6 段")
         for (total in listOf(900 * 1024L, 3 * 1024 * 1024L, 3_644_431L)) {
             val count = UpdateDownloader.segmentCountOf(total)

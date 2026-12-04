@@ -17,12 +17,23 @@
 #     版本记录 / renderLog 扫描日志 / renderReport 使用报告 /
 #     renderReleaseNotes 更新说明 / notesToHeadlines 解析器）——
 #     被注释吞掉/被删即拒。
+#   ④ 禁令层（v2.1.8 §三十三.1 / 永久问题档案 P7）：H5 禁用 JS 原生
+#     对话框 window.confirm/alert/prompt——无 WebChromeClient 的 WebView
+#     下恒静默失败（v2.1.7「删除按钮点了没用」死因）。注释剔除后零调用点。
 # 运行器：bun → node → 都无则警告跳过（CI 工具缺失不硬阻塞）。
-# 用法: ./scripts/check-appjs.sh [app.js 路径（默认 assets/www/app.js）]
+# 用法: ./scripts/check-appjs.sh [app.js 路径（默认：v2 资产优先，回退 7.15.14 资产）]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APPJS="${1:-$ROOT/android-app/assets/www/app.js}"
+DEFAULT_V2="$ROOT/skip-ad-v8/gkd-android/src/main/assets/www/app.js"
+DEFAULT_OLD="$ROOT/android-app/assets/www/app.js"
+if [ -n "${1:-}" ]; then
+  APPJS="$1"
+elif [ -f "$DEFAULT_V2" ]; then
+  APPJS="$DEFAULT_V2"
+else
+  APPJS="$DEFAULT_OLD"
+fi
 [ -f "$APPJS" ] || { echo "✗ 未找到 $APPJS"; exit 1; }
 
 RUNNER=""
@@ -84,6 +95,10 @@ const NEED = [
   "fetchLatest",         // 多源检查更新入口
   "doUploadLog",         // 日志上传主流程（异步直发）
   "renderHelpDynamic",   // 帮助页动态状态行
+  // ── v2.1.8 新增（§三十三.1 / P7：删除确认链不再依赖 WebChromeClient）──
+  "uiConfirm",           // 页内确认弹窗（window.confirm 替代——删除按钮根治）
+  "dlgOpen",             // 弹窗开启（.dlg-mask/.dlg-card 体系）
+  "dlgClose",            // 弹窗关闭
 ];
 
 let runErr = null;
@@ -118,7 +133,21 @@ if (runErr) {
   }
   console.log("⚠ 顶层执行异常（stub 环境嫌疑，非硬失败）: " + (runErr.message || runErr));
 }
-console.log("✓ [页面资产符号校验] 语法解析 + 顶层执行 + 关键符号 " + NEED.length + " 项在场（版本记录/扫描日志/使用报告三板块接线完整）");
+/* ④ 禁令层（v2.1.8 §三十三.1 / P7）：JS 原生对话框零调用点。
+ * window.confirm/alert/prompt 在无 WebChromeClient 的 WebView 恒静默
+ * false/undefined——v2.1.7「删除按钮点了没用」死因。剔除注释后断言
+ * 零调用（字符串里出现该字样几乎不可能，容忍极小误报风险）。 */
+const stripped = src
+  .replace(/\/\*[\s\S]*?\*\//g, "")   /* 块注释 */
+  .replace(/(^|[^:"'`w])\/\/[^\n]*/g, "$1"); /* 行注释（避开 URL 冒号后 //） */
+const banned = stripped.match(/\bwindow\s*\.\s*(confirm|alert|prompt)\s*\(/g);
+if (banned) {
+  console.log("❌ [JS 对话框禁令] 检出 " + banned.length + " 处 window." +
+    (banned[0].match(/confirm|alert|prompt/) || [""])[0] + " 调用：无 WebChromeClient 的 WebView 下恒静默失败（P7 死因）——改用页内弹窗 uiConfirm/toast。拒绝打包。");
+  process.exit(1);
+}
+
+console.log("✓ [页面资产符号校验] 语法解析 + 顶层执行 + 关键符号 " + NEED.length + " 项在场 + JS 对话框禁令零调用（版本记录/扫描日志/使用报告/删除确认链接线完整）");
 /* 强制退出：即便 stub 环境里残余了任何已排回调/句柄，结论已出——立即收兵。 */
 process.exit(0);
 CHECK_EOF
