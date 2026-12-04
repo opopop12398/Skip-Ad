@@ -516,4 +516,18 @@ v2.1.5 两弹窗（新增规则 + 快照选点）真机全灭的两病灶（E2E 
 
 ### 3. 「？」冻结终局：onRenderProcessGone 是唯一权威信号，心跳阶梯永远只是兜底
 
-v2.1.5 看门狗阶梯（reload×2 无效→重建）逻辑正确但**时序致命**：走到重建要 ~41s，用户回到卫士的瞬间看到的还是「？」（感知 = 没修）。真根因链：挂后台 → 系统 OEM 杀 WebView 渲染进程 → WebView 对象成僵尸（reload() 空操作、表面冻结在最后一帧）→ 无 `RenderProcessClient`/`onRenderProcessGone` 处理 → 僵尸一直躺到用户手动退出重进。**v2.1.6：WebViewClient.onRenderProcessGone（minSdk 26 全设备）→ 即刻 view.visibility=GONE（兑底色接管，不再显示僵尸帧）+ post recreateWebView()（回调内禁 destroy——Chromium 约束）+ 返回 true 防 App 被杀**；重建带 10 分钟 3 次风暴闸；看门狗阶梯提速为「1 发无效 reload（12s）即重建」纯兜底。规约：**Android WebView 工程从第一天起就必须挂 onRenderProcessGone**——渲染器死亡不是异常态，是后台常态；任何「等 N 秒没心跳再处理」的方案都是把用户当倒计时的代价。
+v2.1.5 看门狗阶梯（reload×2 无效→重建）逻辑正确但**时序致命**：走到重建要 ~41s，用户回到卫士的瞬间看到的还是「？」（感知 = 没修）。真根因链：挂后台 → 系统 OEM 杀 WebView 渲染进程 → WebView 对象成僵尸（reload() 空操作、表面冻结在最后一帧）→ 无 `RenderProcessClient`/`onRenderProcessGone` 处理 → 僵尸一直躺到用户手动退出重进。**v2.1.6：WebViewClient.onRenderProcessGone（minSdk 26 全设备）→ 即刻 view.visibility=GONE（兜底色接管，不再显示僵尸帧）+ post recreateWebView()（回调内禁 destroy——Chromium 约束）+ 返回 true 防 App 被杀**；重建带 10 分钟 3 次风暴闸；看门狗阶梯提速为「1 发无效 reload（12s）即重建」纯兜底。规约：**Android WebView 工程从第一天起就必须挂 onRenderProcessGone**——渲染器死亡不是异常态，是后台常态；任何「等 N 秒没心跳再处理」的方案都是把用户当倒计时的代价。
+
+## 三十二、v2.1.7 三件定案：音量键拍屏真拦截 · desc 图标按钮执行链 · 触发类功能的验证边界（用户实锤 v2.1.6「音量下键触发不了，还是直接减音量了，没有实现拍快照」+「添加快照如果实现了，执行添加的快照更是一个难的实现，优化好你进行测试」· v2.1.6 已按 §三十.1 召回）
+
+### 1. 「物理按键 → 动作」触发器定案：无障碍 onKeyEvent 消费制是唯一主路，事件广播永远只配兜底
+
+v2.1.5/2.1.6 病灶（用户实锤「按了只减音量，没拍快照」）：沿用 GKD 上游的 `VOLUME_CHANGED_ACTION` 隐式广播方案，两结构性缺陷叠加——①**时序**：广播在音量已变化之后才发，拦不住系统，音量必然先减小；②**投递**：该广播是非公开 hidden API，投递无契约（厂商 ROM 可限投/不投，用户实锤按了连拍屏动作都没发生）。修复（v2.1.7，超越上游）：`a11y_info_standard/privileged.xml` 静态声明 `canRequestFilterKeyEvents` + `flagRequestFilterKeyEvents`（本服务无 setServiceInfo 调用，标志不会被运行时覆写）→ `A11yService.onKeyEvent` 装载 `VolumeKeySnapshotTrigger`：拍屏模式开启时**消费**音量下键（return true——音量不再变化）并触发快照（首帧 repeatCount==0，1.5s 防抖）；放行清单（return false，音量行为完全正常）：非音量下键 · 开关关 · 锁屏 · 通话/响铃/VOIP · 本应用前台。广播路径收严为兜底（仅音量减小方向 + 非本应用前台；按键被消费 → 音量不变 → 无广播，两路天然互斥不双拍）。触发三通道并存：音量下键（主路）→ 广播兜底 → 快设磁贴（SnapshotTileService，系统级保险）。规约：**任何「物理按键 → 动作」的触发必须走无障碍按键过滤（消费制）——广播的时序（事后）与投递（ROM 可弃）都不可控，永远不能当主路**。
+
+### 2. 快照规则「执行链」定案：desc-only 节点必须生成 [desc=…] 选择器——「保存成功但永不匹配」是隐性死规则
+
+病灶：快照选点挑出的图标按钮（关闭 ×、跳过 ▶ 等 ImageView，无 text 只有 contentDescription）被一律塞进 `[text=…]` 选择器——**保存成功但永不匹配**，执行永远空转（用户侧表象：规则加了没效果）。修复（全链一致，`SnapshotRulePicks.fromDesc` 标记贯通）：快照选点「描述」徽标（data-d）→ 预填 fromDesc → 表单「按钮类型」芯片（文字按钮 / 图标无字按钮）→ `crSelector(field)` 生成 `[desc=…]` → 编辑回填 `crParseSelector` 反提 field → 列表「描述」徽标 → 实时预览同链（v2.1.7 修复预览漏传 btnField——预览显示 `[text=…]` 而保存 `[desc=…]` 的所见非所存）。jvmTest 执行链钉死（`CustomRuleExecutionCheck` 6 断言）：H5 表单 JSON5 形态 → `parseAndClamp` → `Selector.compile` → 模拟广告节点树 `Selector.match` 真实命中；含**病灶存在性证明**（旧形态 `[text="关闭"]` 在图标按钮树上必须不命中，防回退）。规约：**生成选择器前必须核对属性来源——节点有 text 用 text、text 空用 desc，严禁交叉填充**；「保存成功」≠「会执行」，规则类改动必须有「选择器形态 × 节点树形态」的命中测试（单测/stub 最小闭环）。
+
+### 3. 触发类功能的验证边界定案：stub 桌面绿 ≠ ROM 行为绿
+
+v2.1.6 教训（§三十一：E2E stub 全绿 vs 真机全灭）在触发器维度的延伸：E2E stub 桥与单测只能证明**代码逻辑**（面板形态/预填/选择器命中），证明不了 **ROM 行为**（onKeyEvent 是否被尊重、广播是否投递）。沙箱无真机（历史基线），本版以四重对冲 ROM 差异：静态声明（XML capability）+ 消费制主路（onKeyEvent）+ 广播兜底 + 快设磁贴。规约：**触发类功能发布说明必须如实标注「真机未验」**；用户实锤后按本节归因（先查 ROM 行为层，再查代码层），禁止把 ROM 问题误诊为代码回归（反之亦然）。

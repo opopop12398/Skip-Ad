@@ -78,8 +78,8 @@
 
   window.AndroidApp = {
     // —— 基础身份 ——
-    versionName: () => "2.1.6",
-    versionCode: () => "90100",
+    versionName: () => "2.1.7",
+    versionCode: () => "90200",
     bootOk: () => { window.__e2e.bootOkCount = (window.__e2e.bootOkCount || 0) + 1; },
 
     // —— KV（localStorage 持久化）——

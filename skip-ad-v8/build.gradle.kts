@@ -119,9 +119,21 @@ plugins {
 // onRenderProcessGone（渲染器死亡权威信号，minSdk 26 全设备）即刻整体重建
 // WebView——v2.1.5 心跳阶梯要 ~41s 用户等不到；看门狗提速（1 发无效 reload
 // 即重建）；④2.1.5 已召回（Release 预发布 + 清单回滚 2.1.2），本版 90100 接续。
-extra["gkdVersionName"] = "2.1.6" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.7（2026-12-04）：召回修复版（用户实锤 v2.1.6「音量下键触发不了，
+// 还是直接减音量了，没有实现拍快照」）——①音量下键拍快照真拦截：
+// a11y_info_standard/privileged.xml 声明 canRequestFilterKeyEvents +
+// flagRequestFilterKeyEvents，A11yService.onKeyEvent 装载 VolumeKeySnapshotTrigger
+//（拍屏模式开启时消费音量下键——音量不减小、必定拍屏；锁屏/通话响铃 VOIP/
+// 本应用前台自动放行；v2.1.5/2.1.6 的 VOLUME_CHANGED_ACTION 广播方案两结构性
+// 缺陷：拦不住音量 + Android 14+/国产 ROM 限投不投，降级为兜底：仅音量减小
+// 方向+非本应用前台）；②快照规则执行修复：SnapshotRulePicks 描述型节点（图标
+// 按钮：关闭×/跳过▶，无 text 只有 contentDescription）原先预填生成永不匹配的
+// [text=…] 规则，现自动按 [desc=…] 建规则（H5 表单新增按钮类型切换，回填/
+// 徽标/预览全链支持 desc）；③2.1.6 已召回（Release 预发布 + 清单回滚 2.1.2），
+// 本版 90200 接续。
+extra["gkdVersionName"] = "2.1.7" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 90100
+extra["gkdVersionCode"] = 90200
 
 object Cfg {
     val compileSdk

@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.6"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90100"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.7"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90200"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,19 +64,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.6",
-  versionCode: 90100,
-  date: "2026-12-05",
-  title: "自定义规则弹窗重做 + ？冻结根治（渲染器死亡即重建）",
+  version: "2.1.7",
+  versionCode: 90200,
+  date: "2026-12-04",
+  title: "音量下键拍屏真拦截 + 图标按钮规则修复",
   features: [
-    "新增/快照弹窗改居中卡片：不再被底栏和键盘遮挡",
-    "手动填写对照用户晒图重排：备注/包名/前置/按钮/完全一致",
-    "键盘弹出界面自动让位：输入框和保存按钮始终可见",
-    "回前台 ？ 冻结根治：渲染器被杀即刻整体重建（不再等看门狗）",
-    "2.1.5 已召回：自定义规则弹层机型不可用，本版为修复版",
+    "音量下键拍屏真拦截：按了就拍，音量不再减小",
+    "改无障碍按键拦截：Android 14+/国产 ROM 也稳定触发",
+    "锁屏/通话中/应用内音量键完全正常（自动放行）",
+    "快照选到图标按钮自动按内容描述建规则（不再永不生效）",
+    "2.1.6 已召回：本版为其修复版",
   ],
-  summary: "v2.1.6：用户实锤 v2.1.5「拍照选按钮根本看不见也不能用、手动填写也不能用」——两病灶根治：①快照面板 CSS 作用域失配（#snap-dialog 未命中 #cr-dialog .cr-sheet 样式）→ 面板无背景透底叠页；②底部抽屉 + edge-to-edge 键盘弹出时 WebView 不缩 → 抽屉被键盘/底栏整块盖住。重做：两个弹窗统一居中卡片（对照用户晒图形态：备注/包名/前置文字/按钮文字/完全一致勾选）+ 类选择器共用样式 + visualViewport 键盘守卫 + 原生 adjustResize/imePadding；「？」冻结补真正的根：WebView 渲染器后台被杀（onRenderProcessGone）即刻整体重建（v2.1.5 的心跳阶梯要 ~41s，用户等不到），看门狗保留为兜底并提速（1 发无效 reload 即重建）",
-  notes: "本版为 2.1.5 召回后修复版（用户指令 2026-12-05）：①自定义规则弹窗整体重做——居中对话框体系（.dlg-mask/.dlg-card 类选择器共用，杜绝 ID 作用域失配复发），字段与顺序对照用户晒图：备注（可空）→ 应用包名（留空=所有应用）→ 前置条件文字（可空）→ 按钮文字（必填）→「按钮文字必须完全一致（推荐）」勾选（带防误点解释文案），高级项（前置匹配/动作/保险丝）折叠，源码模式保留；GKD 实时选择器预览保留（所见即所存）；②键盘遮挡根治——MainActivity 补 windowSoftInputMode=adjustResize + Compose imePadding（edge-to-edge 下 WebView 随键盘让位），H5 侧 visualViewport 守卫双保险（mask 显式贴合可视区 + 聚焦输入框滚动到中心）；表单不再自动弹键盘；③「？」回前台冻结终局根治——onRenderProcessGone（渲染器死亡，minSdk 26 全设备可用）回调即刻隐藏死视图并 post 整体重建 WebView（v2.1.5 病灶：渲染器僵尸态 reload 永远无效，心跳阶梯走到重建要 ~41s），重建带 10 分钟 3 次风暴闸；看门狗兜底提速（reload 无效 1 发即重建）；④快照选点流程保留 GKD 同款（音量键拍屏 → 选快照 → 点按钮文字 → 自动预填），面板同样居中化；⑤v2.1.5 已召回（GitHub 预发布 + 清单回滚 2.1.2），本版 versionCode 90100 接续", 
+  summary: "v2.1.7：用户实锤 v2.1.6「音量下键触发不了，还是直接减音量了，没有实现拍快照」——根因：v2.1.5/2.1.6 沿用 GKD 上游的 VOLUME_CHANGED_ACTION 隐式广播，①拦不住系统音量（广播在音量已变化后才发）②Android 14+/部分国产 ROM 对该广播限投/不投（按了收不到）。本版改无障碍按键拦截（canRequestFilterKeyEvents + onKeyEvent）：拍屏模式开启时音量下键被消费——音量不减小、必定拍屏；锁屏/通话响铃/本应用前台自动放行（音量行为完全正常）。执行链修复：快照选点遇到图标按钮（无文字只有内容描述）原先生成永不匹配的 [text=…] 规则，现自动改用 [desc=…]（表单可切换按钮类型）；拍屏模式开关与引导文案全面对齐新语义",
+  notes: "本版为 2.1.6 召回后修复版（用户指令 2026-12-06）：①音量下键拍快照真拦截——a11y_info_standard/privileged.xml 声明 canRequestFilterKeyEvents + flagRequestFilterKeyEvents，A11yService.onKeyEvent 装载 VolumeKeySnapshotTrigger：拍屏模式开启时消费音量下键（音量不再减小）并触发快照，长按防抖只拍一张；放行清单：非音量下键/开关关/锁屏/通话·响铃·VOIP/本应用前台——音量行为完全正常；原广播路径降级为兜底（仅音量减小方向+非本应用前台，与按键路径互斥不双拍）；②快照规则执行修复——SnapshotRulePicks 挑出的描述型节点（图标按钮：关闭×/跳过▶，无 text 只有 contentDescription）原先预填生成 [text=…] 选择器，保存成功但永不匹配；现快照选点自动按 [desc=…] 建规则，表单新增「按钮类型」切换（文字按钮/图标无字按钮），编辑回填/列表徽标/实时预览全链支持 desc；③文案与 Compose 快照设置页同步新语义（音量下键=拍快照，音量不再减小）；④2.1.6 已召回（Release 预发布 + 清单回滚），本版 versionCode 90200 接续",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -940,16 +940,21 @@ let crRetryTimer = null;    // 订阅库未就绪时的自动重试（3s 一次�
 let crEditing = null;       // v2.1.4：正在编辑的条目（null=新增）
 let crSrcMode = false;      // v2.1.4：源码模式（true=JSON5 直接编辑）
 
-/* ── 选择器工具：GKD text 选择器 ↔ 表单文字（v2.1.4：选择器即用户面）── */
+/* ── 选择器工具：GKD text/desc 选择器 ↔ 表单文字（v2.1.4：选择器即用户面）──
+ * v2.1.7：新增 desc 字段（内容描述）——快照选点常遇到图标按钮（关闭×、跳过
+ * 箭头等 ImageView，无 text 只有 contentDescription），若一律生成 [text=…]
+ * 选择器则永不匹配（保存成功但执行永远空转——用户实锤「执行添加的快照更
+ * 是一个难的实现」的隐藏病灶之一）。表单可切换；快照选到描述节点自动切换。 */
 function crSelQuote(s) { return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
-function crSelector(text, contains) {
-  return "[text" + (contains ? "*" : "") + "=" + crSelQuote(text) + "][visibleToUser=true]";
+function crSelector(text, contains, field) {
+  const f = field === "desc" ? "desc" : "text";
+  return "[" + f + (contains ? "*" : "") + "=" + crSelQuote(text) + "][visibleToUser=true]";
 }
-/* 从 GKD 选择器反提文字（编辑回填用；非 text 选择器返回 null） */
+/* 从 GKD 选择器反提文字（编辑回填用；非 text/desc 选择器返回 null） */
 function crParseSelector(sel) {
-  const m = /^\[text(\*)?="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
+  const m = /^\[(text|desc)(\*)?="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
   if (!m) return null;
-  return { contains: !!m[1], text: m[2].replace(/\\(.)/g, "$1") };
+  return { contains: !!m[2], text: m[3].replace(/\\(.)/g, "$1"), field: m[1] };
 }
 /* 列表条目 → 主规则/前置规则（canonical：pre=action none 且主规则带 preKeys） */
 function crMainRuleOf(r) {
@@ -1022,7 +1027,7 @@ function renderCustomRules() {
     const actionLabel = main.action === "none" ? "仅匹配" : "点击";
     const mainLabel = mt ? "「" + mt.text + "」" : "·" + esc(((main.matches || [])[0] || "").slice(0, 20)) + "·";
     const preBadge = pre ? "前置在场才点 · " : "";
-    const matchBadge = mt && mt.contains ? "包含匹配" : (mt ? "完全一致" : "");
+    const matchBadge = mt ? (mt.field === "desc" ? "描述" : "") + (mt.contains ? "包含匹配" : "完全一致") : "";
     const fuse = "间隔 " + (Math.round((r.actionCd || 2000) / 100) / 10) + "s · 单页 " + (r.actionMaximum || 6) + " 次";
     return '<div class="cr-item' + (r.enabled ? "" : " off") + '" data-scope="' + esc(r.scope) + '" data-app="' + esc(r.appId) + '" data-key="' + r.groupKey + '">' +
       '<div class="cr-main">' +
@@ -1108,6 +1113,7 @@ function crDialogVals() {
     appId: (($("#cr-f-app") || {}).value || "").trim(),
     btnText: (($("#cr-f-btn") || {}).value || "").trim(),
     btnContains: (function () { const el = $("#cr-f-exact"); return el ? !el.checked : false; })(),
+    btnField: active('.cr-chip[data-btnfield="desc"]') ? "desc" : "text",
     preOn: !!((($("#cr-f-pre") || {}).value || "").trim()),
     preText: (($("#cr-f-pre") || {}).value || "").trim(),
     preContains: active('.cr-chip[data-preop="contains"]'),
@@ -1137,7 +1143,9 @@ function crBuildGroupJson5(v) {
     key: hasPre ? 1 : 0,
     name: v.actionNone ? "匹配" : "点击",
     action: v.actionNone ? "none" : "click",
-    matches: [crSelector(v.btnText, v.btnContains)],
+    /* v2.1.7：主规则选择器跟随按钮类型（text/desc）——快照选到图标按钮
+     * （无文字只有内容描述）时生成 [desc=…] 而非永不匹配的 [text=…] */
+    matches: [crSelector(v.btnText, v.btnContains, v.btnField)],
   };
   if (hasPre) main.preKeys = [0];
   g.rules.push(main);
@@ -1149,7 +1157,7 @@ function crUpdatePreview() {
   const pv = $("#cr-f-preview");
   if (pv) {
     pv.textContent = v.btnText
-      ? "主规则选择器：" + crSelector(v.btnText, v.btnContains)
+      ? "主规则选择器：" + crSelector(v.btnText, v.btnContains, v.btnField)
       : "主规则选择器：——填「按钮文字」后实时生成";
     pv.style.display = "";
   }
@@ -1235,7 +1243,7 @@ function openCrDialog(entry, prefill) {
   const e = entry || null;
   const pf = prefill || null;
   /* 回填值预计算（非常规形态 → 源码模式原样编辑） */
-  let appId = "", btnText = "", btnContains = false,
+  let appId = "", btnText = "", btnContains = false, btnField = "text",
       preOn = false, preText = "", preContains = false, actionNone = false,
       cdSec = 2, maxN = 6, remark = "", forceSrc = false;
   if (e) {
@@ -1247,18 +1255,20 @@ function openCrDialog(entry, prefill) {
     const pre = crPreRuleOf(e);
     actionNone = main.action === "none";
     const mt = crParseSelector((main.matches || [])[0] || "");
-    if (mt) { btnText = mt.text; btnContains = mt.contains; }
-    else forceSrc = true; // 非 text 选择器（如 [id=…]）→ 源码模式
+    if (mt) { btnText = mt.text; btnContains = mt.contains; btnField = mt.field; }
+    else forceSrc = true; // 非 text/desc 选择器（如 [id=…]）→ 源码模式
     if (pre) {
       const pt = crParseSelector((pre.matches || [])[0] || "");
       if (pt) { preOn = true; preText = pt.text; preContains = pt.contains; }
     }
     if ((e.rules || []).length > 2 || (main.matches || []).length > 1) forceSrc = true; // 多规则/多选择器 → 源码模式
   }
-  /* v2.1.5 快照预填：按钮文字 + 包名（快照所在应用）——GKD 快照建规则路线 */
+  /* v2.1.5 快照预填：按钮文字 + 包名（快照所在应用）——GKD 快照建规则路线
+   * v2.1.7：fromDesc（快照节点无 text、用的内容描述）→ 按钮类型自动切「图标」 */
   if (pf) {
     if (pf.btnText) btnText = pf.btnText;
     if (pf.appId) appId = pf.appId;
+    if (pf.fromDesc) btnField = "desc";
   }
   const wrap = dlgOpen("cr-dialog",
     '<div class="dlg-card" aria-label="' + (e ? "编辑自定义规则" : "新增自定义规则") + '">' +
@@ -1276,8 +1286,14 @@ function openCrDialog(entry, prefill) {
           '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名，留空 = 所有应用（如 com.tencent.mm）" autocomplete="off" value="' + esc(appId) + '">' +
           '<datalist id="cr-app-list"></datalist>' +
           '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（如 即将离开微信，可空）" autocomplete="off" value="' + esc(preText) + '">' +
-          '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="要点点的按钮文字（如 允许）" autocomplete="off" value="' + esc(btnText) + '">' +
-          '<label class="cr-check"><input type="checkbox" id="cr-f-exact"' + (btnContains ? "" : " checked") + '><span>按钮文字必须完全一致（推荐）</span></label>' +
+          '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="要点点的按钮文字（如 允许 / 关闭）" autocomplete="off" value="' + esc(btnText) + '">' +
+          '<div class="cr-chip-row" style="margin-top:10px">' +
+            '<span class="cr-chip-label">按钮类型</span>' +
+            '<button type="button" class="cr-chip' + (btnField === "text" ? " active" : "") + '" data-btnfield="text">文字按钮</button>' +
+            '<button type="button" class="cr-chip' + (btnField === "desc" ? " active" : "") + '" data-btnfield="desc">图标/无字按钮</button>' +
+          "</div>" +
+          '<div class="cr-check-note">图标按钮（关闭 ×、跳过 ▶ 这类没有文字的）选「图标/无字按钮」——按内容描述匹配；快照选点会自动选好，一般不用动。</div>' +
+          '<label class="cr-check"><input type="checkbox" id="cr-f-exact"' + (btnContains ? "" : " checked") + '><span>按钮文字/描述必须完全一致（推荐）</span></label>' +
           '<div class="cr-check-note">要求完全一致，是为了不让「允许」把「不允许」也点掉。按钮若带着别的字（比如「允许（3s）」），再取消勾选改成包含匹配。</div>' +
           '<div class="cr-preview" id="cr-f-preview"></div>' +
           '<div class="cr-preview" id="cr-f-pre-preview"></div>' +
@@ -1320,6 +1336,7 @@ function openCrDialog(entry, prefill) {
   };
   setChips(".cr-chip[data-preop]");
   setChips(".cr-chip[data-action]");
+  setChips(".cr-chip[data-btnfield]");
   ["cr-f-btn", "cr-f-pre"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("input", crUpdatePreview);
@@ -1388,7 +1405,8 @@ function renderSnapCapRow() {
   const row = $("#snap-cap-row");
   if (!row) return;
   const on = snapCaptureOn();
-  row.innerHTML = '<span class="sub-note">音量键拍屏：' + (on ? '<b style="color:#1B4332">已开启</b>' : "未开启（拍不了屏）") + "</span>" +
+  row.innerHTML = '<span class="sub-note">音量下键拍屏：' +
+    (on ? '<b style="color:#1B4332">已开启——广告页按音量下键即拍快照，音量不再减小</b>' : "未开启（拍不了屏）") + "</span>" +
     '<button type="button" class="btn btn-ghost btn-sm" data-act="cap">' + (on ? "关闭" : "一键开启") + "</button>";
 }
 function fmtSnapTime(ms) {
@@ -1406,7 +1424,7 @@ function loadSnapList() {
     if (!d || !d.ok) { el.innerHTML = '<div class="empty">' + esc((d && d.error) || "读取失败") + "</div>"; return; }
     const items = d.items || [];
     if (!items.length) {
-      el.innerHTML = '<div class="empty">还没有快照——去广告页按【音量下键】拍一张，回来点「刷新快照」</div>';
+      el.innerHTML = '<div class="empty">还没有快照——先点上方「一键开启」，去广告页按【音量下键】拍一张（音量不会减小），回来点「刷新快照」</div>';
       return;
     }
     el.innerHTML = items.map(s => {
@@ -1430,14 +1448,15 @@ function openSnapNodes(id) {
     if (!nodes.length) { el.innerHTML = '<div class="empty">这张快照里没有可识别的按钮文字——换一张，或用「手动填写」</div>'; return; }
     el.innerHTML = '<div class="cr-name" style="margin:2px 0 8px">' + esc(d.appLabel || d.appId) + "——点一下要自动点掉的按钮：</div>" +
       '<div class="snap-nodes">' + nodes.map(n =>
-        '<button type="button" class="snap-node' + (n.clickable ? " clk" : "") + '" data-t="' + esc(n.text) + '">' +
-        esc(n.text) + (n.clickable ? "<i>可点</i>" : "") + "</button>").join("") + "</div>" +
-      '<div class="sub-note" style="margin-top:8px">按面积从小到大排列（小而准的排前面）；没找到就点「刷新快照」换一张</div>';
+        '<button type="button" class="snap-node' + (n.clickable ? " clk" : "") + '" data-t="' + esc(n.text) + '" data-d="' + (n.desc ? "1" : "") + '">' +
+        esc(n.text) + (n.clickable ? "<i>可点</i>" : "") + (n.desc ? "<i>描述</i>" : "") + "</button>").join("") + "</div>" +
+      '<div class="sub-note" style="margin-top:8px">按面积从小到大排列（小而准的排前面）；带「描述」的是图标按钮（没文字，读内容描述）——选它会自动按描述建规则；没找到就点「刷新快照」换一张</div>';
     el.querySelectorAll(".snap-node").forEach(b => {
       b.addEventListener("click", () => {
         const t = b.getAttribute("data-t") || "";
+        const fromDesc = b.getAttribute("data-d") === "1";
         closeSnapPicker();
-        openCrDialog(null, { btnText: t, appId: d.appId });
+        openCrDialog(null, { btnText: t, appId: d.appId, fromDesc: fromDesc });
       });
     });
   });
@@ -1450,7 +1469,7 @@ function openSnapPicker() {
     '<div class="dlg-card" aria-label="从屏幕快照选按钮">' +
       '<div class="dlg-head">' +
         '<div class="dlg-title">从屏幕快照选按钮</div>' +
-        '<div class="dlg-sub">到广告页按【音量下键】拍一张 → 回来选快照 → 点一下要自动点掉的按钮文字</div>' +
+        '<div class="dlg-sub">到广告页按【音量下键】拍一张（开启后音量不会减小）→ 回来选快照 → 点一下要自动点掉的按钮</div>' +
       "</div>" +
       '<div class="dlg-body">' +
         '<div class="snap-cap-row" id="snap-cap-row"></div>' +
@@ -1473,7 +1492,7 @@ function openSnapPicker() {
     if (a === "cap") {
       const to = !snapCaptureOn();
       try { AndroidApp.setSnapshotCaptureEnabled(to); } catch (e) { toast("开关设置失败"); return; }
-      toast(to ? "已开启音量键拍屏——去广告页按【音量下键】即可拍屏" : "已关闭音量键拍屏");
+      toast(to ? "已开启——去广告页按【音量下键】拍屏（音量不会减小；上键照常调音量）" : "已关闭音量下键拍屏");
       setTimeout(renderSnapCapRow, 150);
     }
   });

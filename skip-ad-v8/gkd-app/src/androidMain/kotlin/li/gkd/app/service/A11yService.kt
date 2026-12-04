@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
 import android.view.Display
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -40,6 +41,7 @@ import li.gkd.app.record.RuntimeRecordRepository
 import li.gkd.app.resources.*
 import li.gkd.app.settings.AutomatorMode
 import li.gkd.app.settings.SettingsRepository
+import li.gkd.app.snapshot.VolumeKeySnapshotTrigger
 import li.gkd.app.store.AppStore.updateEnableAutomator
 import li.gkd.app.util.AndroidTarget
 import li.gkd.app.util.ToastUtils
@@ -99,6 +101,17 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (connected) matchHost.onA11yEvent(event)
+    }
+
+    /* v2.1.7：音量下键拍快照真拦截（用户实锤 v2.1.6「音量下键触发不了，
+     * 还是直接减音量了，没有实现拍快照」）。canRequestFilterKeyEvents 已在
+     * a11y_info_*.xml 静态声明（本服务无 setServiceInfo 调用，标志不会被
+     * 覆写）→ 所有硬件按键先过本闸；裁决逻辑与放行清单见
+     * VolumeKeySnapshotTrigger（非音量下键/开关关/锁屏/通话中/本应用前台
+     * 一律 false 放行——音量行为完全正常）。 */
+    override fun onKeyEvent(event: KeyEvent?): Boolean {
+        val e = event ?: return false
+        return VolumeKeySnapshotTrigger.handleKeyEvent(e)
     }
 
     private var tempShutdownFlag = false

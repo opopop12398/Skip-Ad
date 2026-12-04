@@ -803,8 +803,8 @@
     <string name="snapshot_view_switch_to_app">Group by app</string>
     <string name="snapshot_view_switch_to_time">Group by time</string>
     <string name="snapshot_view_time">By time</string>
-    <string name="snapshot_volume_trigger">Volume trigger</string>
-    <string name="snapshot_volume_trigger_description">Save a snapshot when the volume changes</string>
+    <string name="snapshot_volume_trigger">Volume-down snapshot</string>
+    <string name="snapshot_volume_trigger_description">When enabled, volume-down saves a snapshot (volume stays unchanged); volume-up, lock screen and calls behave normally</string>
     <string name="sort_filter">Sort and filter</string>
     <string name="sort_title">Sort</string>
     <string name="source_code">Source code</string>
