@@ -33,7 +33,11 @@ const REPO_ROOT = "/home/z/skip-ad-repo";
 const REPO = "xiaobaiba999/Skip-Ad";
 const VAULT_REL = "scripts/release-token-vault.mjs";
 const VAULT_ABS = join(REPO_ROOT, VAULT_REL);
-const NET_PATH = `${REPO_ROOT}/android-app/src/com/zai/adshield/Net.java`;
+/* v2.x 起真实构建面 = GKD 基座（:gkd-android:assembleGkdRelease），App 内置
+ * 令牌在 FeedbackUploader.kt；遗留 Net.java 不参与构建（其 L2 为已死二代
+ * 令牌的历史遗存，不探活——避免永久假警告）。 */
+const KT_PATH =
+  `${REPO_ROOT}/skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/network/FeedbackUploader.kt`;
 const TOKEN_SHAPE = /^[A-Za-z0-9_]{20,}$/;
 
 /* 指纹（日志安全形态）：ghp_… · 40 字符——本体绝不落输出 */
@@ -42,7 +46,7 @@ function fingerprint(token) {
   return `${token.slice(0, 4)}… · ${token.length} 字符`;
 }
 
-/* Net.java 内置令牌同款密钥（builtInToken 的逆——探活专用，绝不外传本体） */
+/* App 内置令牌同款密钥（FeedbackUploader.kt builtInToken 的逆——探活专用，绝不外传本体） */
 const NJ_KB = "KipShield";
 const NJ_K1 = "SkipAd::2026::obf::k1";
 const njXor = (input, key) =>
@@ -185,29 +189,30 @@ export async function runReadinessChecks({ live = true, label = "发布前就绪
     fails.push("C/D 无法探测：凭据链解不出令牌（A 项已失败）");
   }
 
-  /* F.(警) App 内置令牌 Net.java L2 —— 反馈通道探活，不阻塞发版（--offline 跳过） */
+  /* F.(警) App 内置令牌 FeedbackUploader.kt L2 —— 反馈通道探活，不阻塞发版（--offline 跳过）
+   * v2.1.10 起：探真实构建面（GKD 基座）；遗留 Net.java 不参与构建不再探测。 */
   if (!live) {
     console.log("  · F App 内置令牌探活已跳过（离线模式）");
   } else {
   try {
-    const net = readFileSync(NET_PATH, "utf-8");
-    const l2 = /private static final String L2 = "([^"]+)"/.exec(net)?.[1] || "";
+    const kt = readFileSync(KT_PATH, "utf-8");
+    const l2 = /private const val L2 = "([^"]+)"/.exec(kt)?.[1] || "";
     const appToken = l2 ? njDecode(l2) : "";
     if (!/^[A-Za-z0-9_]{20,}$/.test(appToken)) {
-      warns.push("F Net.java 内置令牌解码失败（L2 密文损坏或结构变更）");
-      console.warn("  ⚠ F Net.java 内置令牌解码失败（不阻塞发版——App 反馈通道受损）");
+      warns.push("F FeedbackUploader.kt 内置令牌解码失败（L2 密文损坏或结构变更）");
+      console.warn("  ⚠ F App 内置令牌解码失败（不阻塞发版——App 反馈通道受损）");
     } else {
       const app = await probeUser(appToken, "skip-ad-readiness-app");
       if (app.status === 200) {
         console.log(`  ✓ F App 内置令牌活着（${app.login}——问题反馈/日志上传通道正常）`);
       } else {
-        warns.push(`F App 内置令牌 HTTP ${app.status}（反馈/日志上传通道受损——rotate-token.mjs 换新）`);
-        console.warn(`  ⚠ F App 内置令牌 HTTP ${app.status}（不阻塞发版——rotate-token.mjs 换新）`);
+        warns.push(`F App 内置令牌 HTTP ${app.status}（反馈/日志上传通道受损——scripts/rotate-app-token.mjs 换新）`);
+        console.warn(`  ⚠ F App 内置令牌 HTTP ${app.status}（不阻塞发版——scripts/rotate-app-token.mjs 换新）`);
       }
     }
   } catch (e) {
-    warns.push(`F Net.java 探活异常：${e instanceof Error ? e.message : e}`);
-    console.warn("  ⚠ F Net.java 探活异常（不阻塞发版）");
+    warns.push(`F FeedbackUploader.kt 探活异常：${e instanceof Error ? e.message : e}`);
+    console.warn("  ⚠ F FeedbackUploader.kt 探活异常（不阻塞发版）");
   }
   }
 

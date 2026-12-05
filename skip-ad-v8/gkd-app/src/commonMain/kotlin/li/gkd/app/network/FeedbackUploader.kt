@@ -42,15 +42,19 @@ object FeedbackUploader {
     private const val DeviceLogsBranch = "device-logs"
     private const val DeviceLogsTreeUrl = "https://github.com/xiaobaiba999/Skip-Ad/tree/device-logs"
 
-    /* ═══ v2.1.9 令牌第三次轮换（用户实锤 2026-12-05 截图「内置令牌无效（401）
-     * ——请到 GitHub 仓库 Issues 手动反馈」：v7.15.3 轮换入的令牌已被 GitHub
-     * 吊销/失效（401 Bad credentials 实测复核）。本轮换入新令牌（repo scope，
-     * Issues/Contents/Refs 全覆盖——createIssue / updateIssue / putDeviceLogFile
-     * 三通道共用）。轮换史：v7.15.0 初版 → v7.15.3 二代（401 死）→ v2.1.9 三代。
-     * 永久档案 docs/recurring-problems.md P11：内置令牌属易损件——每次发布
-     * 前必须实测 POST /repos/…/issues 通道可用；-owner 后续将以最小权限
-     * fine-grained PAT（仅 Issues+Contents、仅本仓库）替换，收窄爆炸半径。═══ */
-    private const val L2 = "BSg9CSRaLF4gAxE1CikdNDQxfyQ6KzoMJBsIMggcPAMuNyUwCDwYCikCFQoHLAZFEiweNTsTdlQ="
+    /* ═══ v2.1.10 令牌第四次轮换——提交专用令牌分离（2026-12-05 用户交付
+     * 专用令牌并指令「先把日志提交打通」）。架构定案（CLAUDE.md §三十四）：
+     * 本令牌【只用于设备端提交】（createIssue / updateIssue / putDeviceLogFile
+     * 三通道），与运维令牌（发布 push / Release API 用，存工作环境凭据库）
+     * 物理分离——设备日志洪水触发 GitHub 二级限流时，被连坐封禁的只是本
+     * 提交令牌，运维发版通道不受牵连（12-03 事故教训：v2.1.9 期共享运维
+     * 令牌被二级限流连坐 ~24h，断流期间无法发版救灾）。轮换史：v7.15.0
+     * 初版 → v7.15.3 二代（吊销 401 死）→ v2.1.9 三代（复活运维令牌共享）
+     * → v2.1.10 四代（专用分离，classic PAT repo scope）。永久档案
+     * docs/recurring-problems.md P11：内置令牌属易损件——每次发布前必须
+     * 实测 POST /repos/…/issues 通道可用（scripts/rotate-app-token.mjs 轮换，
+     * check-release-readiness.mjs F 闸探活）。═══ */
+    private const val L2 = "BSg9CSQQLCIwHV03AAQzDTlXKB06By4fJhRdLSs0Yx0gJAs2LwdEESkhEiQyCgJFBjxQVA0ldlQ="
     private val keyB = "KipShield"
 
     private val json = Json { ignoreUnknownKeys = true }
