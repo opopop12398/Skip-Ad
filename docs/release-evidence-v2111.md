@@ -53,10 +53,12 @@
 - #2155：正气规则已入库（开屏窗 10 秒内）+ 若是使用中途弹窗请拍屏反馈
 - #2153：话术修正说明（功能规则不再误报「广告疑似仍在」）
 
-## 六、发布核验（发布后回填）
+## 六、发布核验（全部通过 · 2026-12-05 10:16Z）
 
-- [ ] readiness A-F 全绿（F 闸 = 真实构建面 FeedbackUploader.kt 令牌探活，gen4 令牌未变无需轮换）
-- [ ] cdn 孤儿分支先行（API 建 blob+tree+commit，Release 之前）
-- [ ] Release v2.1.11（正文含 versionCode: 90600）+ APK 资产上传
-- [ ] update-manifest 工作流自动接管清单（release.published 触发，陈旧守卫 90600 > 90500）
-- [ ] 四条反馈评论答复
+- [x] readiness A-F 全绿（F 闸 = 真实构建面 FeedbackUploader.kt 令牌探活，gen4 令牌未轮换）
+- [x] cdn 孤儿分支先行（API 建 blob+tree+无父 commit，1a1d7283——Release 之前）
+- [x] Release v2.1.11（正文含 versionCode: 90600）+ APK 资产上传（3688139 字节，state=uploaded）
+- [x] update-manifest 工作流自动接管清单：latest.json = 2.1.11/90600/v2.1.11 · SHA-256 一致（6c9fed1c…）· 8 镜像 · 陈旧守卫 90600 > 90500 ✓ · workflow conclusion=success
+- [x] jsDelivr @cdn 实测：gcore 206 + Range（新 APK 已在 CDN）
+- [x] 四条反馈评论答复（#2153/#2154/#2155/#2156 全 201）
+- [x] 推送链路（github.com git 封锁期）：链式重放 3 提交（342a4d8→e62851e→14acf1d）· main → 14acf1d · tag v2.1.11-build → e62851e（构建提交）· Release tag → main 尖
