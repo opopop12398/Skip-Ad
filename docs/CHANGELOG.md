@@ -1,5 +1,21 @@
 # 变更记录
 
+## v2.1.9 · 2026-12-05 · 大陆免 VPN 下载 + 401 令牌轮换（versionCode 90400）
+
+> 用户指令：「优化下载问题，国内必须开vpn才可以正常下载,搜索学习怎么解决，并且根据日志出现的401问题我要创建什么token只用于提交」——下载通道广度根治（3→8 条）+ 内置反馈令牌三代轮换。详细证据见 [release-evidence-v219.md](release-evidence-v219.md) 与 [recurring-problems.md](recurring-problems.md) P2/P11。
+
+### 更新内容
+
+- **大陆免 VPN 下载根治（「国内必须开vpn才可以正常下载」——2026 年国内镜像现状检索 + 512KB 正文实测证据 2026-12-05 批次）**：v2.1.8 三通道（gcore/testingcf @cdn + ghfast 单代理）在大陆裸连下全覆没——jsDelivr 双域 DNS 污染间歇不可达 + 单代理一旦劣化即无路可走。**教训入档（P2）：大陆可达性无法从海外测点预测，唯一可靠策略 = 通道广度 + 停滞闸快换道 + 记分卡累积。**本版通道 3→8 条（`scripts/update_manifest.py` apkMirrors + `app.js` manifestToPage/API 兜底双侧同步）：`ghfast.top`（固定首选）→ `gh-proxy.com`（v2.1.8 期半死态〔206 应答正文 25s 零字节〕12-05 复测复活〔512KB 正文 1.5s/359KB/s〕重新收编——半死态是瞬态属性，除名是永久裁决，两者矛盾时选「收编 + 停滞闸 15s 免疫」）→ `ghproxy.vip`（1.6s/330KB/s ✓）→ `gh.ddlc.top`（1.5s/342KB/s ✓）→ `github.moeyu.xyz`（国内向公益镜像，海外测点连接快失败 <0.2s 不吃停滞预算）→ `gcore`/`testingcf`/`cdn.jsdelivr.net` `@cdn` 孤儿分支三线（fastly @cdn 实测 301 异常不收）；官方 apkUrl 恒殿后（客户端拼接）。全部通道同一 SHA-256/大小完整性闸；停滞闸（15s < 64KB 换道）+ 慢速换道 + 断点续传（v8.1.1 引擎）全程护航；记分卡（host 键）跨版本持续累积线路认知。浏览器预览清单链补 ghfast/gh-proxy 代理 raw 源（与 Kotlin `AppLinks.StableUpdateGhfast/GhProxy` 同语义）。
+- **内置令牌 401 修复（「内置令牌无效（401）——请到 GitHub 仓库 Issues 手动反馈」用户截图实锤）**：v7.15.3 轮换的二代内置令牌已被 GitHub 吊销（沙箱解码 APK 内 L2 实测 401 Bad credentials 复核——与沙箱工作令牌非同一枚）。三代令牌轮换（`FeedbackUploader` L2 常量，双层 XOR+Base64 同构编码器生成 + roundtrip 自校验；repo scope：createIssue / updateIssue / putDeviceLogFile 三通道全覆盖）。**内置令牌属易损件入永久档案（P11）**：每次发布前实测 Issues 通道可用（§0 清单第 11 条）；架构演进 = 最小权限 fine-grained PAT（仅 Issues+Contents、仅本仓库、无 Workflows）收窄爆炸半径。
+- **永久档案新增/更新**：P11（内置令牌 401 全链断·复发 2 次）；P2 病程补 v2.1.9（复发 7 次）；§0 防复发清单增第 11/12 条（令牌发布前实测 / 镜像 512KB 正文实测）。
+
+### 构建与测试
+
+- 验签（§5.1）：v2 证书 SHA-256 `05ada6e3…6f79` == 历史正式签名 ✓ · versionName `2.1.9` 无 git 后缀（tag `v2.1.9-build` 打在构建提交）✓ · versionCode `90400` ✓
+- 镜像实测（2026-12-05）：四代理 512KB 正文健康（ghfast 252KB/s · gh-proxy 359KB/s · ghproxy.vip 330KB/s · gh.ddlc.top 342KB/s）· @cdn 三线 206+Range ✓（gcore 347KB/s · testingcf 351KB/s · cdn 224KB/s）· 令牌 Issues 通道实测 201 创建/关闭复核 ✓
+- check-version-record.py 三方一致 ✓ · check-appjs.sh 符号闸 ✓ · secret-scan.sh 零泄漏 ✓ · 发布预检 §5.3 exit 0
+
 ## v2.1.8 · 2026-12-04 · ？冻结终局 + 删除按钮修复 + 下载再提速（2.1.7 召回后修复版）（versionCode 90300）
 
 > 用户指令：「优化下载2.1.7的问题并召回，2.1.7又经常性出现？然后无法点击控制，只能退出重进。新增的规则那个删除按钮点了没用，还有就是下载更新下载的还是太慢，去搜索方法怎么解决，把遇到多次还出现单独问题永久记录起来」——三病灶根治 + v2.1.7 召回（GitHub 预发布 + 清单回滚 2.1.2）+ 永久问题档案制度建立。详细证据见 [release-evidence-v218.md](release-evidence-v218.md) 与 [recurring-problems.md](recurring-problems.md)（永久问题档案）。

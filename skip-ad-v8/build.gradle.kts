@@ -148,9 +148,22 @@ plugins {
 // 档案制度（docs/recurring-problems.md P1-P10 一题一档 + §0 防复发检查清单；
 // CLAUDE.md §三十三.0）；⑤2.1.7 已召回（Release 预发布 + 清单回滚 2.1.2），
 // 本版 90300 接续。
-extra["gkdVersionName"] = "2.1.8" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.9（2026-12-05）：用户实锤两问题——①「国内必须开vpn才可以正常下载」：
+// v2.1.8 三通道（jsDelivr CDN 双线 + ghfast 单代理）大陆裸连全覆没（jsDelivr
+// DNS 污染间歇不可达、单代理劣化即无路可走）。下载通道 3→8 条：ghfast（固定
+// 首选）→ gh-proxy.com（v2.1.8 期半死态、12-05 复测复活重新收编）→ ghproxy.vip →
+// gh.ddlc.top（均 512KB 正文实测健康 252-359KB/s）→ github.moeyu.xyz（国内向
+// 公益镜像，海外测点连接快失败不吃停滞预算）→ gcore/testingcf/cdn.jsdelivr
+// @cdn 孤儿分支三线（fastly @cdn 301 异常不收）；全部过同一 SHA-256/大小闸 +
+// 停滞闸 15s 自动换道 + 记分卡（host 键）跨版本累积（scripts/update_manifest.py
+// apkMirrors + app.js manifestToPage 双侧同步）；②「日志出现内置令牌无效（401）」
+// （用户截图实锤）：v7.15.3 二代内置令牌被 GitHub 吊销（401 Bad credentials
+// 实测复核），FeedbackUploader L2 三代令牌轮换（repo scope：createIssue/
+// updateIssue/putDeviceLogFile 三通道共用）；内置令牌属易损件入永久档案
+// （docs/recurring-problems.md P11）：每次发布前实测 Issues 通道可用。
+extra["gkdVersionName"] = "2.1.9" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 90300
+extra["gkdVersionCode"] = 90400
 
 object Cfg {
     val compileSdk

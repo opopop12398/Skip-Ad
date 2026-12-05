@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.8"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90300"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.9"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90400"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,19 +64,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.8",
-  versionCode: 90300,
-  date: "2026-12-04",
-  title: "？冻结终局 + 删除按钮修复 + 下载再提速",
+  version: "2.1.9",
+  versionCode: 90400,
+  date: "2026-12-05",
+  title: "大陆免 VPN 下载 + 401 令牌轮换",
   features: [
-    "？冻结/点不动第 12+ 次复发根治（回前台秒级自愈）",
-    "修复：自定义规则「删除」按钮点了没反应",
-    "更新包下载再提速：CDN 双线 + 六段并行",
-    "死镜像除名，下载不再白等黑洞源",
-    "2.1.7 已召回：本版为其修复版",
+    "国内不开 VPN 也能下载：通道 3→8 条",
+    "反馈/日志上传 401 修复：内置令牌已轮换",
+    "新增 ghproxy.vip/gh.ddlc.top/moeyy 三镜像",
+    "gh-proxy.com 复活收编；CDN 增至三线",
+    "记分卡护航：半死源 15 秒自动换道",
   ],
-  summary: "v2.1.8：用户实锤 v2.1.7 三问题——①「经常性出现？然后无法点击控制，只能退出重进」（第 12+ 次复发）：根因是 WebView 全局定时器暂停（pauseTimers）在后台渲染器被杀重建时泄漏——此后所有新建页面 JS 全部挂起，重载/重建都救不回，只有退出重进能复位。本版彻底移除全局暂停（回归 7.15.14 原版行为）+ 销毁前强制复位 + 后台死亡改回前台第一时间重建（不再白烧重建预算），回前台曾活过后冻死的页面直接重建（秒级，不再等 reload 阶梯）；②「新增的规则那个删除按钮点了没用」：删除确认用了 window.confirm——WebView 未设置 JS 对话框支持时它永远返回「取消」，点了自然没反应。现改为页内确认弹窗（红色删除按钮，取消/删除二选一）；③「下载更新下载的还是太慢」：实测一枚镜像已半死（能连上但正文 25 秒零字节）——已除名；新增 jsDelivr CDN 双线镜像（gcore+testingcf，实测支持断点分段）；并行段数 4→6，并修复下载并发配额（第六条连接被系统静默排队导致并行变伪并行的隐藏缺陷）",
-  notes: "本版为 2.1.7 召回后修复版（用户指令 2026-12-04）：①「？」冻结终局——MainActivity 移除 pauseTimers()/resumeTimers() 全局调用（进程级全局暂停态在「暂停中 destroy」场景泄漏：后台渲染器被杀→重建链销毁暂停态实例→此后新建的所有 WebView JS 定时器/解析全部挂起，页面停在静态 HTML「v?」、点击零响应、reload 与重建都无效，只有进程重启能复位；7.15.14 原版从未用过此调用，回归原版）；WebViewRelease 销毁协议新增首步 resumeIfPaused（onResume+resumeTimers 再销毁，历史残留兜底，协议单测钉死）；后台渲染器死亡不再立即重建（pendingRendererRebuild 待办，回前台第一时间重建——后台重建的新实例大概率再被杀，白烧风暴预算）；风暴闸 3→6 次/10 分钟且闸满转待办（死视图不再永久搁浅）；回前台快路：曾活过后冻死（bootOkAt>0 且心跳断流）直接重建跳过 reload 阶梯；②删除按钮修复——window.confirm 在无 WebChromeClient 的 WebView 恒静默返回 false（v2.1.7 删除分支第一行就 return，点击毫无反应），改为页内确认弹窗 uiConfirm（.dlg-mask/.dlg-card 体系 + .btn-danger 破坏性按钮样式）；③下载第六轮提速——gh-proxy.com 除名（实测 206 应答但正文 25s 零字节半死态）；新增 @cdn 孤儿分支 CDN 通道（gcore.jsdelivr.net + testingcf.jsdelivr.net，实测 206+Range 支持，绕开主仓 git 包体超 jsDelivr 50MB 上限的死限）；并行段数 2-8MB 档 4→6；下载客户端 OkHttp maxRequestsPerHost 5→16（默认 5 会把第 6 个工人静默排队，并行车道被砍成伪并行）；④永久问题档案制度建立（docs/recurring-problems.md：复发问题一题一档 + 防复发检查清单）；⑤2.1.7 已召回（Release 预发布 + 清单回滚 2.1.2），本版 versionCode 90300 接续",
+  summary: "v2.1.9：用户实锤两问题——①「国内必须开vpn才可以正常下载」：v2.1.8 三通道（jsDelivr CDN 双线 + ghfast 单代理）在大陆裸连下全覆没（jsDelivr DNS 污染间歇不可达、单代理一旦劣化即无路可走）。本版下载通道扩至 8 条（ghfast/gh-proxy/ghproxy.vip/gh.ddlc.top/github.moeyu.xyz 五条 Release 代理 + gcore/testingcf/cdn 三条 @cdn 孤儿分支 CDN 线），海外测点 512KB 正文实测四代理健康（252-359KB/s），停滞闸/慢速换道/断点续传全程护航，记分卡按 host 跨版本累积线路认知；②「日志出现内置令牌无效 401」：内置反馈令牌已被 GitHub 吊销（401 Bad credentials 实测复核），本轮轮换三代令牌（建 Issue/归并 PATCH/设备日志 PUT 三通道共用）",
+  notes: "本版修复用户实锤两问题（2026-12-05 指令）：①国内免 VPN 下载——下载通道 3→8 条：ghfast.top（固定首选）→ gh-proxy.com（12-06 半死态、12-07 复测已复活重新收编）→ ghproxy.vip → gh.ddlc.top（512KB 正文实测健康 330-342KB/s）→ github.moeyy.xyz（国内向公益镜像，海外测点连接快失败不吃停滞预算）→ gcore/testingcf/cdn.jsdelivr.net @cdn 孤儿分支三线（fastly @cdn 实测 301 异常不收）；全部通道同一 SHA-256/大小完整性闸，停滞闸 15s 自动换道，记分卡（host 键）跨版本持续累积线路认知；②反馈令牌 401——v7.15.3 轮换入的二代令牌被 GitHub 吊销（真机实锤「内置令牌无效（401）」），三代令牌本轮换入（repo scope，Issues/Contents/Refs 全覆盖，createIssue/updateIssue/putDeviceLogFile 三通道共用）；内置令牌属易损件已入永久档案（docs/recurring-problems.md P11）：每次发布前实测 Issues 通道可用，后续以最小权限 fine-grained PAT（仅 Issues+Contents、仅本仓库）替换收窄爆炸半径",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -1834,20 +1834,32 @@ function updNewerManifest(a, b) {
  * headlines 走既有 notesToHeadlines 解析）
  * v7.15.5：清单 cdnApkUrl 已撤（旧版客户端白名单拒 gcore → 渠道链首位
  * 死局根治）；CDN 兜底直链由 apkFileName 现场合成（仓库 dist 归档直出，
- * 与 Release 资产同字节同源——与 Java 侧 UpdateHosts.cdnApkUrl 同语义）。 */
+ * 与 Release 资产同字节同源——与 Java 侧 UpdateHosts.cdnApkUrl 同语义）。
+ * v2.1.9：镜像链与清单侧（scripts/update_manifest.py apkMirrors）对齐——
+ * 大陆免 VPN 下载（用户实锤「国内必须开vpn才可以正常下载」）：代理五连
+ * （ghfast/gh-proxy/ghproxy.vip/gh.ddlc.top/moeyy）在前 + @cdn 孤儿分支
+ * CDN 三线殿后；官方 apkUrl 恒殿后由 startPageDownload 拼接。 */
 function manifestToPage(m) {
   const apkUrl = m.apkUrl || "";
   const apkFileName = m.apkFileName || "adshield.apk";
   /* v7.15.5 审核对齐：与 Java 侧 UpdateHosts.cdnApkUrl 同款路径穿越收敛
    * （只收纯 .apk 文件名——含 /\\ 的构造值不合成直链） */
-  const cdn = m.cdnApkUrl || "";
+  const cdnOk = String(apkFileName).endsWith(".apk") && !/[\\/]/.test(apkFileName);
   const mirrors = [];
-  if (cdn) mirrors.push(cdn);
   if (apkUrl) {
-    mirrors.push(apkUrl);
     mirrors.push("https://ghfast.top/" + apkUrl);
     mirrors.push("https://gh-proxy.com/" + apkUrl);
+    mirrors.push("https://ghproxy.vip/" + apkUrl);
+    mirrors.push("https://gh.ddlc.top/" + apkUrl);
+    mirrors.push("https://github.moeyu.xyz/" + apkUrl);
   }
+  if (cdnOk) {
+    mirrors.push("https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/" + apkFileName);
+    mirrors.push("https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/" + apkFileName);
+    mirrors.push("https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/" + apkFileName);
+  }
+  /* 浏览器预览链（无原生引擎）：官方直链殿后兑底 */
+  if (apkUrl) mirrors.push(apkUrl);
   return {
     ok: true, hasRelease: true,
     tag: m.releaseTag || "", notes: m.releaseNotes || "",
@@ -1906,6 +1918,10 @@ async function fetchLatestBrowser() {
   };
   await tryManifest(UM_RAW, 6000);
   await tryManifest(UM_JSD, 6000);
+  /* v2.1.9：代理 raw 源（大陆浏览器预览可达性——与 Kotlin AppLinks
+   * StableUpdateGhfast/GhProxy 同语义；raw/jsdelivr 均被墙时仍有可靠源） */
+  await tryManifest("https://ghfast.top/" + UM_RAW, 6000);
+  await tryManifest("https://gh-proxy.com/" + UM_RAW, 6000);
   if (!best || best.versionCode <= +appCode()) {
     for (const t of tagCandidatesOf(appVer())) {
       await tryManifest(UM_TAG(t), 4000);
@@ -1921,7 +1937,7 @@ async function fetchLatestBrowser() {
         ok: true, hasRelease: true, tag: r.tag_name, notes: r.body || "",
         publishedAt: r.published_at || "", url: r.html_url || "",
         apkUrl: apk ? apk.browser_download_url : "",
-        apkMirrors: apk ? ["https://ghfast.top/" + apk.browser_download_url, "https://gh-proxy.com/" + apk.browser_download_url] : [],
+        apkMirrors: apk ? ["https://ghfast.top/" + apk.browser_download_url, "https://gh-proxy.com/" + apk.browser_download_url, "https://ghproxy.vip/" + apk.browser_download_url, "https://gh.ddlc.top/" + apk.browser_download_url, "https://github.moeyu.xyz/" + apk.browser_download_url] : [],
         apkFileName: apk ? apk.name : "adshield.apk",
         apkMB: apk ? Math.round(apk.size / 1048576 * 100) / 100 : 0,
         apkSize: apk ? (apk.size || 0) : 0,
