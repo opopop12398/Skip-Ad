@@ -1,0 +1,330 @@
+# 上游同步 + 自动构建发版（本 fork 专用，不随上游 merge 覆盖）
+# ═══════════════════════════════════════════════════════════════
+# 做三件事：
+#   1. 每天检查上游 xiaobaiba999/Skip-Ad 的 main 是否有新版本（按 versionCode 判断）
+#   2. 有新版就 merge 进 dns-integration：
+#        · 冲突仅限「可自动裁决」的文件 → 自动解决并继续（见 RESOLVE 白名单）
+#        · 出现其他冲突 → 开 issue 列出冲突文件，中止 merge，不发版
+#   3. merge 成功（或强制构建）→ 自动构建 release APK → 发 Release
+#        · 固定同时上传 adshield-latest.apk，README 链接永久有效
+#
+# 手动触发：Actions → sync-upstream → Run workflow
+#   build_only  : 只验证构建环境，不合并、不发版（首次接入时用）
+#   force_build : 跳过上游检测，直接构建当前分支并发布
+#
+# 前置（已完成，重建仓库时需要重做）：
+#   · Settings → Actions → General → Allow all actions + Workflow permissions: Read and write
+#   · Secrets: KEYSTORE_B64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
+name: sync-upstream
+
+on:
+  schedule:
+    - cron: "0 20 * * *" # UTC 20:00 = 北京时间 04:00
+  workflow_dispatch:
+    inputs:
+      build_only:
+        description: "只验证构建环境（不合并、不发版）"
+        type: boolean
+        default: false
+      force_build:
+        description: "跳过上游检测，直接构建当前分支并发布"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: xiaobaiba999/Skip-Ad
+  BRANCH: dns-integration
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
+
+jobs:
+  # ── 1. 与上游同步 ──────────────────────────────────────────
+  sync:
+    if: ${{ !inputs.build_only && !inputs.force_build }}
+    runs-on: ubuntu-latest
+    outputs:
+      updated: ${{ steps.result.outputs.updated }}
+      version_name: ${{ steps.result.outputs.version_name }}
+      version_code: ${{ steps.result.outputs.version_code }}
+      upstream_name: ${{ steps.result.outputs.upstream_name }}
+      upstream_code: ${{ steps.result.outputs.upstream_code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+
+      - name: 拉取上游
+        run: |
+          set -euo pipefail
+          git config user.name "dns-sync-bot"
+          git config user.email "dns-sync-bot@users.noreply.github.com"
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git" 2>/dev/null || true
+          git fetch upstream main --no-tags
+          echo "上游 HEAD: $(git rev-parse --short upstream/main)"
+
+      - name: 比对版本号
+        id: cmp
+        run: |
+          set -euo pipefail
+          f=skip-ad-v8/build.gradle.kts
+          up_name=$(git show upstream/main:$f | sed -n 's/^extra\["gkdVersionName"\] *= *"\(.*\)"/\1/p' | head -1)
+          up_code=$(git show upstream/main:$f | sed -n 's/^extra\["gkdVersionCode"\] *= *\([0-9]*\).*/\1/p' | head -1)
+          lo_code=$(sed -n 's/^extra\["gkdVersionCode"\] *= *\([0-9]*\).*/\1/p' $f | head -1)
+          echo "upstream: $up_name / $up_code    local: $lo_code"
+          echo "up_name=$up_name" >> "$GITHUB_OUTPUT"
+          echo "up_code=$up_code" >> "$GITHUB_OUTPUT"
+          if [ -z "$up_name" ] || [ -z "$up_code" ]; then
+            echo "::error::无法解析上游版本号，中止"
+            exit 1
+          fi
+          if [ "$up_code" -le "$lo_code" ]; then
+            echo "need=no" >> "$GITHUB_OUTPUT"
+            echo "上游无新版（$up_code <= $lo_code），跳过"
+          else
+            echo "need=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 合并上游
+        id: merge
+        if: ${{ steps.cmp.outputs.need == 'yes' }}
+        run: |
+          set -uo pipefail
+          if git merge --no-ff upstream/main -m "merge: upstream ${UP_NAME}（versionCode ${UP_CODE}）→ DNS 集成版"; then
+            echo "clean=yes" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 冲突：只自动裁决白名单文件，其余开 issue 停下
+          conflicts=$(git diff --name-only --diff-filter=U || true)
+          echo "冲突文件："; echo "$conflicts"
+          bad=0
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              skip-ad-v8/build.gradle.kts)
+                # 取上游版本号，本地版本号由下一步统一改写
+                git checkout --theirs -- "$f" && git add "$f"
+                echo "自动裁决 $f → 取上游，版本号稍后重写"
+                ;;
+              README.md)
+                # 本 fork 的 README 是自述，必须保留本地版
+                git checkout --ours -- "$f" && git add "$f"
+                echo "自动裁决 $f → 保留本 fork 版本"
+                ;;
+              *)
+                bad=1
+                ;;
+            esac
+          done <<< "$conflicts"
+
+          if [ "$bad" = "1" ]; then
+            git merge --abort || true
+            {
+              echo "上游 ${UP_NAME}（versionCode ${UP_CODE}）与本 fork 发生无法自动裁决的冲突，已中止合并，未发版。"
+              echo
+              echo "**冲突文件**"
+              echo '```'
+              echo "$conflicts"
+              echo '```'
+              echo
+              echo "处理方式：本地执行"
+              echo '```bash'
+              echo "git fetch upstream main && git merge upstream/main"
+              echo '```'
+              echo "手工解决后推送 ${BRANCH}，再手动触发本工作流（force_build）构建发版。"
+              echo
+              echo "运行日志：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            } > /tmp/issue.md
+            gh issue create \
+              --title "上游 ${UP_NAME} 合并冲突，需人工处理" \
+              --body-file /tmp/issue.md || true
+            echo "conflict=yes" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git commit --no-edit
+          echo "clean=yes" >> "$GITHUB_OUTPUT"
+        env:
+          UP_NAME: ${{ steps.cmp.outputs.up_name }}
+          UP_CODE: ${{ steps.cmp.outputs.up_code }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 改写版本号并推送
+        id: bump
+        if: ${{ steps.merge.outputs.clean == 'yes' }}
+        run: |
+          set -euo pipefail
+          f=skip-ad-v8/build.gradle.kts
+          new_code=$(( UP_CODE + 1 ))
+          sed -i "s/^extra\[\"gkdVersionName\"\] *= *\".*\"/extra[\"gkdVersionName\"] = \"${UP_NAME}\"/" $f
+          sed -i "s/^extra\[\"gkdVersionCode\"\] *= *[0-9].*/extra[\"gkdVersionCode\"] = ${new_code}/" $f
+          if ! git diff --quiet -- $f; then
+            git add $f
+            git commit -m "chore(version): ${UP_NAME} / ${new_code}（上游 +1）"
+          fi
+          git push origin HEAD:${BRANCH}
+          echo "版本号：${UP_NAME} / ${new_code}"
+        env:
+          UP_NAME: ${{ steps.cmp.outputs.up_name }}
+          UP_CODE: ${{ steps.cmp.outputs.up_code }}
+
+      - name: 输出结果
+        id: result
+        run: |
+          {
+            if [ "${{ steps.cmp.outputs.need }}" = "yes" ] && [ "${{ steps.merge.outputs.clean }}" = "yes" ]; then
+              echo "updated=true"
+            else
+              echo "updated=false"
+            fi
+            echo "version_name=${{ steps.cmp.outputs.up_name }}"
+            if [ -n "${{ steps.cmp.outputs.up_code }}" ]; then
+              echo "version_code=$(( ${{ steps.cmp.outputs.up_code }} + 1 ))"
+            fi
+            echo "upstream_name=${{ steps.cmp.outputs.up_name }}"
+            echo "upstream_code=${{ steps.cmp.outputs.up_code }}"
+          } >> "$GITHUB_OUTPUT"
+
+  # ── 2. 构建 + 发版 ────────────────────────────────────────
+  build:
+    needs: sync
+    if: |
+      always() && (
+        needs.sync.outputs.updated == 'true'
+        || inputs.force_build == true
+        || inputs.build_only == true
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+
+      - name: 解析版本号
+        id: ver
+        run: |
+          set -euo pipefail
+          f=skip-ad-v8/build.gradle.kts
+          name=$(sed -n 's/^extra\["gkdVersionName"\] *= *"\(.*\)"/\1/p' $f | head -1)
+          code=$(sed -n 's/^extra\["gkdVersionCode"\] *= *\([0-9]*\).*/\1/p' $f | head -1)
+          echo "构建版本：$name / $code"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "tag=v${name}-dns-${code}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: 安装 Android SDK 组件
+        run: |
+          set -euo pipefail
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM=$(find "$ANDROID_HOME" -name sdkmanager -type f | head -1)
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          if ! "$SDKM" "platforms;android-37.0" "build-tools;37.0.0" > /tmp/sdk.log 2>&1; then
+            echo "::warning::稳定通道安装失败，尝试 canary 通道"
+            yes | "$SDKM" --channel=3 --licenses > /dev/null 2>&1 || true
+            "$SDKM" --channel=3 "platforms;android-37.0" "build-tools;37.0.0" || {
+              echo "=== sdkmanager 输出 ==="; tail -40 /tmp/sdk.log
+              echo "=== 已安装平台 ==="; ls "$ANDROID_HOME/platforms" || true
+              exit 1
+            }
+          fi
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('skip-ad-v8/**/*.gradle.kts', 'skip-ad-v8/gradle/libs.versions.toml') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: 还原签名密钥
+        run: |
+          set -euo pipefail
+          mkdir -p android-app/keystore
+          echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > android-app/keystore/adshield.keystore
+          keytool -list -keystore android-app/keystore/adshield.keystore \
+            -storepass "${{ secrets.KEYSTORE_PASSWORD }}" > /dev/null
+          echo "签名密钥就绪"
+
+      - name: 构建 Release APK
+        working-directory: skip-ad-v8
+        env:
+          GKD_STORE_FILE: ../../android-app/keystore/adshield.keystore
+          GKD_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          GKD_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          GKD_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :gkd-android:assembleGkdRelease --no-daemon --stacktrace
+
+      - name: 收集产物
+        id: apk
+        run: |
+          set -euo pipefail
+          src=$(find skip-ad-v8 -path "*/build/outputs/apk/*" -name "*.apk" -not -name "*-unsigned*" | head -1)
+          [ -n "$src" ] || { echo "::error::未找到 APK 产物"; find skip-ad-v8 -name "*.apk" | head; exit 1; }
+          base="adshield-v${{ steps.ver.outputs.name }}-dns-${{ steps.ver.outputs.code }}"
+          cp "$src" "${base}.apk"
+          cp "$src" adshield-latest.apk
+          sha=$(sha256sum "${base}.apk" | awk '{print $1}')
+          size=$(stat -c %s "${base}.apk")
+          echo "source=$src" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "size=$size" >> "$GITHUB_OUTPUT"
+          echo "产物：${base}.apk  ${size} 字节  sha256=${sha}"
+
+      - name: 校验签名指纹
+        if: ${{ !inputs.build_only }}
+        run: |
+          set -euo pipefail
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)
+          fp=$("$apksigner" verify --print-certs "adshield-latest.apk" | grep -i "SHA-256 digest" | head -1 | awk '{print $NF}')
+          echo "实际签名：$fp"
+          expected="05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79"
+          if [ "$(echo "$fp" | tr -d ':' | tr 'A-F' 'a-f')" != "$expected" ]; then
+            echo "::error::签名指纹与上游不一致（$fp），拒绝发版"
+            exit 1
+          fi
+          echo "签名与上游一致"
+
+      - name: 发布 Release
+        if: ${{ !inputs.build_only }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.ver.outputs.tag }}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "::warning::$tag 已存在，跳过发布（仅构建）"
+            exit 0
+          fi
+          notes=$(printf '%s\n' \
+            "## 上游同步构建" \
+            "" \
+            "合并上游 xiaobaiba999/Skip-Ad **${{ needs.sync.outputs.upstream_name || steps.ver.outputs.name }}**（versionCode ${{ needs.sync.outputs.upstream_code || '同版本' }}），本版 versionCode **${{ steps.ver.outputs.code }}**（上游 +1，可覆盖安装）。" \
+            "" \
+            "- APK SHA-256：\`${{ steps.apk.outputs.sha }}\`" \
+            "- 大小：${{ steps.apk.outputs.size }} 字节" \
+            "- 签名：与上游一致（可覆盖安装，数据保留）" \
+            "" \
+            "> 本版由工作流自动构建，**未经人工真机验证**。发现问题请开 issue。")
+          gh release create "$tag" \
+            --title "开屏卫士 ${{ steps.ver.outputs.name }} · DNS 集成 ${{ steps.ver.outputs.code }}" \
+            --notes "$notes" \
+            "${{ steps.apk.outputs.base }}.apk" adshield-latest.apk
+          echo "已发布 $tag"
