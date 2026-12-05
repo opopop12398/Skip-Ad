@@ -404,6 +404,7 @@ class TestRealApkMetadata(unittest.TestCase):
             "adshield-v2.1.7.apk": ("2.1.7", 90200),
             "adshield-v2.1.8.apk": ("2.1.8", 90300),
             "adshield-v2.1.9.apk": ("2.1.9", 90400),
+            "adshield-v2.1.10.apk": ("2.1.10", 90500),
         }
         for name, (vn, vc) in expect.items():
             p = apk_path(name)

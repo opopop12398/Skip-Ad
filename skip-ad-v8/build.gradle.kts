@@ -161,9 +161,19 @@ plugins {
 // 实测复核），FeedbackUploader L2 三代令牌轮换（repo scope：createIssue/
 // updateIssue/putDeviceLogFile 三通道共用）；内置令牌属易损件入永久档案
 // （docs/recurring-problems.md P11）：每次发布前实测 Issues 通道可用。
-extra["gkdVersionName"] = "2.1.9" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.10（2026-12-05）：用户交付提交专用令牌并指令「先把日志提交打通」——
+// 内置令牌第四次轮换 + 提交/运维令牌分离架构定案（CLAUDE.md §三十四）：
+// v2.1.9 三代令牌与运维令牌同源共享，设备日志洪水一旦再触发 GitHub 二级
+// 限流（12-03 事故形态），被连坐封禁的将是运维令牌本体——断流期间无法
+// push/发版救灾。本轮换入用户专用提交令牌（classic PAT repo scope，
+// createIssue/updateIssue/putDeviceLogFile 三通道共用），与运维令牌物理
+// 分离；发布前探针实测 POST /issues 201 + PATCH close 200 + device-logs
+// contents 200（分支已建）。轮换工具 scripts/rotate-app-token.mjs（三硬闸：
+// 形态/探活/回读互逆）；check-release-readiness.mjs F 闸自本版起探真实
+// 构建面 FeedbackUploader.kt（此前误探遗留 Net.java——盲区修复）。
+extra["gkdVersionName"] = "2.1.10" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 90400
+extra["gkdVersionCode"] = 90500
 
 object Cfg {
     val compileSdk

@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.9"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90400"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.10"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90500"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,19 +64,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.9",
-  versionCode: 90400,
+  version: "2.1.10",
+  versionCode: 90500,
   date: "2026-12-05",
-  title: "大陆免 VPN 下载 + 401 令牌轮换",
+  title: "日志提交令牌分离修复",
   features: [
-    "国内不开 VPN 也能下载：通道 3→8 条",
-    "反馈/日志上传 401 修复：内置令牌已轮换",
-    "新增 ghproxy.vip/gh.ddlc.top/moeyy 三镜像",
-    "gh-proxy.com 复活收编；CDN 增至三线",
-    "记分卡护航：半死源 15 秒自动换道",
+    "提交/运维令牌分离：日志断流不影响发版",
+    "内置提交令牌第四次轮换（用户专用交付）",
+    "发布前探针实测：建 Issue/归并/日志库全通",
+    "发布预检盲区修复：改探真实构建面令牌",
+    "轮换工具入库：三硬闸防死令牌入版",
   ],
-  summary: "v2.1.9：用户实锤两问题——①「国内必须开vpn才可以正常下载」：v2.1.8 三通道（jsDelivr CDN 双线 + ghfast 单代理）在大陆裸连下全覆没（jsDelivr DNS 污染间歇不可达、单代理一旦劣化即无路可走）。本版下载通道扩至 8 条（ghfast/gh-proxy/ghproxy.vip/gh.ddlc.top/github.moeyu.xyz 五条 Release 代理 + gcore/testingcf/cdn 三条 @cdn 孤儿分支 CDN 线），海外测点 512KB 正文实测四代理健康（252-359KB/s），停滞闸/慢速换道/断点续传全程护航，记分卡按 host 跨版本累积线路认知；②「日志出现内置令牌无效 401」：内置反馈令牌已被 GitHub 吊销（401 Bad credentials 实测复核），本轮轮换三代令牌（建 Issue/归并 PATCH/设备日志 PUT 三通道共用）",
-  notes: "本版修复用户实锤两问题（2026-12-05 指令）：①国内免 VPN 下载——下载通道 3→8 条：ghfast.top（固定首选）→ gh-proxy.com（12-06 半死态、12-07 复测已复活重新收编）→ ghproxy.vip → gh.ddlc.top（512KB 正文实测健康 330-342KB/s）→ github.moeyy.xyz（国内向公益镜像，海外测点连接快失败不吃停滞预算）→ gcore/testingcf/cdn.jsdelivr.net @cdn 孤儿分支三线（fastly @cdn 实测 301 异常不收）；全部通道同一 SHA-256/大小完整性闸，停滞闸 15s 自动换道，记分卡（host 键）跨版本持续累积线路认知；②反馈令牌 401——v7.15.3 轮换入的二代令牌被 GitHub 吊销（真机实锤「内置令牌无效（401）」），三代令牌本轮换入（repo scope，Issues/Contents/Refs 全覆盖，createIssue/updateIssue/putDeviceLogFile 三通道共用）；内置令牌属易损件已入永久档案（docs/recurring-problems.md P11）：每次发布前实测 Issues 通道可用，后续以最小权限 fine-grained PAT（仅 Issues+Contents、仅本仓库）替换收窄爆炸半径",
+  summary: "v2.1.10：用户交付提交专用令牌并指令「先把日志提交打通」。v2.1.9 三代令牌与运维令牌同源共享——设备日志洪水再触发 GitHub 二级限流时（12-03 事故形态），被连坐封禁的将是运维令牌本体，断流期间无法 push/发版救灾。本轮换入专用提交令牌与运维令牌物理分离（建 Issue/归并 PATCH/设备日志 PUT 三通道共用，发布前探针实测 201/200/200 全通）；发布预检 F 闸同步修复为探真实构建面令牌（此前误探遗留文件，存在「死令牌入版」盲区）",
+  notes: "本版为提交链路加固版（2026-12-05 指令「先把日志提交打通」）：①内置令牌第四次轮换——提交专用令牌分离架构（CLAUDE.md §三十四）：App 端只负责设备提交（createIssue/updateIssue/putDeviceLogFile 三通道），运维令牌（push/Release API）永不入 App；日志洪水触发二级限流时被封的只是提交令牌，发版救灾通道不受牵连；②发布前探针实测（P11 铁律）：POST /repos/…/issues 201（探针即建即关）+ PATCH close 200 + device-logs 分支 contents 200；③轮换工具 scripts/rotate-app-token.mjs 入库（硬闸：令牌形态校验/API 探活 200+repo scope/磁盘回读互逆一致，绝不把死令牌轮进去）；④check-release-readiness.mjs F 闸盲区修复：改探 FeedbackUploader.kt（真实构建面 GKD 基座），此前误探不参与构建的遗留 Net.java（其 L2 为已死二代令牌历史遗存，探它永远与发布物无关）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。

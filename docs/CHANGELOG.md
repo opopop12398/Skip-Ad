@@ -1,5 +1,22 @@
 # 变更记录
 
+## v2.1.10 · 2026-12-05 · 日志提交令牌分离修复（versionCode 90500）
+
+> 用户指令：「ghp_…（专用令牌交付），先把日志提交打通」——内置提交令牌第四次轮换 + 提交/运维令牌分离架构定案。详细证据见 [release-evidence-v2110.md](release-evidence-v2110.md) 与 [recurring-problems.md](recurring-problems.md) P11。
+
+### 更新内容
+
+- **提交/运维令牌分离（架构定案 · CLAUDE.md §三十四）**：v2.1.9 三代内置令牌与运维令牌（发布 push / Release API 用）同源共享——设备日志洪水再触发 GitHub 二级限流时（12-03 事故形态：二级限流连坐封禁 ~24h），被封的将是运维令牌本体，断流期间无法 push/发版救灾。本轮换入用户交付的**专用提交令牌**（classic PAT repo scope），与运维令牌物理分离：App 端只负责设备提交（`createIssue` / `updateIssue` / `putDeviceLogFile` 三通道），日志洪水触发限流时被封的只是提交令牌，发版救灾通道不受牵连。轮换史：v7.15.0 初版 → v7.15.3 二代（吊销 401 死）→ v2.1.9 三代（复活运维令牌共享）→ v2.1.10 四代（专用分离）。
+- **发布前探针实测（P11 铁律执行）**：POST `/repos/…/issues` → **201**（探针 Issue #2152 即建即关）· PATCH close → **200** · device-logs 分支 contents → **200**（分支已建，日志文件库 PUT 通道就绪）——三通道全通后才允许构建发布。
+- **轮换工具入库（`scripts/rotate-app-token.mjs`）**：三硬闸——令牌形态校验（ghp_/github_pat_）/ API 探活 200 + repo scope / 磁盘回读解码互逆一致（绝不把死令牌轮进去）；输入源 = 仓库根 `local-app-token`（gitignore `local-*` 管辖，明文不入 git）。遗留 `rotate-token.mjs` 头部加指引（其目标 Net.java 不参与 v2.x 构建）。
+- **发布预检盲区修复（`check-release-readiness.mjs` F 闸）**：此前 F 闸探的是**遗留 Net.java**（android-app/src/…，不参与 v2.x 构建——其 L2 为已死二代令牌的历史遗存），真实构建面（GKD 基座 FeedbackUploader.kt）的令牌死活从未被探过（「死令牌入版」盲区）。本版起 F 闸改探 FeedbackUploader.kt；本轮实测 ✓ 活（xiaobaiba999）。
+
+### 构建与测试
+
+- 验签（§5.1）：v2 证书 SHA-256 `05ada6e3…6f79` == 历史正式签名 ✓ · versionName `2.1.10` 无 git 后缀（tag `v2.1.10-build` 打在构建提交）✓ · versionCode `90500` ✓
+- 令牌三通道探针（2026-12-05）：POST issues 201（#2152 即建即关）· PATCH close 200 · device-logs contents 200 ✓
+- check-version-record.py 三方一致 ✓ · check-appjs.sh 符号闸 ✓ · secret-scan.sh 零泄漏 ✓ · 发布预检 §5.3 exit 0 ✓ · readiness A-F 全绿（F 闸已改探真实构建面）
+
 ## v2.1.9 · 2026-12-05 · 大陆免 VPN 下载 + 401 令牌轮换（versionCode 90400）
 
 > 用户指令：「优化下载问题，国内必须开vpn才可以正常下载,搜索学习怎么解决，并且根据日志出现的401问题我要创建什么token只用于提交」——下载通道广度根治（3→8 条）+ 内置反馈令牌三代轮换。详细证据见 [release-evidence-v219.md](release-evidence-v219.md) 与 [recurring-problems.md](recurring-problems.md) P2/P11。
