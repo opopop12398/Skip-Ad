@@ -171,9 +171,18 @@ plugins {
 // contents 200（分支已建）。轮换工具 scripts/rotate-app-token.mjs（三硬闸：
 // 形态/探活/回读互逆）；check-release-readiness.mjs F 闸自本版起探真实
 // 构建面 FeedbackUploader.kt（此前误探遗留 Net.java——盲区修复）。
-extra["gkdVersionName"] = "2.1.11" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.12（2026-12-05）：今日反馈全量扫描（#2157-#2168 + device-logs 56 台）
+// 定位统一根因——社区订阅作者默认只启用「开屏广告」分类（#86/#667 的
+// categories 里局部/全屏/分段/更新/权限/功能类等全部 enable:false），GKD
+// 用户靠订阅详情分类开关自行启用，而本产品 H5 无任何开关入口：多台设备
+// 日志「已停用组」59/36/30/20/10 组实证，用户感知为「朋友圈广告没有跳过
+// （#2165）/除了开屏其它规则不触发（#2166）」。本版把 GKD 原生分类开关
+// （CategorySetting 三态：on/off/follow 作者默认）接进 H5 规则页
+// （SubsCategoryControls + 桥 subsCategoriesJson/subsCategorySetAsync），
+// 写入走原生 SubsCategoryConfig 表，引擎响应式刷新保存即生效。
+extra["gkdVersionName"] = "2.1.12" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 90600
+extra["gkdVersionCode"] = 90700
 
 object Cfg {
     val compileSdk

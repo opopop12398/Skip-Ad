@@ -215,7 +215,7 @@ $$(".tabbtn").forEach(b => b.addEventListener("click", () => {
    * fixed 双保险，此处再消掉内容跳变的另一半）。 */
   try { window.scrollTo(0, 0); } catch (e) {}
   if (pg === "home") { refreshHome(); renderWhitelist(true); }
-  if (pg === "rules") { renderCustomRules(); crFillAppList(); } // v2.1.4：规则独立页（进入即刷新列表 + 包名 datalist）
+  if (pg === "rules") { renderSubsCategories(); renderSubsAppSearch(); renderCustomRules(); crFillAppList(); } // v2.1.4：规则独立页（进入即刷新列表 + 包名 datalist）；v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）
   if (pg === "help") renderHelpDynamic();
   /* v8.2.1：反馈升底栏一级 Tab（用户指令：从「我的」拿出来单独放底栏，
    * 提交更直达）；进入即初始化表单 + 刷新环境上下文（最近跳过预填）。 */
@@ -405,6 +405,10 @@ $("#cr-add").addEventListener("click", () => {
 });
 const crAddSnapBtn = $("#cr-add-snap");
 if (crAddSnapBtn) crAddSnapBtn.addEventListener("click", () => { openSnapPicker(); });
+
+/* v2.1.12 订阅规则分类：手动刷新（进入规则页自动刷新之外的就地重载） */
+const subsCatRefreshBtn = $("#subs-cat-refresh");
+if (subsCatRefreshBtn) subsCatRefreshBtn.addEventListener("click", () => { renderSubsCategories(); });
 
 $("#btn-resume").addEventListener("click", () => {
   if (!HAS_BRIDGE) return;
@@ -1010,6 +1014,226 @@ function crEntryToGroupJson5(r) {
   if (r.remark && r.remark !== (r.groupName || "")) g.desc = r.remark;
   if (r.scope === "global" && r.matchAnyApp) g.matchAnyApp = true;
   return JSON.stringify(g, null, 2);
+}
+
+/* ══════════ v2.1.12 订阅规则分类（#2165/#2166 实锤驱动）══════════
+ * 病灶：社区订阅（奥怪#86 / id667#667）作者在 categories 里默认只启用
+ * 「开屏广告」，其余分类（分段广告-朋友圈广告 / 局部广告 / 全屏广告 /
+ * 更新提示 / 权限提示 / 功能类…）全部 enable:false——GKD 用户靠订阅详情
+ * 分类开关自行启用，本产品 H5 此前没有任何入口：规则在库、引擎在跑、
+ * 组被作者默认关停且用户无处可开（多台设备日志「已停用组」59/36/30 组
+ * 实证）。本卡 = GKD 原生分类开关的 H5 形态：三态（开/关/跟随作者默认），
+ * 写入走原生 SubsCategoryConfig（引擎响应式刷新，保存即生效）。 */
+let subsCatRetryTimer = null;
+let subsCatData = null;
+function renderSubsCategories() {
+  const box = $("#subs-cat-body");
+  if (!box) return;
+  if (!HAS_BRIDGE) {
+    box.innerHTML = '<div class="empty">仅 APK 内可管理——分类开关数据存于手机本地</div>';
+    return;
+  }
+  let d = null;
+  try { d = JSON.parse(AndroidApp.subsCategoriesJson()); } catch (e) {}
+  if (!d || !d.ok) {
+    subsCatData = null;
+    box.innerHTML = '<div class="empty">' + esc((d && d.error) || "订阅库加载中，稍后自动刷新") + "</div>";
+    /* 冷启动竞态自愈（同 renderCustomRules 口径）：3 秒后重试一次 */
+    if (!subsCatRetryTimer) {
+      subsCatRetryTimer = setTimeout(() => {
+        subsCatRetryTimer = null;
+        const pg = document.getElementById("page-rules");
+        if (pg && pg.classList.contains("active")) renderSubsCategories();
+      }, 3000);
+    }
+    return;
+  }
+  subsCatData = d;
+  const subsList = d.subscriptions || [];
+  if (!subsList.length) {
+    box.innerHTML = '<div class="empty">还没有启用中的社区订阅（首页「订阅自动同步」保持开启即可，每日自动导入）</div>';
+    return;
+  }
+  let html = '<div class="subs-cat-list">';
+  subsList.forEach(s => {
+    html += '<div class="subs-cat-subs">' + esc(s.name || ("订阅#" + s.id)) +
+      '<span class="chip">v' + esc(String(s.version)) + '</span></div>';
+    (s.categories || []).forEach(c => {
+      const overridden = c.override === true || c.override === false;
+      const authorOff = c.authorDefault === false;
+      const meta = [];
+      meta.push(c.groups > 0
+        ? (c.groups + " 组规则" + (c.apps > 0 ? " · " + c.apps + " 款应用" : ""))
+        : "本订阅此分类暂无规则");
+      if (overridden) meta.push("已手动" + (c.override ? "开启" : "关闭"));
+      else if (authorOff) meta.push("作者默认关闭");
+      html += '<div class="cr-item sc-item' + (c.effective ? "" : " off") +
+        '" data-subs="' + s.id + '" data-cat="' + c.key + '">' +
+        '<div class="cr-main">' +
+          '<div class="cr-name">' + esc(c.name) + '</div>' +
+          '<div class="cr-meta">' + esc(meta.join(" · ")) + '</div>' +
+        '</div>' +
+        '<div class="cr-ops">' +
+          (overridden ? '<button type="button" class="sc-reset" data-sc-reset aria-label="恢复作者默认">恢复默认</button>' : "") +
+          '<label class="switch"><input type="checkbox" data-sc-toggle ' + (c.effective ? "checked" : "") +
+            ' aria-label="启停分类「' + esc(c.name) + '」"><span class="slider"></span></label>' +
+        '</div>' +
+      '</div>';
+    });
+  });
+  html += "</div>";
+  box.innerHTML = html;
+  if (!box.dataset.bound) {
+    box.dataset.bound = "1";
+    box.addEventListener("change", ev => {
+      const t = ev.target.closest("[data-sc-toggle]");
+      if (!t) return;
+      const item = t.closest(".sc-item");
+      if (!item) return;
+      const enable = t.checked;
+      scSet(item, enable ? "on" : "off", enable
+        ? "分类已开启——对应规则组即刻参与评估"
+        : "分类已停用（规则保留，随时可再开）");
+    });
+    box.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-sc-reset]");
+      if (!btn) return;
+      const item = btn.closest(".sc-item");
+      if (!item) return;
+      const c = scFindCategory(item);
+      const authorOn = c && c.authorDefault !== false;
+      uiConfirm("恢复作者默认？",
+        authorOn
+          ? "「" + (c ? c.name : "该分类") + "」将按订阅作者的设定保持开启。"
+          : "「" + (c ? c.name : "该分类") + "」将回到作者默认的关闭状态（规则保留，随时可再开）。",
+        () => { scSet(item, "follow", "已恢复作者默认设定"); },
+        "恢复默认");
+    });
+  }
+}
+function scFindCategory(item) {
+  if (!subsCatData) return null;
+  for (const s of (subsCatData.subscriptions || [])) {
+    if (s.id !== +item.dataset.subs) continue;
+    return (s.categories || []).find(c => c.key === +item.dataset.cat) || null;
+  }
+  return null;
+}
+function scSet(item, action, okMsg) {
+  netCall("subsCategorySetAsync", JSON.stringify({
+    subsId: +item.dataset.subs, categoryKey: +item.dataset.cat, action: action,
+  })).then(r => {
+    if (r && r.ok) { toast(okMsg); }
+    else { toast((r && r.error) || "操作失败"); }
+    renderSubsCategories();
+  });
+}
+
+/* ══════════ v2.1.12 按应用精确开关规则组 ══════════
+ * 分类是批量强制面（覆写行遮蔽组级默认——开分类=整类生效）；本区按应用
+ * 名/包名搜索（服务端过滤，2000+ 应用不整表下发）提供组级精确面：
+ * 只开某一组（组覆写开压过分类默认关）或整类开后关掉单个易误触组（组
+ * 覆写关压过分类覆写开）——组配置最高优先级，与 GKD 原生语义同源。 */
+let subsAppSearchTimer = null;
+let subsAppLastQuery = "";
+function renderSubsAppSearch() {
+  const box = $("#subs-app-body");
+  const input = $("#subs-app-search");
+  if (!box || !input) return;
+  if (!box.dataset.bound) {
+    box.dataset.bound = "1";
+    /* 组开关（change 委托——结果区整块重渲染） */
+    box.addEventListener("change", ev => {
+      const t = ev.target.closest("[data-sg-toggle]");
+      if (!t) return;
+      const item = t.closest(".sg-row");
+      if (!item) return;
+      const enable = t.checked;
+      sgSet(item, enable ? "on" : "off", enable
+        ? "规则组已开启（组级覆写，最高优先级）"
+        : "规则组已停用（规则保留，随时可再开）");
+    });
+    box.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-sg-reset]");
+      if (!btn) return;
+      const item = btn.closest(".sg-row");
+      if (!item) return;
+      uiConfirm("恢复默认？", "该规则组将回到订阅作者的默认设定（分类开关与组自身默认共同决定，可能变为关闭）。",
+        () => { sgSet(item, "follow", "已恢复作者默认设定"); }, "恢复默认");
+    });
+    /* 输入防抖 400ms（服务端搜索——不每键一查） */
+    input.addEventListener("input", () => {
+      if (subsAppSearchTimer) clearTimeout(subsAppSearchTimer);
+      subsAppSearchTimer = setTimeout(doSubsAppSearch, 400);
+    });
+  }
+  doSubsAppSearch();
+}
+function doSubsAppSearch() {
+  const box = $("#subs-app-body");
+  const input = $("#subs-app-search");
+  if (!box || !input) return;
+  const q = (input.value || "").trim();
+  if (!q) { box.innerHTML = ""; return; }
+  if (!HAS_BRIDGE) { box.innerHTML = '<div class="empty">仅 APK 内可管理</div>'; return; }
+  if (q === subsAppLastQuery && box.dataset.loaded === "1") return;
+  let d = null;
+  try { d = JSON.parse(AndroidApp.subsAppGroupsJson(q)); } catch (e) {}
+  if (!d || !d.ok) {
+    box.innerHTML = '<div class="empty">' + esc((d && d.error) || "搜索失败，稍后重试") + "</div>";
+    return;
+  }
+  subsAppLastQuery = q;
+  box.dataset.loaded = "1";
+  const apps = d.apps || [];
+  if (!apps.length) {
+    box.innerHTML = '<div class="empty">没有找到相关应用——试试应用名（如「哔哩哔哩」）或包名片段（如「bili」）</div>';
+    return;
+  }
+  let html = '<div class="subs-cat-list">';
+  apps.forEach(a => {
+    html += '<div class="subs-cat-subs">' + esc(a.appName) +
+      '<span class="chip">' + esc(a.subsName || ("订阅#" + a.subsId)) + "</span></div>";
+    (a.groups || []).forEach(g => {
+      const overridden = g.wasOverridden === true;
+      const meta = [];
+      if (g.categoryName) meta.push("分类：" + g.categoryName);
+      if (g.authorDefault === false) meta.push("作者组级默认关");
+      else if (g.authorDefault === true) meta.push("作者组级默认开");
+      if (overridden) meta.push("已手动" + (g.override ? "开启" : "关闭"));
+      if (!g.valid) meta.push("规则无效（订阅格式问题）");
+      if (g.desc) meta.push(esc(g.desc).slice(0, 40));
+      html += '<div class="cr-item sg-row' + (g.effective ? "" : " off") +
+        '" data-subs="' + a.subsId + '" data-app="' + esc(a.appId) + '" data-gkey="' + g.groupKey + '">' +
+        '<div class="cr-main">' +
+          '<div class="cr-name">' + esc(g.name) + '</div>' +
+          '<div class="cr-meta">' + meta.join(" · ") + '</div>' +
+        '</div>' +
+        '<div class="cr-ops">' +
+          (overridden ? '<button type="button" class="sc-reset" data-sg-reset aria-label="恢复作者默认">恢复默认</button>' : "") +
+          '<label class="switch"><input type="checkbox" data-sg-toggle ' + (g.effective ? "checked" : "") +
+            ' aria-label="启停规则组「' + esc(g.name) + '」"><span class="slider"></span></label>' +
+        '</div>' +
+      '</div>';
+    });
+  });
+  html += "</div>";
+  box.innerHTML = html;
+}
+function sgSet(item, action, okMsg) {
+  netCall("subsGroupSetAsync", JSON.stringify({
+    subsId: +item.dataset.subs, appId: item.dataset.app,
+    groupKey: +item.dataset.gkey, action: action,
+  })).then(r => {
+    if (r && r.ok) { toast(okMsg); }
+    else { toast((r && r.error) || "操作失败"); }
+    /* 组开关与分类视图联动刷新（组覆写会改变分类计数口径外的生效态） */
+    subsAppLastQuery = "";
+    const box2 = $("#subs-app-body");
+    if (box2) box2.dataset.loaded = "";
+    renderSubsAppSearch();
+    renderSubsCategories();
+  });
 }
 
 function renderCustomRules() {

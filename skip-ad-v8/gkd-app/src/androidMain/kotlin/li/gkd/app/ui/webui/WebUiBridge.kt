@@ -903,6 +903,94 @@ class WebUiBridge(activity: MainActivity) {
             null
         }
 
+    // ───────── v2.1.12 订阅分类开关（#2165/#2166 实锤驱动——社区订阅作者
+    // 默认只启用「开屏广告」分类，其余分类（分段广告-朋友圈广告/局部广告/
+    // 全屏广告/功能类等）用户此前无处可开；本组桥方法把 GKD 原生分类开关
+    // 能力接进 H5 规则页。读短查同步，写异步 netCb（v7.15.0 桥线程纪律）。─────────
+
+    /** 订阅分类列表（每个启用中的远程订阅 + 全部分类的作者默认/覆写/生效态）。 */
+    @JavascriptInterface
+    fun subsCategoriesJson(): String =
+        runBridge("{\"ok\":false,\"error\":\"订阅库未就绪，请稍后重试\"}") {
+            li.gkd.app.subscription.SubsCategoryControls.listJson()
+        }
+
+    /**
+     * 设置分类开关（payload：{subsId, categoryKey, action:"on"|"off"|"follow"}——
+     * follow=恢复作者默认，删除用户覆写行）。
+     */
+    @JavascriptInterface
+    fun subsCategorySetAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val parsed =
+            try {
+                val obj = org.json.JSONObject(payloadJson.orEmpty())
+                Triple(obj.optLong("subsId", -1L), obj.optInt("categoryKey", Int.MIN_VALUE), obj.optString("action"))
+            } catch (_: Throwable) {
+                null
+            }
+        if (parsed == null || parsed.first < 0 || parsed.second == Int.MIN_VALUE) {
+            netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            return
+        }
+        val (subsId, categoryKey, action) = parsed
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.subscription.SubsCategoryControls.setCategoryJson(subsId, categoryKey, action)
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /** 按应用搜索规则组（query 匹配应用名/包名；返回应用 + 全部组及三态开关状态）。 */
+    @JavascriptInterface
+    fun subsAppGroupsJson(query: String?): String =
+        runBridge("{\"ok\":false,\"error\":\"订阅库未就绪，请稍后重试\"}") {
+            li.gkd.app.subscription.SubsCategoryControls.appGroupsJson(query.orEmpty())
+        }
+
+    /**
+     * 设置单个规则组开关（payload：{subsId, appId, groupKey, action:"on"|"off"|"follow"}——
+     * 组级覆写优先级最高：分类默认关 + 组覆写开 = 生效开）。
+     */
+    @JavascriptInterface
+    fun subsGroupSetAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        data class GroupTarget(val subsId: Long, val appId: String, val groupKey: Int, val action: String)
+
+        val parsed =
+            try {
+                val obj = org.json.JSONObject(payloadJson.orEmpty())
+                GroupTarget(
+                    obj.optLong("subsId", -1L),
+                    obj.optString("appId"),
+                    obj.optInt("groupKey", Int.MIN_VALUE),
+                    obj.optString("action"),
+                )
+            } catch (_: Throwable) {
+                null
+            }
+        if (parsed == null || parsed.subsId < 0 || parsed.appId.isBlank() ||
+            parsed.groupKey == Int.MIN_VALUE
+        ) {
+            netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            return
+        }
+        val t = parsed
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.subscription.SubsCategoryControls.setGroupJson(t.subsId, t.appId, t.groupKey, t.action)
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
     // ───────── v2.1.5 从屏幕快照新增规则（GKD 快照路线——用户指令「参考GKD
     // 新增规则的功能怎么把它引入我们项目的模块」）─────────
     // GKD 的建规则主路线 = 快照选点：广告页按音量键拍屏（captureVolumeChange，
