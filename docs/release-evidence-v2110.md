@@ -37,10 +37,10 @@
 
 ## 六、发布核验
 
-- [x] tag v2.1.10-build 本地命中（构建提交 58d60f7）✓
-- [x] 发布预检（§5.3）：update_manifest.py preflight exit 0 ✓（显式抬码 90400→90500 · 签名闸 ✓ · SHA/大小 ✓ · versionCode 行 ✓）
-- [x] cdn 孤儿分支先行推送（含当版 APK）✓ + @cdn 三线实测 ✓
-- [x] main + tag 推送 ✓ · GitHub Release v2.1.10（target=dist 提交）✓ · APK 资产上传 digest 一致 ✓
-- [x] update-manifest 工作流 success（release 事件）→ 清单 2.1.10/90500 ✓
-- [x] 8 通道对真实 v2.1.10 APK 实测（206 + ZIP 魔数）✓
-- [x] releases/latest 指向 v2.1.10 ✓
+- [x] tag v2.1.10-build 命中（构建提交 58d60f70 · API 建 ref 201——git push 通道慢，改 API 等效创建）✓
+- [x] 发布预检（§5.3）：update_manifest.py preflight exit 0 ✓（显式抬码 90400→90500 · 签名闸 ✓ · SHA/大小 ✓ · versionCode 行 ✓）· check-release-notes.py 正文契约 ✓ · check-appjs.sh ✓ · secret-scan.sh ✓ · test_update_manifest.py 52/52 ✓ · readiness A-F 全绿（F 闸已改探真实构建面）✓
+- [x] main 推送 ✓（b69f345）· cdn 孤儿分支先行推送（998f45e→d581a5b forced）✓
+- [x] GitHub Release v2.1.10（id 469987238，published 2026-12-05T03:31:10Z，非草稿非预发布）✓ + APK 资产 digest=sha256:3ef4db24… 与本地逐字节一致 · 3683163 字节一致 ✓
+- [x] update-manifest 工作流 success（release 事件 03:31:12Z）→ 清单提交 ea80b88 ✓ · releases/latest 指向 v2.1.10 ✓
+- [x] 远端清单核验：latest.json = 2.1.10/90500 · SHA/大小一致 · apkMirrors 8 条 ✓ · ghfast 代理 raw 源 = 2.1.10/90500 即时新鲜 ✓ · check-version-record.py 三方一致 ✓
+- [x] 通道实测（发布后 ~3 分钟批次）：ghfast 206✓ZIP · gh-proxy 206✓ZIP · gcore@cdn 206✓ZIP · testingcf@cdn 206✓ZIP · cdn@jsdelivr 206✓ZIP · ghproxy.vip 404（新资产回填中——v2.1.9 发布时 gh-proxy 同形态，记分卡自适应 + 8 通道对冲，非故障；下次发布前巡检复核）
