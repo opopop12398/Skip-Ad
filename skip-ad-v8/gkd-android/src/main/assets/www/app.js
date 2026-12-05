@@ -64,19 +64,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.10",
-  versionCode: 90500,
+  version: "2.1.13",
+  versionCode: 90800,
   date: "2026-12-05",
-  title: "日志提交令牌分离修复",
+  title: "检查更新一步直达最新版",
   features: [
-    "提交/运维令牌分离：日志断流不影响发版",
-    "内置提交令牌第四次轮换（用户专用交付）",
-    "发布前探针实测：建 Issue/归并/日志库全通",
-    "发布预检盲区修复：改探真实构建面令牌",
-    "轮换工具入库：三硬闸防死令牌入版",
+    "检查更新一步直达：任何版本直接下载最新版",
+    "规则页重构：订阅分组清晰、状态徽标一眼可辨",
+    "按应用精确开关独立成卡，搜索即达",
+    "使用报告磁贴化：数据全常驻，无需展开",
+    "应用战绩 Top5 排行条 + 能耗设备合并展示",
   ],
-  summary: "v2.1.10：用户交付提交专用令牌并指令「先把日志提交打通」。v2.1.9 三代令牌与运维令牌同源共享——设备日志洪水再触发 GitHub 二级限流时（12-03 事故形态），被连坐封禁的将是运维令牌本体，断流期间无法 push/发版救灾。本轮换入专用提交令牌与运维令牌物理分离（建 Issue/归并 PATCH/设备日志 PUT 三通道共用，发布前探针实测 201/200/200 全通）；发布预检 F 闸同步修复为探真实构建面令牌（此前误探遗留文件，存在「死令牌入版」盲区）",
-  notes: "本版为提交链路加固版（2026-12-05 指令「先把日志提交打通」）：①内置令牌第四次轮换——提交专用令牌分离架构（CLAUDE.md §三十四）：App 端只负责设备提交（createIssue/updateIssue/putDeviceLogFile 三通道），运维令牌（push/Release API）永不入 App；日志洪水触发二级限流时被封的只是提交令牌，发版救灾通道不受牵连；②发布前探针实测（P11 铁律）：POST /repos/…/issues 201（探针即建即关）+ PATCH close 200 + device-logs 分支 contents 200；③轮换工具 scripts/rotate-app-token.mjs 入库（硬闸：令牌形态校验/API 探活 200+repo scope/磁盘回读互逆一致，绝不把死令牌轮进去）；④check-release-readiness.mjs F 闸盲区修复：改探 FeedbackUploader.kt（真实构建面 GKD 基座），此前误探不参与构建的遗留 Net.java（其 L2 为已死二代令牌历史遗存，探它永远与发布物无关）",
+  summary: "v2.1.13：用户三件反馈落地。①检查更新结构性修复——旧逻辑 @tag 链探到步长内中间版本即返回（v2.1.8 用户被迫逐级爬升 2.1.9→2.1.10→2.1.11→2.1.12 四连更），本版三相全跑取 versionCode 最大者，任何版本一步直达最新版；②规则页显示重构——每个订阅独立分组（浅绿分组头 + 状态徽标升主行），按应用搜索独立成卡；③卫士使用报告磁贴化——大数字+小标签矩形磁贴两列网格常驻展示，不用展开直接看数据",
+  notes: "本版为用户体验三合一优化（2026-12-05 用户反馈驱动）：①检查更新合流修复（UpdateClient）：废除相间短路与相内快路径两处「发现即返回」——@tag 相探到中间版本不再短路 @main 相，相内等全部通道完成取最大（陈旧 CDN 先返回中间版本不再锁死结果），重启阶梯补 v2.1.12 档；效果：v2.1.8 存量用户检查更新直接拿到 v2.1.13（旧版要更新五次）；②规则页（v2.1.12 上线后用户实锤「显示很乱」）：每订阅独立分组容器（分组头浅绿背景条），分类条目两行制（主行=分类名+状态徽标+开关，副行=纯数字），「按应用精确开关」独立成卡，大段说明收进「使用说明」折叠；③我的页使用报告（用户指令「重新构造显示，不用展开切过来直接看数据，矩形一块一块显示」）：五段折叠明细退役，磁贴网格常驻（拦截战绩六磁贴/订阅命中两磁贴/能耗设备两磁贴+Top5 排行条），进入页面即看全部数据",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -1023,9 +1023,26 @@ function crEntryToGroupJson5(r) {
  * 分类开关自行启用，本产品 H5 此前没有任何入口：规则在库、引擎在跑、
  * 组被作者默认关停且用户无处可开（多台设备日志「已停用组」59/36/30 组
  * 实证）。本卡 = GKD 原生分类开关的 H5 形态：三态（开/关/跟随作者默认），
- * 写入走原生 SubsCategoryConfig（引擎响应式刷新，保存即生效）。 */
+ * 写入走原生 SubsCategoryConfig（引擎响应式刷新，保存即生效）。
+ * v2.1.13 显示重构（用户实锤「规则模块的功能显示很乱」）：
+ *  · 每个订阅独立分组容器（.subs-grp：浅绿分组头 + 组内条目内聚边框）
+ *    ——旧版多订阅分类串行堆叠在同一卡内，用户分不清哪些条目属于哪个
+ *    订阅（截图实锤：上一订阅尾部灰暗条目直接接下一订阅标题）；
+ *  · 分类条目两行制：主行 = 分类名 + 状态徽标（作者默认关/已手动开/已
+ *    手动关）+ 开关，副行 = 纯数字（N 组规则 · M 款应用）——旧版把数字
+ *    与状态全部挤在副行一行文字里（「72 组规则 · 48 款应用 · 作者默认…」
+ *    截断），视觉层级混乱；
+ *  · 状态徽标即语义（颜色 + 文字一眼看清态），不再靠长文本说明。 */
 let subsCatRetryTimer = null;
 let subsCatData = null;
+function scBadge(c) {
+  /* 状态徽标（v2.1.13）：作者默认关=灰绿 / 作者默认开=绿 / 已手动开=深绿
+   * / 已手动关=橙（与「作者默认」区分——覆写态用户可「恢复默认」） */
+  if (c.override === true) return '<span class="sc-badge sc-badge-on">已手动开启</span>';
+  if (c.override === false) return '<span class="sc-badge sc-badge-off">已手动关闭</span>';
+  if (c.authorDefault === false) return '<span class="sc-badge sc-badge-author-off">作者默认关</span>';
+  return '<span class="sc-badge sc-badge-author-on">作者默认开</span>';
+}
 function renderSubsCategories() {
   const box = $("#subs-cat-body");
   if (!box) return;
@@ -1054,24 +1071,29 @@ function renderSubsCategories() {
     box.innerHTML = '<div class="empty">还没有启用中的社区订阅（首页「订阅自动同步」保持开启即可，每日自动导入）</div>';
     return;
   }
-  let html = '<div class="subs-cat-list">';
+  /* v2.1.13：每订阅一个独立分组容器——分组头（订阅名 + 版本 chip）+ 组内
+   * 条目列表；订阅之间物理分隔，多订阅堆叠不再谁是谁分不清 */
+  let html = "";
   subsList.forEach(s => {
-    html += '<div class="subs-cat-subs">' + esc(s.name || ("订阅#" + s.id)) +
-      '<span class="chip">v' + esc(String(s.version)) + '</span></div>';
+    html += '<div class="subs-grp">' +
+      '<div class="subs-grp-hd">' +
+        '<span class="subs-grp-name">' + esc(s.name || ("订阅#" + s.id)) + '</span>' +
+        '<span class="chip">v' + esc(String(s.version)) + '</span>' +
+      '</div>' +
+      '<div class="subs-grp-bd">';
     (s.categories || []).forEach(c => {
       const overridden = c.override === true || c.override === false;
-      const authorOff = c.authorDefault === false;
-      const meta = [];
-      meta.push(c.groups > 0
+      const cnt = c.groups > 0
         ? (c.groups + " 组规则" + (c.apps > 0 ? " · " + c.apps + " 款应用" : ""))
-        : "本订阅此分类暂无规则");
-      if (overridden) meta.push("已手动" + (c.override ? "开启" : "关闭"));
-      else if (authorOff) meta.push("作者默认关闭");
-      html += '<div class="cr-item sc-item' + (c.effective ? "" : " off") +
+        : "本订阅此分类暂无规则";
+      html += '<div class="sc-item cr-item' + (c.effective ? "" : " off") +
         '" data-subs="' + s.id + '" data-cat="' + c.key + '">' +
         '<div class="cr-main">' +
-          '<div class="cr-name">' + esc(c.name) + '</div>' +
-          '<div class="cr-meta">' + esc(meta.join(" · ")) + '</div>' +
+          '<div class="sc-line1">' +
+            '<span class="cr-name">' + esc(c.name) + '</span>' +
+            scBadge(c) +
+          '</div>' +
+          '<div class="cr-meta">' + esc(cnt) + '</div>' +
         '</div>' +
         '<div class="cr-ops">' +
           (overridden ? '<button type="button" class="sc-reset" data-sc-reset aria-label="恢复作者默认">恢复默认</button>' : "") +
@@ -1080,8 +1102,8 @@ function renderSubsCategories() {
         '</div>' +
       '</div>';
     });
+    html += "</div></div>";
   });
-  html += "</div>";
   box.innerHTML = html;
   if (!box.dataset.bound) {
     box.dataset.bound = "1";
@@ -1109,6 +1131,13 @@ function renderSubsCategories() {
         () => { scSet(item, "follow", "已恢复作者默认设定"); },
         "恢复默认");
     });
+  }
+  /* v2.1.13 使用说明折叠（默认收起，点标题行切换——与日志页说明同交互） */
+  const guide = document.getElementById("subs-guide");
+  if (guide && !guide.dataset.bound) {
+    guide.dataset.bound = "1";
+    const hd = guide.querySelector(".rp-fold-hd");
+    if (hd) hd.addEventListener("click", () => { guide.classList.toggle("open"); });
   }
 }
 function scFindCategory(item) {
@@ -1190,23 +1219,33 @@ function doSubsAppSearch() {
     box.innerHTML = '<div class="empty">没有找到相关应用——试试应用名（如「哔哩哔哩」）或包名片段（如「bili」）</div>';
     return;
   }
-  let html = '<div class="subs-cat-list">';
+  /* v2.1.13：两行制 + 应用分组容器（与订阅分类同视觉体系） */
+  let html = "";
   apps.forEach(a => {
-    html += '<div class="subs-cat-subs">' + esc(a.appName) +
-      '<span class="chip">' + esc(a.subsName || ("订阅#" + a.subsId)) + "</span></div>";
+    html += '<div class="subs-grp">' +
+      '<div class="subs-grp-hd">' +
+        '<span class="subs-grp-name">' + esc(a.appName) + '</span>' +
+        '<span class="chip">' + esc(a.subsName || ("订阅#" + a.subsId)) + '</span>' +
+      '</div>' +
+      '<div class="subs-grp-bd">';
     (a.groups || []).forEach(g => {
       const overridden = g.wasOverridden === true;
       const meta = [];
       if (g.categoryName) meta.push("分类：" + g.categoryName);
-      if (g.authorDefault === false) meta.push("作者组级默认关");
-      else if (g.authorDefault === true) meta.push("作者组级默认开");
-      if (overridden) meta.push("已手动" + (g.override ? "开启" : "关闭"));
-      if (!g.valid) meta.push("规则无效（订阅格式问题）");
       if (g.desc) meta.push(esc(g.desc).slice(0, 40));
+      if (!g.valid) meta.push("规则无效（订阅格式问题）");
+      let badge = "";
+      if (g.override === true) badge = '<span class="sc-badge sc-badge-on">已手动开启</span>';
+      else if (g.override === false) badge = '<span class="sc-badge sc-badge-off">已手动关闭</span>';
+      else if (g.authorDefault === false) badge = '<span class="sc-badge sc-badge-author-off">作者组级默认关</span>';
+      else if (g.authorDefault === true) badge = '<span class="sc-badge sc-badge-author-on">作者组级默认开</span>';
       html += '<div class="cr-item sg-row' + (g.effective ? "" : " off") +
         '" data-subs="' + a.subsId + '" data-app="' + esc(a.appId) + '" data-gkey="' + g.groupKey + '">' +
         '<div class="cr-main">' +
-          '<div class="cr-name">' + esc(g.name) + '</div>' +
+          '<div class="sc-line1">' +
+            '<span class="cr-name">' + esc(g.name) + '</span>' +
+            badge +
+          '</div>' +
           '<div class="cr-meta">' + meta.join(" · ") + '</div>' +
         '</div>' +
         '<div class="cr-ops">' +
@@ -1216,8 +1255,8 @@ function doSubsAppSearch() {
         '</div>' +
       '</div>';
     });
+    html += "</div></div>";
   });
-  html += "</div>";
   box.innerHTML = html;
 }
 function sgSet(item, action, okMsg) {
@@ -2235,8 +2274,9 @@ function tagCandidatesOf(v) {
   if (!onNewSeries) {
     /* v2.1.4：阶梯补 v2.1.4 档；v2.1.5：补 v2.1.5 档（召回版后的落点，
      * 与 Kotlin RESTART_LADDER 同步）——旧系列客户端直接落到新系列最新版，
-     * 收敛跳版次数（#2122）。 */
-    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.1.4", "v2.1.5", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
+     * 收敛跳版次数（#2122）。v2.1.12：补 v2.1.12 档（跳过中间档——落点
+     * 只保留最新稳定版，与 Kotlin 同步）。 */
+    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.1.4", "v2.1.5", "v2.1.8", "v2.1.12", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
   }
   return cands;
 }
@@ -2906,30 +2946,27 @@ async function doUploadLog() {
 
 $("#btn-upload-log").addEventListener("click", () => { void doUploadLog(); });
 
-/* ══════════ v7.1.0 卫士使用报告 · v7.2.0 饼图常驻 + 明细折叠 ══════════
- * （用户实锤：报告生成后太长看着难受——顶部拦截分布饼图常驻 + 五段明细
- *  默认收起，点标题行展开/收起；进入「我的」页时自动静默刷新）
- * 数据全部来自本机（状态快照/订阅状态/能耗画像/设备信息），零上传零联网：
- *  · 饼图：纯 CSS conic-gradient 甜甜圈（绿色系五档，取自 style.css 既有
- *    色板），五类计数：开屏秒跳 / 信息流关闭 / 弹窗关闭 / 返回键 / 反馈面板
- *    收起；全 0 时灰色整环 +「暂无拦截记录」；旁边图例（色块 + 名称 + 次数）
- *  · 折叠明细：拦截战绩（累计）/ 订阅两源命中 / 应用战绩 Top5 / 能耗画像 /
- *    设备画像（行格式沿用 reportLine；数据源桥调用原样保留，能耗/Top5
- *    仍按有无数据出现）
- *  · feed（信息流关闭）单独记账，stats 缺字段时按 0 兜底
- * 浏览器预览（无桥）渲染演示数据。 */
+/* ══════════ v7.1.0 卫士使用报告 · v7.2.0 饼图常驻 · v2.1.13 磁贴网格重构 ══════════
+ * （用户指令「重新构造显示——不用展开切过来直接看数据，用矩形做成
+ *  一块一块的显示」：五段折叠明细退役，全部数据常驻直接可见。借鉴仪表板
+ *  磁贴网格通行形态（GKD 概览页 GkRuleStats 数据分组同思想）：
+ *  大数字 + 小标签的矩形磁贴两列网格，分组标题分区——进入页面即看全部
+ *  数据，零展开零切换。数据源与桥调用原样保留（零 Kotlin 改动）：
+ *  饼图（分布一眼）→ 拦截战绩六磁贴 → 订阅命中两磁贴+小字 →
+ *  应用 Top5 排行条 → 能耗与设备两磁贴+一行 → 生成时间尾注。 */
 function reportLine(k, v) {
   return '<div class="rp-line">' + esc(k) + "：" + esc(v) + "</div>";
 }
 
-/* v7.2.0 折叠段：<div class="rp-fold"><div class="rp-fold-hd">标题 + 箭头</div>
- * <div class="rp-fold-bd">行…</div></div>——默认收起，点标题行切换 .open */
-function reportFold(title, bodyLines) {
-  return '<div class="rp-fold">'
-    + '<div class="rp-fold-hd"><span class="rp-fold-tt">' + esc(title) + '</span>'
-    + '<span class="rp-fold-arrow"></span></div>'
-    + '<div class="rp-fold-bd">' + bodyLines.join("") + '</div>'
-    + '</div>';
+/* v2.1.13 磁贴：大数字 + 小标签的矩形块（两列网格用 .rp-tiles 容器） */
+function reportTile(num, lbl) {
+  return '<div class="rp-tile"><div class="rp-tile-num">' + num + '</div>' +
+    '<div class="rp-tile-lbl">' + esc(lbl) + '</div></div>';
+}
+
+/* v2.1.13 分组标题（磁贴区/排行区之间的分隔标题） */
+function reportSec(title) {
+  return '<div class="rp-sec-hd">' + esc(title) + '</div>';
 }
 
 /* v7.2.0 饼图配色：只用绿色系五档（深绿/中绿/翠绿/浅绿/灰绿，均取自
@@ -2937,8 +2974,8 @@ function reportFold(title, bodyLines) {
  * 顺序与 segs 一一对应；空态（全 0）用中性灰 #CBD5D1 整环。 */
 const RP_PIE_COLORS = ["#047857", "#059669", "#10B981", "#34D399", "#C8DCCF"];
 
-/* v7.2.0 刷新语义：每次全量重渲染（折叠态回默认收起）；函数内零 toast
- * （提示一律由调用方决定）。v7.15.6 冗余清理：refresh 形参从未使用，移除。 */
+/* v2.1.13 刷新语义：每次全量重渲染（数据全常驻，无折叠态可回退）；
+ * 函数内零 toast（提示一律由调用方决定）。 */
 function renderReport() {
   const box = $("#report-body");
   if (!box) return;
@@ -2950,8 +2987,7 @@ function renderReport() {
     try { en = JSON.parse(AndroidApp.energyStats()); } catch (e) {}
     try { dev = JSON.parse(AndroidApp.deviceInfo()); } catch (e) {}
   } else {
-    // 浏览器演示数据（无桥环境——面板与真实 APK 内数据结构完全一致；
-    // v7.2.0：stats 加 feed: 23，byApp 加一条带 feed 的应用（信息流单独记账））
+    // 浏览器演示数据（无桥环境——面板与真实 APK 内数据结构完全一致）
     st = { stats: { auto: 128, feed: 23, popup: 36, back: 9, feedback: 14, manual: 21, byApp: {
       "com.ss.android.ugc.aweme": { auto: 41, popup: 12 },
       "com.xingin.xhs": { auto: 27 },
@@ -2995,33 +3031,40 @@ function renderReport() {
     + '<span class="rp-legend-name">' + esc(x.k) + '</span>'
     + '<span class="rp-legend-val">' + x.n + ' 次</span></div>').join("");
   const lines = [];
-  // 饼图常驻（进入页面即渲染显示，不再是生成后才显示）
+  // 饼图常驻（保留——「直接看」形态与磁贴互补：分布看饼图、各项看磁贴）
   lines.push('<div class="rp-pie-wrap">'
     + '<div class="rp-pie" style="' + pieStyle + '"><div class="rp-pie-hole">'
     + '<div class="rp-pie-num">' + pieNum + '</div><div class="rp-pie-lbl">' + esc(pieLbl) + '</div></div></div>'
     + '<div class="rp-legend">' + legend + '</div>'
     + '</div>');
-  // ① 拦截战绩（累计）
-  const secStats = [];
-  secStats.push(reportLine("开屏秒跳", (s.auto || 0) + " 次"));
-  secStats.push(reportLine("信息流关闭", (s.feed || 0) + " 次"));
-  secStats.push(reportLine("弹窗关闭", (s.popup || 0) + " 次"));
-  secStats.push(reportLine("返回键温和关闭", (s.back || 0) + " 次"));
-  secStats.push(reportLine("反馈面板收起", (s.feedback || 0) + " 次"));
-  secStats.push(reportLine("拦截应用数", (s.byApp ? Object.keys(s.byApp).length : 0) + " 个"));
-  lines.push(reportFold("拦截战绩（累计）", secStats));
-  // ② 订阅两源命中（市场优先、内置兜底——v7.1.0 使用顺序治理）
-  const secSub = [];
-  secSub.push(reportLine("使用顺序", "市场规则优先 → 内置兜底 → 全局组垫底"));
-  secSub.push(reportLine("市场源（导入·日更）", (sub.remoteHits || 0) + " 次命中" + (sub.remoteOk ? " ·「" + (sub.remoteName || "订阅") + "」" + (sub.remoteApps || 0) + " 款/" + (sub.remoteRules || 0) + " 条" : " · 未导入（订阅市场一键导入）")));
-  secSub.push(reportLine("内置源（APK 快照）", (sub.builtinHits || 0) + " 次命中 · " + (sub.builtinApps || 0) + " 款/" + (sub.builtinRules || 0) + " 条"));
-  /* v7.15.5 订阅瘦身：市场源零命中规则自动停用（使用报告可见——命中过
-   * 的永不自动停用；30 天复评给日更规则二次机会） */
-  secSub.push(reportLine("订阅瘦身（自动）", (sub.prunedApps || 0) > 0
-    ? "已自动停用 " + (sub.prunedApps || 0) + " 款零命中应用的市场规则（内置规则不受影响；30 天后自动复评）"
-    : "未触发（市场规则评估 ≥300 次仍零命中才停用；命中过的不停）"));
-  lines.push(reportFold("订阅两源命中", secSub));
-  // ③ 应用战绩 Top5（秒跳/弹窗/手动合计）
+  /* v2.1.13 磁贴网格：拦截战绩六磁贴（五类计数 + 拦截应用数）——
+   * 全常驻直接可见，替代旧「拦截战绩（累计）」折叠段 */
+  lines.push(reportSec("拦截战绩"));
+  lines.push('<div class="rp-tiles">'
+    + reportTile(s.auto || 0, "开屏秒跳（次）")
+    + reportTile(s.feed || 0, "信息流关闭（次）")
+    + reportTile(s.popup || 0, "弹窗关闭（次）")
+    + reportTile(s.back || 0, "返回键温和关闭（次）")
+    + reportTile(s.feedback || 0, "反馈面板收起（次）")
+    + reportTile(s.byApp ? Object.keys(s.byApp).length : 0, "拦截应用（个）")
+    + '</div>');
+  /* 订阅命中：两磁贴（市场源/内置源）+ 一行小字（订阅规模 + 瘦身状态）
+   * ——替代旧「订阅两源命中」折叠段 */
+  lines.push(reportSec("订阅命中"));
+  lines.push('<div class="rp-tiles">'
+    + reportTile(sub.remoteHits || 0, "市场源命中（次）")
+    + reportTile(sub.builtinHits || 0, "内置源命中（次）")
+    + '</div>'
+    + '<div class="rp-note">市场源：' + (sub.remoteOk
+      ? "「" + esc(sub.remoteName || "订阅") + "」" + (sub.remoteApps || 0) + " 款应用 / " + (sub.remoteRules || 0) + " 条规则（日更）"
+      : "未导入（首页「订阅自动同步」开启即可）")
+    + " · 内置源：" + (sub.builtinApps || 0) + " 款 / " + (sub.builtinRules || 0) + " 条（APK 快照）"
+    + "</div>"
+    + '<div class="rp-note">订阅瘦身：' + ((sub.prunedApps || 0) > 0
+      ? "已自动停用 " + (sub.prunedApps || 0) + " 款零命中应用的市场规则（30 天后复评；命中过的永不停）"
+      : "未触发（零命中评估 ≥300 次才停用）")
+    + "</div>");
+  // 应用战绩 Top5（排行条列表——名字 + 明细，替代旧折叠段）
   try {
     const byApp = s.byApp || {};
     const top = Object.keys(byApp).map(k => {
@@ -3029,41 +3072,33 @@ function renderReport() {
       return { k, score: (a.auto || 0) + (a.popup || 0) + (a.manual || 0), a };
     }).filter(x => x.score > 0).sort((x, y) => y.score - x.score).slice(0, 5);
     if (top.length) {
-      const secTop = [];
-      top.forEach(x => {
-        secTop.push(reportLine(shortPkgName(x.k), (x.a.auto || 0) + " 秒跳 / " + (x.a.popup || 0) + " 弹窗 / " + (x.a.manual || 0) + " 手动"));
+      lines.push(reportSec("应用战绩 Top5"));
+      let rows = "";
+      top.forEach((x, i) => {
+        rows += '<div class="rp-rank-row">'
+          + '<span class="rp-rank-idx">' + (i + 1) + '</span>'
+          + '<span class="rp-rank-name">' + esc(shortPkgName(x.k)) + '</span>'
+          + '<span class="rp-rank-detail">' + (x.a.auto || 0) + " 秒跳 / " + (x.a.popup || 0) + " 弹窗 / " + (x.a.manual || 0) + " 手动</span>"
+          + '</div>';
       });
-      lines.push(reportFold("应用战绩 Top5", secTop));
+      lines.push('<div class="rp-rank">' + rows + '</div>');
     }
   } catch (e) {}
-  /* ④ 能耗画像（v8.0.7 真实数据：进程本次启动以来事件/扫描计数 + 系数估算
-   * 能耗；新引擎无探针机制，probes/profileSkips 旧字段不再返回、不再展示） */
-  if (en && en.ok) {
-    const secEn = [];
-    if (en.running === false) {
-      secEn.push(reportLine("能耗画像", "暂无数据（引擎未运行）"));
-    } else if (!(en.events || 0) && !(en.scans || 0)) {
-      secEn.push(reportLine("能耗画像", "暂无数据（进程本次启动以来无事件）"));
-    } else {
-      secEn.push(reportLine("无障碍事件 / 全量扫描", (en.events || 0) + " / " + (en.scans || 0)));
-      secEn.push(reportLine("手势能耗估算", energyMicroWh(en) + " µWh（系数估算）（≈" + (energyMicroWh(en) / 1000).toFixed(2) + " mWh）"));
-    }
-    lines.push(reportFold("能耗画像（进程本次启动以来）", secEn));
-  }
-  // ⑤ 设备画像
-  const secDev = [];
-  secDev.push(reportLine("设备", (dev.brand || "--") + " " + (dev.model || "") + " · " + (dev.os || "--") + " · Android " + (dev.sdk || "?")));
-  secDev.push(reportLine("引擎内核", "GKD 高级选择器引擎 · 三订阅自动同步（Lin-arm / aoguai / 甘霖）"));
-  lines.push(reportFold("设备画像", secDev));
-  // 底部生成时间行（折叠区外最底部——全收起/全展开都常驻）
+  /* 能耗与设备：两磁贴（事件/能耗）+ 设备一行（替代旧「能耗画像」「设备
+   * 画像」两折叠段——同类信息合并，减少分组数） */
+  lines.push(reportSec("能耗与设备"));
+  const enOk = en && en.ok && en.running !== false && ((en.events || 0) > 0 || (en.scans || 0) > 0);
+  lines.push('<div class="rp-tiles">'
+    + reportTile(enOk ? (en.events || 0) : "--", "无障碍事件（本次启动）")
+    + reportTile(enOk ? (energyMicroWh(en) / 1000).toFixed(2) : "--", "手势能耗估算（mWh）")
+    + '</div>'
+    + '<div class="rp-note">设备：' + esc((dev.brand || "--") + " " + (dev.model || "")) + " · " + esc(dev.os || "--") + " · Android " + esc(String(dev.sdk || "?"))
+    + " · 引擎：GKD 高级选择器 · 三订阅自动同步</div>");
+  // 底部生成时间行（常驻最底部）
   lines.push('<div class="rp-meta">生成于 ' + new Date().toLocaleString("zh-CN", { hour12: false })
     + " · 数据仅存本机 · 上传日志时本报告要点随引擎画像一并附带</div>");
   box.innerHTML = lines.join("");
   box.style.display = "";
-  // 折叠交互：点标题行切换 .open（默认全收起，CSS 控制展示）
-  box.querySelectorAll(".rp-fold-hd").forEach(hd => {
-    hd.addEventListener("click", () => { hd.parentNode.classList.toggle("open"); });
-  });
 }
 
 if ($("#btn-report")) {

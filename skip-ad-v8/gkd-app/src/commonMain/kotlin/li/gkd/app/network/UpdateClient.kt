@@ -50,7 +50,7 @@ internal sealed interface UpdateChannel {
  * GitHub API 兜底）在 v8.0.x 重写时丢失——本轮恢复并传承：
  *
  * - @tag 探测链（v8.1.9 前置，不可变键优先）：tag 指向固定 commit、无源站分支缓存，发布即新鲜（发布流程保证 清单先于打 tag 提交，tag 树自含本版清单）。任何「发现更新」的结论优先出自本链——@main 缓存再脏也无法伪造或掩盖更新。
- * - @main 链（v8.1.9 降为兜底）：按序探测；首个返回 versionCode > 当前的源【立即返回】（快路径）； 任何单源返回 versionCode <= 当前都【绝不】单独构成「已是最新」结论。
+ * - @main 链（v8.1.9 降为兜底）：任何单源返回 versionCode <= 当前都【绝不】单独构成「已是最新」结论。
  * - GitHub Releases API 兜底：匿名 /releases/latest（versionCode 自 Release 正文 「versionCode: N」行提取——显式抬码后
  *   tag 公式不可用）。
  * - 全部通道失败 → 抛出最后一次失败（UI 显示检查失败，绝不伪装「已是最新」）。
@@ -58,12 +58,19 @@ internal sealed interface UpdateChannel {
  *
  * v8.2.4 相内并行（用户实锤「进 app 版本通知得好大一会才弹」）：旧版 16 个
  * 通道全串行（8 @tag + 7 @main + 1 API），弱网下单源 6s 超时 × 8 = 48s+
- * 才能给结论——通知横幅迟到/全链失败时永不出现。现在【相内并行、相间串行】：
- * 每相的全部通道同时发出（共享 6s 短超时），任一通道发现更新立即取消兄弟
- * 并返回；整相最坏耗时 = 最慢单源（≤6s）而非全部之和。@tag→@main→API 的
- * 相序保持——「发现更新」结论仍优先出自不可变键（§5.5.3 语义不变，
- * tagFirstChainImmuneToPoisonedMainCache 依旧通过：tag 相命中后 @main 相
- * 整相零请求）。
+ * 才能给结论。@tag→@main→API 的相序保持。
+ *
+ * v2.1.13 相间合流 + 相内全等（用户实锤「无论什么版本，检查更新直接可以
+ * 下载最新版本」）：废除两处「快路径」——①相内任一通道 versionCode >
+ * 当前即取消兄弟并 break（@main 相内陈旧源先返回中间版本清单会锁死爬升链，
+ * 例：v2.1.8 用户从陈旧源先拿到 v2.1.9 清单 (90400>90300) 立即锁定，而
+ * 新鲜源稍后才有 v2.1.12 (90700)）；②相间发现更新即短路后续相（@tag 相
+ * 探到步长内中间 tag (v2.1.9) 即返回，@main 相拿到的最新版 (v2.1.12)
+ * 永不被咨询——用户被迫 v2.1.8→2.1.9→2.1.10→2.1.11→2.1.12 逐级五连升，
+ * 即 #2122「更新五六次才好」的残留根因）。新语义：三相全部探测、相内等
+ * 全部通道完成，全程取 versionCode 最大者——任何版本检查更新一步直达
+ * 最新版。代价：最坏耗时 = 3 相 × 最慢单源（≤6s）；正常网络下健康源
+ * <1s 并行返回，总耗时几乎不变。
  */
 /* v2.1.1 在途共享器：同一段昂贵的拉取（更新清单检查）冷启动预热与后续
  * 调用之间【仅共享在途】——已完成（成功/失败）绝不复用旧结果，后续调用
@@ -124,7 +131,7 @@ internal object UpdateResolution {
      *  跳版次数，#2122「更新五六次才好」的收敛项之一）。
      *  v2.1.8：补 v2.1.8 档，跳过 v2.1.6/v2.1.7（两版均被召回——召回版不作
      *  落点，旧客户端落在召回版上会再吃一次坏版本）。 */
-    private val RESTART_LADDER = listOf("v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.1.4", "v2.1.5", "v2.1.8", "v2.2.0")
+    private val RESTART_LADDER = listOf("v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.1.4", "v2.1.5", "v2.1.8", "v2.1.12", "v2.2.0")
 
     /** 单通道探测结果（async 边界内传值——异常不跨协程边界抛）。 */
     private class Probe(
@@ -133,12 +140,13 @@ internal object UpdateResolution {
     )
 
     /**
-     * 一相并行探测：全部通道同时发出；任一通道 versionCode > 当前 → 立即取消
-     * 兄弟请求并返回发现。返回 (best, lastError)——best 为本相最高版本清单。
+     * 一相并行探测：全部通道同时发出，等【全部】完成后返回本相 versionCode
+     * 最高的有效清单（v2.1.13 全等语义——先完成的陈旧源可能只携带中间版本
+     * 清单，提前 break 会锁死多步跳版的爬升链；慢源/超时源降级为失败记录，
+     * 不阻塞裁决）。返回 (best, lastError)。
      */
     private suspend fun probePhase(
         channels: List<UpdateChannel>,
-        currentVersionCode: Int,
         fetch: suspend (UpdateChannel) -> NewVersion,
         logFailure: (UpdateChannel, Exception) -> Unit,
     ): Pair<NewVersion?, Exception?> = coroutineScope {
@@ -152,8 +160,9 @@ internal object UpdateResolution {
                             Probe(manifest = fetch(ch))
                         } catch (e: CancellationException) {
                             // 两类取消必须区分（v8.2.5 加固——弱网单域名挂死不再炸整相）：
-                            // ① 作用域级（调用方放弃 / 兄弟发现更新取消本通道）——
-                            //    协程已不在岗，如实重抛（正常取消语义）；
+                            // ① 作用域级（调用方放弃）——协程已不在岗，如实重抛
+                            //    （正常取消语义；v2.1.13 全等语义下不再有「兄弟
+                            //    发现更新取消本通道」的相内取消源）；
                             // ② 通道级（Ktor HttpTimeout 的 requestTimeout 内部即
                             //    withTimeout，抛 TimeoutCancellationException 家族——
                             //    jsDelivr 被污染域名「连得上但 6s 不出块」的真实形态）
@@ -168,7 +177,8 @@ internal object UpdateResolution {
                     }
                 }.toMutableList()
         while (pending.isNotEmpty()) {
-            // 等任一完成（完成顺序即裁决顺序——快源先到先判，慢源超时自然出局）
+            // 等任一完成；每份结果都参与合流（v2.1.13：谁 versionCode 高听谁的，
+            // 完成顺序不再影响裁决——防止先到的陈旧清单锁死中间版本）
             val (done, probe) =
                 select {
                     pending.map { d -> d.onAwait { d to it } }
@@ -177,11 +187,6 @@ internal object UpdateResolution {
             val manifest = probe.manifest
             if (manifest != null) {
                 if (best == null || manifest.versionCode > best!!.versionCode) best = manifest
-                if (manifest.versionCode > currentVersionCode) {
-                    // 发现更新：兄弟请求结果已无意义，立即取消（带宽/时间双省）
-                    pending.forEach { it.cancel() }
-                    break
-                }
             } else {
                 lastError = probe.error
             }
@@ -201,28 +206,28 @@ internal object UpdateResolution {
         var best: NewVersion? = null
         var lastError: Exception? = null
         // v8.1.9 @tag 不可变链前置（2026-11-30 错签分发事故结构性修复）：
-        // 此前 @main 链先行——jsDelivr 各域对 @main 的「分支引用→commit」解析层
-        // 缓存超长且 purge 无效（gcore 实测 31h+ 未刷新），发布后替换同名资产
-        // 会让 @main 链给全体用户回放「事故时刻的旧清单+旧字节」，快路径
-        // （versionCode > 当前即返回）立即锁定毒清单，@tag/API 链永不探测。
         // @tag URL 指向固定 commit（发布流程保证 tag 树自含本版清单），
-        // jsDelivr 对 @tag 无分支解析缓存、恒新鲜——前置后「发现更新」的
-        // 结论永远来自不可变键，@main 缓存再脏也无法伪造/掩盖更新。
-        // @tag 全 404（无更新或步长外跳版）才轮到 @main 链（此时其缓存脏
-        // 也至多重复「无更新」结论，无害）与 GitHub API 兜底。
-        // v8.2.4：相内并行（probePhase）——相序语义不变，见类注释。
+        // jsDelivr 对 @tag 无分支解析缓存、恒新鲜——@main 缓存再脏也无法
+        // 伪造/掩盖更新（不可变键优先的裁决顺序；「快路径锁定毒清单」
+        // 事故的完整叙述见 git 历史 v8.1.9 注释）。
+        // v2.1.13 相间合流（用户实锤「无论什么版本检查更新直接下载最新版」）：
+        // @tag 相探到步长内中间版本（如 v2.1.9）不再短路——@main 相的最新
+        // 清单（v2.1.12+）随后合流取最大，一步直达；三相全跑完才裁决。
+        // 语义保障：①「已是最新」结论仍建立在全通道探测之上；②多步跳版
+        // 时 @main/API 的新鲜高版本永远有机会覆盖 @tag 的中间版本。
         for (phase in listOf(tagChannels, mainChannels, apiChannels)) {
             if (phase.isEmpty()) continue
             val (phaseBest, phaseError) =
                 probePhase(
                     channels = phase,
-                    currentVersionCode = currentVersionCode,
                     fetch = fetch,
                     logFailure = logFailure,
                 )
             phaseBest?.let { if (best == null || it.versionCode > best!!.versionCode) best = it }
             phaseError?.let { lastError = it }
-            if (best != null && best!!.versionCode > currentVersionCode) return best!!
+            /* v2.1.13：相间不再短路——@tag 相探到中间版本后 @main/API 相的
+             * 最新清单仍要合流取最大（用户实锤「一步直达最新版」；历史快
+             * 路径「发现即返回」是多步跳版时锁死中间版本的病灶）。 */
         }
         return best ?: throw lastError ?: IllegalStateException("no update source configured")
     }
@@ -231,10 +236,9 @@ internal object UpdateResolution {
 object UpdateClient {
     // 更新清单拉源（v8.0.9）：国内可达的 jsDelivr 四域 + kilo 历史域优先（墙内快路径），
     // raw 双仓殿后（墙外快路径/墙内被阻断时由前面的域兜底）。
-    // 顺序即探测序：首个返回「有更新」的源立即胜出（快路径语义与 8.0.x 一致）。
+    // v2.1.13 全等语义：相内全部并行探测、取 versionCode 最大者（顺序仅
+    // 影响同分时的 best 归属）。
     // v8.2.4：+ghfast/gh-proxy 代理 raw（大陆恒可达恒新鲜——实测见 AppLinks 注释）。
-    // v8.2.4 起整相并行探测（UpdateResolution.probePhase）——顺序仅影响结果
-    // 同分时的 best 归属，不再影响总耗时。
     private val manifestSources =
         listOf(
             AppLinks.StableUpdate,

@@ -180,9 +180,18 @@ plugins {
 // （CategorySetting 三态：on/off/follow 作者默认）接进 H5 规则页
 // （SubsCategoryControls + 桥 subsCategoriesJson/subsCategorySetAsync），
 // 写入走原生 SubsCategoryConfig 表，引擎响应式刷新保存即生效。
-extra["gkdVersionName"] = "2.1.12" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.13（2026-12-05）：用户三件反馈（IM 截图实锤）——
+// ①「无论什么版本，检查更新直接可以下载最新版本」：UpdateClient 相间
+//   合流 + 相内全等（废除两处快路径——@tag 命中步长内中间版本即返回会让
+//   用户逐级爬升 v2.1.9→2.1.10→2.1.11→2.1.12，#2122「更新五六次才好」
+//   残留根因）；RESTART_LADDER 补 v2.1.12 档；任何版本一步直达最新版。
+// ②「规则模块的功能显示很乱」：每订阅独立分组容器（浅绿分组头）+ 分类
+//   条目两行制（状态徽标升主行）+ 按应用搜索独立成卡 + 大段说明折叠化。
+// ③「卫士使用报告重新构造——不用展开直接看数据，矩形一块一块显示」：
+//   磁贴网格重构（大数字+小标签两列网格常驻，五段折叠明细退役）。
+extra["gkdVersionName"] = "2.1.13" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 90700
+extra["gkdVersionCode"] = 90800
 
 object Cfg {
     val compileSdk

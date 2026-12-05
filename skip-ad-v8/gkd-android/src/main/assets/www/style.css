@@ -391,6 +391,104 @@ body {
 .report-box .rp-line { color: var(--ink); }
 .report-box .rp-meta { color: var(--sub); font-size: 11.5px; margin-top: 6px; }
 
+/* ───────── v2.1.13 卫士使用报告磁贴网格（用户指令「不用展开直接看数据，
+ * 矩形一块一块显示」——数据全常驻，折叠明细退役；配色只用绿色系与中性色，
+ * 均取自本文件既有色板）───────── */
+.rp-sec-hd {
+  margin: 14px 0 8px;
+  font-size: 12.5px; font-weight: 700; color: var(--ink);
+  display: flex; align-items: center; gap: 8px;
+}
+.rp-sec-hd::after {
+  content: ""; flex: 1; height: 1px;
+  background: var(--line);
+}
+.rp-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.rp-tile {
+  background: rgba(16, 185, 129, 0.07);
+  border: 1px solid rgba(16, 185, 129, 0.16);
+  border-radius: 12px;
+  padding: 10px 10px 8px;
+  min-width: 0;
+}
+.rp-tile-num {
+  font-size: 19px; font-weight: 800; color: var(--brand-deep);
+  line-height: 1.2; font-variant-numeric: tabular-nums;
+}
+.rp-tile-lbl {
+  margin-top: 2px;
+  font-size: 10.5px; color: var(--sub); line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rp-note {
+  margin-top: 6px;
+  font-size: 11.5px; color: var(--sub); line-height: 1.6;
+  word-break: break-all;
+}
+.rp-rank { display: flex; flex-direction: column; }
+.rp-rank-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 2px;
+  border-bottom: 1px dashed #e3ece6;
+  font-size: 12px;
+}
+.rp-rank-row:last-child { border-bottom: none; }
+.rp-rank-idx {
+  flex: 0 0 18px; width: 18px; height: 18px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.12); color: #0B7A5C;
+  font-size: 10.5px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.rp-rank-name {
+  flex: 0 0 auto; max-width: 40%;
+  font-weight: 700; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rp-rank-detail {
+  flex: 1; min-width: 0;
+  color: var(--sub); font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ───────── v2.1.13 订阅规则分组容器 + 状态徽标（规则页显示重构）───────── */
+.subs-grp { margin-top: 10px; }
+.subs-grp:first-child { margin-top: 4px; }
+.subs-grp-hd {
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(16, 185, 129, 0.09);
+  border-radius: 10px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+}
+.subs-grp-name {
+  flex: 1; min-width: 0;
+  font-size: 12.5px; font-weight: 700; color: var(--brand-deep);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.subs-grp-bd { display: flex; flex-direction: column; }
+.sc-line1 {
+  display: flex; align-items: center; gap: 6px;
+  min-width: 0;
+}
+.sc-line1 .cr-name { flex: 0 1 auto; min-width: 0; }
+.sc-badge {
+  flex: 0 0 auto;
+  font-size: 10px; font-weight: 700; line-height: 1;
+  border-radius: 999px;
+  padding: 3.5px 7px;
+  white-space: nowrap;
+}
+.sc-badge-author-off { background: #F1F4F2; color: #7A8F84; }
+.sc-badge-author-on { background: rgba(16, 185, 129, 0.14); color: #0B7A5C; }
+.sc-badge-on { background: rgba(4, 120, 87, 0.13); color: #047857; }
+.sc-badge-off { background: rgba(245, 158, 11, 0.15); color: #B45309; }
+
 /* ══════════ v5.2.0 保活体检（issue#56：防清理后台/覆盖安装吊销无障碍）══════════ */
 .ka-row {
   display: flex;
