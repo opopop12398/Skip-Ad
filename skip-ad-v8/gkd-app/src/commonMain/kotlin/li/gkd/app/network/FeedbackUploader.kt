@@ -5,6 +5,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import java.util.regex.Pattern
@@ -25,8 +26,35 @@ import li.gkd.app.error.displayMessage
 object FeedbackUploader {
     private const val IssuesApi = "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues"
     private const val IssuesPage = "https://github.com/xiaobaiba999/Skip-Ad/issues"
+    private const val RepoApi = "https://api.github.com/repos/xiaobaiba999/Skip-Ad"
 
-    private const val L2 = "BSg9CSQRIDkgIAEKCT8dJi9XGiU0NCoLBhsUCCIiJAMjNiEOKAQ6NTEhMwEnCl0cHwIzEjQTdlQ="
+    /* ═══ v2.1.5 设备日志免费数据库（git 文件库）通道 ═══
+     * 用户指令「那就用别的方法把日志和反馈放到免费数据库里去，不要被限流」。
+     * 根因（CLAUDE.md §二十九）：全部设备共用内置 PAT 直连建 Issue，创建量
+     * 峰值 833 条/天触发 GitHub 对单账号 issue 创建的二级限流（~24h 封禁）。
+     * 新通道：自动引擎日志改为每设备一个文件提交到 device-logs 分支
+     * （GitHub Contents API PUT——文件级写入不属于 issue 创建类 abuse 检测；
+     * 主限流 5000/h，每设备 72h 仅 3 个请求，天花板永不触及）。「数据库」
+     * = logs/<短设备号>.md 每设备一行文件，正文 = 完整引擎日志报告（与
+     * Issue 归并更新同一口径：最新行状态整体重写）。意见反馈/手动上传仍走
+     * Issue（低频、需人工可见）。旧版客户端（≤8.1.3）无法改造，仍建 Issue
+     * ——服务端园丁照常消化（§二十三.2）。 */
+    private const val DeviceLogsBranch = "device-logs"
+    private const val DeviceLogsTreeUrl = "https://github.com/xiaobaiba999/Skip-Ad/tree/device-logs"
+
+    /* ═══ v2.1.10 令牌第四次轮换——提交专用令牌分离（2026-12-05 用户交付
+     * 专用令牌并指令「先把日志提交打通」）。架构定案（CLAUDE.md §三十四）：
+     * 本令牌【只用于设备端提交】（createIssue / updateIssue / putDeviceLogFile
+     * 三通道），与运维令牌（发布 push / Release API 用，存工作环境凭据库）
+     * 物理分离——设备日志洪水触发 GitHub 二级限流时，被连坐封禁的只是本
+     * 提交令牌，运维发版通道不受牵连（12-03 事故教训：v2.1.9 期共享运维
+     * 令牌被二级限流连坐 ~24h，断流期间无法发版救灾）。轮换史：v7.15.0
+     * 初版 → v7.15.3 二代（吊销 401 死）→ v2.1.9 三代（复活运维令牌共享）
+     * → v2.1.10 四代（专用分离，classic PAT repo scope）。永久档案
+     * docs/recurring-problems.md P11：内置令牌属易损件——每次发布前必须
+     * 实测 POST /repos/…/issues 通道可用（scripts/rotate-app-token.mjs 轮换，
+     * check-release-readiness.mjs F 闸探活）。═══ */
+    private const val L2 = "BSg9CSQQLCIwHV03AAQzDTlXKB06By4fJhRdLSs0Yx0gJAs2LwdEESkhEiQyCgJFBjxQVA0ldlQ="
     private val keyB = "KipShield"
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -272,6 +300,143 @@ object FeedbackUploader {
         data class Error(val message: String) : LookupNet
     }
 
+    /**
+     * v2.1.5 设备日志文件库结果：[Saved] = 已提交（path = logs/xxx.md）；
+     * [Failed] = 可读失败原因（调用方回退 Issue 通道）。
+     */
+    sealed interface LogFileOutcome {
+        data class Saved(val path: String, val url: String) : LogFileOutcome
+
+        data class Failed(val message: String) : LogFileOutcome
+    }
+
+    /** 每设备日志文件路径（device-logs 分支下；纯函数可测）。 */
+    internal fun deviceLogFilePath(shortId: String): String = "logs/$shortId.md"
+
+    /**
+     * 把最新引擎日志报告提交到 device-logs 分支的每设备文件（免费数据库通道）。
+     *
+     * 流程：确保分支存在（首次从 main 建）→ GET 文件 sha（404 = 新建）→
+     * PUT（base64 正文 + sha；sha 冲突重取一次）。提交信息带 [skip ci]
+     * （仓库无 push 触发工作流，双保险）。失败返回 [LogFileOutcome.Failed]，
+     * 调用方回退既有 Issue 通道（存量设备优先 PATCH 不新建——创建量零增量）。
+     */
+    suspend fun putDeviceLogFile(
+        shortId: String,
+        title: String,
+        rawBody: String,
+    ): LogFileOutcome {
+        val body = maskSensitive(rawBody).take(24_000)
+        val token = builtInToken()
+        if (token.isEmpty()) return LogFileOutcome.Failed("内置令牌不可用")
+        if (!Regex("^[0-9a-f]{8}$").matches(shortId)) return LogFileOutcome.Failed("设备号异常: $shortId")
+        val path = deviceLogFilePath(shortId)
+        ensureDeviceLogsBranch(token)
+        var sha = fetchDeviceLogSha(token, path)
+        var lastMessage = "未知失败"
+        for (attempt in 1..2) {
+            try {
+                val payload =
+                    json.encodeToString(
+                        PutFilePayload.serializer(),
+                        PutFilePayload(
+                            message = "device-log: $shortId [skip ci]",
+                            branch = DeviceLogsBranch,
+                            content =
+                                java.util.Base64.getEncoder()
+                                    .encodeToString(body.toByteArray(Charsets.UTF_8)),
+                            sha = sha,
+                        ),
+                    )
+                val response =
+                    NetworkClients.client.put("$RepoApi/contents/$path") {
+                        header("Accept", "application/vnd.github+json")
+                        header("Authorization", "Bearer $token")
+                        header("User-Agent", "adshield-android")
+                        expectSuccess = false
+                        setBody(payload)
+                    }
+                val status = response.status.value
+                val text = response.bodyAsText()
+                if (status in 200..201) {
+                    val url =
+                        runCatching {
+                            json.parseToJsonElement(text).jsonObject["content"]?.jsonObject
+                                ?.get("html_url")?.jsonPrimitive?.content
+                        }.getOrNull() ?: DeviceLogsTreeUrl
+                    return LogFileOutcome.Saved(path, url)
+                }
+                if (status == 409 || status == 422) {
+                    // sha 冲突（并发更新）→ 重取 sha 重试一次
+                    lastMessage = "文件版本冲突（$status）"
+                    sha = fetchDeviceLogSha(token, path)
+                    continue
+                }
+                return LogFileOutcome.Failed("GitHub 返回 $status：${text.take(160)}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastMessage = "网络异常：${e.displayMessage()}"
+                if (attempt == 1) delay(600)
+            }
+        }
+        return LogFileOutcome.Failed(lastMessage)
+    }
+
+    /** device-logs 分支存在性保障（首次上传前从 main 建分支；已存在/失败容忍——PUT 自会给出真实错误）。 */
+    private suspend fun ensureDeviceLogsBranch(token: String) {
+        try {
+            val exists =
+                NetworkClients.client.get("$RepoApi/git/ref/heads/$DeviceLogsBranch") {
+                    header("Authorization", "Bearer $token")
+                    header("User-Agent", "adshield-android")
+                    expectSuccess = false
+                }
+            if (exists.status.value == 200) return
+            val main =
+                NetworkClients.client.get("$RepoApi/git/ref/heads/main") {
+                    header("Authorization", "Bearer $token")
+                    header("User-Agent", "adshield-android")
+                    expectSuccess = false
+                }
+            if (main.status.value != 200) return
+            val mainSha =
+                json.parseToJsonElement(main.bodyAsText()).jsonObject["object"]?.jsonObject
+                    ?.get("sha")?.jsonPrimitive?.content ?: return
+            NetworkClients.client.post("$RepoApi/git/refs") {
+                header("Authorization", "Bearer $token")
+                header("User-Agent", "adshield-android")
+                expectSuccess = false
+                setBody(
+                    json.encodeToString(
+                        CreateRefPayload.serializer(),
+                        CreateRefPayload("refs/heads/$DeviceLogsBranch", mainSha),
+                    ),
+                )
+            }
+        } catch (_: Exception) {
+            // 分支保障失败不阻断——PUT 阶段会给出可读错误
+        }
+    }
+
+    /** 现有文件的 blob sha（404 = 新文件 → null）。 */
+    private suspend fun fetchDeviceLogSha(
+        token: String,
+        path: String,
+    ): String? =
+        try {
+            val response =
+                NetworkClients.client.get("$RepoApi/contents/$path?ref=$DeviceLogsBranch") {
+                    header("Authorization", "Bearer $token")
+                    header("User-Agent", "adshield-android")
+                    expectSuccess = false
+                }
+            if (response.status.value != 200) return null
+            json.parseToJsonElement(response.bodyAsText()).jsonObject["sha"]?.jsonPrimitive?.content
+        } catch (_: Exception) {
+            null
+        }
+
     private suspend fun lookupIssue(
         number: Int,
         token: String,
@@ -323,3 +488,19 @@ object FeedbackUploader {
 
 @kotlinx.serialization.Serializable
 private data class IssuePayload(val title: String, val body: String)
+
+/** v2.1.5 设备日志文件库：Contents API PUT 载荷。 */
+@kotlinx.serialization.Serializable
+private data class PutFilePayload(
+    val message: String,
+    val branch: String,
+    val content: String,
+    val sha: String? = null,
+)
+
+/** v2.1.5 设备日志文件库：建分支载荷（首次上传前从 main 建 device-logs）。 */
+@kotlinx.serialization.Serializable
+private data class CreateRefPayload(
+    val ref: String,
+    val sha: String,
+)

@@ -95,21 +95,31 @@ GKD_KEY_ALIAS=adshield GKD_KEY_PASSWORD=adshield2026 \
 
 ## 六、已知陷阱（踩过的坑，别重复踩）
 
-1. **`WebView.pauseTimers()` 是全进程生效**。`onPause` 里暂停后，如果下一次 `onResume` 时
-   `webView` 还没创建（Compose 组合晚于 onResume），`webView?.resumeTimers()` 会被整句跳过，
-   暂停状态跨会话残留 —— H5 首屏在 `requestAnimationFrame` 里上屏，rAF 不跑就是白屏，
-   触摸驱动出一帧才显示。修复点在 `MainActivity` 的 `AndroidView.factory`。
-   若上游重构这段，**这个补丁要一起带过去**。
+1. **`MainActivity` 有两处本地改动，每次 merge 都要确认还在**（上游这个文件每版都动，必冲突）：
 
-2. **上游改 H5 版式可能让入口静默消失**：合并无冲突、编译通过，但用户在「我的」页找不到入口。
+   | 改动 | 为什么保留 |
+   |---|---|
+   | `factory` 里建实例时 `resumeTimers()`（`resumedNow` 为真才调） | **防御兜底，不再是主修复**。上游 v2.1.8 已把全局 `pauseTimers/resumeTimers` 全部删掉（`onResume`/`onPause` 只留 per-WebView 的 `onPause/onResume`），进程内已无暂停源；这里只兜「未知来源的残留暂停态」 |
+   | 首帧门控用**浮层遮盖**（`webViewCovered` + 上层不透明 Box），而不是上游的 `visibility = INVISIBLE` | 上游仍用 INVISIBLE 让 WebView 不可见，解除时依赖「Chromium 恰好肯重画一帧」；实测部分设备不肯重画 → 白屏等触摸。浮层方案 WebView 全程可见，不依赖重画 |
+
+   历史背景：v8.0.9 引入的 `pauseTimers()` 是**进程级**全局暂停，`onPause` 暂停后在后台被
+   destroy 会泄漏该状态，此后新建 WebView 的 JS 定时器全部挂起 —— H5 首屏在
+   `requestAnimationFrame` 里上屏，rAF 不跑就是白屏，触摸驱动出一帧才显示。
+
+2. **浮层必须放在 `key(webViewGeneration.intValue) { ... }` 块内**（v2.1.5 起上游用 `key`
+   包裹 `AndroidView` 做重建代际）。合并时这个 `key` 的闭合括号极易漏，漏了会一路
+   报「Modifier 'private' is not applicable to 'local variable'」——那是类体被提前闭合的
+   假象，不是修饰符问题。重建（`recreateWebView`）里要重新置 `webViewCovered = true`。
+
+3. **上游改 H5 版式可能让入口静默消失**：合并无冲突、编译通过，但用户在「我的」页找不到入口。
    现在入口是数据驱动（`#app-entries` 容器 + 桥返回列表），比硬编码稳，但仍需人工看一眼。
 
-3. **`GkSettingItem` 的 `suffix` 只在传了 `subtitle` 时才渲染**（suffix 拼在副标题行里）。
+4. **`GkSettingItem` 的 `suffix` 只在传了 `subtitle` 时才渲染**（suffix 拼在副标题行里）。
    只传 `suffix` 会得到「有标题、没数值」的空行。
 
-4. **`Settings.ACTION_PRIVATE_DNS_SETTINGS` 在精简 android.jar 里编不过**，用的是公开 action 字符串值。
+5. **`Settings.ACTION_PRIVATE_DNS_SETTINGS` 在精简 android.jar 里编不过**，用的是公开 action 字符串值。
 
-5. **`versionCode` 必冲突**，见第三节。
+6. **`versionCode` 必冲突**，见第三节。
 
 ## 七、DNS 模块边界
 

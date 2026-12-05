@@ -83,7 +83,20 @@ object NetworkClients {
                 connectTimeoutMillis = 6.seconds.inWholeMilliseconds
                 socketTimeoutMillis = 12.seconds.inWholeMilliseconds
             }
-            engine { clientCacheSize = 0 }
+            engine {
+                clientCacheSize = 0
+                // v2.1.8：多源并行竞速的调度器配额（「下载还是太慢」修复之一）——
+                // OkHttp Dispatcher 默认 maxRequestsPerHost=5：6 段引擎每源
+                // 6 工人 + 探测连接同主机并发即 7+，超配额的工人静默排队
+                // （并行车道被砍成伪串行——v8.2.4 清单客户端同款坑）。显式
+                // 放宽到 16（与 createUpdate 同口径），确保段级工人真正并行。
+                config {
+                    val okDispatcher = okhttp3.Dispatcher()
+                    okDispatcher.maxRequests = 32
+                    okDispatcher.maxRequestsPerHost = 16
+                    dispatcher(okDispatcher)
+                }
+            }
         }
 
     private fun createUpdate() =

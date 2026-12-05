@@ -80,16 +80,18 @@ actual fun WebViewPage(
     DisposableEffect(webView, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                // v8.0.9：补 pauseTimers/resumeTimers（对齐 MainActivity 语义：
-                // 退后台冻结全局 JS 定时器省电，回前台恢复；两调用需成对，
-                // Chromium 内部为全局计数）
+                // v8.0.9：补 pause/resume（对齐 MainActivity 语义：退后台冻结
+                // 布局渲染省电，回前台恢复）。
+                // v2.1.8：移除 pauseTimers/resumeTimers（全局定时器暂停）——
+                // 全局暂停态在「暂停中 destroy」场景泄漏（「？」冻结第 12+ 次
+                // 复发的结构性根因，见 MainActivity.onResume ① 与
+                // WebViewRelease.resumeIfPaused）。per-WebView 的 onPause/
+                // onResume 无全局语义、无泄漏面。
                 Lifecycle.Event.ON_RESUME -> {
-                    webView?.resumeTimers()
                     webView?.onResume()
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     webView?.onPause()
-                    webView?.pauseTimers()
                 }
                 else -> Unit
             }

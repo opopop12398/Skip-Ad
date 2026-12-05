@@ -109,11 +109,76 @@ plugins {
 // 所见即所存 + 源码模式；保险丝升级为 GKD 组级字段可调 0.5-60s/1-50 次）；
 // ③自定义规则模块迁「规则」底栏独立页（首页摘除，底栏六页）；④RESTART_LADDER
 // 补 v2.1.4 档（Kotlin+JS 双侧）。
-// versionName 固定为上游正式版号：git hash 后缀（-1d0af96）会让 H5 顶栏版本 chip
-// 过长且难读；版本比较以 versionCode 优先，去掉后缀不影响更新链
-extra["gkdVersionName"] = "2.1.4"
+// v2.1.6（2026-12-05）：召回修复版（用户实锤 v2.1.5「拍照选按钮根本看不见
+// 也不能用，手动填写也不能用」+「？」冻结仍复发）——①自定义规则弹窗整体
+// 重做：居中对话框体系（.dlg-mask/.dlg-card 类选择器共用——v2.1.5 #snap-dialog
+// 未命中 #cr-dialog .cr-sheet 作用域 → 快照面板无背景透底叠页的结构性复发
+// 根），字段对照用户晒图（备注/包名/前置文字/按钮文字/完全一致勾选）；②键盘
+// 遮挡根治：manifest 补 adjustResize + Compose imePadding（edge-to-edge 下
+// WebView 随键盘让位），H5 visualViewport 守卫双保险；③「？」冻结真根治：
+// onRenderProcessGone（渲染器死亡权威信号，minSdk 26 全设备）即刻整体重建
+// WebView——v2.1.5 心跳阶梯要 ~41s 用户等不到；看门狗提速（1 发无效 reload
+// 即重建）；④2.1.5 已召回（Release 预发布 + 清单回滚 2.1.2），本版 90100 接续。
+// v2.1.7（2026-12-04）：召回修复版（用户实锤 v2.1.6「音量下键触发不了，
+// 还是直接减音量了，没有实现拍快照」）——①音量下键拍快照真拦截：
+// a11y_info_standard/privileged.xml 声明 canRequestFilterKeyEvents +
+// flagRequestFilterKeyEvents，A11yService.onKeyEvent 装载 VolumeKeySnapshotTrigger
+//（拍屏模式开启时消费音量下键——音量不减小、必定拍屏；锁屏/通话响铃 VOIP/
+// 本应用前台自动放行；v2.1.5/2.1.6 的 VOLUME_CHANGED_ACTION 广播方案两结构性
+// 缺陷：拦不住音量 + Android 14+/国产 ROM 限投不投，降级为兜底：仅音量减小
+// 方向+非本应用前台）；②快照规则执行修复：SnapshotRulePicks 描述型节点（图标
+// 按钮：关闭×/跳过▶，无 text 只有 contentDescription）原先预填生成永不匹配的
+// [text=…] 规则，现自动按 [desc=…] 建规则（H5 表单新增按钮类型切换，回填/
+// 徽标/预览全链支持 desc）；③2.1.6 已召回（Release 预发布 + 清单回滚 2.1.2），
+// 本版 90200 接续。
+// v2.1.8（2026-12-06）：召回修复版（用户实锤 v2.1.7「新增的规则那个删除按钮
+// 点了没用」+「经常性出现？然后无法点击控制，只能退出重进」+「下载更新下载的
+// 还是太慢」）——①删除按钮根治：window.confirm 在无 WebChromeClient 的 WebView
+// 恒静默 false → 页内确认弹窗 uiConfirm（.dlg-mask/.dlg-card + .btn-danger；
+// CLAUDE.md §三十三.1 JS 对话框禁令）；②「？」冻结第 12+ 次复发终局：
+// 全局移除 pauseTimers/resumeTimers（进程级暂停态在「暂停中 destroy」泄漏 =
+// 新建 WebView 全部 JS 挂起、reload/重建全无效、只有进程重启能救——7.15.14
+// 原版从未用过此调用，v8.0.9 讹传引入；§三十三.2）+ WebViewRelease 协议首步
+// resumeIfPaused（泄漏兜底，单测钉死）+ 后台渲染器死亡改 pendingRendererRebuild
+// 回前台重建（不再白烧风暴预算）+ 风暴闸 3→6 闸满转待办（死视图永不永久搁浅）
+// + 回前台快路（曾活过后冻死直接重建，跳过 reload 阶梯）；③下载第六轮提速：
+// gh-proxy.com 除名（206 应答正文 25s 零字节半死态实测）+ @cdn 孤儿分支通道
+// （gcore/testingcf jsDelivr，实测 206+Range ✓）+ 车道三方对齐（段数 2-8MB 档
+// 4→6 + 下载客户端 maxRequestsPerHost 5→16 防工人静默排队伪并行）；④永久问题
+// 档案制度（docs/recurring-problems.md P1-P10 一题一档 + §0 防复发检查清单；
+// CLAUDE.md §三十三.0）；⑤2.1.7 已召回（Release 预发布 + 清单回滚 2.1.2），
+// 本版 90300 接续。
+// v2.1.9（2026-12-05）：用户实锤两问题——①「国内必须开vpn才可以正常下载」：
+// v2.1.8 三通道（jsDelivr CDN 双线 + ghfast 单代理）大陆裸连全覆没（jsDelivr
+// DNS 污染间歇不可达、单代理劣化即无路可走）。下载通道 3→8 条：ghfast（固定
+// 首选）→ gh-proxy.com（v2.1.8 期半死态、12-05 复测复活重新收编）→ ghproxy.vip →
+// gh.ddlc.top（均 512KB 正文实测健康 252-359KB/s）→ github.moeyu.xyz（国内向
+// 公益镜像，海外测点连接快失败不吃停滞预算）→ gcore/testingcf/cdn.jsdelivr
+// @cdn 孤儿分支三线（fastly @cdn 301 异常不收）；全部过同一 SHA-256/大小闸 +
+// 停滞闸 15s 自动换道 + 记分卡（host 键）跨版本累积（scripts/update_manifest.py
+// apkMirrors + app.js manifestToPage 双侧同步）；②「日志出现内置令牌无效（401）」
+// （用户截图实锤）：v7.15.3 二代内置令牌被 GitHub 吊销（401 Bad credentials
+// 实测复核），FeedbackUploader L2 三代令牌轮换（repo scope：createIssue/
+// updateIssue/putDeviceLogFile 三通道共用）；内置令牌属易损件入永久档案
+// （docs/recurring-problems.md P11）：每次发布前实测 Issues 通道可用。
+// v2.1.10（2026-12-05）：用户交付提交专用令牌并指令「先把日志提交打通」——
+// 内置令牌第四次轮换 + 提交/运维令牌分离架构定案（CLAUDE.md §三十四）：
+// v2.1.9 三代令牌与运维令牌同源共享，设备日志洪水一旦再触发 GitHub 二级
+// 限流（12-03 事故形态），被连坐封禁的将是运维令牌本体——断流期间无法
+// push/发版救灾。本轮换入用户专用提交令牌（classic PAT repo scope，
+// createIssue/updateIssue/putDeviceLogFile 三通道共用），与运维令牌物理
+// 分离；发布前探针实测 POST /issues 201 + PATCH close 200 + device-logs
+// contents 200（分支已建）。轮换工具 scripts/rotate-app-token.mjs（三硬闸：
+// 形态/探活/回读互逆）；check-release-readiness.mjs F 闸自本版起探真实
+// 构建面 FeedbackUploader.kt（此前误探遗留 Net.java——盲区修复）。
 
-extra["gkdVersionCode"] = 89901
+// —— DNS 集成版（本地改动，每次 merge 后手工维护这一行）——
+// versionName 固定为上游正式版号：git hash 后缀（-1d0af96）会让 H5 顶栏版本 chip
+// 过长且难读；版本比较以 versionCode 优先，去掉后缀不影响更新链。
+// versionCode = 上游 +1：保证覆盖安装时系统认作升级，且与原版区分。
+extra["gkdVersionName"] = "2.1.10"
+
+extra["gkdVersionCode"] = 90501
 
 object Cfg {
     val compileSdk

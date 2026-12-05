@@ -804,8 +804,8 @@
     <string name="snapshot_view_switch_to_app">切换为按应用分组</string>
     <string name="snapshot_view_switch_to_time">切换为按时间分组</string>
     <string name="snapshot_view_time">按时间</string>
-    <string name="snapshot_volume_trigger">音量快照</string>
-    <string name="snapshot_volume_trigger_description">音量变化时保存快照</string>
+    <string name="snapshot_volume_trigger">音量下键拍快照</string>
+    <string name="snapshot_volume_trigger_description">开启后音量下键=拍快照（音量不再减小）；音量上键/锁屏/通话中正常调音量</string>
     <string name="sort_filter">排序筛选</string>
     <string name="sort_title">排序</string>
     <string name="source_code">开源代码</string>

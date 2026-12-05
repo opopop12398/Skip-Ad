@@ -3,7 +3,10 @@ package li.gkd.app
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.util.Log
+import android.view.View
 import android.webkit.MimeTypeMap
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -15,8 +18,11 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
@@ -169,27 +175,38 @@ class MainActivity : ComponentActivity() {
         setContent {
             // v8.0.8：首帧底色兑底（与 windowBackground / WebView 底色三色一致 #F2F7F3）——
             // WebView 首个合成帧异步就绪前，Compose 首帧即绘制品牌底色，窗口不再真空闪黑
+            // v2.1.6：imePadding——edge-to-edge（DecorFitsSystemWindows=false）下
+            // adjustResize 不再自动缩视图，键盘弹出时 WebView 必须由 Compose 让位。
+            // 用户实锤 v2.1.5「手动填写也不能用」的病灶：底部抽屉被键盘整块盖住。
             Box(
                 modifier =
                     androidx.compose.ui.Modifier
                         .fillMaxSize()
+                        .imePadding()
                         .background(androidx.compose.ui.graphics.Color(0xFFF2F7F3)),
             ) {
+                // v2.1.5 WebView 重建代际（「？」冻结终极自愈）：key 变化 → AndroidView
+                // 整体重建（旧实例 onRelease 销毁、新实例 factory 重建）——与「退出重进」
+                // 等效但零用户操作。挂后台渲染器被杀后 reload 救不活的僵尸态由它兜底。
+                key(webViewGeneration.intValue) {
                 // 7.15.14 WebView UI（绿色主题底色与 style.css --bg 对齐）
                 AndroidView(
                     modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                     factory = { ctx ->
                         WebView(ctx).apply {
-                            // v8.2.5 关键修复：resumeTimers 必须在这里补一次。
-                            // pauseTimers/resumeTimers 虽是实例方法，作用域却是整个进程；
-                            // 组合（factory）晚于 Activity.onResume 执行，所以重进 app 时
-                            // onResume 里那句 webView?.resumeTimers() 因为 webView 仍为 null
-                            // 被整句跳过，上一次退出时打的「全进程暂停」就再没人解除。
-                            // 后果：JS 的 rAF / 定时器全部不走，而 H5 首屏正是在 rAF 里上屏，
-                            // 所有 .page 停在 display:none —— 白屏；触摸驱动出一帧后 rAF 才
-                            // 执行，界面立刻出现（用户看到的就是「点一下就好」）。
-                            // 只有「开过 DNS 过滤」才复现，因为 VPN 前台服务让进程常驻，
-                            // 退出时的暂停才会被下一次启动继承。
+                            // 建实例时复位一次全局定时器态（防御兜底，非主修复）。
+                            //
+                            // 历史：v8.0.9 的 onPause 调过 pauseTimers()，它是**进程级**全局
+                            // 暂停；VPN 前台服务让进程常驻时，该暂停态被下一次启动继承 →
+                            // JS 的 rAF/定时器全不走 → H5 首屏（在 rAF 里上屏）停在
+                            // display:none 白屏，触摸驱动一帧后才出来。组合（factory）晚于
+                            // Activity.onResume 执行，所以那时 onResume 里的
+                            // webView?.resumeTimers() 因 webView 仍为 null 整句被跳过。
+                            //
+                            // 上游 v2.1.8 已根治：全局 pauseTimers/resumeTimers 全部移除
+                            // （见 onResume/onPause 注释与 WebViewRelease.resumeIfPaused），
+                            // 本进程内已无暂停源。这里保留一次幂等复位，只为兜住「未知来源
+                            // 的残留暂停态」——与 WebViewRelease 的防御纵深口径一致。
                             if (this@MainActivity.resumedNow) {
                                 resumeTimers()
                                 onResume()
@@ -207,6 +224,44 @@ class MainActivity : ComponentActivity() {
                             // 窗口停在底色上等第一次触摸，就是「偶发白屏，点一下才好」。
                             addJavascriptInterface(WebUiBridge(this@MainActivity), "AndroidApp")
                             webViewClient = object : WebViewClient() {
+                                /* v2.1.6「？」回前台冻结真根治（第 11+ 次复发）：挂后台期间
+                                 * 渲染器进程被系统杀 → WebView 对象成僵尸（表面停在上
+                                 * 一帧「？/检查中」，reload() 永远无效）。v2.1.5 的心跳
+                                 * 阶梯走到重建要 ~41s——用户根本等不到，感知就是
+                                 * 「又 ？ 了，必须退出重进」。本回调是 Chromium 渲染器
+                                 * 死亡的权威信号（minSdk 26 全设备可用）：即刻隐藏死
+                                 * 视图（兑底色接管，不再显示僵尸帧）+ post 整体重建
+                                 * （回调内禁止直接 destroy——Chromium 约束，post 出去
+                                 * 走既有 recreateWebView 协议）。返回 true = App 自行
+                                 * 处理，系统不再杀 App。 */
+                                override fun onRenderProcessGone(
+                                    view: WebView,
+                                    detail: RenderProcessGoneDetail,
+                                ): Boolean {
+                                    try {
+                                        view.visibility = View.GONE
+                                    } catch (_: Throwable) {
+                                    }
+                                    Log.w(
+                                        "AdShield",
+                                        "WebView renderer gone (crashed=" + detail.didCrash() +
+                                            ", resumed=" + resumedNow + ") → " +
+                                            (if (resumedNow) "recreate now" else "defer to next resume"),
+                                    )
+                                    /* v2.1.8：后台不重建——重建的新渲染器大概率再被杀
+                                     * （白烧风暴预算，3 次烧完后续真死就永远搁浅）；
+                                     * 死实例留 GONE 态（Compose 底色兜底），回前台
+                                     * onResume 由 pendingRendererRebuild 立即重建。
+                                     * 前台（用户正在看）仍即刻重建。 */
+                                    view.post {
+                                        if (resumedNow) {
+                                            recreateWebView()
+                                        } else {
+                                            pendingRendererRebuild = true
+                                        }
+                                    }
+                                    return true
+                                }
                                 // v8.0.8：主帧加载失败兑底：本地 asset 加载失败自动重试一次；
                                 // 仍失败则展示可读错误页（广告跳过不受影响），不再永久空白
                                 private var retried = false
@@ -317,6 +372,7 @@ class MainActivity : ComponentActivity() {
                                 .background(androidx.compose.ui.graphics.Color(0xFFF2F7F3)),
                     )
                 }
+                } // key(webViewGeneration) —— WebView 重建代际块闭合
             }
             LaunchedEffect(Unit) {
                 MainActivityIntents.pending(intent)?.let {
@@ -330,20 +386,52 @@ class MainActivity : ComponentActivity() {
 
     @Volatile private var resumedNow = false
 
+    /** v2.1.5 WebView 重建代际（0 起单调递增——「？」僵尸态终极自愈）。 */
+    private val webViewGeneration = mutableIntStateOf(0)
+
+    /* v2.1.8：后台渲染器死亡 → 回前台第一时间重建的待办标记。
+     * onRenderProcessGone 在后台触发时不再立即 recreateWebView——
+     * 后台重建的实例大概率又被系统杀掉（白烧风暴预算），且用户看不见。
+     * 标记后回 onResume 立即重建（见 onResume）。 */
+    @Volatile private var pendingRendererRebuild = false
+
     override fun onResume() {
         resumedNow = true
-        webView?.resumeTimers()
         webView?.onResume()
         super.onResume()
+        /* v2.1.8（「？」冻结第 12+ 次复发终局修复，用户实锤 v2.1.7「经常性
+         * 出现？然后无法点击控制，只能退出重进」）：
+         * ① 全局 pauseTimers()/resumeTimers() 彻底移除——pauseTimers 是进程级
+         * 全局暂停，Activity.onPause 后 WebView 在暂停态被 destroy（后台
+         * 渲染器被杀→重建链）会泄漏全局暂停态：此后新建的所有 WebView
+         * JS 定时器/解析全部挂起（页面停在静态 HTML「v?」、点击零响应、
+         * reload 与重建都救不回，只有进程重启能复位 = 用户被迫「退出重进」）。
+         * 7.15.14 原版 MainActivity 从未用过 pauseTimers（仅 per-WebView 的
+         * onPause/onResume，无全局语义、无泄漏面）——v8.0.9 所谓「对齐
+         * MainActivity 语义」实际引入了原版没有的全局调用。本版回归原版：
+         * 只保留 webView.onPause()/onResume()。后台 5s 轮询的功耗可忽略，
+         * 且后台 JS 存活 = 心跳持续 = 回前台 healthy() 判定准确（无误判
+         * 误 reload 的另一面收益）。
+         * ② 后台渲染器死亡（pendingRendererRebuild）回前台立即重建；
+         * ③ 「曾活过后冻死」的页面（bootOkAt>0 但心跳断流）回前台跳过
+         * reload 阶梯直接重建——reload 对僵尸渲染器无效（v2.1.5 实锤），
+         * 阶梯拖到 ~15-27s 就是用户感知的「？又出现了」。 */
+        if (pendingRendererRebuild) {
+            pendingRendererRebuild = false
+            recreateWebView()
+        } else {
+            android.os.Handler(mainLooper).postDelayed({ watchdogCheck() }, 300)
+        }
     }
 
     override fun onPause() {
-        // 后台功耗：退后台暂停 WebView 布局与全局 JS 定时器（首页 5s/3s setInterval 不再唤醒 CPU）。
-        // v8.2.3：同步标记退后台——看门狗仅在前台执法（后台 JS 定时器被冻结、
-        // 心跳断流属预期，绝不误判误 reload）。
+        // 后台功耗：退后台暂停 WebView 布局与渲染（per-WebView 语义，无全局副作用）。
+        // v8.2.3：同步标记退后台——看门狗仅在前台执法。
+        // v2.1.8：移除 pauseTimers()（全局 JS 定时器冻结）——全局暂停态在
+        // 「暂停中 destroy」场景泄漏，是「？」+点击无响应只能退出重进的
+        // 结构性根因（详见 onResume ① 与 WebViewRelease.resumeIfPaused）。
         resumedNow = false
         webView?.onPause()
-        webView?.pauseTimers()
         super.onPause()
     }
 
@@ -406,9 +494,53 @@ class MainActivity : ComponentActivity() {
      */
     private val webViewCovered = androidx.compose.runtime.mutableStateOf(true)
 
-    /** 页面导航时刻登记（WebView 创建 / reload 前调用——看门狗的加载宽限基准） */
+    /* v2.1.5→v2.1.6 升级阶梯：reload ≥12s 后仍无心跳 = reload 无效；1 发无效
+     * 即放弃 reload、整体重建 WebView（recreateWebView）——v2.1.5 的 ×2/20s
+     * 阶梯走到重建要 ~41s，用户实锤等不到（感知就是「又 ？ 了」）。主根治
+     * 已由 onRenderProcessGone 携接（渲染器死亡即刻重建），本阶梯只兜
+     * JS 冻死但回调未及的残余场景，越快越好。健康恢复（JS 心跳到场）计数清零。 */
+    @Volatile private var ineffectiveReloads = 0
+    @Volatile private var lastReloadEffectCheckAt = 0L
+
+    /** 页面导航时刻登记（WebView 创建 / reload 前调用——看门狗的加载宽限基准）。
+     *  v2.1.5：同点 [WebUiBoot.reset]——重载后旧心跳作废，新页面 JS 首次报到才判活
+     *  （否则旧心跳还能“新鲜”最长 25s，拖慢冻死检测）。 */
     private fun markPageLoaded() {
         pageLoadedAt = System.currentTimeMillis()
+        WebUiBoot.reset()
+    }
+
+    /** v2.1.5 WebView 整体重建（「？」僵尸态终极自愈）：与「退出重进」等效但零用户操作。
+     *  reload ×N 仍不活时由看门狗升级路径调用；v2.1.6 主入口 = onRenderProcessGone
+     *  （渲染器死亡权威信号，即刻调用）。UI 线程释放旧实例 + 代际 +1（key 变化 →
+     *  AndroidView 销毁重建，factory 重新装载页面）。
+     *  v2.1.6 风暴闸：10 分钟滑窗内最多 3 次——后台渲染器反复被杀时不再无限
+     *  空转重建（闸满后交回回前台看门狗接管）。
+     *  v2.1.8：限额 3→6 + 闸满转待办——后台死亡已改由 pendingRendererRebuild
+     *  延迟到回前台重建（不再烧预算），闸内消耗只剩「用户在场」的重建，
+     *  6 次覆盖重度前后台切换；闸满时置 pendingRendererRebuild，下一轮
+     *  onResume（滑窗前移后）自动重试，死视图不再永久搁浅。 */
+    private val rebuildHistory = java.util.ArrayDeque<Long>()
+    private fun recreateWebView() {
+        runOnUiThread {
+            val now = System.currentTimeMillis()
+            while (rebuildHistory.isNotEmpty() && now - rebuildHistory.first() > 600_000L) {
+                rebuildHistory.removeFirst()
+            }
+            if (rebuildHistory.size >= 6) {
+                Log.w("AdShield", "recreateWebView: storm guard hit (${rebuildHistory.size}/10min), defer")
+                pendingRendererRebuild = true
+                return@runOnUiThread
+            }
+            rebuildHistory.addLast(now)
+            try {
+                webView?.let { releaseWebViewSafely(it) }
+            } catch (_: Throwable) {
+            }
+            // 新实例从零渲染，首帧提交前重新盖浮层（否则重建瞬间可能露出旧 buffer）
+            webViewCovered.value = true
+            webViewGeneration.intValue += 1
+        }
     }
 
     /**
@@ -433,24 +565,59 @@ class MainActivity : ComponentActivity() {
         if (watchdogPending) return
         watchdogPending = true
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            // SAM(Runnable) lambda 内禁用 label return——条件链等价表达
             watchdogPending = false
-            val stillAlive = !isDestroyed && !isFinishing
-            val wv = if (stillAlive) webView else null
-            val now = System.currentTimeMillis()
-            // 加载宽限（与 v8.2.0 首检 8s 对齐）：页面刚导航过（创建/reload）
-            // 给足 8s 重新报到，不误杀
-            val pageAgeOk = pageLoadedAt == 0L || now - pageLoadedAt >= 8_000L
-            // 防抖闸 1：两次 reload 至少隔 15s
-            val reloadSpacingOk = now - lastReloadAt >= 15_000L
-            // 防抖闸 2：10 分钟滑窗内最多 5 次（病理性反复冻死不致重启风暴）
-            while (reloadHistory.isNotEmpty() && now - reloadHistory.first() > 600_000L) {
-                reloadHistory.removeFirst()
+            watchdogCheck()
+            // 常驻周期执法（活动已销毁则链条终止防泄漏；WebView 已释放则
+            // 条件全 false 自然空转，零开销）
+            if (!isDestroyed && !isFinishing) {
+                scheduleBootWatchdog(10_000L)
             }
-            val reloadBudgetOk = reloadHistory.size < 5
-            if (wv != null && resumedNow && pageAgeOk &&
-                !WebUiBoot.healthy() && reloadSpacingOk && reloadBudgetOk
+        }, delayMs)
+    }
+
+    /** v2.1.5 抽出：看门狗单次体检（周期链与回前台快检共用同一判定）。
+     *  v2.1.8 快路：回前台体检发现「曾活过后冻死」（bootOkAt>0 且心跳断流）
+     *  时直接重建，跳过 reload 阶梯——reload 对僵尸渲染器无效（v2.1.5 实锤），
+     *  阶梯耗时 15-27s 恰是用户反复实锤的「？又出现了」。仅「从未活过」
+     *  （bootOkAt==0，启动加载卡住）保留 reload 优先（加载慢/首次桥阻塞，
+     *  reload 代价小且多数有效）。 */
+    private fun watchdogCheck() {
+        // SAM(Runnable) lambda 内禁用 label return——条件链等价表达
+        val stillAlive = !isDestroyed && !isFinishing
+        val wv = if (stillAlive) webView else null
+        val now = System.currentTimeMillis()
+        // 加载宽限（与 v8.2.0 首检 8s 对齐）：页面刚导航过（创建/reload）
+        // 给足 8s 重新报到，不误杀
+        val pageAgeOk = pageLoadedAt == 0L || now - pageLoadedAt >= 8_000L
+        // 防抖闸 1：两次 reload 至少隔 15s
+        val reloadSpacingOk = now - lastReloadAt >= 15_000L
+        // 防抖闸 2：10 分钟滑窗内最多 5 次（病理性反复冻死不致重启风暴）
+        while (reloadHistory.isNotEmpty() && now - reloadHistory.first() > 600_000L) {
+            reloadHistory.removeFirst()
+        }
+        val reloadBudgetOk = reloadHistory.size < 5
+        if (wv != null && resumedNow && pageAgeOk &&
+            !WebUiBoot.healthy() && reloadSpacingOk && reloadBudgetOk
+        ) {
+            // v2.1.8 快路：「曾活过后冻死」直接重建（等效用户手动退出重进）
+            if (WebUiBoot.bootOkAt > 0L) {
+                lastReloadAt = now
+                lastReloadEffectCheckAt = now
+                reloadHistory.addLast(now)
+                recreateWebView()
+                return
+            }
+            /* v2.1.6 提速阶梯：reload 满 12s 仍无心跳 = 无效；1 发无效直接重建
+             * （不再 ×2）——主根治已是 onRenderProcessGone，这里只兜残余。 */
+            if (lastReloadAt > 0 && now - lastReloadAt >= 12_000L &&
+                now - lastReloadEffectCheckAt >= 10_000L
             ) {
+                lastReloadEffectCheckAt = now
+                bootReloads++
+                lastReloadAt = now
+                reloadHistory.addLast(now)
+                recreateWebView()
+            } else {
                 bootReloads++
                 lastReloadAt = now
                 reloadHistory.addLast(now)
@@ -460,12 +627,10 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Throwable) {
                 }
             }
-            // 常驻周期执法（活动已销毁则链条终止防泄漏；WebView 已释放则
-            // 条件全 false 自然空转，零开销）
-            if (stillAlive) {
-                scheduleBootWatchdog(10_000L)
-            }
-        }, delayMs)
+        } else if (WebUiBoot.healthy()) {
+            // v2.1.5：健康恢复 → reload 无效计数清零
+            ineffectiveReloads = 0
+        }
     }
 
     private fun fixTransparentNavigationBar() {

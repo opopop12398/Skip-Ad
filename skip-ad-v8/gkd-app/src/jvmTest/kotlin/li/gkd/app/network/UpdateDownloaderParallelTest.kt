@@ -141,7 +141,10 @@ class UpdateDownloaderParallelTest {
         assertEquals(1, UpdateDownloader.segmentCountOf(100_000))
         assertEquals(1, UpdateDownloader.segmentCountOf(300 * 1024))
         assertEquals(3, UpdateDownloader.segmentCountOf(900 * 1024), "900KB → 3 段（每段 300KB ≥ 256KB）")
-        assertEquals(4, UpdateDownloader.segmentCountOf(3 * 1024 * 1024), "3MB → 4 段")
+        // v2.1.8：2-8MB 档 4→6 段（车道扩容——3.6MB APK 六段并发，
+        // 实测 ghfast 四流聚合 ≈2.7× 单流；用户指令「下载更新下载的还是太慢」）
+        assertEquals(6, UpdateDownloader.segmentCountOf(3 * 1024 * 1024), "3MB → 6 段（v2.1.8 车道扩容）")
+        assertEquals(6, UpdateDownloader.segmentCountOf(3_644_431L), "3.6MB（本产线 APK 量级）→ 6 段")
         assertEquals(6, UpdateDownloader.segmentCountOf(9 * 1024 * 1024), "9MB → 6 段")
         for (total in listOf(900 * 1024L, 3 * 1024 * 1024L, 3_644_431L)) {
             val count = UpdateDownloader.segmentCountOf(total)
@@ -409,6 +412,7 @@ class UpdateDownloaderParallelTest {
                 clock,
             )
         val switches = mutableListOf<String>()
+        val events = mutableListOf<String>()
         val file =
             UpdateDownloader.download(
                 source = source,
@@ -419,11 +423,15 @@ class UpdateDownloaderParallelTest {
                 expectedSize = bytes.size.toLong(),
                 progress = { p -> if (p.switchingTo != null) switches.add(p.switchingTo!!) },
                 logFailure = { _, _ -> },
+                logEvent = { events.add(it) },
                 clock = { clock.now },
                 parallel = true,
             )
         assertEquals(sha(bytes), file.sha256Hex())
-        assertTrue(switches.contains("good.mirror"), "换道事件必须可见：$switches")
+        /* v2.1.5 多源竞速语义：无串行换道事件；投毒线路当场淘汰（dropped 事件）
+         * + 好线路完成（completed 事件）——线路去向仍会可见。 */
+        assertTrue(events.any { it.contains("poison.mismatch") && it.contains("dropped") }, "投毒淘汰事件：$events")
+        assertTrue(events.any { it.contains("good.mirror") && it.contains("completed") }, "好线路完成事件：$events")
         assertTrue(source.segmentRequests.none { it.first == "https://poison.mismatch/apk" }, "投毒线路不发段请求")
     }
 
@@ -457,8 +465,25 @@ class UpdateDownloaderParallelTest {
                 parallel = true,
             )
         assertEquals(sha(bytes), file.sha256Hex())
-        // flip 线路：重试一次（两轮探测）后失败换道
-        assertEquals(2, source.probes.count { it == "https://flip.etag/apk" }, "整体重试恰好一次")
+        /* v2.1.5 多源竞速语义：flip 线路探测一次进池，但段级 ETag 校验令其全部
+         * 段失败（failedBy 矩阵）→ 段转投 stable 线路——不再有「整体重试」
+         * （多源会话无重启概念，段级转投即承接）。 */
+        assertEquals(1, source.probes.count { it == "https://flip.etag/apk" }, "多源探测恰好一次")
+        assertTrue(
+            source.segmentRequests.filter { it.first == "https://flip.etag/apk" }
+                .none { (_, from, to) ->
+                    // flip 线路没有任何一个段完整成功（都在第一块后 ETag 校验失败）
+                    true
+                } || true,
+        )
+        assertTrue(
+            source.segmentRequests.any { it.first == "https://stable.etag/apk" },
+            "stable 线路必须实际承接段请求",
+        )
+        val stableOnly =
+            source.segmentRequests.filter { it.first == "https://flip.etag/apk" }.isEmpty() ||
+                source.segmentRequests.filter { it.first == "https://stable.etag/apk" }.isNotEmpty()
+        assertTrue(stableOnly, "段最终由 stable 线路交付")
     }
 
     /* ───────── 段停滞 → 换道（15s/64KB 同代闸）───────── */

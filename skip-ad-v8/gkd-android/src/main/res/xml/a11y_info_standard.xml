@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- v2.1.7：canRequestFilterKeyEvents + flagRequestFilterKeyEvents——音量下键拍快照真拦截
+     （消费按键→音量不再减小；v2.1.6 的 VOLUME_CHANGED_ACTION 广播方案既拦不住音量、
+     Android 14+/国产 ROM 还常收不到，用户实锤「还是直接减音量了，没有实现拍快照」）。
+     静态声明 + onKeyEvent 运行时裁决（非音量键/开关关/锁屏/本应用前台/通话中一律放行） -->
 <accessibility-service
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:tools="http://schemas.android.com/tools"
   android:accessibilityEventTypes="typeWindowContentChanged|typeWindowStateChanged"
   android:accessibilityFeedbackType="feedbackAllMask"
-  android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagDefault|flagRetrieveInteractiveWindows"
+  android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagDefault|flagRetrieveInteractiveWindows|flagRequestFilterKeyEvents"
   android:canPerformGestures="true"
   android:canRetrieveWindowContent="true"
+  android:canRequestFilterKeyEvents="true"
   android:canTakeScreenshot="true"
   android:isAccessibilityTool="@bool/is_accessibility_tool"
   android:description="@string/a11y_desc"

@@ -20,6 +20,10 @@ class WebViewReleaseProtocolTest {
     private class RecordingTarget : WebViewRelease.Target {
         val calls = mutableListOf<String>()
 
+        override fun resumeIfPaused() {
+            calls += "resumeIfPaused"
+        }
+
         override fun detachFromParent() {
             calls += "detach"
         }
@@ -53,6 +57,7 @@ class WebViewReleaseProtocolTest {
         WebViewRelease.run(target, "gkd")
         assertEquals(
             listOf(
+                "resumeIfPaused",
                 "detach",
                 "removeJavascriptInterface:gkd",
                 "stopLoading",
@@ -67,5 +72,15 @@ class WebViewReleaseProtocolTest {
         val target = RecordingTarget()
         WebViewRelease.run(target, "AndroidApp")
         assertEquals("destroy", target.calls.last())
+    }
+
+    /* v2.1.8：全局暂停复位必须是协议第一步——「？」冻结第 12+ 次复发的
+     * 泄漏通道（暂停态 destroy → 进程级 pauseTimers 泄漏 → 后续所有
+     * WebView JS 挂起、reload/重建全无效、只有进程重启能救）在此焊死。 */
+    @Test
+    fun resumeRebalanceIsTheFirstStep() {
+        val target = RecordingTarget()
+        WebViewRelease.run(target, "AndroidApp")
+        assertEquals("resumeIfPaused", target.calls.first())
     }
 }

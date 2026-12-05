@@ -29,6 +29,10 @@ import li.gkd.db.Db
  * v2.1.5 断流自愈（CLAUDE.md §二十九 12-03 断流事故）：①关闭态 Issue 原地
  * PATCH 归档不再重建（反馈到 FeedbackUploader.updateIssue）；②403/429 二级
  * 限流感知退避——重试地板 1h → 6h，封锁窗口内不再每小时空转。
+ * v2.1.5 免费数据库通道（用户指令「用别的方法把日志和反馈放到免费数据库里
+ * 去，不要被限流」）：自动引擎日志优先写 device-logs 分支的每设备文件
+ * （FeedbackUploader.putDeviceLogFile——文件级写入零 issue 创建）；文件库
+ * 失败才回退 Issue 通道（存量设备优先 PATCH，创建量零增量）。
  */
 object FeedbackLogs {
     const val AUTO_UPLOAD_INTERVAL_MS = 72 * 60 * 60 * 1000L
@@ -229,6 +233,26 @@ object FeedbackLogs {
         val batchAt = System.currentTimeMillis()
         val body = assembleAutoBody(built, state, batchAt)
         val title = issueTitle("72小时自动")
+        /* v2.1.5 免费数据库通道优先：每设备一文件写 device-logs 分支——
+         * 文件级写入不受 issue 创建类二级限流约束（§二十九根因的根治）。
+         * 成功即结清窗口（issueNumber 保留——文件库临时故障时回退 PATCH
+         * 存量 Issue，创建量零增量）。 */
+        when (val file = FeedbackUploader.putDeviceLogFile(shortUploadDeviceId(), title, body)) {
+            is FeedbackUploader.LogFileOutcome.Saved -> {
+                writeAutoUploadState(
+                    state.copy(
+                        at = batchAt,
+                        lastSignature = signature,
+                        history = appendHistory(state, built, batchAt),
+                    ),
+                )
+                LogUtils.i("auto feedback saved to device-log: ${file.path}")
+                return AutoUploadOutcome.Uploaded(file.url, 0, updated = true)
+            }
+            is FeedbackUploader.LogFileOutcome.Failed -> {
+                LogUtils.w("device-log channel failed: ${file.message}，回退 Issue 通道")
+            }
+        }
         when (val action = planAutoUploadAction(state)) {
             is AutoUploadAction.UpdateExisting -> {
                 when (val outcome = FeedbackUploader.updateIssue(action.number, title, body)) {

@@ -1,5 +1,99 @@
 # 变更记录
 
+## v2.1.10 · 2026-12-05 · 日志提交令牌分离修复（versionCode 90500）
+
+> 用户指令：「ghp_…（专用令牌交付），先把日志提交打通」——内置提交令牌第四次轮换 + 提交/运维令牌分离架构定案。详细证据见 [release-evidence-v2110.md](release-evidence-v2110.md) 与 [recurring-problems.md](recurring-problems.md) P11。
+
+### 更新内容
+
+- **提交/运维令牌分离（架构定案 · CLAUDE.md §三十四）**：v2.1.9 三代内置令牌与运维令牌（发布 push / Release API 用）同源共享——设备日志洪水再触发 GitHub 二级限流时（12-03 事故形态：二级限流连坐封禁 ~24h），被封的将是运维令牌本体，断流期间无法 push/发版救灾。本轮换入用户交付的**专用提交令牌**（classic PAT repo scope），与运维令牌物理分离：App 端只负责设备提交（`createIssue` / `updateIssue` / `putDeviceLogFile` 三通道），日志洪水触发限流时被封的只是提交令牌，发版救灾通道不受牵连。轮换史：v7.15.0 初版 → v7.15.3 二代（吊销 401 死）→ v2.1.9 三代（复活运维令牌共享）→ v2.1.10 四代（专用分离）。
+- **发布前探针实测（P11 铁律执行）**：POST `/repos/…/issues` → **201**（探针 Issue #2152 即建即关）· PATCH close → **200** · device-logs 分支 contents → **200**（分支已建，日志文件库 PUT 通道就绪）——三通道全通后才允许构建发布。
+- **轮换工具入库（`scripts/rotate-app-token.mjs`）**：三硬闸——令牌形态校验（ghp_/github_pat_）/ API 探活 200 + repo scope / 磁盘回读解码互逆一致（绝不把死令牌轮进去）；输入源 = 仓库根 `local-app-token`（gitignore `local-*` 管辖，明文不入 git）。遗留 `rotate-token.mjs` 头部加指引（其目标 Net.java 不参与 v2.x 构建）。
+- **发布预检盲区修复（`check-release-readiness.mjs` F 闸）**：此前 F 闸探的是**遗留 Net.java**（android-app/src/…，不参与 v2.x 构建——其 L2 为已死二代令牌的历史遗存），真实构建面（GKD 基座 FeedbackUploader.kt）的令牌死活从未被探过（「死令牌入版」盲区）。本版起 F 闸改探 FeedbackUploader.kt；本轮实测 ✓ 活（xiaobaiba999）。
+
+### 构建与测试
+
+- 验签（§5.1）：v2 证书 SHA-256 `05ada6e3…6f79` == 历史正式签名 ✓ · versionName `2.1.10` 无 git 后缀（tag `v2.1.10-build` 打在构建提交）✓ · versionCode `90500` ✓
+- 令牌三通道探针（2026-12-05）：POST issues 201（#2152 即建即关）· PATCH close 200 · device-logs contents 200 ✓
+- check-version-record.py 三方一致 ✓ · check-appjs.sh 符号闸 ✓ · secret-scan.sh 零泄漏 ✓ · 发布预检 §5.3 exit 0 ✓ · readiness A-F 全绿（F 闸已改探真实构建面）
+
+## v2.1.9 · 2026-12-05 · 大陆免 VPN 下载 + 401 令牌轮换（versionCode 90400）
+
+> 用户指令：「优化下载问题，国内必须开vpn才可以正常下载,搜索学习怎么解决，并且根据日志出现的401问题我要创建什么token只用于提交」——下载通道广度根治（3→8 条）+ 内置反馈令牌三代轮换。详细证据见 [release-evidence-v219.md](release-evidence-v219.md) 与 [recurring-problems.md](recurring-problems.md) P2/P11。
+
+### 更新内容
+
+- **大陆免 VPN 下载根治（「国内必须开vpn才可以正常下载」——2026 年国内镜像现状检索 + 512KB 正文实测证据 2026-12-05 批次）**：v2.1.8 三通道（gcore/testingcf @cdn + ghfast 单代理）在大陆裸连下全覆没——jsDelivr 双域 DNS 污染间歇不可达 + 单代理一旦劣化即无路可走。**教训入档（P2）：大陆可达性无法从海外测点预测，唯一可靠策略 = 通道广度 + 停滞闸快换道 + 记分卡累积。**本版通道 3→8 条（`scripts/update_manifest.py` apkMirrors + `app.js` manifestToPage/API 兜底双侧同步）：`ghfast.top`（固定首选）→ `gh-proxy.com`（v2.1.8 期半死态〔206 应答正文 25s 零字节〕12-05 复测复活〔512KB 正文 1.5s/359KB/s〕重新收编——半死态是瞬态属性，除名是永久裁决，两者矛盾时选「收编 + 停滞闸 15s 免疫」）→ `ghproxy.vip`（1.6s/330KB/s ✓）→ `gh.ddlc.top`（1.5s/342KB/s ✓）→ `github.moeyu.xyz`（国内向公益镜像，海外测点连接快失败 <0.2s 不吃停滞预算）→ `gcore`/`testingcf`/`cdn.jsdelivr.net` `@cdn` 孤儿分支三线（fastly @cdn 实测 301 异常不收）；官方 apkUrl 恒殿后（客户端拼接）。全部通道同一 SHA-256/大小完整性闸；停滞闸（15s < 64KB 换道）+ 慢速换道 + 断点续传（v8.1.1 引擎）全程护航；记分卡（host 键）跨版本持续累积线路认知。浏览器预览清单链补 ghfast/gh-proxy 代理 raw 源（与 Kotlin `AppLinks.StableUpdateGhfast/GhProxy` 同语义）。
+- **内置令牌 401 修复（「内置令牌无效（401）——请到 GitHub 仓库 Issues 手动反馈」用户截图实锤）**：v7.15.3 轮换的二代内置令牌已被 GitHub 吊销（沙箱解码 APK 内 L2 实测 401 Bad credentials 复核——与沙箱工作令牌非同一枚）。三代令牌轮换（`FeedbackUploader` L2 常量，双层 XOR+Base64 同构编码器生成 + roundtrip 自校验；repo scope：createIssue / updateIssue / putDeviceLogFile 三通道全覆盖）。**内置令牌属易损件入永久档案（P11）**：每次发布前实测 Issues 通道可用（§0 清单第 11 条）；架构演进 = 最小权限 fine-grained PAT（仅 Issues+Contents、仅本仓库、无 Workflows）收窄爆炸半径。
+- **永久档案新增/更新**：P11（内置令牌 401 全链断·复发 2 次）；P2 病程补 v2.1.9（复发 7 次）；§0 防复发清单增第 11/12 条（令牌发布前实测 / 镜像 512KB 正文实测）。
+
+### 构建与测试
+
+- 验签（§5.1）：v2 证书 SHA-256 `05ada6e3…6f79` == 历史正式签名 ✓ · versionName `2.1.9` 无 git 后缀（tag `v2.1.9-build` 打在构建提交）✓ · versionCode `90400` ✓
+- 镜像实测（2026-12-05）：四代理 512KB 正文健康（ghfast 252KB/s · gh-proxy 359KB/s · ghproxy.vip 330KB/s · gh.ddlc.top 342KB/s）· @cdn 三线 206+Range ✓（gcore 347KB/s · testingcf 351KB/s · cdn 224KB/s）· 令牌 Issues 通道实测 201 创建/关闭复核 ✓
+- check-version-record.py 三方一致 ✓ · check-appjs.sh 符号闸 ✓ · secret-scan.sh 零泄漏 ✓ · 发布预检 §5.3 exit 0
+
+## v2.1.8 · 2026-12-04 · ？冻结终局 + 删除按钮修复 + 下载再提速（2.1.7 召回后修复版）（versionCode 90300）
+
+> 用户指令：「优化下载2.1.7的问题并召回，2.1.7又经常性出现？然后无法点击控制，只能退出重进。新增的规则那个删除按钮点了没用，还有就是下载更新下载的还是太慢，去搜索方法怎么解决，把遇到多次还出现单独问题永久记录起来」——三病灶根治 + v2.1.7 召回（GitHub 预发布 + 清单回滚 2.1.2）+ 永久问题档案制度建立。详细证据见 [release-evidence-v218.md](release-evidence-v218.md) 与 [recurring-problems.md](recurring-problems.md)（永久问题档案）。
+
+### 更新内容
+
+- **「？」冻结 + 无法点击终局（第 12+ 次复发根治——回前台秒级自愈）**：病灶链 = ①`WebView.pauseTimers()` 是进程级全局暂停，Activity.onPause 后 WebView 在暂停态被 destroy（后台渲染器被杀 → onRenderProcessGone → 重建链）时全局暂停态**泄漏**——此后进程内任何新建 WebView 的 JS 定时器/解析全部挂起（页面停在静态 HTML「v?」、点击零响应、reload 与重建都救不回，只有进程重启=用户「退出重进」能复位）；7.15.14 原版从未用过此调用，v8.0.9 注释声称「对齐 MainActivity 语义」实为讹传引入。修复五件套：全局移除 pauseTimers/resumeTimers（回归原版，仅留 per-WebView onPause/onResume）+ WebViewRelease 销毁协议首步 resumeIfPaused（泄漏兜底，协议单测钉死）+ 后台渲染器死亡改 pendingRendererRebuild 待办（回前台第一时间重建——后台抢重建=白烧风暴预算且新实例大概率再被杀）+ 风暴闸 3→6 且闸满转待办（死视图永不永久搁浅）+ 回前台快路（曾活过后冻死直接重建，跳过 reload 阶梯）。
+- **删除按钮修复（「新增的规则那个删除按钮点了没用」根治）**：病灶 = 删除确认走 `window.confirm()`——Android WebView 的 JS 对话框必须由 WebChromeClient（onJsConfirm）实现才显示，本应用主界面从未设置 WebChromeClient → confirm() **静默返回 false**，删除分支第一行 return。旧 7.15.14 app.js 从未用过 window.confirm（grep 实证），v2.1.5 自定义规则模块引入时踩中。修复 = 页内确认弹窗 `uiConfirm()`（.dlg-mask/.dlg-card 类选择器体系 + .btn-danger 破坏性按钮样式）；check-appjs.sh 新增禁令层断言三件套零调用（永久闸）。
+- **下载第六轮提速（网络实测证据 2026-12-06 批次）**：①gh-proxy.com 除名——实测 Range 探测 206 应答但正文 25s 零字节（半死黑洞态；半死比全死更糟：探测通过进池、正文黑洞）；②新增 @cdn 孤儿分支 CDN 通道（gcore + testingcf jsDelivr @branch——主仓 @tag 通道因 git pack 91MB 超 50MB 上限永久死亡（v8.2.7 裁决），孤儿分支树内仅当版 APK（pack ~4MB）绕开；实测双线 206 + Range ✓ 且字节与 Release 资产逐一致）；③车道三方对齐：段数 2-8MB 档 4→6（实测 ghfast 四流聚合 ≈2.7× 单流）+ 下载客户端 OkHttp maxRequestsPerHost 5→16（默认 5 会把第 6 个工人静默排队——并行车道被砍成伪并行）。
+- **永久问题档案制度（用户指令「把遇到多次还出现单独问题永久记录起来」）**：`docs/recurring-problems.md` P1-P10 一题一档（症状 + 病程表 + 终局修法 + 永久规约）+ §0 防复发检查清单（每轮发布前逐条过）；CLAUDE.md §三十三 双索引沉淀规约。
+- **v2.1.7 召回**：GitHub Release 预发布 + 警示置顶 + `update/latest.json` 回滚 2.1.2；versionCode 90200 作废，90300 接续。重启阶梯补 v2.1.8 档（跳过已召回的 v2.1.6/v2.1.7——召回版不作落点）+ 修复 v2.1.5 起失同步的 candidateTags 测试期望。
+
+### 构建与测试
+
+- 验签（§5.1）：v2 证书 SHA-256 `05ada6e3…6f79` == 历史正式签名 ✓ · versionName `2.1.8` 无 git 后缀（tag `v2.1.8-build` 打在构建提交 dcd8d89）✓ · versionCode `90300` ✓ · APK 3683495 字节 · SHA-256 `0aaf2171fb79e4128226b34a12ada9e87d21869b1ac6a6d2869ce48368be1988`
+- 测试：network 套件 97/97（含 6 段新断言）· subscription 套件 95/95 · WebViewReleaseProtocolTest 4/4（含新增 resumeRebalanceIsTheFirstStep 协议首步断言）· check-appjs.sh 14 符号 + JS 对话框禁令零调用 ✓ · check-version-record.py 三方一致 ✓ · 发布预检 §5.3 exit 0
+- 注：UpdateDownloaderParallelTest.segmentEtagFlipRestartsThenFailsOver 为既有并发 flaky（复跑通过；与本版改动无关——multiSourceSegmentCountOf 未动，900KB 恒 3 段）
+
+## v2.1.7 · 2026-12-04 · 音量下键拍屏真拦截 + 图标按钮规则执行修复（2.1.6 召回后修复版）（versionCode 90200）
+
+> 用户指令：「2.1.6版本召回，拍屏选快照不行，你设置的音量下键触发不了，还是直接减音量了，没有实现拍快照，你看看怎么优化这个问题，添加快照如果实现了，执行添加的快照更是一个难的实现，优化好你进行测试」——两病灶根治 + v2.1.6 召回（GitHub 预发布 + 清单回滚 2.1.2）。详细证据见 [release-evidence-v217.md](release-evidence-v217.md)。
+
+### 更新内容
+
+- **音量下键拍快照真拦截（「还是直接减音量了，没有实现拍快照」根治）**：病灶 = v2.1.5/2.1.6 沿用 GKD 上游 `VOLUME_CHANGED_ACTION` 隐式广播——①时序缺陷：广播在音量已变化后才发，拦不住系统，音量必然先减小；②投递缺陷：该广播为 hidden API，Android 14+/部分国产 ROM（HyperOS/ColorOS 等）限投甚至不投，按了收不到。修复（超越上游）：`a11y_info_standard/privileged.xml` 静态声明 `canRequestFilterKeyEvents` + `flagRequestFilterKeyEvents`（服务无 setServiceInfo 调用，标志不会被覆写）→ `A11yService.onKeyEvent` 装载 `VolumeKeySnapshotTrigger`：拍屏模式开启时**消费**音量下键（return true——音量不再变化）并触发快照（首帧 repeatCount==0 触发，1.5s 防抖，长按只拍一张）；放行清单（音量行为完全正常）：非音量下键 · 开关关 · 锁屏 · 通话/响铃/VOIP · 本应用前台。广播路径降级为兜底并收严（仅音量减小方向 + 非本应用前台；按键被消费 → 音量不变 → 无广播，两路天然互斥不双拍）。
+- **快照规则执行链修复（「执行添加的快照更是一个难的实现」根治）**：病灶 = 快照选点挑出的图标按钮（关闭 ×、跳过 ▶ 等 ImageView，无 text 只有 contentDescription）被一律生成 `[text=…]` 选择器——保存成功但永不匹配，执行永远空转。修复（`SnapshotRulePicks.fromDesc` 标记全链贯通）：快照选点「描述」徽标（data-d）→ 预填 fromDesc → 表单「按钮类型」芯片（文字按钮/图标无字按钮）→ `crSelector(field)` 生成 `[desc=…]` → 编辑回填反提 field → 列表「描述」徽标 → 实时预览同链（含预览漏传 btnField 修复——v2.1.6 预览显示 [text=…] 而保存 [desc=…] 的所见非所存）。
+- **文案与 Compose 快照设置页同步新语义**（音量下键=拍快照、音量不再减小；上键/锁屏/通话正常）。
+- **v2.1.6 召回**：GitHub Release 预发布 + `update/latest.json` 回滚 2.1.2；versionCode 90100 作废，90200 接续。
+
+### 构建与测试
+
+- 验签（§5.1）：v2 证书 SHA-256 `05ada6e3…6f79` == 历史正式签名 ✓ · versionName `2.1.7` 无 git 后缀（tag `v2.1.7-build` 打在构建提交 9c561fd）✓ · versionCode `90200` ✓ · APK 3681959 字节 · SHA-256 `27fe56d9610a3739bcb8afc5159030f364e9e0f0a3d02044aa73467627c90401`
+- jvmTest：**CustomRuleExecutionCheck 新增 6/6**（H5 表单 JSON5 形态 → parseAndClamp → Selector.compile → 模拟广告节点树真实命中；含**病灶存在性证明**——旧形态 `[text="关闭"]` 在图标按钮树上必须不命中防回退；visibleToUser 闸/完全一致 vs 包含/前置链/app+desc 组合）· subscription 包全量 95/95 · matching.query 包与本改动无关的既有 flaky（MatchNodeReaderTest 时序用例在干净 HEAD 同样失败，沙箱内存受限所致，非回归）
+- 发布预检（§5.3）：`update_manifest.py --release-json` exit 0（签名闸/同名同码/元数据行/SHA/大小全过）
+
+## v2.1.6 · 2026-12-04 · 自定义规则弹窗居中化重做 + ？冻结终局（versionCode 90100 · 已召回）
+
+> 用户指令：「你自己看看着做的什么，拍照选按钮根本看不见也不能用，手动填写也不能用，召回2.1.5版本……」修复版；发布后用户实锤音量下键拍屏不触发（详见 v2.1.7），本版召回。证据见 [release-evidence-v216.md](release-evidence-v216.md)。
+
+### 更新内容（摘要）
+
+- 自定义规则弹窗居中卡片体系（.dlg-mask/.dlg-card 类选择器共用——根治 v2.1.5 面板无背景透底叠页）；键盘让位双保险（adjustResize + imePadding + visualViewport 守卫）；「？」冻结终局（onRenderProcessGone 渲染器死亡即刻重建 WebView）。
+
+## v2.1.5 · 2026-12-04 · 下载点击即下 + GKD 快照建规则 + ？冻结根治（2.1.3/2.1.4 召回后修复版）（versionCode 90000）
+
+> 用户指令：「你这新增规则功能做的什么玩意，啥也不能用，你可以参考GKD新增规则的功能怎么把它引入我们项目的模块，也可以参考那个用户的反馈，看人家提的类似意见。还有就是下载还是慢，能不能实现点击下载就开始下载，不要在那切通道判断速度，我现在不想管速度，点击下载就开始下载不拖拉，并且5-10秒下载完成。2.1.3和2.1.4召回，不要让用户下载这两个垃圾版本了，还有就是2.1.4，我这使用过程成卫士挂后台，我在别的app玩一会再回去，卫士首页又是？了，必须得退出重新进入才行，这个问题怎么还没有修复呢？没有十遍也有八遍了吧。那就用别的方法把日志和反馈放到免费数据库里去，不要被限流」五项全落地；2.1.3/2.1.4 同日召回（GitHub 预发布标记 + update/latest.json 回滚 v2.1.2）。
+
+### 更新内容
+
+- **下载多源并行竞速（「点击即下、不判断速度、5-10 秒完成」根治）**：并行模式下对全部线路同时发 1 字节探测（`bytes=0-0`，5s 预算）——应答 206+总长的进池，首位镜像黑洞当场淘汰（不再吃 30s 连接看门狗）；文件按总长确定性切 12 段（段数只由总长决定——位图跨会话稳定），每源 4 工人从公共队列抢段（工作窃取语义：快源多干、慢源少干、死源工人连续 2 败退场）；段失败自动回队转投其他源（段×源失败矩阵防同源烧穿重试）；慢速道 30s 观测窗整体退役——多源并发本身就是「不判断、直接全部用」。完整性：探测总长与清单比对（投毒线路淘汰）+ 段级 ETag 与本源探测比对（字节不可信段转投他源）+ 最终 SHA-256 + 大小闸 + 原子落位。池空（全线路不支持 Range/全超时）→ 顺序单流循环兜底（v8.1.x 语义零变化）。
+- **自定义规则双入口重做（用户指令「参考GKD新增规则的功能」+ 反馈 #2148 五要素）**：①「拍屏选按钮（推荐，GKD 同款快照路线）」：广告页按音量下键拍屏（GKD `captureVolumeChange` 基建复用）→ 规则页选快照 → 屏上文字清单点一下目标按钮 → 包名/按钮文字自动预填 → 确认保存（生成 `[text="…"]` 与 GKD 同形态，经 SubscriptionInputParser 入本地订阅）——SnapshotRulePicks 纯函数（可见+有面积+1~24 字、同文字去重保留最小面积、面积升序）+ 桥四方法（快照列表/节点清单/音量键拍屏开关读写）；②手动表单回归 #2148 五要素简形态：按钮文字（必填）/匹配方式/前置条件/作用域/备注（可空，GKD 组名自动生成 `点「允许」`），动作与保险丝折叠进「高级」；源码模式保留。
+- **「？」回前台冻结自愈（第 8-10 次复发的终局修复）**：病灶 = 挂后台渲染器被杀/定时器态卡死 → reload 救不活的僵尸 WebView（用户只能退出重进）。看门狗升级阶梯：①重载即心跳重置（`WebUiBoot.reset()`——旧心跳不再掩盖新页面冻死检测，检测提速最长 25s→即时）；②回前台 300ms 快检（不再等 10s 巡检周期）；③连续 2 发 reload 无效（≥20s 仍无心跳）→ **整体重建 WebView**（代际 key 变化 → AndroidView 销毁重建——与「退出重进」等效，App 代办零用户操作）；防抖三闸（15s 间隔/10 分钟 5 次/仅前台）与预算共享不变。
+- **自动引擎日志免费文件库通道（「不要被限流」根治——CLAUDE.md §二十九的结构性答案）**：72h 自动日志不再创建 Issue，改写 `device-logs` 分支每设备一文件（`logs/<短设备号>.md`，GitHub Contents API PUT——文件级写入不属于 issue 创建类二级限流；每设备 72h 仅 3 请求，主限流 5000/h 天花板永不触及）。分支缺失自动从 main 建；sha 冲突重取一次；失败自动回退存量 Issue 通道（存量设备优先 PATCH——创建量零增量）。意见反馈/手动上传仍走 Issue（低频、需人工可见）。
+- **2.1.3/2.1.4 召回**：GitHub 两 Release 标记预发布 + 召回声明置顶；`update/latest.json` 回滚 v2.1.2（字节级恢复 tag v2.1.2 版本——更新链陈旧守卫 89700 < 90000 放行本版）；README 直链随本版指向 v2.1.5。
+- **RESTART_LADDER 补 v2.1.5 档**（Kotlin+JS 双侧）。
+
+### 构建与测试
+
+- 验签（§5.1）：v2 证书 SHA-256 `05ada6e3…6f79` == 历史正式签名 ✓ · versionName `2.1.5` 无 git 后缀 ✓ · versionCode `90000` ✓
+- jvmTest：**UpdateDownloaderMultiSourceTest 新增 6/6**（段数确定性/多源竞速分发/黑洞首源零等待淘汰/段失败转投他源/全无 Range 回退单流/单 URL 退化）· UpdateDownloaderParallelTest 13/13（含 2 项断言随多源语义同步修订：投毒淘汰事件 + ETag 翻转段级转投）· **SnapshotRulePicksTest 新增 4/4** · **DeviceLogFileChannelTest 新增** · upload/subscription 批全绿（FeedbackLogs 文件库优先 + Issue 回退接线）· MainActivity/WebUiBridge androidMain 编译通过（看门狗升级阶梯 + 快照桥方法）
+
 ## v2.1.4 · 2026-12-04 · 下载提速与规则独立页（优化 2.1.3 版）（versionCode 89900）
 
 > 用户指令：「优化下载速度问题，下载不开vpn慢的要死或者几乎下载不了。还有就是自定义规则模块的实现按GKD源码来，不要自己独创，根据现有版本的设计结合GKD源码进行结合实现，并且规则不要放在首页里，单独在底栏单开一个规则用来放自定义规则的功能，继续优化，版本记录写明优化2.1.3版本的东西。」三项全落地：下载提速（并行分段）、自定义规则 GKD 源码路线重写、规则独立底栏页；本记录即为「优化 2.1.3 版本的东西」的逐条写明。详细证据见 [release-evidence-v214.md](release-evidence-v214.md)。
