@@ -558,3 +558,18 @@ Android WebView 的 JS 对话框必须由 WebChromeClient（onJsAlert/onJsConfir
 ### 4. v2.1.8 召回与版本
 
 v2.1.7 已按 §三十.1 召回（Release 预发布+警示 / 清单回滚 2.1.2 / versionCode 90200 永久作废）。v2.1.8 = 90300。
+
+## 三十四、提交/运维令牌分离铁律（v2.1.10 定案 · 用户指令「先把日志提交打通」——专用令牌交付）
+
+### 1. 两令牌物理分离，任何场景不得合并复用
+
+- **App 内置提交令牌**（FeedbackUploader.kt L2，双层 XOR+Base64 混淆）：只用于设备端提交三通道——`createIssue`（手动反馈）/ `updateIssue`（72h 自动日志归并 PATCH）/ `putDeviceLogFile`（device-logs 分支文件库 PUT）。
+- **运维令牌**（工作环境凭据库 `~/.config/skip-ad/gh-token`，模式 600）：只用于 push / Release API / 清单与仓库运维。**永不入 App、永不入 L2。**
+- **根因（12-03 事故形态）**：v2.1.9 期两令牌同源共享——设备日志洪水触发 GitHub 二级限流时被连坐封禁的是运维令牌本体，断流 ~24h 期间**无法 push/发版救灾**（救火通道本身被烧）。分离后日志洪水只烧提交令牌，发版救灾通道永续可用；提交令牌被烧 = 走 `rotate-app-token.mjs` 轮换 + 抬码发新版（§5.5.1 禁止同名替换）。
+
+### 2. 轮换与预检规约（P11 易损件制度落地）
+
+1. 轮换一律走 `scripts/rotate-app-token.mjs`（三硬闸：令牌形态 / API 探活 200 + repo scope / 磁盘回读互逆一致——绝不把死令牌轮进去）；输入源 = 仓库根 `local-app-token`（gitignore `local-*` 管辖，明文不入 git）。
+2. **发布前探针实测三通道**（P11 铁律）：POST `/repos/…/issues` 201（探针即建即关）+ PATCH close 200 + device-logs contents 200——全通才允许构建发布。
+3. `check-release-readiness.mjs` F 闸**只探真实构建面**（FeedbackUploader.kt / GKD 基座）——v2.1.10 盲区修复前它误探不参与构建的遗留 Net.java（其 L2 为已死二代令牌遗存），「死令牌入版」风险从未被拦截过。任何「预检脚本探的文件 ≠ 构建产物消费的文件」= 预检形同虚设，新增检查项时必须核对构建面。
+4. 轮换史四代：v7.15.0 初版 → v7.15.3 二代（吊销 401）→ v2.1.9 三代（复活运维令牌共享）→ v2.1.10 四代（用户专用交付 + 分离）。
