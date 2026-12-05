@@ -145,31 +145,42 @@ git fetch upstream && git merge upstream/main
 
 ## ⬇️ 下载
 
+> ### ⚠️ 请关闭应用内自动更新
+>
+> 本 fork 保留了上游的「检查更新」逻辑，而它的更新清单指向**上游官方仓库**，不是本 fork。
+> 一旦上游发布新版本（versionCode 高于本版），app 会提示更新，装下来的是**上游原版 APK**——
+> 覆盖安装后 **DNS 过滤功能会消失**（规则、订阅、日志设置等数据仍在，但功能没了）。
+>
+> **处理办法**：忽略应用内的更新提示，需要新版时回到本页手动下载安装。本页链接恒指最新版。
+
 **Release 页面**：<https://github.com/opopop12398/Skip-Ad/releases/latest>
 
-文件名：`adshield-v2.1.10-dns-90501.apk`
+下方所有链接都指向最新一版，**发新版后无需改本页**，始终能下到当前最新版。
 
 ### 直连
 
 ```
-https://github.com/opopop12398/Skip-Ad/releases/download/v2.1.10-dns-90501/adshield-v2.1.10-dns-90501.apk
+https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk
 ```
 
 ### 镜像加速（三个都实测可用，支持断点续传）
 
 | 镜像 | 加速地址 |
 |---|---|
-| ghfast.top | `https://ghfast.top/https://github.com/opopop12398/Skip-Ad/releases/download/v2.1.10-dns-90501/adshield-v2.1.10-dns-90501.apk` |
-| gh-proxy.com | `https://gh-proxy.com/https://github.com/opopop12398/Skip-Ad/releases/download/v2.1.10-dns-90501/adshield-v2.1.10-dns-90501.apk` |
-| ghproxy.vip | `https://ghproxy.vip/https://github.com/opopop12398/Skip-Ad/releases/download/v2.1.10-dns-90501/adshield-v2.1.10-dns-90501.apk` |
+| ghfast.top | `https://ghfast.top/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
+| gh-proxy.com | `https://gh-proxy.com/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
+| ghproxy.vip | `https://ghproxy.vip/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
 
 用法：把 `https://ghfast.top/` 拼在原 GitHub 链接前面即可。下载后用任意文件管理器打开安装。
+
+当前版本：`v2.1.10-dns-90501`（资产名 `adshield-latest.apk` 与 `adshield-v2.1.10-dns-90501.apk` 内容完全相同，后者用于存档与校验）。
 
 ### 安装说明
 
 - **签名与上游一致**（SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`），装过上游版本的可以直接覆盖，数据保留
 - 版本号规则：`90501 = 上游 90500 + 1`，保证系统认作升级
 - 首次开启 DNS 过滤需要授权 VPN（系统弹窗，选「确定」）
+- **不要用应用内的「检查更新」升级**，原因见上方警告
 
 ---
 
