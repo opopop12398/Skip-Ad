@@ -171,9 +171,9 @@ plugins {
 // contents 200（分支已建）。轮换工具 scripts/rotate-app-token.mjs（三硬闸：
 // 形态/探活/回读互逆）；check-release-readiness.mjs F 闸自本版起探真实
 // 构建面 FeedbackUploader.kt（此前误探遗留 Net.java——盲区修复）。
-extra["gkdVersionName"] = "2.1.10" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.11" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 90500
+extra["gkdVersionCode"] = 90600
 
 object Cfg {
     val compileSdk

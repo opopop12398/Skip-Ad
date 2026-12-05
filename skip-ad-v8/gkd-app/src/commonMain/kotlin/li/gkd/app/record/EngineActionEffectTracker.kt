@@ -38,6 +38,7 @@ object EngineActionEffectTracker {
         var activityId: String? = null
         var groupName = ""
         var ruleName = ""
+        var actionType = "click"
         var eventId = ""
         var successAt = 0L
         var observeCount = 0
@@ -67,6 +68,7 @@ object EngineActionEffectTracker {
             e.activityId = activityId
             e.groupName = rule.g.group.name
             e.ruleName = rule.rule.name ?: ""
+            e.actionType = rule.rule.action ?: "click"
             e.eventId = eventId
             e.successAt = now
             e.observeCount = 0
@@ -97,11 +99,22 @@ object EngineActionEffectTracker {
             if (e.observeCount < 3) return
             if (now - e.lastLoggedAt < LOG_GATE_MS) return
             e.lastLoggedAt = now
+            // v2.1.11（#2153 实锤）：非点击动作（滑动/长按等功能类规则）不套
+            // 「点击后广告疑似仍在」话术——功能性规则执行后目标本来就该还在
+            // （例：抖音直播间上滑，滑完仍在直播间），旧话术误导用户以为规则坏了。
+            val functional = e.actionType !in setOf("click", "clickNode", "clickCenter")
+            val kind = if (functional) "action_no_effect_fn" else "action_no_effect"
+            val verdict =
+                if (functional) {
+                    "🔁 执行后目标仍在（${e.appId} · ${e.groupName} · ${e.ruleName.ifEmpty { "规则" }}）：${e.actionType} 成功后 ${since / 1000}s 内规则仍持续命中评估 ${e.observeCount} 轮"
+                } else {
+                    "🔁 点击后广告疑似仍在（${e.appId} · ${e.groupName} · ${e.ruleName.ifEmpty { "规则" }}）：成功点击后 ${since / 1000}s 内规则仍持续命中评估 ${e.observeCount} 轮"
+                }
             sink(
-                "action_no_effect",
-                "🔁 点击后广告疑似仍在（${e.appId} · ${e.groupName} · ${e.ruleName.ifEmpty { "规则" }}）：成功点击后 ${since / 1000}s 内规则仍持续命中评估 ${e.observeCount} 轮" +
+                kind,
+                verdict +
                     (if (e.eventId.isNotEmpty()) " · ${e.eventId}" else "") +
-                    " ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则",
+                    (if (functional) " ——功能类规则常属正常（目标本来就会留在屏上）" else " ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则"),
                 1,
                 appId,
                 null,

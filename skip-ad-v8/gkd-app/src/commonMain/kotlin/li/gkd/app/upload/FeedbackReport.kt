@@ -131,6 +131,9 @@ object FeedbackReport {
         when (kind) {
             "splash_dismissed" -> "✅已确认广告消失"
             "action_no_effect" -> "🔁点击后广告疑似仍在"
+            // v2.1.11（#2153）：功能类规则（滑动/长按等非点击动作）执行后目标留在
+            // 屏上属正常——不再套「广告疑似仍在」误导话术。
+            "action_no_effect_fn" -> "🔁执行后目标仍在（功能动作，常属正常）"
             "result_unknown" -> "❔结果未确认"
             else -> null
         }

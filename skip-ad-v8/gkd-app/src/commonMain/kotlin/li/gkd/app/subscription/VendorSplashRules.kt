@@ -35,7 +35,15 @@ import li.gkd.db.SubscriptionIds
  */
 object VendorSplashRules {
     /** 规则批次版本：抬升 = 向存量设备合入新一批应用（App.kt 守卫键联动）。 */
-    const val RULES_VERSION = 1
+    const val RULES_VERSION = 2
+
+    /**
+     * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
+     * 包含 <10 / 关闭全等 / 关闭描述包含 <6），后三档控件面（vid skip/close
+     * 且可点）——「左下角图标关闭钮」（#2154：uni-app DCloud 内嵌开屏，无文字
+     * 只有图标/vid）与「无跳过字样的开屏」（#2155：正气 407 轮 not_matched）
+     * 都在射程。关闭档刻意收窄（全等/长度<6）：防误吃正文里的「关闭」长句。
+     */
 
     /** 官方补充应用清单（JSON5 应用对象——经 SubscriptionInputParser 标准校验链）。 */
     val APPS_JSON5: List<String> =
@@ -128,6 +136,61 @@ object VendorSplashRules {
                     '[text*="跳过"][text.length<10][visibleToUser=true]',
                     '[desc*="跳过"][desc.length<10][visibleToUser=true]',
                     '[vid*="skip"][clickable=true][visibleToUser=true]',
+                  ],
+                }],
+              }],
+            }
+            """.trimIndent(),
+            // 今日油价（#2154 实锤：广告没跳过 · 关闭窗口在左下角就不会进行关闭 ·
+            // vivo V2547DA——uni-app/DCloud 内嵌开屏（io.dcloud.PandoraEntryActivity），
+            // 18 轮评估全未命中：三方订阅只覆盖了优量汇 PortraitADActivity 变体）
+            """
+            {
+              id: 'com.chuange.youjia',
+              name: '今日油价',
+              groups: [{
+                key: 0,
+                name: '开屏广告',
+                desc: '官方补充规则(v2.1.11 #2154)：点击跳过/关闭（含左下角图标钮）',
+                matchTime: 10000,
+                actionMaximum: 1,
+                resetMatch: 'app',
+                rules: [{
+                  fastQuery: true,
+                  matches: [
+                    '[text*="跳过"][text.length<10][visibleToUser=true]',
+                    '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    '[text="关闭"][visibleToUser=true]',
+                    '[desc*="关闭"][desc.length<6][visibleToUser=true]',
+                    '[vid*="skip"][clickable=true][visibleToUser=true]',
+                    '[vid*="close"][clickable=true][visibleToUser=true]',
+                  ],
+                }],
+              }],
+            }
+            """.trimIndent(),
+            // 正气（#2155 实锤：广告没跳过 · HONOR BKQ-AN90——com.yxl.medicinemanager
+            // 407 轮评估全未命中：两枚三方订阅均无该应用条目，全局组也追不上其布局）
+            """
+            {
+              id: 'com.yxl.medicinemanager',
+              name: '正气',
+              groups: [{
+                key: 0,
+                name: '开屏广告',
+                desc: '官方补充规则(v2.1.11 #2155)：点击跳过/关闭',
+                matchTime: 10000,
+                actionMaximum: 1,
+                resetMatch: 'app',
+                rules: [{
+                  fastQuery: true,
+                  matches: [
+                    '[text*="跳过"][text.length<10][visibleToUser=true]',
+                    '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    '[text="关闭"][visibleToUser=true]',
+                    '[desc*="关闭"][desc.length<6][visibleToUser=true]',
+                    '[vid*="skip"][clickable=true][visibleToUser=true]',
+                    '[vid*="close"][clickable=true][visibleToUser=true]',
                   ],
                 }],
               }],

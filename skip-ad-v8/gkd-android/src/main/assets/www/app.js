@@ -939,22 +939,45 @@ let crAppListDone = false;  // 应用选择 datalist 就绪标记
 let crRetryTimer = null;    // 订阅库未就绪时的自动重试（3s 一次，成功即停）
 let crEditing = null;       // v2.1.4：正在编辑的条目（null=新增）
 let crSrcMode = false;      // v2.1.4：源码模式（true=JSON5 直接编辑）
+let crTestSnapshotId = null; // v2.1.11：试一试目标快照（null=最近一张；快照选点入口带入）
+let crTesting = false;      // v2.1.11：试一试在途锁
 
 /* ── 选择器工具：GKD text/desc 选择器 ↔ 表单文字（v2.1.4：选择器即用户面）──
  * v2.1.7：新增 desc 字段（内容描述）——快照选点常遇到图标按钮（关闭×、跳过
  * 箭头等 ImageView，无 text 只有 contentDescription），若一律生成 [text=…]
  * 选择器则永不匹配（保存成功但执行永远空转——用户实锤「执行添加的快照更
- * 是一个难的实现」的隐藏病灶之一）。表单可切换；快照选到描述节点自动切换。 */
+ * 是一个难的实现」的隐藏病灶之一）。表单可切换；快照选到描述节点自动切换。
+ * v2.1.11（#2156 实锤）：完全一致 → 首尾空白容忍的锚定正则 [f~="^\s*…\s*$"]——
+ * 用户照记忆敲文字，节点 text 带首尾空白/全角空格时旧 [text="…"] 永不命中
+ * 且无任何反馈（Redmi 用户连改 4 次「以后再说」全 not_matched）。语义仍是
+ * 完全一致（锚定 ^$），只是不再被看不见的空格杀死。 */
 function crSelQuote(s) { return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
+function crRegexEscape(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+/* 首尾空白字符类（正则源，单反斜杠形态）：含全角空格（\u3000）与不间断空格（\u00A0）。
+ * 转义分层（v2.1.11 实测定案）：正则源（\s）→ GKD 字面量层全部反斜杠加倍（\\s——
+ * 字面量只认 \\ 不认 \s，报错 Expected escape character）→ crSelQuote/JSON5 再翻倍。
+ * 回程（crParseSelector）逐层还原：字面量反转义 → 剥锚（单反斜杠）→ 正则反转义。*/
+const CR_TRIM_CLS = "[\\s\\u3000\\u00A0]";
 function crSelector(text, contains, field) {
   const f = field === "desc" ? "desc" : "text";
-  return "[" + f + (contains ? "*" : "") + "=" + crSelQuote(text) + "][visibleToUser=true]";
+  if (contains) return "[" + f + "*=" + crSelQuote(text) + "][visibleToUser=true]";
+  /* 正则源（单反斜杠）→ 一次字面量转义（反斜杠加倍 + 引号转义）——
+   * 不得再过 crSelQuote（会把反斜杠二次翻倍，正则收到 \\s 字面反斜杠） */
+  const src = "^" + CR_TRIM_CLS + "*" + crRegexEscape(text) + CR_TRIM_CLS + "*$";
+  const lit = src.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return "[" + f + '~="' + lit + '"][visibleToUser=true]';
 }
-/* 从 GKD 选择器反提文字（编辑回填用；非 text/desc 选择器返回 null） */
+/* 从 GKD 选择器反提文字（编辑回填用；非 text/desc 选择器返回 null）
+ * v2.1.11：兼容 ~= 锚定 trim 正则形态（剥锚 + 正则反转义）*/
 function crParseSelector(sel) {
-  const m = /^\[(text|desc)(\*)?="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
+  const m = /^\[(text|desc)(\*|~)?="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
   if (!m) return null;
-  return { contains: !!m[2], text: m[3].replace(/\\(.)/g, "$1"), field: m[1] };
+  let v = m[3].replace(/\\(.)/g, "$1"); /* GKD 字面量层反转义（\\→\） */
+  if (m[2] === "~") {
+    v = v.replace(/^\^\[\\s\\u3000\\u00A0\]\*/, "").replace(/\[\\s\\u3000\\u00A0\]\*\$$/, "").replace(/\\(.)/g, "$1");
+    return { contains: false, text: v, field: m[1] };
+  }
+  return { contains: m[2] === "*", text: v, field: m[1] };
 }
 /* 列表条目 → 主规则/前置规则（canonical：pre=action none 且主规则带 preKeys） */
 function crMainRuleOf(r) {
@@ -1137,7 +1160,10 @@ function crBuildGroupJson5(v) {
     enable: true,
     actionCd: Math.round(Math.min(60, Math.max(0.5, v.cdSec)) * 1000),
     actionMaximum: Math.min(50, Math.max(1, v.maxN)),
-    fastQuery: true,
+    /* v2.1.11（#2156）：用户手敲规则改全树遍历（fastQuery=false）——
+     * 快路径（findAccessibilityNodeInfosByText）在部分 ROM 上有漏配且无从
+     * 发现；用户规则少而目标转瞬即逝，全遍历的确定性值得这点成本 */
+    fastQuery: false,
     rules: [],
   };
   if (hasPre) {
@@ -1274,6 +1300,9 @@ function openCrDialog(entry, prefill) {
   closeSnapPicker();
   crFillAppList();
   crEditing = entry || null;
+  /* v2.1.11：试一试目标快照——快照选点入口带入（对着刚选的那张测），
+   * 手动新增/编辑 → null（用最近一张） */
+  crTestSnapshotId = (prefill && prefill.snapshotId) || null;
   const e = entry || null;
   const pf = prefill || null;
   /* 回填值预计算（非常规形态 → 源码模式原样编辑） */
@@ -1319,7 +1348,7 @@ function openCrDialog(entry, prefill) {
           '<input class="fb-input" id="cr-f-desc" type="text" maxlength="20" placeholder="备注，随便写（可空）" autocomplete="off" value="' + esc(remark) + '">' +
           '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名，留空 = 所有应用（如 com.tencent.mm）" autocomplete="off" value="' + esc(appId) + '">' +
           '<datalist id="cr-app-list"></datalist>' +
-          '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（如 即将离开微信，可空）" autocomplete="off" value="' + esc(preText) + '">' +
+          '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（填了它，只有这字出现时才会点按钮——拿不准就留空）" autocomplete="off" value="' + esc(preText) + '">' +
           '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="要点点的按钮文字（如 允许 / 关闭）" autocomplete="off" value="' + esc(btnText) + '">' +
           '<div class="cr-chip-row" style="margin-top:10px">' +
             '<span class="cr-chip-label">按钮类型</span>' +
@@ -1353,9 +1382,11 @@ function openCrDialog(entry, prefill) {
           '<div class="cr-check-note">源码模式：直接编辑 GKD 规则组 JSON5（与订阅规则同格式）。新规则建议先用表单填好再切过来；组名去重/保险丝钳制由原生侧统一执行。</div>' +
         "</div>" +
         '<div class="cr-err" id="cr-f-err" style="display:none"></div>' +
+        '<div class="cr-test-result" id="cr-f-test-result" style="display:none" aria-live="polite"></div>' +
       "</div>" +
       '<div class="dlg-foot">' +
         '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
+        '<button type="button" class="btn btn-ghost" data-act="test" id="cr-f-test">试一试</button>' +
         '<button type="button" class="btn btn-primary" data-act="save" id="cr-f-save">保存</button>' +
       "</div>" +
     "</div>");
@@ -1397,6 +1428,7 @@ function openCrDialog(entry, prefill) {
     }
   });
   $("#cr-f-save").addEventListener("click", () => { void submitCrRule(); });
+  $("#cr-f-test").addEventListener("click", () => { void testCrRule(); });
   const btnEl = $("#cr-f-btn");
   if (btnEl) btnEl.addEventListener("keydown", e2 => { if (e2.key === "Enter") { e2.preventDefault(); void submitCrRule(); } });
   crUpdatePreview();
@@ -1490,7 +1522,7 @@ function openSnapNodes(id) {
         const t = b.getAttribute("data-t") || "";
         const fromDesc = b.getAttribute("data-d") === "1";
         closeSnapPicker();
-        openCrDialog(null, { btnText: t, appId: d.appId, fromDesc: fromDesc });
+        openCrDialog(null, { btnText: t, appId: d.appId, fromDesc: fromDesc, snapshotId: id });
       });
     });
   });
@@ -1582,6 +1614,84 @@ async function submitCrRule() {
   }
   if (btn) { btn.disabled = false; btn.textContent = "保存"; }
   crSubmitting = false;
+}
+
+/* ═══ v2.1.11 自定义规则「试一试」（#2156 实锤驱动——「保存后未生效，没有点
+ * 我需要点击的文字」：用户对着记忆敲文字，敲错全角空格/前置写了个屏上不存在
+ * 的字，规则就静默空转，只能干等）═══
+ * 对最近一张快照（或快照选点带入的那张）逐规则求值：命中/未命中/前置锁死
+ * 一目了然——把「为什么没命中」从猜测变成一眼看穿。与保存同一解析校验链。 */
+async function testCrRule() {
+  if (crTesting) return;
+  const err = $("#cr-f-err");
+  const showErr = (msg) => { if (err) { err.textContent = msg; err.style.display = ""; } };
+  if (err) err.style.display = "none";
+  const out = $("#cr-f-test-result");
+  if (out) out.style.display = "none";
+  let json5 = "", scope = "global", appId = "";
+  if (crSrcMode) {
+    json5 = (($("#cr-f-json5") || {}).value || "").trim();
+    if (!json5) { showErr("源码不能为空——写一个 GKD 规则组（表单模式可自动生成）"); return; }
+    scope = crEditing ? crEditing.scope : "global";
+    appId = crEditing ? (crEditing.appId || "") : "";
+  } else {
+    const v = crDialogVals();
+    if (!v.btnText) { showErr("按钮文字不能为空——先填好再试"); return; }
+    json5 = crBuildGroupJson5(v);
+    scope = v.scopeApp ? "app" : "global";
+    appId = v.scopeApp ? v.appId : "";
+  }
+  crTesting = true;
+  const btn = $("#cr-f-test");
+  if (btn) { btn.disabled = true; btn.textContent = "测试中…"; }
+  try {
+    const payload = { scope: scope, appId: appId, json5: json5 };
+    if (crTestSnapshotId) payload.snapshotId = crTestSnapshotId;
+    const r = await netCall("customRuleTestAsync", JSON.stringify(payload));
+    renderCrTestResult(r, out);
+  } catch (e4) {
+    if (out) {
+      out.innerHTML = '<div class="tr-line miss">测试失败：网络异常，请重试</div>';
+      out.style.display = "";
+    }
+  }
+  if (btn) { btn.disabled = false; btn.textContent = "试一试"; }
+  crTesting = false;
+}
+
+function renderCrTestResult(r, out) {
+  if (!out) return;
+  if (!r || !r.ok) {
+    out.innerHTML = '<div class="tr-line miss">' + esc((r && r.error) || "测试失败") + "</div>";
+    out.style.display = "";
+    return;
+  }
+  const snapLabel = r.snapshot ? (r.snapshot.appId + (r.snapshot.time ? " · " + fmtSnapTime(r.snapshot.time) : "")) : "";
+  const rules = r.rules || [];
+  const lines = rules.map(x => {
+    const label = x.name || (x.action === "none" ? "前置" : "主规则");
+    if (!x.hit) {
+      return '<div class="tr-line miss">✗ ' + esc(label) + "：快照里没找到</div>";
+    }
+    let meta = "";
+    if (x.first) {
+      const bits = [];
+      if (x.first.text) bits.push("文字「" + x.first.text + "」");
+      if (x.first.desc) bits.push("描述「" + x.first.desc + "」");
+      if (x.first.clickable) bits.push("可点");
+      if (!x.first.clickable) bits.push("不可点（引擎点它的坐标，通常没问题）");
+      if (x.first.w) bits.push(x.first.w + "×" + x.first.h + "px");
+      meta = bits.join(" · ");
+    }
+    const locked = x.locked ? ' <b class="tr-lock">但被前置锁住（前置没出现）</b>' : "";
+    return '<div class="tr-line hit">✓ ' + esc(label) + "：命中 " + (x.count || 1) + " 处" +
+      (meta ? "（" + esc(meta) + "）" : "") + locked + "</div>";
+  });
+  out.innerHTML =
+    '<div class="tr-head">对着快照试的结果' + (snapLabel ? '（' + esc(snapLabel) + "）" : "") + "</div>" +
+    lines.join("") +
+    '<div class="tr-advice">' + esc(r.advice || "") + "</div>";
+  out.style.display = "";
 }
 
 

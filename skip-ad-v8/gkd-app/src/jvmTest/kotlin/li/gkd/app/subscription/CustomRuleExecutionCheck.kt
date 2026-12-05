@@ -121,6 +121,54 @@ class CustomRuleExecutionCheck {
     private fun upsertInput(json5: String) =
         CustomRules.UpsertInput(scope = "global", appId = "", groupKey = null, json5 = json5)
 
+    /* ───────── ⑦ v2.1.11 表单新形态：锚定 trim 正则 + fastQuery=false ───────── */
+
+    /**
+     * #2156 实锤（「自定义规则保存后未生效，没有点击我需要点击的文字」）：
+     * 用户照记忆敲文字，节点 text 带首尾空白时旧形态 [text="…"] 永不命中。
+     * 新形态 [text~="^\s*…\s*$"]（语义仍是完全一致）在带空白的按钮上必命中、
+     * 在加长文本上必不命中（防误点同前缀按钮）；fastQuery=false（全遍历）。
+     */
+    @Test
+    fun v211ExactTrimRegexFormMatchesPaddedButton() {
+        val json5 =
+            """
+            {
+              "name": "点「以后再说」",
+              "enable": true,
+              "actionCd": 2000,
+              "actionMaximum": 6,
+              "fastQuery": false,
+              "matchAnyApp": true,
+              "rules": [
+                { "key": 0, "name": "点击", "action": "click", "matches": ["[text~=\"^[\\\\s\\\\u3000\\\\u00A0]*以后再说[\\\\s\\\\u3000\\\\u00A0]*${'$'}\"][visibleToUser=true]"] }
+              ]
+            }
+            """.trimIndent()
+        val (_, parsed) = CustomRules.parseAndClamp(upsertInput(json5), emptyList(), null)
+        val group = parsed.global!!
+        assertTrue(group.valid, "锚定 trim 正则必须是合法 GKD 选择器")
+        assertEquals(false, group.fastQuery, "v2.1.11 表单形态 fastQuery=false（全遍历确定性）")
+        val padded =
+            FakeNode(
+                children =
+                    listOf(
+                        FakeNode(name = "android.widget.Button", text = "  以后再说  ", clickable = true),
+                    ),
+            )
+        val hit = matchFirst(group.rules.single().matches!!.single(), padded)
+        assertNotNull(hit, "带首尾空白的「  以后再说  」必须命中（旧形态病灶的存在性证明见 ① 的反向断言）")
+        // 锚定语义不放松：更长的文本不得命中
+        val longer =
+            FakeNode(
+                children =
+                    listOf(
+                        FakeNode(name = "android.widget.Button", text = "以后再说吧", clickable = true),
+                    ),
+            )
+        assertNull(matchFirst(group.rules.single().matches!!.single(), longer), "「以后再说吧」不得命中（锚定 ^$ 防误点）")
+    }
+
     /* ───────── ① 文字按钮：H5 表单生成形态在广告页上必命中 ───────── */
 
     @Test

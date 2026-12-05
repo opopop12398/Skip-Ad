@@ -24,6 +24,9 @@ class VendorSplashRulesTest {
             "com.hihonor.youku.video", // #2107 荣耀视频
             "com.hihonor.health", // #2105 荣耀运动健康
             "cn.longniu.pages", // #2020 飞鸟听书
+            // v2 批次（v2.1.11 · RULES_VERSION=2）
+            "com.chuange.youjia", // #2154 今日油价（uni-app/DCloud 内嵌开屏，左下角图标关闭钮）
+            "com.yxl.medicinemanager", // #2155 正气（407 轮 not_matched 规则缺口）
         )
 
     @Test
@@ -35,7 +38,7 @@ class VendorSplashRulesTest {
         }
         val ids = parsed.mapTo(mutableSetOf()) { it.id }
         assertEquals(expectedApps.size, ids.size, "应用 id 不得重复")
-        assertEquals(expectedApps, ids, "应用清单 = 反馈实锤四款")
+        assertEquals(expectedApps, ids, "应用清单 = 反馈实锤六款（v1 四款 + v2 两款）")
     }
 
     @Test
@@ -53,6 +56,24 @@ class VendorSplashRulesTest {
                 group.rules.all { !it.matches.isNullOrEmpty() },
                 "每条规则都有 matches 选择器",
             )
+        }
+    }
+
+    /** v2 批次（今日油价/正气）六档选择器对「左下角图标关闭钮」形态必命中。 */
+    @Test
+    fun v2BatchIconCloseTiersMatchBottomLeftCloseButton() {
+        val v2Apps =
+            VendorSplashRules.APPS_JSON5
+                .map { VendorSplashRules.parseApp(it)!! }
+                .filter { it.id in setOf("com.chuange.youjia", "com.yxl.medicinemanager") }
+        assertEquals(2, v2Apps.size, "v2 批次两款")
+        for (app in v2Apps) {
+            val group = app.groups.single()
+            val matches = group.rules.single().matches!!
+            assertEquals(6, matches.size, "v2 批次六档选择器")
+            assertTrue(matches.any { it.contains("vid*=\"close\"") }, "vid close 档在场（#2154 左下角图标钮）")
+            assertTrue(matches.any { it.contains("desc*=\"关闭\"") }, "desc 关闭档在场（图标关闭钮描述）")
+            assertTrue(matches.any { it.contains("text=\"关闭\"") }, "text 关闭全等档在场（文字关闭钮）")
         }
     }
 

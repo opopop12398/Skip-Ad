@@ -48,6 +48,7 @@ import li.gkd.app.settings.SubscriptionUpdateInterval
 import li.gkd.app.storage.appStorage
 import li.gkd.app.logging.LogUtils
 import li.gkd.app.subscription.CustomRules
+import li.gkd.app.subscription.CustomRuleTester
 import li.gkd.app.subscription.SnapshotRulePicks
 import li.gkd.app.util.tryStartActivity
 import li.gkd.db.Db
@@ -839,6 +840,50 @@ class WebUiBridge(activity: MainActivity) {
                 }
             netCb(cbName, json)
         }
+    }
+
+    /**
+     * v2.1.11 自定义规则「试一试」（#2156 实锤驱动）：对最近一张快照（或指定
+     * snapshotId——快照选点入口带入）逐规则求值，返回命中报告 + 病灶指认。
+     * payload：{scope:"app"|"global", appId, json5, snapshotId?}。
+     */
+    @JavascriptInterface
+    fun customRuleTestAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) { runCustomRuleTest(payloadJson) }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "测试异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    private suspend fun runCustomRuleTest(payloadJson: String?): String {
+        val obj =
+            try {
+                org.json.JSONObject(payloadJson ?: return "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            } catch (e: Throwable) {
+                return "{\"ok\":false,\"error\":\"参数解析失败\"}"
+            }
+        val json5 = obj.optString("json5")
+        if (json5.isBlank()) return "{\"ok\":false,\"error\":\"规则内容为空——先在表单里填好再试\"}"
+        val scope = if (obj.optString("scope") == "global") "global" else "app"
+        val appId = obj.optString("appId")
+        val requested = obj.optLong("snapshotId", 0L)
+        val snapId =
+            if (requested > 0) {
+                requested
+            } else {
+                Db.snapshotDao.queryAll().firstOrNull()?.id
+                    ?: return "{\"ok\":false,\"error\":\"还没有快照——去广告页按【音量下键】拍一张（音量不会减小），回来再试\"}"
+            }
+        val snap =
+            li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(snapId)
+                ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——去广告页重新拍一张\"}"
+        return CustomRuleTester.testGroupJson5(scope, appId, json5, snap)
     }
 
     private fun parseRuleTarget(targetJson: String?): Triple<String, String, Int>? =
