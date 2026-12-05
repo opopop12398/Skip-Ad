@@ -286,25 +286,34 @@ def main(argv):
         "manifestUpdatedAt": rel.get("published_at") or "",
     }
 
-    # ── v2.1.8 apkMirrors 修订：三活通道（CDN 双线 + ghfast），gh-proxy.com 除名 ──
+    # ── v2.1.9 apkMirrors 修订：大陆免 VPN 下载根治（用户实锤 2026-12-05
+    #    「国内必须开vpn才可以正常下载」——v2.1.8 三通道[CDN 双线 + ghfast]
+    #    在大陆裸连下全军覆没：jsDelivr 双域 DNS 污染间歇不可达、ghfast 单代理
+    #    一旦劣化即无路可走）──
     # 演进史：
     # · v8.2.7 永久移除 jsDelivr @tag APK 镜像——主仓 git pack 91.43 MiB 超过
     #   jsDelivr /gh/@tag 的 50MB 包体上限（@tag 新路径 APK 一律
     #   「Package size exceeded」）。该裁决针对【主仓 @tag 通道】，继续有效。
-    # · v2.1.8 新增【@cdn 孤儿分支通道】：仓库新建 `cdn` 孤儿分支（树内仅
-    #   APK 一个 blob，无主仓历史包袱，pack ~4MB 远低于 50MB 上限）——
-    #   jsDelivr @branch 走逐文件 API 路径（单文件上限 20MB，APK 3.6MB ✓），
-    #   2026-12-06 实测 gcore/testingcf @branch 均返回 206 + Range 支持。
-    #   每版本 APK 文件名不同（adshield-vX.Y.Z.apk）→ 新 URL 首请求必为
-    #   缓存 MISS → 无 12h 陈旧缓存风险（分支缓存 TTL 只影响同路径覆盖）。
-    # · gh-proxy.com 除名（2026-12-06 实测定案）：Range 探测 206 应答但正文
-    #   25s 零字节（黑洞半死态）——多源竞速下白耗 5s 探测预算，顺序兜底
-    #   路径上更是一整段超时窗。
-    # 现行通道结构（CLAUDE.md §一同步修订）：
-    #   gcore.jsdelivr.net @cdn（CDN 主线）→ testingcf.jsdelivr.net @cdn
-    #   （CDN 备线）→ ghfast.top（代理主线）→ GitHub 官方（apkUrl 恒殿后，
-    #   客户端侧拼接）。四通道全部过同一 SHA-256/大小闸；记分卡
-    #   （MirrorRoutePlanner）照常按真实下载结果微调个人排序。
+    # · v2.1.8 新增【@cdn 孤儿分支通道】：仓库 `cdn` 孤儿分支（树内仅 APK
+    #   一个 blob，pack ~4MB）——jsDelivr @branch 单文件上限 20MB（APK
+    #   3.6MB ✓），实测 206 + Range 支持；新文件名首请求必为缓存 MISS。
+    # · gh-proxy.com 曾于 v2.1.8 除名（206 应答正文 25s 零字节半死态）——
+    #   2026-12-05 复测已复活（512KB 正文 1.5s/359KB/s 全速），重新收编；
+    #   停滞闸（15s < 64KB 换道）对再发半死态有结构性免疫，收录风险可控。
+    # · v2.1.9 通道扩充（2026-12-05 沙箱 512KB 正文实测 + 2026 年国内镜像
+    #   现状检索）：ghproxy.vip（1.6s/330KB/s ✓）、gh.ddlc.top（1.5s/342KB/s ✓）
+    #   收编；github.moeyu.xyz（国内向公益镜像，海外测点不可达属预期形态，
+    #   连接失败快失败 <0.2s 不吃停滞预算）殿后收编；@cdn 增补 cdn.jsdelivr.net
+    #   三线（fastly @cdn 实测 301 异常不收）。
+    # 现行通道结构（CLAUDE.md §一同步修订；静态序零探测，记分卡照常按
+    # 真实下载结果按 host 记分排序）：
+    #   ghfast.top（代理主线·固定首选）→ gh-proxy.com → ghproxy.vip →
+    #   gh.ddlc.top → github.moeyy.xyz（以上 Release 资产代理五连）→
+    #   gcore.jsdelivr.net @cdn → testingcf.jsdelivr.net @cdn →
+    #   cdn.jsdelivr.net @cdn（CDN 三线殿后）→ GitHub 官方（apkUrl 恒殿后，
+    #   客户端侧拼接）。全部通道同一 SHA-256/大小闸；停滞闸/慢速换道/
+    #   断点续传（v8.1.1 引擎）全程护航——半死通道 15s 内自动换道，
+    #   记分卡（host 键）跨版本持续累积线路认知。
     # 前置条件（发布流程铁律）：Release 发布【之前】必须先把当版 APK 推到
     # `cdn` 孤儿分支（scripts/push-cdn-branch.sh）——清单先上线而 CDN 通道
     # 404 会把新版本下载变成「全部通道失败」。
@@ -312,9 +321,14 @@ def main(argv):
     dl_url = apk_asset.get("browser_download_url") or ""
     if dl_url:
         manifest["apkMirrors"] = [
+            "https://ghfast.top/%s" % dl_url,
+            "https://gh-proxy.com/%s" % dl_url,
+            "https://ghproxy.vip/%s" % dl_url,
+            "https://gh.ddlc.top/%s" % dl_url,
+            "https://github.moeyu.xyz/%s" % dl_url,
             "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,
             "https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,
-            "https://ghfast.top/%s" % dl_url,
+            "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,
         ]
 
     if args.out:

@@ -42,7 +42,15 @@ object FeedbackUploader {
     private const val DeviceLogsBranch = "device-logs"
     private const val DeviceLogsTreeUrl = "https://github.com/xiaobaiba999/Skip-Ad/tree/device-logs"
 
-    private const val L2 = "BSg9CSQRIDkgIAEKCT8dJi9XGiU0NCoLBhsUCCIiJAMjNiEOKAQ6NTEhMwEnCl0cHwIzEjQTdlQ="
+    /* ═══ v2.1.9 令牌第三次轮换（用户实锤 2026-12-05 截图「内置令牌无效（401）
+     * ——请到 GitHub 仓库 Issues 手动反馈」：v7.15.3 轮换入的令牌已被 GitHub
+     * 吊销/失效（401 Bad credentials 实测复核）。本轮换入新令牌（repo scope，
+     * Issues/Contents/Refs 全覆盖——createIssue / updateIssue / putDeviceLogFile
+     * 三通道共用）。轮换史：v7.15.0 初版 → v7.15.3 二代（401 死）→ v2.1.9 三代。
+     * 永久档案 docs/recurring-problems.md P11：内置令牌属易损件——每次发布
+     * 前必须实测 POST /repos/…/issues 通道可用；-owner 后续将以最小权限
+     * fine-grained PAT（仅 Issues+Contents、仅本仓库）替换，收窄爆炸半径。═══ */
+    private const val L2 = "BSg9CSRaLF4gAxE1CikdNDQxfyQ6KzoMJBsIMggcPAMuNyUwCDwYCikCFQoHLAZFEiweNTsTdlQ="
     private val keyB = "KipShield"
 
     private val json = Json { ignoreUnknownKeys = true }

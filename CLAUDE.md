@@ -3,20 +3,25 @@
 > 本文件是仓库级持久规则，任何 AI 会话/代理在本仓库工作前**必须先读本文件**。
 > 用户明令「永久记住」的规则都固化在此，防止跨会话遗忘。
 
-## 一、下载更新通道规则（2026-12-01 定稿：静态优先 + 记分卡，探测永久移除；2026-12-02 通道定序修订）
+## 一、下载更新通道规则（2026-12-01 定稿：静态优先 + 记分卡，探测永久移除；2026-12-02 通道定序修订；2026-12-05 v2.1.9 大陆免 VPN 通道扩充）
 
 用户指令（2026-12-01）：「静态优先、零预探测——下载直接开始，不要每次测速判断。」
 用户指令（2026-12-02）：「更新下载方面还是慢，老是在检测通道，你直接定义一个比较稳定速度快的通道。」
+用户指令（2026-12-05）：「优化下载问题，国内必须开vpn才可以正常下载，搜索学习怎么解决」。
 （历史：2026-11-30 曾定「下载前测速选道」，2026-12-01 按用户新指令正式废止——**任何未来会话不得按旧规则把探测加回**。）
 
-**通道定序（v8.2.7 修订，永久）：`ghfast.top`（固定首选主通道）→ gh-proxy.com → GitHub 官方（apkUrl 恒殿后）。**
-依据：ghfast.top 为 GitHub 加速代理（大陆实测最快最稳、恒新鲜）；**jsDelivr APK 镜像（gcore/cdn）自 v8.2.7 起永久移除**——仓库 git pack 91.43MiB 已越 jsDelivr /gh/ 50MB 包体上限，@tag 新路径 APK 一律「Package size exceeded」（2026-12-02 实测定案；git 历史只增不减且不 force push → 不可恢复；@tag 小文本文件如 latest.json 仍健康，@v8.2.6 及更早 tag APK 沿旧缓存可下）。生成处：`scripts/update_manifest.py` apkMirrors 数组（工作流回写以脚本为准——改清单必改脚本）。**不得擅动首通道、不得把探测/测速加回、不得把 jsDelivr APK 镜像加回。**
+**通道定序（v2.1.9 修订，现行）：`ghfast.top`（固定首选主通道）→ gh-proxy.com → ghproxy.vip → gh.ddlc.top → github.moeyu.xyz（Release 资产代理五连）→ gcore/testingcf/cdn.jsdelivr.net `@cdn` 孤儿分支（CDN 三线）→ GitHub 官方（apkUrl 恒殿后）。**
+依据（v2.1.9 实测 2026-12-05，用户实锤 v2.1.8 三通道大陆裸连全覆没「国内必须开vpn才可以正常下载」）：大陆不可达性靠通道广度对冲——单代理（ghfast 独木）或单 CDN 线（jsDelivr 双域）一旦劣化即无路可走；四代理 512KB 正文实测健康（ghfast 252KB/s、gh-proxy 359KB/s〔v2.1.8 期半死态 12-05 复活〕、ghproxy.vip 330KB/s、gh.ddlc.top 342KB/s），github.moeyu.xyz 为国内向公益镜像（海外测点连接快失败 <0.2s 不吃停滞预算，收录风险可控）。**历史裁决继续有效部分**：主仓 git pack 91.43MiB 越 jsDelivr /gh/ 50MB 包体上限 → **主仓 @tag/@main APK 镜像永久不得加回**；@cdn 孤儿分支（树内仅当版 APK，pack ~4MB）不受此限（v2.1.8 开先例，fastly @cdn 301 异常不收）。生成处：`scripts/update_manifest.py` apkMirrors 数组（工作流回写以脚本为准——改清单必改脚本，app.js manifestToPage 浏览器预览链同步）。**不得擅动首通道（ghfast 固定首选）、不得把探测/测速加回、不得把主仓 @tag/@main APK 镜像加回。**
 
 **规则：用户在 App 内下载新版本 APK 时，必须始终满足以下四层通道结构，任何未来改动不得回退：**
 
 1. **静态序（服务端控制）**：
    - 候选 = `apkMirrors`（镜像在前）+ `apkUrl`（GitHub 官方殿后兜底——最不会死，仅部分地区慢）；
-   - 镜像 URL 全部 `@tag` 锁定（§5.5 铁律 2 不变）；镜像先后由发布侧维护（最稳最快在前）；
+   - 镜像 URL 新鲜性约束（§5.5 铁律 2 的 v2.1.9 现行口径）：Release 资产代理
+     （ghfast/gh-proxy/ghproxy.vip/gh.ddlc.top/moeyu）转发官方 Release 链接恒新鲜；
+     `@cdn` 孤儿分支镜像靠**每版新文件名**（adshield-vX.Y.Z.apk）保证首请求缓存 MISS
+     （分支缓存 TTL 只影响同路径覆盖——v2.1.8 定案）；主仓 `@tag`/`@main` APK 镜像
+     维持禁用（git pack 超限 + 解析层缓存不可控）；镜像先后由发布侧维护（最稳最快在前）；
    - **镜像调序只能随新版本 tag 生效**（@tag 链不可变——严禁改已发布清单字节，§5.5 铁律 1）。
 2. **本地记分卡（零探测的个性化排序，v8.2.0 起 `MirrorRoutePlanner`）**：
    - 每条线路（key = **host**，非完整 URL——镜像 URL 含版本号每版必变，按 URL 记分等于每版清零）
