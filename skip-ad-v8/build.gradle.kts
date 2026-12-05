@@ -178,7 +178,7 @@ plugins {
 // versionCode = 上游 +1：保证覆盖安装时系统认作升级，且与原版区分。
 extra["gkdVersionName"] = "2.1.10"
 
-extra["gkdVersionCode"] = 90502
+extra["gkdVersionCode"] = 90501
 
 object Cfg {
     val compileSdk
