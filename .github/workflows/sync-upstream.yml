@@ -75,16 +75,24 @@ jobs:
         run: |
           set -euo pipefail
           f=skip-ad-v8/build.gradle.kts
-          up_name=$(git show upstream/main:$f | sed -n 's/^extra\["gkdVersionName"\] *= *"\(.*\)"/\1/p' | head -1)
+          # 上游 versionName 可能是拼接表达式（如 "2.1.10" + project.gitInfo.…），
+          # 只提取纯版本号用于 tag / 文件名；整行原文留待合并后原样回写。
+          up_line=$(git show upstream/main:$f | grep -m1 '^extra\["gkdVersionName"\]' || true)
+          up_name=$(printf '%s' "$up_line" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1 || true)
           up_code=$(git show upstream/main:$f | sed -n 's/^extra\["gkdVersionCode"\] *= *\([0-9]*\).*/\1/p' | head -1)
           lo_code=$(sed -n 's/^extra\["gkdVersionCode"\] *= *\([0-9]*\).*/\1/p' $f | head -1)
-          echo "upstream: $up_name / $up_code    local: $lo_code"
+          echo "upstream 行: ${up_line}"
+          echo "upstream: ${up_name} / ${up_code}    local: ${lo_code}"
           echo "up_name=$up_name" >> "$GITHUB_OUTPUT"
           echo "up_code=$up_code" >> "$GITHUB_OUTPUT"
           if [ -z "$up_name" ] || [ -z "$up_code" ]; then
-            echo "::error::无法解析上游版本号，中止"
+            echo "::error::无法解析上游版本号（up_name='$up_name' up_code='$up_code'）"
             exit 1
           fi
+          case "$up_name" in
+            [0-9]*.[0-9]*) ;;
+            *) echo "::error::解析出的版本号不合法：$up_name"; exit 1 ;;
+          esac
           if [ "$up_code" -le "$lo_code" ]; then
             echo "need=no" >> "$GITHUB_OUTPUT"
             echo "上游无新版（$up_code <= $lo_code），跳过"
@@ -163,8 +171,25 @@ jobs:
           set -euo pipefail
           f=skip-ad-v8/build.gradle.kts
           new_code=$(( UP_CODE + 1 ))
-          sed -i "s/^extra\[\"gkdVersionName\"\] *= *\".*\"/extra[\"gkdVersionName\"] = \"${UP_NAME}\"/" $f
-          sed -i "s/^extra\[\"gkdVersionCode\"\] *= *[0-9].*/extra[\"gkdVersionCode\"] = ${new_code}/" $f
+          # versionName 固定为纯版本号（不照抄上游的 + gitInfo.versionNameSuffix 拼接式：
+          # 带 -<hash> 后缀会让 H5 顶栏版本 chip 过长，本 fork 历来固定为纯号）。
+          # 用 python 精确改写两行，避免 sed 替换串对 + . ( ) 等字符的转义问题。
+          python3 - "$f" "$UP_NAME" "$new_code" <<'PY'
+          import sys
+          path, name, code = sys.argv[1], sys.argv[2], sys.argv[3]
+          src = open(path, encoding="utf-8").read().splitlines(keepends=True)
+          out, seen_n, seen_c = [], 0, 0
+          for line in src:
+              if line.startswith('extra["gkdVersionName"]'):
+                  out.append('extra["gkdVersionName"] = "%s"\n' % name); seen_n += 1
+              elif line.startswith('extra["gkdVersionCode"]'):
+                  out.append('extra["gkdVersionCode"] = %s\n' % code); seen_c += 1
+              else:
+                  out.append(line)
+          assert seen_n == 1 and seen_c == 1, "版本号行定位失败 n=%d c=%d" % (seen_n, seen_c)
+          open(path, "w", encoding="utf-8").writelines(out)
+          PY
+          grep -n '^extra\["gkdVersion' $f
           if ! git diff --quiet -- $f; then
             git add $f
             git commit -m "chore(version): ${UP_NAME} / ${new_code}（上游 +1）"
@@ -213,9 +238,11 @@ jobs:
         run: |
           set -euo pipefail
           f=skip-ad-v8/build.gradle.kts
-          name=$(sed -n 's/^extra\["gkdVersionName"\] *= *"\(.*\)"/\1/p' $f | head -1)
+          line=$(grep -m1 '^extra\["gkdVersionName"\]' $f)
+          name=$(printf '%s' "$line" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)
           code=$(sed -n 's/^extra\["gkdVersionCode"\] *= *\([0-9]*\).*/\1/p' $f | head -1)
-          echo "构建版本：$name / $code"
+          [ -n "$name" ] && [ -n "$code" ] || { echo "::error::版本号解析失败：$line"; exit 1; }
+          echo "构建版本：$name / $code   （原始行：$line）"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "tag=v${name}-dns-${code}" >> "$GITHUB_OUTPUT"
@@ -328,3 +355,23 @@ jobs:
             --notes "$notes" \
             "${{ steps.apk.outputs.base }}.apk" adshield-latest.apk
           echo "已发布 $tag"
+
+      - name: 失败告警
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          title="自动构建或发版失败：${{ steps.ver.outputs.tag || '版本解析前失败' }}"
+          body=$(printf '%s\n' \
+            "本工作流在构建/校验/发版阶段失败，**未发布新版本**。分支 ${BRANCH} 上的代码可能已包含本次上游合并。" \
+            "" \
+            "运行日志：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            "" \
+            "需要人工确认：合并结果能否编译、签名是否一致。处理完可手动触发 force_build 重新发版。")
+          existing=$(gh issue list --search "$title in:title" --state open --json number --jq '.[0].number' || true)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body" || true
+          else
+            gh issue create --title "$title" --body "$body" || true
+          fi
