@@ -72,9 +72,10 @@
 
 ## 六、发布核验
 
-- [ ] tag v2.1.9-build 推送（构建提交 8a7cdf2）+ Release API 建 tag v2.1.9
-- [ ] `cdn` 孤儿分支先行推送（scripts/push-cdn-branch.sh；@cdn 三线通道前置铁律）+ 实测 206/Range
-- [ ] GitHub Release v2.1.9（非草稿非预发布 make_latest=true）+ APK 资产 digest 与本地一致
-- [ ] update-manifest 工作流 success → 清单提交（8 镜像链核验）
-- [ ] 远端清单核验：@main = 2.1.9/90400 · apkMirrors 8 条
-- [ ] 发布预检（§5.3）：exit 0 ✓（显式抬码 21900→90400 · 签名闸 ✓ · SHA/大小 ✓）
+- [x] tag v2.1.9-build 推送（构建提交 8a7cdf2）✓ + Release API 建 tag v2.1.9（target=fe2cfa50 全 SHA）✓
+- [x] `cdn` 孤儿分支先行推送（6cc97a1→998f45e forced）✓ + 三线实测 206+Range 1MB 正文（gcore 302KB/s · testingcf 394KB/s · cdn 346KB/s，ZIP 魔数正确）✓
+- [x] GitHub Release v2.1.9（id 469964741，published 2026-12-05T02:49:09Z，非草稿非预发布，releases/latest 已指本版）✓ + APK 资产 digest=sha256:8f3ad3c4… 与本地逐字节一致 · 3683403 字节一致 ✓
+- [x] update-manifest 工作流 success（release 事件）→ 清单提交 7eed01c ✓
+- [x] 远端清单核验：raw 主源（ghfast 代理 raw）= 2.1.9/90400 · apkMirrors 8 条 ✓；gcore @main 暂显 2.1.8 为 jsDelivr 分支解析层缓存（§5.4 已知，12h 自愈；客户端 ghfast/gh-proxy 代理 raw + @tag + API 三相即时新鲜，发布即刻可发现）
+- [x] 发布预检（§5.3）：exit 0 ✓（显式抬码 21900→90400 · 签名闸 ✓ · SHA/大小 ✓）
+- [x] 8 通道对真实 v2.1.9 APK 实测：ghfast 206/190KB/s · gh-proxy 206（新资产回填中，记分卡自适应）· ghproxy.vip 206/286KB/s · gh.ddlc.top 206/316KB/s · moeyu 沙箱不可达（国内向预期形态）· @cdn 三线 206（302-394KB/s）——全部 ZIP 魔数正确
