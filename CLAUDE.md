@@ -672,3 +672,49 @@ v2.1.13 的 10 磁贴+饼图+Top5+尾注仍是信息过载。终局形态：**�
 ### 8. 发布链路备忘（沿 v2.1.11/12/13 先例）
 
 令牌：`~/.config/skip-ad/gh-token`（本轮用户重交付 ghp_juA7…，/user 200 实测）。发布顺序不变：提交 → v2.1.14-build tag → 构建（GKD_STORE_FILE + assembleGkdRelease 低内存配方）→ 验签（05ada6e3… 一致 + versionName 无后缀 + versionCode 90900）→ readiness → 探针 → 推送 → Release（正文带 versionCode 行）→ APK 资产 → 清单接管 → cdn 孤儿分支 → 答复反馈（#2187/#2182/#2178/#2166/#2165/#2164）。
+
+## 三十九、v2.1.15 定案：功能中心重构 + 触发提示自定义保默认 + 报告六磁贴 + 分阶段发布（反馈 #2195/#2196 + IM 大重构指令 2026-12-06）
+
+### 1. 反馈落地双件：快照删除 / 提示自定义保默认
+
+快照删除（#2196）：`snapshotDeleteAsync` 桥（WebUiBridge.kt L1155）+ 页内 `uiConfirm` 确认（app.js L1925）——**只删快照本体，已建规则不受影响**（规则入库时已拷贝选择器文本）；原生能力（SnapshotStore.delete 文件+DB 同事务）本就在场，桥暴露即达。触发提示自定义（#2195）：`setActionToastText`（L332，trim 空串=恢复默认、截 40 字、只改 text 不碰样式字段）+ `actionToastPreview`（L361，按当前已保存设置真实弹一次）+ `actionToastCompact` 精简小气泡开关（setStateBool L295）。**铁律：默认态零变化——不改任何设置 = 原卫士卡片样式（actionToastCompact 默认 false），文案与样式开关互不联动、各自独立入口**。
+
+### 2. 功能中心垂直列 + 四 Tab 永久形态（IM 指令）
+
+底栏恒四 Tab：首页/功能/版本/我的（index.html L112-150）——**规则与反馈不再是 Tab**，收拢进「功能」垂直列五行固定顺序：应用白名单/反馈/规则/弹窗广告屏蔽/跳过广告触发提示；规则=四子模块枢纽（订阅规则分类/自定义规则/两份使用说明）；子页导航栈多层下钻（app.js L201-272，featStack 返回头逐层回退），tab 记忆映射 rules/feedback→features（历史记忆值迁移）。首页只留守护状态与全局开关。
+
+### 3. 弹窗广告屏蔽默认开启且开关在功能页
+
+自首页迁入功能列第④行（index.html L137-141）：行内开关（toggle-popup→state.popupShield）、整行 ≥44px 可点、无下钻子页、`checked` 默认开。
+
+### 4. 报告恰好六磁贴对称（§三十八.4 五磁贴定案作废）
+
+`.rp-tiles-6` 2×3 对称：累计拦截/开屏秒跳/弹窗关闭/**信息流跳过**/拦截应用/能耗估算（app.js L3164-3170）；信息流跳过=state.stats.feed 真实统计（WebUiState 按组名分类）。§三十八.4 的「恰好 5 磁贴」口径由本轮用户「对称一点更好看」指令取代；`.rp-tiles-5/.rp-tile-wide` 退役。
+
+### 5. 毛玻璃=静态零动画 + @supports 回退（省电红线）
+
+`.glass-bg` 三光斑 fixed 层 **blur 静态、零 animation**（style.css L38-63——动画=持续 GPU 重绘，属省电红线禁止项）；卡片/弹窗/顶/底栏 backdrop-filter blur14-18 + saturate；**`@supports not (backdrop-filter)` 双前缀回退实底白**（文件尾回退块）——老 WebView 视觉语义不丢。嵌套元素（弹窗内卡片）不加 backdrop-filter（低端机嵌套模糊开销）。
+
+### 6. 能耗估算行入口径：0.22/0.72 系数
+
+日志「基本环境」能耗行（FeedbackReport.kt L124）：`事件×0.22 + 扫描×0.72 µWh`（整数式 `events*22/100 + scans*72/100`），与页面能耗磁贴（WebUiState.energyStats L379-389）**同口径同整数式**——沿用旧版 7.15.14 PowerGovernor 系数，标注「估算非实测」。FeedbackReportChecks L117-133 断言两处同式。
+
+### 7. 功耗优化红线：心跳轮询不门控（v2.1.8 僵尸态回归面）
+
+页面隐藏时看门狗休眠（app.js L599-645：visibilitychange 隐藏即 clearInterval、可见即恢复、start 幂等）——但**文件尾 5s 心跳轮询（bootOk+refreshHome）刻意不门控**：心跳是 MainActivity 前台看门狗（25s 新鲜窗）的续命通道，后台门控断流会让回前台误判「曾活过后冻死」而整建 WebView（v2.1.8 设计决策：后台 JS 存活=心跳持续=healthy() 判定准确）。Toast 移除 FLAG_KEEP_SCREEN_ON 同口径（AndroidToastUtils.kt L460/L582——提示只在用户刚交互后出现，屏幕必然已亮）。**任何「隐藏即全停」式优化先过这条回归面**。
+
+### 8. 分阶段发布 = prerelease + 清单不动（转正=编辑 Release）
+
+灰度形态：Release 置 **prerelease=true**（id 471183801）→ update-manifest 工作流命中「Pre-release 优雅跳过」步骤（run #47651652584：该步 success、后续全 skipped、零提交）→ `update/latest.json`（blob db0ad42d）保持 2.1.14/90900 → `releases/latest` API 不含 prerelease → **存量设备 OTA 零推送**，仅 Release 直链+镜像可达。**转正路径 = 把该 Release 编辑为非 prerelease（PATCH prerelease=false）即自动触发清单接管**（全量校验链自动跑），无需手动改清单；转正时同步 cdn 孤儿分支。
+
+### 9. appVer/appCode 浏览器回落值漂移入 check-version-record 硬闸
+
+回落值自 v2.1.10 起四版未随版本迭代（v2.1.14 轮未跑该闸未暴露）——本轮回正并入闸：check-version-record.py L141-146（回落值 ≠ 构建版本即 fail，「桥真回落假」分叉形态）。**规约：任何「双写值」（桥真值+回落值）必须入闸，上一版漏跑闸≠豁免**。
+
+### 10. 构建内存配方 1150m/440m（2 核沙箱）
+
+assembleGkdRelease 构建配方：gradle daemon `-Xmx1150m -XX:MaxMetaspaceSize=440m`（daemon-24039 日志实证，BUILD SUCCESSFUL 8m56s）——2 核低内存沙箱下的实证可行配方（仓库 gradle.properties 默认 1600m/700m，本沙箱构建轮以命令行/环境覆盖收窄），后续沙箱构建沿用。
+
+### 11. 遗留：MatchNodeReaderTest 沙箱基线
+
+`stoppedCaptureCannotDelayResultOrOccupyReaderWorkers` 为 2 核沙箱负载敏感存量 flaky（v2.1.4/v8.2.0/v8.1.3 基线同败、v2.1.15 两次复核同败、matching/ 域零改动）——沿 §三十六.3 规约归因放行；**真机/CI 多核不受影响，禁止在沙箱环境内为它改 matching 代码或无限重试**。

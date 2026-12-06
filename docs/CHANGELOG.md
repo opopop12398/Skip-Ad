@@ -3,7 +3,7 @@
 
 ## v2.1.15 · 2026-12-06 · 功能中心重构 + 自定义跳过提示 + 报告六磁贴 + 全局毛玻璃（versionCode 91000）
 
-> 用户反馈（IM 指令 + #2195/#2196）：「可以让跳过通知变成可自定义吗，做小一点，这样可以改成格言之类的」（#2195）、「快照怎么没有删除选项，这样没用快照删不掉」（#2196）+ UI 功能层次重构指令（底栏四页 + 功能页垂直列）。详细证据将随发布链路回填（CLAUDE.md v2.1.15 章节）。
+> 用户反馈（IM 指令 + #2195/#2196）：「可以让跳过通知变成可自定义吗，做小一点，这样可以改成格言之类的」（#2195）、「快照怎么没有删除选项，这样没用快照删不掉」（#2196）+ UI 功能层次重构指令（底栏四页 + 功能页垂直列）。详细证据见 [release-evidence-v2115.md](release-evidence-v2115.md) 与 CLAUDE.md §三十九。
 
 ### 更新内容
 
@@ -16,11 +16,15 @@
 - **功耗三处**：①触发提示 Toast 移除 FLAG_KEEP_SCREEN_ON——提示只在用户刚交互后出现（屏幕必然已亮），不再阻止屏幕熄灭；②H5 页面隐藏时看门狗休眠（visibilitychange 可见恢复/隐藏拆除 interval，隐藏期间零定时器唤醒；文件尾心跳轮询刻意不门控——后台心跳是前台看门狗续命通道）；③日志提交新增能耗估算行（事件×0.22 + 扫描×0.72 µWh，与页面能耗磁贴同口径）。
 - **检查更新一步直达最新版**：语义保持（永久规则——任何版本检查更新直接下载最新版，绝不逐级爬升）。
 
-### 构建与测试
+### 构建与测试（发布实绩回填 2026-12-06）
 
-- 发布门禁：check-appjs.sh 四重语义闸 ✓ · check-version-record.py 版本记录三方一致性 ✓（并借此回正 appVer()/appCode() 浏览器回落值——自 v2.1.10 起四版未随版本迭代漂移，上一版发布未跑该闸未暴露，本版起回落值纳入硬闸）
-- 针对性测试：SettingsRepositoryChecks（actionToastCompact 落盘）/ FeedbackReportChecks（能耗估算行）/ SnapshotShareChecks（分享竞态终局根治——v2.1.14 环境性说明的遗留竞态，移交前取消闸 + 高熵夹具）/ ApplicationIntegrationTest 同步 v2.1.15 契约
-- 版本号：versionName `2.1.15` · versionCode `91000`；全量 `:gkd-app:jvmTest` 后台批跑已启动（低内存配方 workers=1）——构建、验签与发布核验随发布链路后续步骤回填
+- 发布门禁双绿：check-appjs.sh 四重语义闸 ✓ · check-version-record.py --expect-version 2.1.15 ✓（并借此回正 appVer()/appCode() 浏览器回落值——自 v2.1.10 起四版未随版本迭代漂移，上一版发布未跑该闸未暴露，本版起回落值纳入硬闸）
+- 针对性测试：SettingsRepositoryChecks（actionToastCompact 落盘）/ FeedbackReportChecks（能耗估算行与页面磁贴同口径断言）/ SnapshotShareChecks（分享竞态终局根治——v2.1.14 环境性说明的遗留竞态，移交前取消闸 + 高熵夹具）/ ApplicationIntegrationTest 同步 v2.1.15 契约，全部绿
+- 全量 `:gkd-app:jvmTest`：**665 用例 664 绿 + 1 项存量 flaky 归因**——`MatchNodeReaderTest.stoppedCaptureCannotDelayResultOrOccupyReaderWorkers`（2 核沙箱负载敏感：matching/ 域自 v2.1.14 零改动、v2.1.4/v8.2.0/v8.1.3 基线同败、两次复核同败，按 CLAUDE.md §三十六.3 规约归因放行不重试）
+- 构建：tag `v2.1.15-build` 打在集成提交 → `assembleGkdRelease` **BUILD SUCCESSFUL in 8m 56s**（gradle daemon -Xmx1150m/MaxMetaspaceSize=440m 低内存配方）
+- 验签全绿：versionName `2.1.15` 无后缀 · versionCode `91000` · package `com.zai.adshield` · v2 证书 SHA-256 `05ada6e3…6f79` == 历史正式签名 ✓ · apksigner `Verifies` ✓ · APK 3,654,244 字节 SHA-256 `df5a556ee9582fc41365d250a0fb998a5f52d32073a3234082379d1593bdb1fd` · www 资产（app.js/index.html/style.css）与源字节级一致
+- 发布（**分阶段 prerelease · 零 OTA 推送**）：Git Data API 逐提交字节级重放（3 提交 SHA 全等）→ Release **471183801**（prerelease=true）+ APK 资产 ✓ · `update/latest.json` 未动（blob db0ad42d 仍 2.1.14/90900，`releases/latest` 仍 v2.1.14）→ manifest 工作流 run #47651652584 命中「Pre-release 优雅跳过」（后续步骤全 skipped，零提交）——存量设备检查更新零推送，仅 Release 直链 + ghfast 镜像可达；转正式推送 = 把该 Release 编辑为非 prerelease 即触发清单接管
+- 答复：#2195 / #2196 已答复（已上线 + 入口指引 + 下载直链/镜像 + 分阶段说明）
 
 ## v2.1.14 · 2026-12-06 · 下载会话自动重试 + 订阅单源化 + 规则页精修 + 报告五磁贴（versionCode 90900）
 
