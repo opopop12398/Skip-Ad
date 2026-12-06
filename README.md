@@ -8,7 +8,7 @@
 
 在开源项目 [GKD](https://github.com/gkd-kit/gkd)（GPL-3.0，本项目基线为上游 1.13.2）核心技术基础上重构、融合与产品化开发：开屏 · 弹窗 · 信息流 · 反馈面板，无障碍事件驱动匹配，只点应用自带的「跳过 / 关闭」键。
 
-[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v2.1.6-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
+[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v2.1.16-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![最新发布](https://img.shields.io/github/v/release/xiaobaiba999/Skip-Ad?style=flat-square&label=%E6%9C%80%E6%96%B0%E5%8F%91%E5%B8%83)](https://github.com/xiaobaiba999/Skip-Ad/releases/latest)
 [![APK](https://img.shields.io/badge/APK-3.5MB-orange?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![系统](https://img.shields.io/badge/Android-8.0%2B-green?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
@@ -28,7 +28,7 @@
 | --- | --- |
 | **怎么工作** | 无障碍服务读取屏幕节点，GKD 选择器内核按订阅规则匹配，代点应用**自带的「跳过 / 关闭」键**；无障碍事件驱动，组级规则懒编译，无规则应用早退 |
 | **拦什么** | 开屏广告 · 弹窗 · 信息流 · 反馈（评价）面板——规则全部来自 GKD 社区订阅生态 |
-| **开箱即用** | 内嵌三订阅（Lin-arm / aoguai / 甘霖），全新安装即生效，每日自动同步，离线快照兜底 |
+| **开箱即用** | 内置 id667 社区订阅（1325 款应用，v2.1.14 实测覆盖旧三源 99%），全新安装即生效，每日自动同步，离线快照兜底 |
 | **隐私** | 数据仅存本机；联网仅日志上传（双层脱敏、可关）与更新检查；更新包 SHA-256 + 大小双校验 |
 | **体积** | APK 3.5MB · Android 8.0+ · 签名证书与 v7.x 全系一致（直接覆盖升级） |
 
@@ -37,7 +37,7 @@
 | | 7.x 系列（历史） | 8.x 系列（当前主线） |
 | --- | --- | --- |
 | **引擎** | 纯 Java 自研引擎（内置规则表 + 多通道识别） | GKD 内核（选择器引擎 / 规则匹配 / 无障碍服务 / 订阅体系，GPL-3.0 原样保留） |
-| **规则生态** | 内置规则表 + GKD 订阅格式兼容导入 | GKD 社区订阅体系原生，内嵌三订阅开箱即用，每日自动同步 |
+| **规则生态** | 内置规则表 + GKD 订阅格式兼容导入 | GKD 社区订阅体系原生，内置 id667 订阅开箱即用，每日自动同步 |
 | **产品层** | WebView 壳 UI | 7.15.14 UI 基座融合重写：WebView UI + AndroidApp 桥 + 使用报告 / 白名单 / 日志上传 |
 | **日志与诊断** | 单通道日志 | 双通道引擎日志（最新 + 详细）+ GitHub Issues 上传（双层脱敏） |
 | **开源协议** | MIT | **GPL-3.0**（因含 GKD 内核——法律要求，见[开源协议及致谢](#-开源协议及致谢)） |
@@ -50,11 +50,12 @@
 | 能力 | 说明 |
 | --- | --- |
 | 广告跳过引擎 | GKD 选择器内核 + 社区订阅规则（开屏 / 弹窗 / 信息流 / 反馈面板）；无障碍事件驱动匹配，组级规则懒编译，无规则应用早退 |
-| 内嵌三订阅 | Lin-arm / aoguai / 甘霖三套社区订阅随 APK 内嵌，开箱即用；每日自动同步，离线快照兜底（订阅作者归属在 `assets/subscriptions` 内保留） |
-| 应用白名单 | 真实应用名称 / 图标（WebP）/ 搜索；默认折叠 5 款预览，展开全部 + 置顶收起条（v8.0.7）；勾选与滚动状态保持 |
-| 卫士使用报告 | 拦截战绩累计 / 订阅两源命中 / 能耗画像（无障碍事件 / 规则扫描为真实计数，手势能耗为系数估算并明确标注）/ 设备画像 / 应用战绩 Top5 |
+| 内置 id667 订阅 | id667 社区订阅（1325 款应用）随 APK 内置，开箱即用；每日自动同步，离线快照兜底（v2.1.14 订阅单源化——实测覆盖旧三源 99%，更省电；订阅作者归属在 `assets/subscriptions` 内保留） |
+| 应用白名单 | 真实应用名称 / 图标（WebP）/ 搜索；默认折叠 5 款预览，展开全部 + 置顶收起条（v8.0.7）；勾选与滚动状态保持；v2.1.15 迁入「功能」模块垂直列 |
+| 卫士使用报告 | **六磁贴对称网格**（v2.1.15）：累计拦截 / 开屏秒跳 / 弹窗关闭 / 信息流跳过 / 拦截应用 / 能耗估算——大数字直读零滚动条；无障碍事件 / 规则扫描为真实计数，能耗为系数估算并明确标注（不拿估算冒充实测） |
+| 功能中心（v2.1.15） | 底栏四页（首页 / 功能 / 版本 / 我的），「功能」垂直列收纳：应用白名单 / 反馈 / 规则四入口（订阅分类 · 自定义规则 · 两份使用说明）/ 弹窗广告屏蔽 / 跳过广告触发提示；子页多层下钻 + **全面屏侧滑返回逐层回退（v2.1.16）** |
 | 引擎日志双通道 | 「最新」简洁触发记录 +「详细」全链路（服务连接 / 断开 / 动作执行与失败及实测耗时 / 匹配未命中汇总 / 无规则应用 / 订阅状态与更新失败 / 配置变更 / 事件处理异常）；数据库持久化（500 / 1200 条上限），异步批量写入不阻塞无障碍线程，动作与详细记录同事务关联（v8.0.8 恢复并超越 7.15.14 详细日志能力） |
-| 日志上传 GitHub Issues | 手动 + 自动（8h 节流 / 亮屏才传 / 无新内容不建空 Issue / 成功才计时）三通道统一报告（自动 / Compose 手动 / WebView 手动同一构建器同一口径）；双层脱敏（手机号 / 身份证 / 邮箱 / IPv4）；**自动通道按设备归并（v8.1.4）：每台设备固定一条 Issue 持续更新不新建，Issue 被关闭后才重建**；标题/报告/意见反馈携带设备短号便于交叉关联；上传失败保留本地可重试 |
+| 日志上传 GitHub Issues | 手动 + 自动（**72h 节流** / 亮屏才传 / 无新内容不建空 Issue / 成功才计时；v2.1.14 纠错后的真实口径）三通道统一报告（自动 / Compose 手动 / WebView 手动同一构建器同一口径）；双层脱敏（手机号 / 身份证 / 邮箱 / IPv4）；**自动通道按设备归并（v8.1.4）：每台设备固定一条 Issue 持续更新不新建，Issue 被关闭后才重建**；标题/报告/意见反馈携带设备短号便于交叉关联；上传失败保留本地可重试；日志附能耗估算（v2.1.15） |
 | 用户意见反馈 | 「我的 → 意见反馈」单入口（v8.1.2 起收敛）：7 类反馈（功能建议 / 广告没跳过 / 跳过太慢 / 误触误跳 / 更新下载问题 / 界面问题 / 其他）+ 标题 / 描述 / 相关应用包名；诊断日志默认不带（勾选才附带）；草稿自动保存、失败可重试；环境上下文（版本 / 订阅 / 最近跳过结果 / 设备）自动附加（v8.1.1） |
 | 版本更新 | 多源合流检查（**@tag 不可变键先行** → jsDelivr 四域 → kilo 历史域 → raw 双仓 → GitHub Releases API 兕底，任一新鲜源即可发现新版本）；SHA-256 + 大小双校验；下载域白名单；旧版 v7.15.x / v7.x / 8.0.x 全兼容发现 |
 | 性能与功耗设计 | 日志写入全异步化（有界队列 256 / 批 16）、内存缓存全有界（节点 LRU 4096 / 图标 LRU 160）、WebView 后台暂停 / 查询 LIMIT 下推 / 事件编码移出事件线程（v8.0.7） |
@@ -80,7 +81,7 @@
 │   ├─ 引擎日志        双通道（最新 + 详细）· 数据库持久化 · 异步批量写入
 │   └─ 日志上传 / 更新 GitHub Issues 上传（双层脱敏）· 多源更新检查（SHA-256 双校验）
 │
-└─ assets/subscriptions —— 内嵌三订阅（Lin-arm / aoguai / 甘霖，作者归属保留）
+└─ assets/subscriptions —— 内置 id667 订阅（v2.1.14 单源化，作者归属保留）
 ```
 
 **验证状态（如实标注，v8.1.7 发布轮实测）**：
@@ -108,7 +109,7 @@
 | 通道 | 承载 | 说明 |
 | --- | --- | --- |
 | 意见反馈 | GitHub Issues | 「我的 → 意见反馈」提交到本仓库 Issues；GitHub 服务异常时提供备用反馈入口（浏览器预填链接） |
-| 引擎日志 | GitHub Issues | 手动 / 自动上传均创建 Issue（双层脱敏）；自动日志 8h 节流 + 亮屏 + 服务运行三门 |
+| 引擎日志 | GitHub Issues | 手动 / 自动上传均创建 Issue（双层脱敏）；自动日志 72h 节流 + 亮屏 + 服务运行三门（v2.1.14 纠错后的真实口径） |
 | 版本更新 | GitHub Releases + GitHub 静态资源 | 清单 [`update/latest.json`](update/latest.json) 由 raw / jsDelivr 四域直出仓库文件；APK 主源为 Release 资产，镜像为仓库 dist 归档 + 公共加速代理 |
 
 - **无需自建服务器** · **无需数据库** · **无需域名** · **无需用户注册任何账号**；
@@ -138,21 +139,22 @@
 
 <table>
 <tr>
-<td><img src="docs/screenshots-v8/home.png" width="280" alt="首页：守护状态与战绩"/><br><sub><b>首页</b> — 守护状态 / 战绩 / 应用白名单入口</sub></td>
-<td><img src="docs/screenshots-v8/wl-expanded.png" width="280" alt="应用白名单展开"/><br><sub><b>应用白名单</b> — 真实名称 / 图标 / 搜索 / 展开全部 + 置顶收起条</sub></td>
-<td><img src="docs/screenshots-v8/report-page.png" width="280" alt="卫士使用报告"/><br><sub><b>卫士使用报告</b> — 拦截战绩 / 订阅命中 / 能耗画像 / 应用 Top5</sub></td>
+<td><img src="docs/screenshots-v8/home.png" width="270" alt="首页：守护状态与战绩"/><br><sub><b>首页</b> — 守护状态 / 战绩三格 / 全局开关</sub></td>
+<td><img src="docs/screenshots-v8/features.png" width="270" alt="功能中心垂直列"/><br><sub><b>功能中心</b> — 垂直功能列，子页可多层下钻（侧滑返回逐层回退）</sub></td>
+<td><img src="docs/screenshots-v8/toast-custom.png" width="270" alt="跳过广告触发提示自定义"/><br><sub><b>跳过广告触发提示</b> — 自定义文字 / 变量 / 精简小气泡</sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots-v8/version-page.png" width="280" alt="版本页：检查更新与版本记录"/><br><sub><b>版本</b> — 检查更新 / 版本记录</sub></td>
-<td><img src="docs/screenshots-v8/help-page.png" width="280" alt="帮助页：快速上手与常见问题"/><br><sub><b>帮助</b> — 快速上手 / 常见问题</sub></td>
+<td><img src="docs/screenshots-v8/rules-cats.png" width="270" alt="订阅规则分类"/><br><sub><b>订阅规则分类</b> — 分类开关 / 按应用精确开关 / 功耗挂钩说明</sub></td>
+<td><img src="docs/screenshots-v8/report.png" width="270" alt="卫士使用报告六磁贴"/><br><sub><b>卫士使用报告</b> — 六磁贴对称网格，大数字直读</sub></td>
+<td><img src="docs/screenshots-v8/version.png" width="270" alt="版本页：检查更新与版本记录"/><br><sub><b>版本</b> — 检查更新一步直达最新版 / 版本记录</sub></td>
 </tr>
 </table>
 
-<sub>截图为 App WebView UI 实际渲染（浏览器环境实测采集），页面数字为当时会话示例。</sub>
+<sub>截图为 App WebView UI 实际渲染（v2.1.16 实测采集），页面数字为演示数据。</sub>
 
 ## 🔗 规则和订阅说明
 
-- **内嵌三订阅，开箱即用**：Lin-arm / aoguai / 甘霖三套 GKD 社区订阅随 APK 内嵌，全新安装无需任何手动导入即生效；每日自动同步保持最新，网络不可用时离线快照兜底；订阅作者归属在 `assets/subscriptions` 内保留；
+- **内置 id667 订阅，开箱即用**：id667 社区订阅（1325 款应用）随 APK 内置，全新安装无需任何手动导入即生效；每日自动同步保持最新，网络不可用时离线快照兜底（v2.1.14 订阅单源化：实测覆盖旧三源 99%，规则评估更少更省电；订阅作者归属在 `assets/subscriptions` 内保留）；
 - **覆盖场景**：开屏广告 · 弹窗 · 信息流 · 反馈（评价）面板——规则由 GKD 社区订阅生态持续维护；
 - **与 GKD 生态同构**：订阅体系即 GKD 社区订阅体系，社区新增规则随每日同步自动跟进。
 
@@ -176,7 +178,7 @@
 **日志上传 GitHub Issues**：
 
 - **三通道统一报告**（v8.0.8）：自动上传、Compose 手动上传、WebView 手动上传使用同一构建器同一口径，六节结构（基本环境 / 最新触发记录 / 详细执行记录 / 异常与失败 / 统计摘要 / 日志说明），标题带设备信息与版本；
-- 手动 + 自动（8h 节流 / 亮屏才传 / 无新内容不建空 Issue / 成功才计时）+ 15s 客户端频控；
+- 手动 + 自动（72h 节流 / 亮屏才传 / 无新内容不建空 Issue / 成功才计时）+ 15s 客户端频控；
 - **双层脱敏**：手机号 / 身份证 / 邮箱 / IPv4 上传前双重清洗（发布链真实 Issue E2E 实证）；身份证规则为真实 18 位（前 3 + 中 11 + 后 4，v8.1.3 修正）；
 - 上传失败保留本地，可重试；
 - 上传链已用真实 Issue 验证：归并更新通道 [#392](https://github.com/xiaobaiba999/Skip-Ad/issues/392)（创建 → PATCH 更新 → GET 复验新标题/新正文生效）；历史创建面存档 [#139](https://github.com/xiaobaiba999/Skip-Ad/issues/139) / [#393](https://github.com/xiaobaiba999/Skip-Ad/issues/393)。
@@ -186,7 +188,7 @@
 - 意见反馈通过 GitHub Issues 提交；网络异常时提供备用反馈入口（浏览器预填链接，GitHub 401 / 403 / 429 / 5xx 一律回退）；
 - 自动日志仅在满足上传条件时提交（8 小时节流 + 亮屏 + 无障碍服务运行中）；
 - **自动日志按设备归并（v8.1.4）**：每台设备首次上传创建专属 Issue，后续更新同一 Issue 不新建；设备号为安装内随机标识（非硬件、清除数据即重置）；Issue 被维护者关闭/删除后才重建；手动上传与意见反馈仍每次新建；
-- 手动提交存在频率限制（15 秒客户端频控；自动通道由 8h 节流 + 签名去重防重）；
+- 手动提交存在频率限制（15 秒客户端频控；自动通道由 72h 节流 + 签名去重防重）；
 - 空日志不会创建 Issue（内容签名去重：无新内容不 POST）；
 - 上传成功才更新计时时间戳（失败不误写成功时间，不影响下次重试）；
 - 瞬时网络异常（reset / 超时 / EOF）仅重试 1 次（600ms 间隔），绝不无限重试；
@@ -205,28 +207,28 @@
 
 ## ⬇️ 下载与安装
 
-**当前版本 [v2.1.10](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v2.1.10)（2026-12-05）** · versionName 2.1.10 · versionCode 90500 · APK `adshield-v2.1.10.apk` · 日志提交令牌分离修复（提交/运维解耦，断流不影响发版）（2.1.3-2.1.7 已召回勿装；v2.1.8+ 仍有效可直接覆盖）
+**当前版本 [v2.1.16](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v2.1.16)（2026-12-06）** · versionName 2.1.16 · versionCode 91100 · APK `adshield-v2.1.16.apk` · 体验打磨版：全面屏侧滑返回逐层回退 + 自定义提示输入框溢出修复 + 「试一试」预览草稿 + 开关自动关闭根治（2.1.3-2.1.7 已召回勿装；v2.1.8+ 有效可直接覆盖）
 
 > **📌 版本号已重启（v2 系列，自本版起）**：8.x 版本号太高，自 v2.1.0 起压档重启（v1.0.0-v1.3.0 / v2.0.0 为项目首批历史 tag，新系列自 v2.1.0 起步）——**不是降级**：安装包 versionCode 持续递增（89400 → 89500），Android 只认码；v7.x / v8.x 任意旧版**直接覆盖安装即升级**，无障碍授权与数据保留；更新链已全面 versionCode 优先比较（v8.3.0 桥接就绪），不断链。
 
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
-| **GitHub Releases** | 官方主源（Release 资产，恒殿后兑底） | [下载 adshield-v2.1.10.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.10/adshield-v2.1.10.apk) |
-| **jsDelivr CDN（gcore）** | 仓库 `cdn` 孤儿分支直链（支持断点分段） | [下载 adshield-v2.1.10.apk](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.10.apk) |
-| **jsDelivr CDN（testingcf）** | CDN 备线 | [下载 adshield-v2.1.10.apk](https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.10.apk) |
-| **jsDelivr CDN（cdn）** | CDN 三线 | [下载 adshield-v2.1.10.apk](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.10.apk) |
-| **ghfast.top 镜像** | GitHub Release 资产加速（大陆免 VPN 首选 · 恒新鲜） | [下载 adshield-v2.1.10.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.10/adshield-v2.1.10.apk) |
-| **gh-proxy.com 镜像** | Release 资产加速（备线一） | [下载 adshield-v2.1.10.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.10/adshield-v2.1.10.apk) |
-| **ghproxy.vip 镜像** | Release 资产加速（备线二） | [下载 adshield-v2.1.10.apk](https://ghproxy.vip/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.10/adshield-v2.1.10.apk) |
-| **gh.ddlc.top 镜像** | Release 资产加速（备线三） | [下载 adshield-v2.1.10.apk](https://gh.ddlc.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.10/adshield-v2.1.10.apk) |
-| **github.moeyu.xyz 镜像** | 国内向公益镜像（备线四） | [下载 adshield-v2.1.10.apk](https://github.moeyu.xyz/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.10/adshield-v2.1.10.apk) |
+| **GitHub Releases** | 官方主源（Release 资产，恒殿后兑底） | [下载 adshield-v2.1.16.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.16/adshield-v2.1.16.apk) |
+| **jsDelivr CDN（gcore）** | 仓库 `cdn` 孤儿分支直链（支持断点分段） | [下载 adshield-v2.1.16.apk](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.16.apk) |
+| **jsDelivr CDN（testingcf）** | CDN 备线 | [下载 adshield-v2.1.16.apk](https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.16.apk) |
+| **jsDelivr CDN（cdn）** | CDN 三线 | [下载 adshield-v2.1.16.apk](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.16.apk) |
+| **ghfast.top 镜像** | GitHub Release 资产加速（大陆免 VPN 首选 · 恒新鲜） | [下载 adshield-v2.1.16.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.16/adshield-v2.1.16.apk) |
+| **gh-proxy.com 镜像** | Release 资产加速（备线一） | [下载 adshield-v2.1.16.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.16/adshield-v2.1.16.apk) |
+| **ghproxy.vip 镜像** | Release 资产加速（备线二） | [下载 adshield-v2.1.16.apk](https://ghproxy.vip/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.16/adshield-v2.1.16.apk) |
+| **gh.ddlc.top 镜像** | Release 资产加速（备线三） | [下载 adshield-v2.1.16.apk](https://gh.ddlc.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.16/adshield-v2.1.16.apk) |
+| **github.moeyu.xyz 镜像** | 国内向公益镜像（备线四） | [下载 adshield-v2.1.16.apk](https://github.moeyu.xyz/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.16/adshield-v2.1.16.apk) |
 
 > 注：v2.1.9 起 App 内下载通道 3→8 条（用户实锤「国内必须开vpn才可以正常下载」根治——大陆可达性无法从海外测点预测，靠通道广度 + 停滞闸快换道 + 记分卡累积对冲）；主仓 jsDelivr APK 直链仍停用（仓库体积越限，v8.2.7 裁决），`@cdn` 孤儿分支不受限；任一通道下载的 APK 与 Release 资产同字节同 SHA-256。
 
-- **完整 SHA-256**：`3ef4db24ae59d3294d740716f54699d6d3dfe289be281b65f113711be896480e`
+- **完整 SHA-256**：`43f58549a9bbed0db57f752736e4b36e741b3ae3849fce810977b7f289f31b92`
 - **签名证书 SHA-256**：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与 v7.x 全系及 v8.0.x-8.2.10 一致）
-- **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x / 8.2.x 任何版本——**直接覆盖安装即升级**（versionCode 90500 大于旧版全部（含 v8.3.0），签名一致，无障碍授权与数据保留；已装已召回的 2.1.3-2.1.7 用户可直接覆盖本版）；v8.2.4 页内安装弹窗根治 + 更新通知秒弹；v8.2.5 弱网检测链加固；v8.2.6 版本横幅直达收起；v8.2.7 日志反馈规范化 + 后台隐藏开关；v8.2.8 暂停按钮状态根治 + 首页卡死根因修复 + 横幅只留查看详情；v8.2.9 下载中/重进场景弹窗免打扰收尾；v8.2.10 通知并入总日志 + 反馈自动附诊断日志 + 弹窗再提速；v8.3.0 白名单可搜全部系统应用 + 反馈应用选择器/类型引导/速答 + 版本号重启桥接；v2.1.0 版本号重启首版（8.x → 2.x 新纪元，v8.3.0 修复全量继承）；v2.1.1 反馈驱动版（版本横幅提速三件套 + 荣耀三件套/飞鸟听书官方补充规则 + 「跳过触发提示」开关 + 引擎日志降噪）；v2.1.2 版本更新弹窗与下载链根治版（下载引擎迁出主线程 + 连接看门狗/取消下载 + 横幅只留「知道了」+ tab 记忆）；v2.1.3 自定义规则版（首页新增规则入口——填按钮文字即生效 + 前置文字防误触 + 防失控保险丝 + 本地订阅启用根治 + 反馈信息亮牌；已召回）；v2.1.4 下载提速与规则独立页（并行分段引擎——免 VPN 快 3-4 倍 + 断点整段粒度 + 自定义规则按 GKD 源码重写（选择器实时预览/源码 JSON5 模式/保险丝可调）+ 规则迁底栏独立页；已召回）；v2.1.5 下载点击即下 + GKD 快照建规则 + ？冻结根治（多源竞速并行 + 拍屏选按钮 + 回前台自动重建自愈 + 日志免费文件库；已召回）；v2.1.6 召回修复版（自定义规则弹窗居中化重做 + 键盘让位双保险 + 渲染器死亡即刻重建；已召回——音量键拍屏不触发）；v2.1.7 拍屏真拦截与规则执行修复版（已召回——？冻结仍复发 + 删除按钮无反应 + 下载仍慢）；v2.1.8 ？冻结终局与删除修复版（WebView 全局定时器泄漏根治——回前台秒级自愈 + 删除按钮页内确认弹窗 + 下载 CDN 双线六段并行提速 + 复发问题永久档案制度）；v2.1.9 大陆免 VPN 下载版（通道 3→8 条：五条 Release 代理 + 三线 @cdn CDN + 官方兜底；内置令牌 401 三代轮换修复）；v2.1.10 日志提交令牌分离版（提交/运维令牌物理解耦——日志洪水再触发限流不连坐运维通道；发布预检改探真实构建面令牌）；
-- **全新安装**：下载 → 允许「安装未知应用」→ 安装 → 首页开启无障碍服务；内嵌三订阅开箱即用，无需手动导入规则；
+- **升级**：已装 v7.x（v7.15.x）/ 8.0.x / 8.1.x / 8.2.x 任何版本——**直接覆盖安装即升级**（versionCode 91100 大于旧版全部（含 v8.3.0），签名一致，无障碍授权与数据保留；已装已召回的 2.1.3-2.1.7 用户可直接覆盖本版）；v8.2.4 页内安装弹窗根治 + 更新通知秒弹；v8.2.5 弱网检测链加固；v8.2.6 版本横幅直达收起；v8.2.7 日志反馈规范化 + 后台隐藏开关；v8.2.8 暂停按钮状态根治 + 首页卡死根因修复 + 横幅只留查看详情；v8.2.9 下载中/重进场景弹窗免打扰收尾；v8.2.10 通知并入总日志 + 反馈自动附诊断日志 + 弹窗再提速；v8.3.0 白名单可搜全部系统应用 + 反馈应用选择器/类型引导/速答 + 版本号重启桥接；v2.1.0 版本号重启首版（8.x → 2.x 新纪元，v8.3.0 修复全量继承）；v2.1.1 反馈驱动版（版本横幅提速三件套 + 荣耀三件套/飞鸟听书官方补充规则 + 「跳过触发提示」开关 + 引擎日志降噪）；v2.1.2 版本更新弹窗与下载链根治版（下载引擎迁出主线程 + 连接看门狗/取消下载 + 横幅只留「知道了」+ tab 记忆）；v2.1.3 自定义规则版（首页新增规则入口——填按钮文字即生效 + 前置文字防误触 + 防失控保险丝 + 本地订阅启用根治 + 反馈信息亮牌；已召回）；v2.1.4 下载提速与规则独立页（并行分段引擎——免 VPN 快 3-4 倍 + 断点整段粒度 + 自定义规则按 GKD 源码重写（选择器实时预览/源码 JSON5 模式/保险丝可调）+ 规则迁底栏独立页；已召回）；v2.1.5 下载点击即下 + GKD 快照建规则 + ？冻结根治（多源竞速并行 + 拍屏选按钮 + 回前台自动重建自愈 + 日志免费文件库；已召回）；v2.1.6 召回修复版（自定义规则弹窗居中化重做 + 键盘让位双保险 + 渲染器死亡即刻重建；已召回——音量键拍屏不触发）；v2.1.7 拍屏真拦截与规则执行修复版（已召回——？冻结仍复发 + 删除按钮无反应 + 下载仍慢）；v2.1.8 ？冻结终局与删除修复版（WebView 全局定时器泄漏根治——回前台秒级自愈 + 删除按钮页内确认弹窗 + 下载 CDN 双线六段并行提速 + 复发问题永久档案制度）；v2.1.9 大陆免 VPN 下载版（通道 3→8 条：五条 Release 代理 + 三线 @cdn CDN + 官方兜底；内置令牌 401 三代轮换修复）；v2.1.10 日志提交令牌分离版（提交/运维令牌物理解耦——日志洪水再触发限流不连坐运维通道；发布预检改探真实构建面令牌）；v2.1.11 更新提速版（清单预热与装载窗口重叠 + @tag 不可变键探测链先行）；v2.1.12 订阅分类开关版（GKD 原生分类三态接进 H5 + 更新链补档）；v2.1.13 一步直达版（检查更新相间合流相内全等——任何版本一步直达最新版）+ 规则页分组容器重构 + 报告磁贴化；v2.1.14 下载自动重试版（会话级自动重试 + 断点复用只拉缺失段 + 订阅单源化 id667 + 规则页三修 + 五磁贴精简）；v2.1.15 功能中心重构版（底栏四页 + 功能垂直列 + 跳过提示自定义文字与精简小气泡 + 快照可删除 + 六磁贴 + 毛玻璃 + 能耗估算行）；v2.1.16 体验打磨版（全面屏侧滑返回逐层回退 + 提示输入框溢出修复 + 试一试预览草稿 + 开关自动关闭根治）；
+- **全新安装**：下载 → 允许「安装未知应用」→ 安装 → 首页开启无障碍服务；内置 id667 订阅开箱即用，无需手动导入规则；
 - **系统要求**：Android 8.0+（minSdk 26）；
 - 任一通道下载的 APK 与 Release 资产**同字节、同 SHA-256**，App 更新链安装前会自动做 SHA-256 + 大小双校验。
 - **应用内更新下载通道（v2.1.9 定稿：静态优先 + 记分卡，探测永久移除；通道 3→8 条）**：ghfast.top（固定首选主通道）→ gh-proxy.com → ghproxy.vip → gh.ddlc.top → github.moeyu.xyz（Release 资产代理五连）→ gcore/testingcf/cdn.jsdelivr.net `@cdn` 孤儿分支（CDN 三线）→ GitHub 官方殿后；下载直接开始**零探测零测速**，线路认知只来自真实下载结果（host 记分卡 EMA 微调 + 失败降权冷却）；下载中 15 秒停滞或 30 秒均值低于 64KB/s 自动换道（断点续传不重下，全网都慢时末通道豁免）。
@@ -309,8 +311,18 @@ App 内「引擎日志」双通道：「最新」（简洁触发记录）+「详
 
 **致谢**：
 
+### <b>致谢全体用户——你们塑造了这个项目</b>
+
+<p>
+<b><font color="#059669">感谢每一份日志与反馈。</font></b>截至 v2.1.16 发布，共有 <b><font color="#047857">2100+ 台设备</font></b>通过应用内通道提交了 <b><font color="#047857">2200+ 份引擎日志与意见反馈</font></b>——<b>「广告没跳过」「跳过太慢」「下载要开 VPN」「开关自己弹回去」「侧滑返回直接退出」</b>……每一条都直接决定了某个版本里真正被修掉的问题。项目的迭代节奏由真实数据驱动：<b><font color="#b45309">你上传的日志和反馈，直接驱动每一次版本迭代与修复。</font></b>
+</p>
+
+<p>
+<b>近期反馈落地致谢</b>：自定义跳过提示与精简小气泡（<i>vivo V2338A · #2195</i>）、快照删除（<i>vivo V2338A · #2196</i>）、规则页显示重构、下载「点两次才能装好」根治、订阅单源化省电——<b><font color="#059669">提出这些问题的每一位用户，都是本项目的共建者。</font></b>
+</p>
+
 - **[GKD](https://github.com/gkd-kit/gkd)** 及其上游作者——8.x 的选择器引擎 / 规则匹配 / 无障碍服务 / 订阅体系来自 GKD（本项目基线为上游 1.13.2），GPL-3.0 原样保留；
-- **内嵌订阅作者**——Lin-arm / aoguai / 甘霖三套社区订阅（作者归属在 `assets/subscriptions` 内保留）；
+- **内嵌订阅作者**——id667 社区订阅（v2.1.14 起单源化，作者归属在 `assets/subscriptions` 内保留）；历史内嵌过的 Lin-arm / aoguai / 甘霖订阅作者一并致谢；
 - **7.x 历史贡献**——旧 7.x 系列（纯 Java 自研引擎）源码在仓库 `android-app/` 目录历史保留，8.x 产品层 UI 基座承自 v7.15.14。
 
 **版本历史**：完整变更记录见 [docs/CHANGELOG.md](docs/CHANGELOG.md) 与 [Releases](https://github.com/xiaobaiba999/Skip-Ad/releases)。
