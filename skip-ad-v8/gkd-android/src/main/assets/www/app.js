@@ -64,19 +64,19 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.14",
-  versionCode: 90900,
+  version: "2.1.15",
+  versionCode: 91000,
   date: "2026-12-06",
-  title: "下载不再需要点两次",
+  title: "功能中心重构 + 自定义跳过提示",
   features: [
-    "下载中途失败自动重试，无需手动重下",
-    "订阅单源化：只保留 id667，更省电",
-    "规则页：按应用开关置顶 + 搜索框溢出修复",
-    "使用报告精简为 5 个矩形磁贴",
-    "帮助页移除，卫士状态移入「我的」",
+    "底栏四 Tab：首页 / 功能 / 版本 / 我的",
+    "新功能中心：白名单、提示、规则、反馈",
+    "跳过提示可自定义文字（更小气泡）",
+    "快照可删除；报告改六磁贴对称",
+    "毛玻璃界面 + 提交日志附能耗估算",
   ],
-  summary: "v2.1.14：用户八点反馈落地。①下载「中途失败一次需手动重下」根治——多源会话失败自动重开（断点续传只拉缺失段）+ 顺序单流兜底；②订阅单源化——id667 覆盖奥怪 82 款应用中的 81 款（唯一例外智联招聘已移植官方补充规则），只保留 id667 更省电；③规则页精修——按应用精确开关置顶、搜索框溢出修复、描述新增「功耗与开启的订阅挂钩」；④使用报告精简为 5 个矩形磁贴（累计拦截/开屏秒跳/弹窗关闭/拦截应用/能耗估算），无滚动条无冗余描述；⑤帮助页移除（卫士状态移入我的页）；⑥我的页底注纠错（日志 72 小时自动提交一次）",
-  notes: "本版为八点反馈修复（2026-12-06 用户反馈驱动）：①下载器（UpdateDownloader）——多源会话级自动重试（至多 2 次，位图断点复用）+ 重试耗尽回退顺序单流，取消语义如实上抛；②订阅（EmbeddedSubscriptions）——奥怪 #86 移除（覆盖实测 81/82，智联招聘移植 VendorSplashRules v3 默认关语义保留）；③H5 规则页——.subs-cat-search-row 补 flex 规则（v2.1.13 遗漏定义致 WebView 大字号溢出）、按应用开关卡置顶、功耗挂钩描述；④H5 报告——五磁贴精简形态（饼图/Top5/分组标题/尾注退役，报告区零滚动条）；⑤H5 帮助页退役 + 卫士状态迁入我的页（五 Tab）；⑥底注 72h 纠错；检查更新一步直达最新版语义保持（永久规则）",
+  summary: "v2.1.15：UI 功能层次重构 + 双反馈落地。①底栏四 Tab（首页/功能/版本/我的），规则与反馈迁入新「功能」模块（垂直功能列，可多层下钻）；②规则拆四子模块：订阅规则分类 / 自定义规则 / 两份使用说明（每个分类干什么、该不该开——重要字加粗着色）；③首页只留守护状态与全局开关，弹窗广告屏蔽内置默认开启；④跳过触发提示更名「跳过广告触发提示」并支持自定义文字（更小气泡显示，默认卫士卡片保留）；⑤快照列表支持删除；⑥使用报告六磁贴对称网格；⑦毛玻璃界面；日志提交附带能耗估算",
+  notes: "本版为 UI 功能层次重构 + 反馈驱动（2026-12-06 用户指令 + #2195/#2196）：①H5 导航——四 Tab + 功能子页导航栈（tab 记忆映射 rules/feedback→features）；②H5 功能模块——应用白名单/跳过广告触发提示/规则（四子模块）/意见反馈；③自定义提示内容（setActionToastText 桥 + actionToastPreview 预览 + ${1}/${2}/${3} 变量）；④快照删除（snapshotDeleteAsync 桥）；⑤报告六磁贴（新增信息流跳过，2×3 对称）；⑥毛玻璃（backdrop-filter + 渐变光斑背景层，@supports 回退）；⑦FeedbackReport 基本环境新增能耗估算行；⑧性能/功耗——Toast 移除 FLAG_KEEP_SCREEN_ON、白名单隐藏页零渲染；检查更新一步直达最新版语义保持（永久规则）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -198,39 +198,64 @@ function renderReleaseNotes(d) {
 /* v5.8.0：权限使用审计卡已移除（用户实测：我的模块不需要展示权限审计——
  * 零权限声明已在 GitHub README 与系统设置里可查，App 内不再堆叠信息）。 */
 
-/* ══════════ 路由 ══════════ */
-$$(".tabbtn").forEach(b => b.addEventListener("click", () => {
-  $$(".tabbtn").forEach(x => x.classList.remove("active"));
-  b.classList.add("active");
+/* ══════════ 路由（v2.1.15 四 Tab + 功能子页导航栈）══════════
+ * 底栏四 Tab：home / features / version / me（用户指令「底栏只保留
+ * 首页、功能、版本、我的」）；规则与反馈不再是 Tab——由「功能」垂直列
+ * 下钻进入（可多层：功能 → 规则 → 订阅规则分类）。
+ * · featStack：功能子页栈，返回头逐层回退，回到栈底即回功能列表；
+ * · tab 记忆只记 Tab 级页（子页不记忆——重进回到功能列表，层级清晰）；
+ * · 历史 lastPage=rules/feedback 映射到 features（两模块均已迁入功能）；
+ * · 切页一律回顶（v8.2.3 语义不变）。 */
+let featStack = [];
+function showPageRaw(id) {
   $$(".page").forEach(p => p.classList.remove("active"));
-  $("#page-" + b.dataset.page).classList.add("active");
-  const pg = b.dataset.page;
-  /* v2.1.2 tab 记忆（「一直给我往首页跳」根治）：看门狗 reload / 退出重进后
-   * 回到用户最后所在页，而不是默认弹回首页——正在版本页下载的用户不再被
-   * 扔回首页重新找入口（下载进度由 init 在途接续自动恢复）。 */
-  try { store.set("lastPage", pg); } catch (e) {}
-  /* v8.2.3：切页一律回顶（移动端 Tab 标准语义）。根治「从长页（首页白
-   * 名单展开态）切到短页（版本/反馈）时保留旧滚动位」——sticky 底栏时代
-   * 该残留在 WebView 滚动钳制时序下表现为底栏上移跳动（底栏现已改
-   * fixed 双保险，此处再消掉内容跳变的另一半）。 */
+  const pg = document.getElementById(id);
+  if (pg) pg.classList.add("active");
   try { window.scrollTo(0, 0); } catch (e) {}
-  if (pg === "home") { refreshHome(); renderWhitelist(true); }
-  if (pg === "rules") { renderSubsCategories(); renderSubsAppSearch(); renderCustomRules(); crFillAppList(); } // v2.1.4：规则独立页（进入即刷新列表 + 包名 datalist）；v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）
-  /* v8.2.1：反馈升底栏一级 Tab（用户指令：从「我的」拿出来单独放底栏，
-   * 提交更直达）；进入即初始化表单 + 刷新环境上下文（最近跳过预填）。 */
-  if (pg === "feedback") initFeedbackPage();
-  /* v2.1.14：帮助页移除（用户指令）——卫士状态卡迁入我的页顶部，
-   * renderHelpDynamic 沿用原 id 零改动随「我的」刷新。 */
-  if (pg === "me") { renderHelpDynamic(); renderLog(); renderReport(); } // v7.2.0：进入我的页静默刷新使用报告；v2.1.14 卫士状态随迁刷新
-}));
+}
+function onPageShow(id) {
+  if (id === "page-home") refreshHome();
+  if (id === "page-me") { renderHelpDynamic(); renderLog(); renderReport(); }
+  if (id === "page-feat-whitelist") renderWhitelist(true);
+  if (id === "page-feat-toast") syncToastFeaturePage();
+  if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）
+  if (id === "page-feat-crules") { renderCustomRules(); crFillAppList(); }
+  if (id === "page-feedback") initFeedbackPage();
+}
+function showTab(pg) {
+  featStack = [];
+  $$(".tabbtn").forEach(x => x.classList.remove("active"));
+  const btn = document.querySelector('.tabbtn[data-page="' + pg + '"]');
+  if (btn) btn.classList.add("active");
+  showPageRaw("page-" + pg);
+  /* v2.1.2 tab 记忆（看门狗 reload / 退出重进后回到最后所在 Tab） */
+  try { store.set("lastPage", pg); } catch (e) {}
+  onPageShow("page-" + pg);
+}
+$$(".tabbtn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.page)));
+function navFeat(pageId) {
+  featStack.push(pageId);
+  showPageRaw(pageId);
+  onPageShow(pageId);
+}
+function featBack() {
+  featStack.pop();
+  const prev = featStack[featStack.length - 1];
+  if (prev) { showPageRaw(prev); onPageShow(prev); }
+  else showTab("features");
+}
+$$(".feat-row").forEach(b => b.addEventListener("click", () => navFeat(b.dataset.feat)));
+$$(".feat-back").forEach(b => b.addEventListener("click", featBack));
 
 /* v2.1.2：恢复上次所在页（tab 记忆读侧）——合法页名白名单校验，
  * 坏值/空值回落默认首页态（HTML 初始即 home active，无需操作）。
- * v2.1.14：帮助页移除——历史记忆值 "help" 落回首页（白名单外即忽略）。 */
+ * v2.1.15：四 Tab 迁移——历史记忆 rules/feedback 映射 features
+ * （两模块已迁入功能）；help 等白名单外值落回首页（白名单外即忽略）。 */
 function restoreLastPage() {
   let pg = "home";
   try { pg = String(store.get("lastPage", "home") || "home"); } catch (e) {}
-  if (["home", "rules", "version", "feedback", "me"].indexOf(pg) < 0) return;
+  if (pg === "rules" || pg === "feedback") pg = "features";
+  if (["home", "features", "version", "me"].indexOf(pg) < 0) return;
   if (pg === "home") return;
   const btn = document.querySelector('.tabbtn[data-page="' + pg + '"]');
   if (btn && !btn.classList.contains("active")) btn.click();
@@ -327,7 +352,8 @@ function applyHomeState(st) {
   $("#st-auto").textContent = s.auto || 0;
   $("#st-popup").textContent = s.popup || 0;
   $("#st-manual").textContent = s.byApp ? Object.keys(s.byApp).length : 0;
-  $("#toggle-popup").checked = st.popupShield === true;
+  /* v2.1.15：弹窗广告屏蔽开关退役（功能内置默认开启）——toggle-popup
+   * 元素已移除，此处不再同步（设置本体 enableMatch 默认 true）。 */
   $("#toggle-learning").checked = st.learning !== false;
   /* v8.2.7 后台隐藏：与真实设置同步（state 快照来自 SettingsRepository——
    * 唯一数据源，H5 永不自行缓存防回弹）。 */
@@ -684,7 +710,8 @@ function renderKeepAlive() {
   card.style.display = "";
 }
 
-bindToggle("toggle-popup", "popupShield", "弹窗屏蔽已开启", "弹窗屏蔽已关闭");
+/* v2.1.15：弹窗广告屏蔽开关退役（用户指令「首页模块的弹窗广告屏蔽去除
+ * 和内置默认开启」）——enableMatch 默认 true 且不再暴露 UI 开关。 */
 bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅自动同步已暂停");
 /* v8.2.7 后台隐藏（excludeFromRecents——GKD 原生能力接线到 H5 开关）：
  * 12h 反馈 #1346/#1329/#1256 三位用户同名请求「像李跳跳/GKD 一样
@@ -694,7 +721,65 @@ bindToggle("toggle-hide-recent", "hideRecents", "后台隐藏已开启（最近�
 /* v2.1.1 跳过触发提示开关（toastWhenClick）：12h 反馈 #2092 实锤「如何
  * 关闭已跳过广告的底部弹窗提示」——底部提示是卫士的触发 Toast（默认开），
  * 此前 WebView UI 无入口可关。现在首页一键开关，即时生效。 */
-bindToggle("toggle-action-toast", "actionToast", "跳过触发提示已开启", "跳过触发提示已关闭（跳过照常，只是不再弹提示）");
+bindToggle("toggle-action-toast", "actionToast", "跳过广告触发提示已开启", "跳过广告触发提示已关闭（跳过照常，只是不再弹提示）");
+
+/* ══════════ v2.1.15 自定义提示内容（反馈 #2195「可以让跳过通知变成可
+ * 自定义吗 做小一点 这样可以改成格言之类的」）══════════
+ * · 保留默认触发提示：留空 = 默认卫士玻璃卡片（logo + 开屏卫士 + 正在守护）；
+ * · 自定义文字：填写后以更小的单行气泡显示（AndroidToastUtils 自定义
+ *   文案小号玻璃）；
+ * · 变量：${1}=规则名 ${2}=分组名 ${3}=累计跳过次数（ActionToastTemplate
+ *   原生渲染，与系统 Toast 路径同源）；
+ * · 桥：setActionToastText（写设置本体）/ actionToastPreview（真实预览）；
+ *   state.actionToastText 随 state JSON 下发同步输入框。 */
+const TOAST_DEFAULT_TEXT = "开屏卫士";
+function toastCustomText() {
+  const st = getRealState();
+  const v = st && typeof st.actionToastText === "string" ? st.actionToastText : "";
+  return v === TOAST_DEFAULT_TEXT ? "" : v;
+}
+function syncToastFeaturePage() {
+  const inp = $("#toast-custom-text");
+  if (!inp) return;
+  inp.value = toastCustomText();
+  applyHomeState(getRealState()); // 开关勾选态同步（toggle-action-toast）
+}
+function toastCustomSave(v) {
+  v = String(v || "").trim().slice(0, 40);
+  if (HAS_BRIDGE && AndroidApp.setActionToastText) {
+    try { AndroidApp.setActionToastText(v); } catch (e) {}
+  } else {
+    const st = getRealState();
+    st.actionToastText = v;
+    setRealState(st);
+  }
+  const box = $("#toast-custom-result");
+  if (box) {
+    box.className = "fb-result ok";
+    box.style.display = "";
+    box.textContent = v
+      ? "已保存——下次跳过广告时按你的文字显示（更小气泡，立即生效）"
+      : "已恢复默认——下次跳过广告时显示卫士提示卡片";
+  }
+  toast(v ? "自定义提示已保存" : "已恢复默认提示");
+}
+if ($("#toast-custom-save")) {
+  $("#toast-custom-save").addEventListener("click", () => {
+    toastCustomSave(($("#toast-custom-text") || {}).value);
+  });
+  $("#toast-custom-reset").addEventListener("click", () => {
+    const inp = $("#toast-custom-text");
+    if (inp) inp.value = "";
+    toastCustomSave("");
+  });
+  $("#toast-custom-preview").addEventListener("click", () => {
+    if (HAS_BRIDGE && AndroidApp.actionToastPreview) {
+      try { AndroidApp.actionToastPreview(); return; } catch (e) {}
+    }
+    const v = (($("#toast-custom-text") || {}).value || "").trim();
+    toast(v ? "预览：" + v : "预览：默认卫士提示卡片（留空时）");
+  });
+}
 
 /* ══════════ v4.3.0 应用白名单 · v8.0.6 名称/图标/搜索/就绪态 ══════════ */
 let wlCache = null; // {list:Set, known:[{pkg,label}], ready:bool}
@@ -740,7 +825,10 @@ window.__wlCb = (d) => {
   try {
     if (!d) return;
     wlCache = { list: new Set(d.list || []), known: d.known || [], ready: d.snapshotReady !== false };
-    renderWhitelist(false);
+    /* v2.1.15 功耗/性能：白名单页不可见时只更新缓存不渲染 DOM
+     * （隐藏页整表重建纯浪费——进页时 renderWhitelist(true) 兑底） */
+    const pg = document.getElementById("page-feat-whitelist");
+    if (!pg || pg.classList.contains("active")) renderWhitelist(false);
   } catch (e) {}
 };
 
@@ -1134,13 +1222,8 @@ function renderSubsCategories() {
         "恢复默认");
     });
   }
-  /* v2.1.13 使用说明折叠（默认收起，点标题行切换——与日志页说明同交互） */
-  const guide = document.getElementById("subs-guide");
-  if (guide && !guide.dataset.bound) {
-    guide.dataset.bound = "1";
-    const hd = guide.querySelector(".rp-fold-hd");
-    if (hd) hd.addEventListener("click", () => { guide.classList.toggle("open"); });
-  }
+  /* v2.1.13 使用说明折叠已随 v2.1.15 迁「订阅规则分类使用说明」子模块
+   * （用户指令：根据使用说明生成对应说明页）——本页不再挂折叠说明。 */
 }
 function scFindCategory(item) {
   if (!subsCatData) return null;
@@ -1294,7 +1377,9 @@ function renderCustomRules() {
     if (!crRetryTimer) {
       crRetryTimer = setTimeout(() => {
         crRetryTimer = null;
-        const pg = document.getElementById("page-rules");
+        /* v2.1.15：自定义规则已迁功能子页 page-feat-crules（原 page-rules
+         * 现为「订阅规则分类」子页） */
+        const pg = document.getElementById("page-feat-crules");
         if (pg && pg.classList.contains("active")) renderCustomRules();
       }, 3000);
     }
@@ -1758,14 +1843,31 @@ function loadSnapList() {
       el.innerHTML = '<div class="empty">还没有快照——先点上方「一键开启」，去广告页按【音量下键】拍一张（音量不会减小），回来点「刷新快照」</div>';
       return;
     }
+    /* v2.1.15 快照删除（反馈 #2196「快照怎么没有删除选项这样没用快照
+     * 删不掉」）：每张快照右侧新增删除按钮（页内确认弹窗——已建规则
+     * 不受影响，只删快照本体）。 */
+    snapItemsCache = items;
     el.innerHTML = items.map(s => {
       const t = s.id > 1e12 ? fmtSnapTime(s.id) : "#" + String(s.id).slice(-6);
-      return '<div class="cr-item snap-item" data-id="' + s.id + '" role="button" tabindex="0">' +
-        '<div class="cr-main"><div class="cr-name">' + esc(s.appLabel || s.appId) +
+      return '<div class="cr-item snap-item" data-id="' + s.id + '">' +
+        '<div class="cr-main" role="button" tabindex="0"><div class="cr-name">' + esc(s.appLabel || s.appId) +
         '<span class="cr-btn-text">' + esc(t) + "</span></div>" +
-        '<div class="cr-meta">点开 → 选要自动点掉的按钮文字</div></div></div>';
+        '<div class="cr-meta">点开 → 选要自动点掉的按钮文字</div></div>' +
+        '<div class="cr-ops"><button type="button" class="btn btn-ghost btn-sm" data-snap-del aria-label="删除这张快照">删除</button></div>' +
+        '</div>';
     }).join("");
   });
+}
+let snapItemsCache = null; // 最近一次快照列表（删除确认时取应用名）
+function deleteSnapshot(id) {
+  const it = (snapItemsCache || []).find(x => x.id === id);
+  const name = (it && (it.appLabel || it.appId)) || "这张快照";
+  uiConfirm("删除这张快照？", "「" + name + "」删除后不可恢复；已按它创建的规则不受影响。", () => {
+    netCall("snapshotDeleteAsync", id).then(r => {
+      if (r && r.ok) { toast("快照已删除"); loadSnapList(); }
+      else { toast((r && r.error) || "删除失败，请重试"); }
+    });
+  }, "删除");
 }
 function openSnapNodes(id) {
   const box = $("#snap-list");
@@ -1813,6 +1915,14 @@ function openSnapPicker() {
     "</div>");
   wrap.addEventListener("click", ev => {
     if (ev.target === wrap) { closeSnapPicker(); return; }
+    /* v2.1.15：删除按钮判定先于快照条目（按钮在条目内，closest(.snap-item)
+     * 会命中——先判 data-snap-del 才不会误开节点清单） */
+    const del = ev.target.closest && ev.target.closest("[data-snap-del]");
+    if (del) {
+      const item = del.closest(".snap-item");
+      if (item) deleteSnapshot(+item.getAttribute("data-id"));
+      return;
+    }
     const item = ev.target.closest && ev.target.closest(".snap-item");
     if (item) { openSnapNodes(+item.getAttribute("data-id")); return; }
     const act = ev.target.closest && ev.target.closest("[data-act]");
@@ -2990,12 +3100,14 @@ function renderReport() {
   const total = auto + feed + popup + back + feedback;
   const appCount = s.byApp ? Object.keys(s.byApp).length : 0;
   const enOk = en && en.ok && en.running !== false && ((en.events || 0) > 0 || (en.scans || 0) > 0);
-  /* 五磁贴：累计拦截（主数字，整行）+ 开屏秒跳/弹窗关闭 + 拦截应用/能耗估算
-   * ——大数字直读，零滚动零折叠零语言描述（数据源与桥调用保持原口径） */
-  box.innerHTML = '<div class="rp-tiles rp-tiles-5">'
-    + reportTile(total, "累计拦截（次）", true)
+  /* v2.1.15 六磁贴（用户指令「由 5 个矩形改为 6 个矩形，新增一个矩形，
+   * 对称一点更好看」）：新增「信息流跳过」，六块等宽 2×3 对称网格——
+   * 累计拦截/开屏秒跳/弹窗关闭/信息流跳过/拦截应用/能耗估算 */
+  box.innerHTML = '<div class="rp-tiles rp-tiles-6">'
+    + reportTile(total, "累计拦截（次）")
     + reportTile(auto, "开屏秒跳（次）")
     + reportTile(popup, "弹窗关闭（次）")
+    + reportTile(feed, "信息流跳过（次）")
     + reportTile(appCount, "拦截应用（个）")
     + reportTile(enOk ? (energyMicroWh(en) / 1000).toFixed(2) : "--", "能耗估算（mWh）")
     + '</div>';
@@ -3471,10 +3583,9 @@ async function submitFeedback() {
    * 8 秒后自动 reload 页面（「只能退出重进」由 App 代办）。 */
   try { if (HAS_BRIDGE && AndroidApp.bootOk) AndroidApp.bootOk(); } catch (e) {}
   setTimeout(() => {
-    renderWhitelist(true);
     renderKeepAlive();
-    /* v2.1.4：自定义规则已迁「规则」独立页——冷启动不再在首页预载；
-     * lastPage=rules 时 restoreLastPage 点击 tab 即触发渲染（同步路径）。 */
+    /* v2.1.15：应用白名单已迁功能子页——冷启动/首页不再预载（进功能→
+     * 应用白名单时 renderWhitelist(true) 按需加载，首帧更轻）。 */
   }, 250);
   // v4.4.0 零触摸自愈：打开 App 即发现服务掉线（设置仍登记）→ 自动深度拉活，
   // 用户连「一键恢复」都不用点（点按钮跳系统设置看 10 秒警告的历史遗留痛点
