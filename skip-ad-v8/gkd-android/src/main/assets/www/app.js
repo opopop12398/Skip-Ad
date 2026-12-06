@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.15"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91000"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.16"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91100"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,10 +64,13 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.15",
-  versionCode: 91000,
+  version: "2.1.16",
+  versionCode: 91100,
   date: "2026-12-06",
-  title: "功能中心重构 + 自定义跳过提示",
+  title: "体验打磨：侧滑返回 + 提示自定义完善",
+  /* v2.1.16（用户指令）：版本记录功能条目保持 v2.1.15 原 5 条不变——
+   * 本版为同批功能的体验打磨（溢出修复/预览草稿/侧滑返回/开关回弹），
+   * 不另立新条目。 */
   features: [
     "底栏四 Tab：首页 / 功能 / 版本 / 我的",
     "新功能中心：白名单、提示、规则、反馈",
@@ -75,8 +78,8 @@ const CURRENT_RELEASE = {
     "快照可删除；报告改六磁贴对称",
     "毛玻璃界面 + 提交日志附能耗估算",
   ],
-  summary: "v2.1.15：UI 功能层次重构 + 双反馈落地。①底栏四 Tab（首页/功能/版本/我的），规则与反馈迁入新「功能」模块（垂直功能列，可多层下钻）；②规则拆四子模块：订阅规则分类 / 自定义规则 / 两份使用说明（每个分类干什么、该不该开——重要字加粗着色）；③首页只留守护状态与全局开关，弹窗广告屏蔽开关迁入「功能」模块（默认开启）；④跳过触发提示更名「跳过广告触发提示」并支持自定义文字（更小气泡显示，默认卫士卡片保留）+ 新增精简小气泡开关（默认关）；⑤快照列表支持删除；⑥使用报告六磁贴对称网格；⑦毛玻璃界面；日志提交附带能耗估算",
-  notes: "本版为 UI 功能层次重构 + 反馈驱动（2026-12-06 用户指令 + #2195/#2196）：①H5 导航——四 Tab + 功能子页导航栈（tab 记忆映射 rules/feedback→features）；②H5 功能模块五行固定顺序：应用白名单/反馈/规则（四子模块）/弹窗广告屏蔽（行内开关，默认开）/跳过广告触发提示；③自定义提示内容（setActionToastText 桥 + actionToastPreview 预览 + ${1}/${2}/${3} 变量）+ 精简小气泡开关（actionToastCompact，默认关）；④快照删除（snapshotDeleteAsync 桥）；⑤报告六磁贴（新增信息流跳过，2×3 对称）；⑥毛玻璃（backdrop-filter + 渐变光斑背景层，@supports 回退）；⑦FeedbackReport 基本环境新增能耗估算行；⑧性能/功耗——Toast 移除 FLAG_KEEP_SCREEN_ON、页面隐藏时看门狗休眠（可见性门控，心跳轮询不门控）、白名单隐藏页零渲染；检查更新一步直达最新版语义保持（永久规则）",
+  summary: "v2.1.16：体验打磨四件（反馈驱动）。①全面屏侧边返回：子页/弹窗在层时侧滑即逐层返回，不再退出卫士（仅根页侧滑退出）；②自定义提示输入框溢出修复（大字号手机不再超出边框）；③「试一试」预览输入框当前文字（所见即所试）；④开关自动关闭根治（开启后不再自己弹回）。功能内容与 v2.1.15 一致，建议全量升级",
+  notes: "v2.1.16 为 v2.1.15 同批功能的体验打磨（2026-12-06 用户反馈）：①侧边返回手势（全面屏习惯迁移）——功能子页/弹窗在层时侧滑返回 = 逐层返回（setH5CanBack 旗标桥 + MainActivity 单例 OnBackPressedCallback 拦截回调 window.__h5Back，跨 WebView 重建存续；根页侧滑仍为系统默认退出）；②自定义提示输入框溢出修复（.wl-search flex:1/min-width:0 必须在 flex 容器内，包 .wl-search-row——与 v2.1.14 搜索行同款根因）；③「试一试」预览草稿（actionToastPreview 桥增 text 参数，预览输入框当前值，留空回落已保存文案）；④开关自动关闭根治（三层：bindToggle 本地缓存即时合并 + setStateBool 写后强制刷 memo 推送新鲜 state + __stateCb 无条件应用）。v2.1.15 要点存档：四 Tab + 功能子页导航栈 / 自定义提示（setActionToastText + ${1}/${2}/${3}）/ 精简小气泡（actionToastCompact 默认关）/ 快照删除（snapshotDeleteAsync）/ 报告六磁贴 / 毛玻璃 / 能耗估算行 / 功耗三处；检查更新一步直达最新版语义保持（永久规则）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -266,6 +269,58 @@ $$(".feat-back").forEach(b => b.addEventListener("click", featBack));
   });
 })();
 
+/* ══════════ v2.1.16 侧边返回手势（全面屏习惯迁移）══════════
+ * 用户指令：全面屏手机都习惯侧边返回——此前侧滑/返回键直接退出卫士，
+ * 必须点左上角 < 才能逐层返回。现协议：功能子页栈有层 / 任一弹窗在场
+ * 时，侧滑返回 = 逐层返回（与 < 同效）；仅在根页（四 Tab + 无弹窗）
+ * 时侧滑才是默认行为（退出）。
+ * 机制：H5 每次导航/弹窗状态变化后 h5BackSync() 把 canBack 旗标推给
+ * 原生（AndroidApp.setH5CanBack）；原生 OnBackPressedCallback（MainActivity
+ * 单例注册，跨 WebView 重建存续）按旗标拦截系统返回（手势/按键同源），
+ * 拦截时回调 window.__h5Back() 执行逐层返回。无桥环境（浏览器预览）
+ * 旗标推送静默跳过，不影响任何既有行为。 */
+function h5BackSync() {
+  try {
+    const can = featStack.length > 0
+      || !!document.querySelector(".dlg-mask")
+      || !!document.getElementById("splash-tip-modal")
+      || !!document.getElementById("upload-done-modal");
+    if (HAS_BRIDGE && AndroidApp.setH5CanBack) AndroidApp.setH5CanBack(can);
+  } catch (e) {}
+}
+window.__h5Back = function () {
+  try {
+    if (document.querySelector(".dlg-mask")) {
+      /* 弹窗优先关最顶层：快照选择器 / 规则表单有各自的收尾函数
+       * （状态复位），其余（确认框等）dlgClose 直删即可 */
+      if (document.getElementById("snap-dialog")) closeSnapPicker();
+      else if (document.getElementById("cr-dialog")) closeCrDialog();
+      else dlgClose();
+    } else if (document.getElementById("splash-tip-modal")) {
+      closeSplashTip();
+    } else if (document.getElementById("upload-done-modal")) {
+      closeModal();
+    } else if (featStack.length > 0) {
+      featBack();
+    }
+  } catch (e) {}
+  h5BackSync();
+};
+/* 导航/弹窗生命周期挂钩（幂等——多推无害，漏推由下一状态变化自愈；
+ * 全部为顶层函数声明，重赋值后既有调用点经绑定晚绑定自然走包裹版） */
+(function () {
+  const _showTab = showTab, _navFeat = navFeat, _featBack = featBack;
+  showTab = function (pg) { _showTab(pg); h5BackSync(); };
+  navFeat = function (pid) { _navFeat(pid); h5BackSync(); };
+  featBack = function () { _featBack(); h5BackSync(); };
+  const _dlgOpen = dlgOpen, _dlgClose = dlgClose;
+  dlgOpen = function (id, html) { const w = _dlgOpen(id, html); h5BackSync(); return w; };
+  dlgClose = function () { _dlgClose(); h5BackSync(); };
+  const _closeSplash = closeSplashTip, _closeModal = closeModal;
+  closeSplashTip = function () { _closeSplash(); h5BackSync(); };
+  closeModal = function () { _closeModal(); h5BackSync(); };
+})();
+
 /* v2.1.2：恢复上次所在页（tab 记忆读侧）——合法页名白名单校验，
  * 坏值/空值回落默认首页态（HTML 初始即 home active，无需操作）。
  * v2.1.15：四 Tab 迁移——历史记忆 rules/feedback 映射 features
@@ -322,8 +377,10 @@ window.__stateCb = (raw) => {
     const d = (typeof raw === "string") ? JSON.parse(raw) : raw;
     if (d && !d.minimal) {
       lastRealState = d;
-      const home = $("#page-home");
-      if (home && home.classList.contains("active")) applyHomeState(d);
+      /* v2.1.16 开关回弹修复第三层：无条件应用（旧版仅首页 active 才
+       * 应用）——功能页行内开关（弹窗广告屏蔽/精简小气泡）与首页开关
+       * 同源同步，推送到达即收敛（页面均常驻 DOM，隐藏页写入无害）。 */
+      applyHomeState(d);
     }
   } catch (e) {}
 };
@@ -336,12 +393,18 @@ window.__stateCb = (raw) => {
 function bindToggle(id, key, onMsg, offMsg) {
   const el = $("#" + id);
   el.addEventListener("change", () => {
+    /* v2.1.16 开关自动关闭根治（用户实锤「功能里的多个按钮开启了有时候会
+     * 自动关闭」）：旧路径桥在场时只写原生设置、不更新 H5 本地 state 缓存
+     * （lastRealState）——切页/页面重进的 applyHomeState(getRealState())
+     * 会用切换前的陈旧 state 把勾选态翻回去（设置本体已生效，纯 UI 回弹；
+     * 用户看到「自动关闭」再点一次 = 真关了）。三层修复：①本地缓存即时
+     * 合并（此处，与无桥路径同款）；②原生 setStateBool 写后强制刷新 memo
+     * 并推送新鲜 state（__stateCb）；③__stateCb 无条件应用（见上）。 */
+    const st = getRealState();
+    st[key] = el.checked;
+    setRealState(st);
     if (HAS_BRIDGE && AndroidApp.setStateBool) {
       try { AndroidApp.setStateBool(key, el.checked); } catch (e) {}
-    } else {
-      const st = getRealState();
-      st[key] = el.checked;
-      setRealState(st);
     }
     toast(el.checked ? onMsg : offMsg);
   });
@@ -833,10 +896,12 @@ if ($("#toast-custom-save")) {
     toastCustomSave("");
   });
   $("#toast-custom-preview").addEventListener("click", () => {
-    if (HAS_BRIDGE && AndroidApp.actionToastPreview) {
-      try { AndroidApp.actionToastPreview(); return; } catch (e) {}
-    }
+    /* v2.1.16 预览草稿（用户实锤「点击试一试弹出的还是默认的」）：把输入框
+     * 当前值传给原生预览——所见即所试；留空则原生回落已保存/默认文案。 */
     const v = (($("#toast-custom-text") || {}).value || "").trim();
+    if (HAS_BRIDGE && AndroidApp.actionToastPreview) {
+      try { AndroidApp.actionToastPreview(v); return; } catch (e) {}
+    }
     toast(v ? "预览：" + v : "预览：默认卫士提示卡片（留空时）");
   });
 }
@@ -2264,6 +2329,7 @@ function showSplashTip() {
     + '<button data-act="upload" class="tip-btn tip-btn-go" disabled>去上传日志</button>'
     + '</div></div>';
   document.body.appendChild(wrap);
+  h5BackSync(); /* v2.1.16 侧滑返回：直挂弹窗（不经 dlgOpen）到场即推旗标 */
   /* ═══ v7.15.7 观闸 / v8.2.7 强制 3 秒：三按钮禁用 + 倒计时行，到点解锁 ═══
    * v8.0.9：计时改绝对时间基准（见 tipUnlockAt/tipHoldLeftMs 注释）——
    * interval 只负责刷新显示，倒计时不再随 pauseTimers 冻结；
@@ -2986,6 +3052,7 @@ function showUploadDoneModal(number) {
     + '<button data-act="close" style="width:100%;border:0;border-radius:10px;background:#10B981;'
     + 'color:#fff;font-size:14px;font-weight:600;padding:11px 0">好的</button></div>';
   document.body.appendChild(wrap);
+  h5BackSync(); /* v2.1.16 侧滑返回：直挂弹窗（不经 dlgOpen）到场即推旗标 */
   wrap.addEventListener("click", (ev) => {
     const act = ev.target.getAttribute && ev.target.getAttribute("data-act");
     if (act === "close" || ev.target === wrap) closeModal();
@@ -3759,6 +3826,9 @@ async function submitFeedback() {
   // v2.1.2 tab 记忆读侧：看门狗 reload / 退出重进后回到用户最后所在页
   // （「一直往首页跳」根治——下载中 reload 直接回到版本页+进度接续）。
   try { restoreLastPage(); } catch (e) {}
+  // v2.1.16 侧边返回：初始旗标同步（tab 记忆恢复后即为终态——根页 false；
+  // WebView 重建/看门狗 reload 后 init 重跑本行即恢复正确旗标）
+  h5BackSync();
   // v7.0.0：初始化完成哨兵（index.html 内联保险丝在 5s 后检查——
   // app.js 早期崩溃时不再「检查中/加载中」永久占位，给出可操作指引）
   // v8.2.0：哨兵已提前至首屏渲染后（重活延后不拖哨兵）；Kotlin 侧启动看门狗

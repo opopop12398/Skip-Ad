@@ -305,7 +305,12 @@
       <div class="card">
         <div class="card-title">自定义提示内容</div>
         <div class="sub-note" style="margin-bottom:10px"><b class="hl">不修改任何内容 = 保持默认提示样式</b>（卫士提示卡片）；填写后才以更小气泡显示你的文字（如一句格言）</div>
-        <input class="wl-search" id="toast-custom-text" type="text" maxlength="40" placeholder="留空使用默认提示；可写格言，如：今天也要好心情" aria-label="自定义跳过提示文字" autocomplete="off">
+        <!-- v2.1.16 输入框溢出修复（用户实锤截图：输入框右侧超出卡片边框直至
+             屏幕边缘）——与 v2.1.14 搜索行同款根因：.wl-search 的 flex:1/
+             min-width:0 必须在 flex 容器内才生效，直接放在卡片（block 容器）
+             里按固有宽度渲染，大字号（textZoom 跟随系统字体缩放）下溢出。
+             包一层 .wl-search-row（display:flex）后恒等于行宽，任何字号不溢出 -->
+        <div class="wl-search-row"><input class="wl-search" id="toast-custom-text" type="text" maxlength="40" placeholder="留空使用默认提示；可写格言，如：今天也要好心情" aria-label="自定义跳过提示文字" autocomplete="off"></div>
         <div class="sub-note" style="margin:8px 0 0">支持变量：<b class="hl">${1}</b>=规则名 · <b class="hl">${2}</b>=分组名 · <b class="hl">${3}</b>=累计跳过次数（不用变量则原样显示）</div>
         <div class="btn-row" style="margin-top:12px">
           <button type="button" class="btn btn-primary btn-sm" id="toast-custom-save">保存</button>

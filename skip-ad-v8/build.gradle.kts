@@ -180,6 +180,18 @@ plugins {
 // （CategorySetting 三态：on/off/follow 作者默认）接进 H5 规则页
 // （SubsCategoryControls + 桥 subsCategoriesJson/subsCategorySetAsync），
 // 写入走原生 SubsCategoryConfig 表，引擎响应式刷新保存即生效。
+// v2.1.16（2026-12-06）：体验打磨四件（用户 IM 反馈）——
+// ①侧边返回手势（全面屏习惯迁移）：功能子页栈有层/任一弹窗在场时侧滑
+//   返回 = 逐层返回（setH5CanBack 旗标桥 + MainActivity 单例
+//   OnBackPressedCallback 拦截回调 window.__h5Back；根页侧滑仍退出）。
+// ②自定义提示输入框溢出修复（用户截图实锤：右侧超出卡片边框直至屏幕
+//   边缘）——与 v2.1.14 搜索行同款根因，包 .wl-search-row flex 容器。
+// ③「试一试」预览草稿（用户实锤「弹出的还是默认的」）：actionToastPreview
+//   桥增 text 参数，预览输入框当前值而非已保存文案。
+// ④开关自动关闭根治（用户实锤「功能里多个按钮开启了有时候会自动关闭」）
+//   ——三层修复：bindToggle 本地缓存即时合并 + setStateBool 写后强制刷
+//   memo 推送新鲜 state（__stateCb）+ __stateCb 无条件应用（不再仅首页）。
+// 版本记录（CURRENT_RELEASE.features）保持 v2.1.15 原 5 条不变（用户指令）。
 // v2.1.15（2026-12-06）：UI 功能层次重构 + 双反馈落地（#2195/#2196）——
 // ①底栏四 Tab（首页/功能/版本/我的）+ 功能页垂直列（应用白名单/反馈/
 //   规则四子模块入口/弹窗广告屏蔽/跳过广告触发提示，子页可多层下钻）。
@@ -216,9 +228,9 @@ plugins {
 //   条目两行制（状态徽标升主行）+ 按应用搜索独立成卡 + 大段说明折叠化。
 // ③「卫士使用报告重新构造——不用展开直接看数据，矩形一块一块显示」：
 //   磁贴网格重构（大数字+小标签两列网格常驻，五段折叠明细退役）。
-extra["gkdVersionName"] = "2.1.15" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.16" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 91000
+extra["gkdVersionCode"] = 91100
 
 object Cfg {
     val compileSdk

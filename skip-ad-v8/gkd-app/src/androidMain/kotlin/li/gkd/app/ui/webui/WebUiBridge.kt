@@ -308,6 +308,21 @@ class WebUiBridge(activity: MainActivity) {
                 kind = "config_changed",
                 message = "⚙️ $label → ${if (value) "开" else "关"}",
             )
+            /* v2.1.16 开关回弹根治第二层（用户实锤「功能里的多个按钮开启了
+             * 有时候会自动关闭」）：写设置后强制刷新 state memo 并立即推送
+             * 新鲜 state（__stateCb）——H5 勾选态与设置本体即刻收敛。旧路径
+             * 依赖 5s 轮询 + memo 2s TTL，切换后短窗口内轮询命中陈旧快照
+             * 会把刚开的开关翻回去（纯 UI 回弹，用户再点一次 = 真关）。
+             * 与 H5 侧本地缓存即时合并（第一层）+ __stateCb 无条件应用
+             * （第三层）共三层修复。 */
+            if (key in H5_STATE_KEYS) {
+                appScope.launch {
+                    runCatching { WebUiState.snapshotState(force = true) }
+                    WebUiState.stateMemoJson()?.let { fresh ->
+                        pushRawJs("window.__stateCb && window.__stateCb(${WebUiState.jsonStr(fresh)})")
+                    }
+                }
+            }
         }
     }
 
@@ -358,16 +373,31 @@ class WebUiBridge(activity: MainActivity) {
      * 累计值）。UI 挂载由 AndroidToastUtils 内部 post 到主线程，桥线程零阻塞。
      */
     @JavascriptInterface
-    fun actionToastPreview() {
+    fun actionToastPreview(text: String?) {
         val current = settings.value
-        val text =
+        /* v2.1.16 预览草稿（用户实锤「点击试一试弹出的还是默认的」）：H5 传
+         * 输入框当前值——所见即所试；留空/空白回落已保存文案（未保存/
+         * 恢复默认场景），样式（精简小气泡/系统 Toast）仍按当前已存设置。 */
+        val base = text?.trim().takeUnless { it.isNullOrEmpty() } ?: current.actionToast
+        val rendered =
             li.gkd.app.ui.util.ActionToastTemplate.render(
-                current.actionToast,
+                base,
                 "示例子规则",
                 "示例规则",
                 actionCount.value,
             )
-        li.gkd.app.util.AndroidToastUtils.previewAction(text, current.useSystemToast, current.actionToastCompact)
+        li.gkd.app.util.AndroidToastUtils.previewAction(rendered, current.useSystemToast, current.actionToastCompact)
+    }
+
+    /* ═══ v2.1.16 侧边返回手势旗标（H5 → 原生）═══
+     * H5 每次导航/弹窗状态变化后推送 canBack：true = 功能子页栈有层或
+     * 弹窗在场（返回 = 逐层返回，由 h5BackCallback 拦截并回调
+     * window.__h5Back）；false = 根页（返回走系统默认退出）。主线程
+     * 切换 isEnabled（dispatcher 非线程安全，桥线程零阻塞铁律不破）。 */
+    @JavascriptInterface
+    fun setH5CanBack(can: Boolean) {
+        val a = activityRef.get() ?: return
+        a.runOnUiThread { a.h5BackFlag(can) }
     }
 
     /** 直达无障碍设置开关页；{ok} / {ok,reason:still_registered}（7.15.14 契约） */
@@ -1360,6 +1390,11 @@ class WebUiBridge(activity: MainActivity) {
 
     private companion object {
         const val CHANNEL_WEBUI = "webui"
+
+        /** v2.1.16 开关回弹根治：影响 state JSON 的 setStateBool 键——写后
+         * 强制刷新 memo 并推送新鲜 state（见 setStateBool 尾部注释）。 */
+        val H5_STATE_KEYS =
+            setOf("popupShield", "learning", "hideRecents", "actionToast", "actionToastCompact")
     }
 }
 
