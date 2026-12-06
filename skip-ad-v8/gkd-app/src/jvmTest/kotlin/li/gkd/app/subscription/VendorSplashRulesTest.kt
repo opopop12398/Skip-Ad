@@ -27,6 +27,19 @@ class VendorSplashRulesTest {
             // v2 批次（v2.1.11 · RULES_VERSION=2）
             "com.chuange.youjia", // #2154 今日油价（uni-app/DCloud 内嵌开屏，左下角图标关闭钮）
             "com.yxl.medicinemanager", // #2155 正气（407 轮 not_matched 规则缺口）
+            // v3 批次（v2.1.14 · RULES_VERSION=3，订阅单源化移植——非开屏形态）
+            "com.zhaopin.social", // 智联招聘（原奥怪 #86 唯一不被 667 覆盖的应用，作者默认关语义原样保留）
+        )
+
+    /** 开屏惯例六款（v1 四款 + v2 两款）——v3 智联招聘为移植批次，形态独立断言。 */
+    private val splashApps =
+        setOf(
+            "com.hihonor.cloudmusic",
+            "com.hihonor.youku.video",
+            "com.hihonor.health",
+            "cn.longniu.pages",
+            "com.chuange.youjia",
+            "com.yxl.medicinemanager",
         )
 
     @Test
@@ -38,13 +51,14 @@ class VendorSplashRulesTest {
         }
         val ids = parsed.mapTo(mutableSetOf()) { it.id }
         assertEquals(expectedApps.size, ids.size, "应用 id 不得重复")
-        assertEquals(expectedApps, ids, "应用清单 = 反馈实锤六款（v1 四款 + v2 两款）")
+        assertEquals(expectedApps, ids, "应用清单 = v1 四款 + v2 两款 + v3 智联招聘（移植）")
     }
 
     @Test
     fun splashGroupPropsAlignWithCommunityConvention() {
         for (source in VendorSplashRules.APPS_JSON5) {
             val app = assertNotNull(VendorSplashRules.parseApp(source))
+            if (app.id !in splashApps) continue // v3 移植批次形态独立（见下）
             assertEquals(1, app.groups.size, "每款一组")
             val group = app.groups.single()
             assertEquals("开屏广告", group.name, "组名对齐社区订阅惯例")
@@ -57,6 +71,33 @@ class VendorSplashRulesTest {
                 "每条规则都有 matches 选择器",
             )
         }
+    }
+
+    /** v3 批次（智联招聘）：原奥怪订阅 #86 两组规则原样移植——组名/键/选择器/
+     * 作者默认关（enable:false）语义零变化（订阅单源化零覆盖损失的铁证）。 */
+    @Test
+    fun v3BatchZhaopinPortKeepsAoguaiSemantics() {
+        val app =
+            VendorSplashRules.APPS_JSON5
+                .map { VendorSplashRules.parseApp(it)!! }
+                .single { it.id == "com.zhaopin.social" }
+        assertEquals("智联招聘", app.name)
+        assertEquals(2, app.groups.size, "原样两组（我的页卡片 + 社区页弹窗）")
+        val g2 = app.groups.first { it.key == 2 }
+        assertEquals("局部广告-我的页面卡片广告", g2.name)
+        assertEquals(false, g2.enable, "作者默认关语义保留（从未默认生效）")
+        assertEquals(
+            "[id=\"com.zhaopin.social:id/rl_banner_close\"][visibleToUser=true][clickable=true]",
+            g2.rules.single().matches?.single(),
+            "选择器与奥怪源字节级一致",
+        )
+        val g3 = app.groups.first { it.key == 3 }
+        assertEquals("全屏广告-社区页面弹窗广告", g3.name)
+        assertEquals(false, g3.enable)
+        assertEquals(
+            "ImageView[clickable=true&&focusable=true] < FrameLayout + FrameLayout > ImageView[clickable=false&&focusable=false]",
+            g3.rules.single().matches?.single(),
+        )
     }
 
     /** v2 批次（今日油价/正气）六档选择器对「左下角图标关闭钮」形态必命中。 */

@@ -70,7 +70,14 @@ private suspend fun assertUnifiedReportSections() {
 
     val title = FeedbackLogs.issueTitle("手动上传")
     assertTrue(title.startsWith("[引擎日志][v${META.versionName}] "), "统一标题格式: $title")
-    assertTrue(title.endsWith("（手动上传）"), "标题通道后缀: $title")
+    // v2.1.14 断言对齐现行契约：标题自 v8.1.4 起恒带「设备 {8位hex}」后缀
+    //（上传设备号——安装内稳定随机标识，日志归并关联用；用户指令 v2.1.3
+    //「反馈日志提交的内容带版本信息和设备信息」的落地形态）。旧断言
+    // endsWith("（手动上传）") 自设备后缀上线起即为陈旧漂移——本轮修正。
+    assertTrue(
+        Regex("（手动上传 · 设备 [0-9a-f]{8}）$").containsMatchIn(title),
+        "标题通道后缀: $title",
+    )
 
     val report = FeedbackReport.build("手动上传")
     // 六节结构齐备

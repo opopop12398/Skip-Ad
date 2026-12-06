@@ -130,29 +130,11 @@
          所存；进阶可切「源码模式」直接编辑 GKD 组 JSON5）───────── -->
     <section class="page" id="page-rules">
 
-      <!-- v2.1.13 订阅规则分类（v2.1.12 上线后用户实锤「显示很乱」重构：
-           ①每个订阅独立分组容器（分组头浅绿背景条 + 组内条目内聚——
-           多订阅堆叠不再分不清谁是谁）；②分类条目两行制：状态徽标升到
-           主行（作者默认关/已手动开关——一眼看清态），副行只留组数/应用数
-           数字；③按应用搜索拆独立卡片（不再夹在分类列表中间）；④大段
-           说明精简为两行，细则收进「使用说明」折叠） -->
-      <div class="card" id="subs-cat-card">
-        <div class="row-between">
-          <div>
-            <div class="card-title">订阅规则分类</div>
-            <div class="sub-note" style="margin-top:4px">社区订阅默认只开「开屏广告」——朋友圈广告、青少年模式等分类在这里按需开启</div>
-          </div>
-          <button class="btn btn-ghost btn-sm" id="subs-cat-refresh" type="button">刷新</button>
-        </div>
-        <div id="subs-cat-body"><div class="empty">加载中…</div></div>
-        <div class="rp-fold subs-guide" id="subs-guide">
-          <div class="rp-fold-hd"><span class="rp-fold-tt">使用说明</span><span class="rp-fold-arrow"></span></div>
-          <div class="rp-fold-bd"><div class="sub-note" style="line-height:1.8">· 开关立即生效；「恢复默认」= 跟随订阅作者设定<br>· 分类是批量面（开启后该分类下所有规则组生效）；只想开某一组、或整类开后想关掉易误触的组，用下方「按应用精确开关」搜到该应用单独处理<br>· 开启越多、代点越多——个别应用如出现误点，关掉对应分类/规则组或把应用加入白名单即可</div></div>
-        </div>
-      </div>
-
       <!-- v2.1.13 按应用精确开关独立成卡（原夹在分类卡中间——用户实锤
-           「显示很乱」；独立卡 + 独立说明，搜索即达） -->
+           「显示很乱」）；v2.1.14 置顶（用户指令「把这个开关放在规则顶部」）
+           + 搜索行补 flex 容器规则（v2.1.13 遗漏 .subs-cat-search-row 样式
+           定义——输入框用固有宽度，Android WebView 大字号下溢出卡片边界，
+           用户实锤显示 bug） -->
       <div class="card" id="subs-app-card">
         <div class="row-between">
           <div>
@@ -164,6 +146,24 @@
           <input type="search" id="subs-app-search" class="wl-search" placeholder="搜索应用（如：哔哩哔哩 / 微信 / douyin）" aria-label="按应用搜索订阅规则" autocomplete="off">
         </div>
         <div id="subs-app-body"></div>
+      </div>
+
+      <!-- v2.1.13 订阅规则分类（多订阅分组容器 + 两行制 + 折叠说明）；
+           v2.1.14 描述新增功耗挂钩（用户指令「顶部描述里新增功耗和开启的
+           订阅挂钩，按需开启订阅」——开的分类越多、代点越频繁、耗电越多） -->
+      <div class="card" id="subs-cat-card">
+        <div class="row-between">
+          <div>
+            <div class="card-title">订阅规则分类</div>
+            <div class="sub-note" style="margin-top:4px">功耗与开启的订阅挂钩：开的分类越多、代点越频繁、耗电越多——按需开启；默认只开「开屏广告」，朋友圈广告、青少年模式等分类在这里开</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="subs-cat-refresh" type="button">刷新</button>
+        </div>
+        <div id="subs-cat-body"><div class="empty">加载中…</div></div>
+        <div class="rp-fold subs-guide" id="subs-guide">
+          <div class="rp-fold-hd"><span class="rp-fold-tt">使用说明</span><span class="rp-fold-arrow"></span></div>
+          <div class="rp-fold-bd"><div class="sub-note" style="line-height:1.8">· 开关立即生效；「恢复默认」= 跟随订阅作者设定<br>· 分类是批量面（开启后该分类下所有规则组生效）；只想开某一组、或整类开后想关掉易误触的组，用上方「按应用精确开关」搜到该应用单独处理<br>· 开启越多、代点越多——个别应用如出现误点，关掉对应分类/规则组或把应用加入白名单即可</div></div>
+        </div>
       </div>
 
       <!-- 我的自定义规则（v2.1.5：GKD 快照选点为推荐入口——用户指令「参考
@@ -210,64 +210,6 @@
       </div>
     </section>
 
-    <!-- ───────── 帮助（v7.15.0：底栏新增——订阅页已移除，id667 订阅每日后台自动导入）───────── -->
-    <section class="page" id="page-help">
-
-      <!-- 动态状态行（app.js renderHelpDynamic 刷新） -->
-      <div class="card" id="help-status-card">
-        <div class="row-between">
-          <div class="card-title">卫士状态</div>
-          <span class="chip chip-green" id="help-status-chip">实时</span>
-        </div>
-        <div id="help-status"></div>
-      </div>
-
-      <!-- 快速上手 -->
-      <div class="card">
-        <div class="card-title">快速上手</div>
-        <div class="help-group">
-          <div class="help-row"><b>开启服务</b><span>点「首页 → 开启服务」直达系统开关页。系统会显示 10 秒安全确认（防诈设计，属正常），等待后确认即可。</span></div>
-          <div class="help-row"><b>持续守护</b><span>开启一次即可：开屏广告露头即点、软件内弹窗/插屏自动关闭，日常零操作。</span></div>
-          <div class="help-row"><b>免重复开启</b><span>退出 App、清理后台、重启手机后都会自动恢复，无需重新开启，也无需再去系统设置。</span></div>
-        </div>
-      </div>
-
-      <!-- 固定后台（核心指引） -->
-      <div class="card">
-        <div class="row-between">
-          <div class="card-title">请把卫士固定在后台（很重要）</div>
-          <span class="chip" style="background:#FEF3C7;color:#92400E">必读</span>
-        </div>
-        <div class="sub-note" style="margin-top:6px">后台被清理是「息屏或切应用回来，第一条广告拦不住」的主要原因。三步加固：</div>
-        <div class="help-group">
-          <div class="help-row"><b>1 · 最近任务加锁</b><span>打开多任务界面，找到开屏卫士卡片，下拉加锁（或长按选「锁定」）——厂商清理后台不再清掉卫士。</span></div>
-          <div class="help-row"><b>2 · 电池白名单</b><span>首页「保活体检」里有直达引导：允许卫士后台运行，省电策略不再杀服务。</span></div>
-          <div class="help-row"><b>3 · 通知权限</b><span>允许通知——万一服务被系统关闭，通知栏会一键恢复（点按即回，全程不去系统设置）。</span></div>
-        </div>
-        <div class="sub-note">若卫士短暂掉线：打开卫士首页会自动恢复（也可以从通知栏一键恢复），无需任何手动设置。</div>
-      </div>
-
-      <!-- 常见问题 -->
-      <div class="card">
-        <div class="card-title">常见问题</div>
-        <div class="help-group">
-          <div class="help-row"><b>息屏或切应用回来，第一个广告没拦住？</b><span>卫士后台被清理所致（见上方「固定后台」）。新版已在亮屏/解锁瞬间自动补扫，但后台被杀仍需恢复——按三步加固即可根治。</span></div>
-          <div class="help-row"><b>进入 App 弹出的提示是什么？</b><span>开屏广告拦截提示（知道了 / 12 小时不再提示 / 去上传日志）——需观看 3 秒后按钮才可操作。选「12 小时不再提示」静音 12 小时，升级新版本后会再提醒一次。</span></div>
-          <div class="help-row"><b>检查更新失败或下载慢？</b><span>卫士内置多条下载通道（镜像优先）会自动切换；连接卡住时可点「取消下载」稍后重试（断点保留，不从头来）；也可到 GitHub Releases 页手动下载安装。</span></div>
-          <div class="help-row"><b>订阅规则还要手动导入吗？</b><span>不用。社区订阅每日后台自动导入（失败自动重试 + 内置快照兜底），无需任何操作。</span></div>
-        </div>
-      </div>
-
-      <!-- 日志与隐私 -->
-      <div class="card">
-        <div class="card-title">日志与隐私</div>
-        <div class="help-group">
-          <div class="help-row"><b>数据仅存本机</b><span>联网只用于日志提交与版本更新，无账号、无云端。</span></div>
-          <div class="help-row"><b>自动提交</b><span>引擎日志每 8 小时自动提交一次（一日 3 次），也可在「我的 → 引擎日志」手动上传。</span></div>
-          <div class="help-row"><b>自动脱敏</b><span>上传前手机号/身份证/邮箱/地址自动打码，只保留定位问题所需的技术信息。</span></div>
-        </div>
-      </div>
-    </section>
 
     <!-- ───────── 版本（v7.15.7：底栏新增——当前版本与版本记录从「我的」抽出
          独立成页，用户指令：卫士使用报告与引擎日志留在「我的」）───────── -->
@@ -377,15 +319,26 @@
     <!-- ───────── 我的（v7.15.7：版本相关已迁「版本」页——卫士使用报告与引擎日志留在本页）───────── -->
     <section class="page" id="page-me">
 
-      <!-- v7.1.0 卫士使用报告 · v2.1.13 磁贴化重构（用户指令「重新构造显示，
-           不用展开切过来直接看数据，用矩形一块一块的显示」——借鉴仪表板
-           磁贴网格：数据全常驻直接可见，五段折叠明细退役；饼图保留 +
-           磁贴网格 + 排行条 + 尾注，数据源零变化） -->
+      <!-- 卫士状态（v2.1.14 自帮助页迁入——帮助页整体移除（用户指令），
+           仅保留本卡；app.js renderHelpDynamic 沿用原 id 零改动） -->
+      <div class="card" id="help-status-card">
+        <div class="row-between">
+          <div class="card-title">卫士状态</div>
+          <span class="chip chip-green" id="help-status-chip">实时</span>
+        </div>
+        <div id="help-status"></div>
+      </div>
+
+
+      <!-- v7.1.0 卫士使用报告 · v2.1.14 五磁贴精简（用户指令「还不够精简，
+           不要下拉滚动条、不要那么多信息、不要语言描述太冗余，保留 5 个
+           矩形模块就行」）：累计拦截/开屏秒跳/弹窗关闭/拦截应用/能耗估算
+           五块常驻，饼图/分组标题/Top5/尾注全部退役） -->
       <div class="card">
         <div class="row-between">
           <div>
             <div class="card-title">卫士使用报告</div>
-            <div class="sub-note" style="margin-top:4px">拦截战绩 · 订阅命中 · 应用 Top5 · 能耗与设备</div>
+            <div class="sub-note" style="margin-top:4px">累计拦截 · 开屏秒跳 · 弹窗关闭 · 拦截应用 · 能耗估算</div>
           </div>
           <button class="btn btn-ghost btn-sm" id="btn-report">刷新报告</button>
         </div>
@@ -419,13 +372,13 @@
         </button>
       </div>
 
-      <p class="foot-note">数据仅存本机 · 联网仅日志与更新 · 日志每 8 小时自动提交一次（一日 3 次）</p>
+      <p class="foot-note">数据仅存本机 · 联网仅日志与更新 · 日志每 72 小时自动提交一次（也可手动上传）</p>
     </section>
   </main>
 
-  <!-- 底部导航（v7.15.7 新增「版本」页；v8.2.1 反馈升底栏一级 Tab；
-       v2.1.4 新增「规则」页——用户指令「规则不要放在首页里，单独在底栏单开
-       一个规则用来放自定义规则的功能」，置于首页之后（高频入口）） -->
+  <!-- 底部导航（v2.1.14：「帮助」页移除（用户指令）——卫士状态迁入
+       「我的」，高频问答由反馈页「常见问题速答」承接；五 Tab：首页/规则/
+       版本/反馈/我的） -->
   <nav class="tabbar">
     <button class="tabbtn active" data-page="home">
       <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
@@ -435,10 +388,6 @@
     <button class="tabbtn" data-page="rules">
       <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 6.5h8.5M16.5 6.5H20M4 12h3.5M11.5 12H20M4 17.5h11.5M19.5 17.5H20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="14" cy="6.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="17.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
       <span>规则</span>
-    </button>
-    <button class="tabbtn" data-page="help">
-      <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.4 9.2a2.7 2.7 0 1 1 3.9 2.4c-.8.4-1.3 1-1.3 1.9v.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.1" fill="currentColor"/></svg>
-      <span>帮助</span>
     </button>
     <button class="tabbtn" data-page="version">
       <svg viewBox="0 0 24 24" width="22" height="22"><path d="M20.6 7.3 16.7 3.4a1.2 1.2 0 0 0-1.7 0L3.9 14.5a1.2 1.2 0 0 0-.3.6l-.9 4.6a1.2 1.2 0 0 0 1.4 1.4l4.6-.9a1.2 1.2 0 0 0 .6-.3L20.6 9a1.2 1.2 0 0 0 0-1.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m14.5 5.6 3.9 3.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>

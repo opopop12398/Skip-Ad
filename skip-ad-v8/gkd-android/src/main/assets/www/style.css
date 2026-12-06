@@ -387,27 +387,25 @@ body {
  * 添加行移除而退役 */
 
 /* v7.1.0 卫士使用报告（.rp-sec 已随 v7.2.0 rp-fold 改版退役；其余在役） */
-.report-box { font-size: 12.5px; line-height: 1.7; }
+/* v2.1.14：报告区解除内部滚动（log-box 的 max-height/overflow 覆盖）——
+ * 五磁贴常驻一屏内，用户指令「不要下拉滚动条」 */
+.report-box { font-size: 12.5px; line-height: 1.7; max-height: none; overflow: visible; }
 .report-box .rp-line { color: var(--ink); }
 .report-box .rp-meta { color: var(--sub); font-size: 11.5px; margin-top: 6px; }
 
 /* ───────── v2.1.13 卫士使用报告磁贴网格（用户指令「不用展开直接看数据，
  * 矩形一块一块显示」——数据全常驻，折叠明细退役；配色只用绿色系与中性色，
  * 均取自本文件既有色板）───────── */
-.rp-sec-hd {
-  margin: 14px 0 8px;
-  font-size: 12.5px; font-weight: 700; color: var(--ink);
-  display: flex; align-items: center; gap: 8px;
-}
-.rp-sec-hd::after {
-  content: ""; flex: 1; height: 1px;
-  background: var(--line);
-}
 .rp-tiles {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+/* v2.1.14 五磁贴精简形态：首块（累计拦截）整行主数字 + 2×2 常驻——
+ * 用户指令「保留 5 个矩形模块就行」，报告区零滚动零折叠零冗余描述 */
+.rp-tiles-5 .rp-tile-wide { grid-column: 1 / -1; }
+.rp-tile-wide .rp-tile-num { font-size: 24px; }
+.rp-tile-wide .rp-tile-lbl { font-size: 11px; }
 .rp-tile {
   background: rgba(16, 185, 129, 0.07);
   border: 1px solid rgba(16, 185, 129, 0.16);
@@ -428,32 +426,6 @@ body {
   margin-top: 6px;
   font-size: 11.5px; color: var(--sub); line-height: 1.6;
   word-break: break-all;
-}
-.rp-rank { display: flex; flex-direction: column; }
-.rp-rank-row {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 2px;
-  border-bottom: 1px dashed #e3ece6;
-  font-size: 12px;
-}
-.rp-rank-row:last-child { border-bottom: none; }
-.rp-rank-idx {
-  flex: 0 0 18px; width: 18px; height: 18px;
-  border-radius: 6px;
-  background: rgba(16, 185, 129, 0.12); color: #0B7A5C;
-  font-size: 10.5px; font-weight: 700;
-  display: flex; align-items: center; justify-content: center;
-}
-.rp-rank-name {
-  flex: 0 0 auto; max-width: 40%;
-  font-weight: 700; color: var(--ink);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.rp-rank-detail {
-  flex: 1; min-width: 0;
-  color: var(--sub); font-variant-numeric: tabular-nums;
-  text-align: right;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 /* ───────── v2.1.13 订阅规则分组容器 + 状态徽标（规则页显示重构）───────── */
@@ -515,69 +487,6 @@ body {
   padding: 2px 0;
 }
 
-/* ══════════ v7.2.0 卫士使用报告：饼图常驻 + 明细折叠 ══════════
- * （用户实锤：报告生成后太长看着难受——顶部拦截分布饼图常驻 + 五段明细
- *  默认收起，进入我的页自动刷新；配色只用绿色系，均取自本文件既有色板：
- *  深绿 --brand-deep / 中绿 --brand / 翠绿 #10B981 / 浅绿 #34D399 / 灰绿
- *  #C8DCCF，空态环用中性灰 #CBD5D1——绝不用蓝色/靛蓝色） */
-.report-box .rp-pie-wrap {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 2px 0 4px;
-}
-.rp-pie {
-  width: 112px;
-  height: 112px;
-  border-radius: 50%;
-  flex: 0 0 112px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.rp-pie-hole {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: #fff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-.rp-pie-num {
-  font-size: 17px;
-  font-weight: 800;
-  color: var(--brand-deep);
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-.rp-pie-lbl { font-size: 9.5px; color: var(--sub); line-height: 1.3; }
-.rp-legend { flex: 1; min-width: 0; }
-.rp-legend-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 2.5px 0;
-  font-size: 12px;
-}
-.rp-legend-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  flex: 0 0 9px;
-  border: 1px solid rgba(12, 32, 21, .08);
-}
-.rp-legend-name {
-  flex: 1;
-  min-width: 0;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rp-legend-val { color: var(--sub); font-variant-numeric: tabular-nums; }
 /* 折叠明细：默认全收起（.rp-fold-bd 隐藏），点标题行切换 .open；
  * 展开箭头用 ::after 字符 ▸/▾（与 .arrow 的 › 同体系的轻量字符三角） */
 .rp-fold { border-top: 1px dashed var(--line); margin-top: 8px; }
@@ -598,12 +507,6 @@ body {
 .rp-fold-bd { display: none; padding-bottom: 6px; }
 .rp-fold.open .rp-fold-bd { display: block; }
 
-/* ══════════ v7.15.0 帮助页 + 开屏提示弹窗 ══════════ */
-.help-group { margin-top: 8px; display: flex; flex-direction: column; gap: 10px; }
-.help-row { display: flex; flex-direction: column; gap: 3px; padding-bottom: 9px; border-bottom: 1px dashed #e3ece6; }
-.help-row:last-child { border-bottom: none; padding-bottom: 0; }
-.help-row b { font-size: 13.5px; color: #0c2015; font-weight: 700; }
-.help-row span { font-size: 12.5px; color: #5b6b60; line-height: 1.55; }
 .hs-row { font-size: 12.5px; color: #5b6b60; line-height: 1.5; margin-top: 6px; }
 .hs-ok { color: #047857; font-weight: 700; }
 .hs-warn { color: #b45309; font-weight: 700; }
@@ -642,6 +545,12 @@ body {
 
 /* ═══ v8.0.6 白名单图标 / 搜索 / 引擎日志双通道 ═══ */
 .wl-search-row { display: flex; margin: 6px 0 2px; }
+/* v2.1.14 显示 bug 修复（用户实锤「按应用精确开关的输入框超出了边界」）：
+ * v2.1.13 创建 .subs-cat-search-row 类时遗漏样式定义——搜索行是 block 容器，
+ * .wl-search 的 flex:1/min-width:0 全部失效，输入框按固有宽度渲染，Android
+ * WebView 大字号（textZoom 跟随系统字体缩放）下溢出卡片边界。补 flex 容器
+ * 规则后输入框恒等于行宽（与白名单搜索行同形态，任何字号下不溢出）。 */
+.subs-cat-search-row { display: flex; margin: 6px 0 2px; }
 .wl-search {
   flex: 1; border: 1px solid var(--line); border-radius: 10px;
   padding: 9px 12px; font-size: 13px; background: #fff; color: var(--ink);

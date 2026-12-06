@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -362,33 +363,93 @@ object UpdateDownloader {
          * 直接全部用」）。池空（全线路不支持 Range/全超时）→ 顺序单流循环
          * 兜底（v8.1.x 语义零变化）。 */
         if (parallel && urls.size > 1) {
-            val (pool, probeFailed) =
-                probeRace(source, urls, expectedSize, progress, logFailure, logEvent)
-            // 探测失败线路回报记分卡（降权——下次排序不再首位）
-            probeFailed.forEach { url -> runCatching { onRouteFailed(url) } }
-            if (pool.isNotEmpty()) {
-                runMultiSourceSession(
-                    source, pool, part, metaFile,
-                    fingerprint, expectedSha256, expectedSize, progress, clock,
-                    onRouteCompleted, onRouteFailed, logEvent,
+            /* v2.1.14 会话级自动重试 + 单流兜底：详见 MULTI_SESSION_RETRY_MAX 块注释。
+             * 池空/探测全败/会话重试耗尽/完整性失败 → 全部落入顺序单流循环
+             * （v8.1.x 语义兜底），绝不再「一次会话失败即报下载失败」。 */
+            var parallelDone = false
+            var completedLabel = ""
+            val probeFailedReported = mutableSetOf<String>()
+            try {
+                var attempt = 0
+                while (true) {
+                    val (pool, probeFailed) =
+                        probeRace(source, urls, expectedSize, progress, logFailure, logEvent)
+                    // 探测失败线路回报记分卡（降权——下次排序不再首位；
+                    // 会话重开时重复探测的去重，防双重降权叠冷却）
+                    probeFailed.forEach { url ->
+                        if (probeFailedReported.add(url)) runCatching { onRouteFailed(url) }
+                    }
+                    if (pool.isEmpty()) break // 全线路不支持 Range/全超时 → 单流兜底
+                    try {
+                        runMultiSourceSession(
+                            source, pool, part, metaFile,
+                            fingerprint, expectedSha256, expectedSize, progress, clock,
+                            onRouteCompleted, onRouteFailed, logEvent,
+                        )
+                        verify(
+                            part, expectedSha256, expectedSize, 0, pool.size,
+                            "${pool.size}源并行", progress,
+                        )
+                        parallelDone = true
+                        completedLabel =
+                            "${pool.size}源并行(" + pool.joinToString("·") { label(it.url) } + ")"
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: DownloadIntegrityException) {
+                        // 字节不可信（SHA/大小不符）→ 断点整体作废再走单流全新下载
+                        //（防毒段被后续会话位图复用；镜像换包/投毒在此拦截后换源重下）
+                        part.delete()
+                        metaFile.delete()
+                        throw e
+                    } catch (e: Exception) {
+                        attempt++
+                        if (attempt > MULTI_SESSION_RETRY_MAX) throw e
+                        logEvent(
+                            "download_session_retry: 第${attempt}次自动重试" +
+                                "（${DownloadFailures.classify(e)}，已完成段保留断点续传）",
+                        )
+                        // UI 可见重试（换道事件通道复用——不新增状态位）
+                        progress(
+                            DownloadProgress(
+                                received = part.length(),
+                                total = expectedSize,
+                                bytesPerSecond = 0,
+                                sourceIndex = 0,
+                                sourceCount = pool.size,
+                                sourceLabel = "${pool.size}源并行",
+                                resuming = true,
+                                switchingFrom = "下载中断",
+                                switchingTo = "自动重试（第${attempt}次，已完成部分保留）",
+                                switchingReason = DownloadFailures.classify(e),
+                            ),
+                        )
+                        delay(sessionRetryBackoffMs * attempt)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 并行路径耗尽 → 顺序单流兜底（v8.1.x 语义：每源尝试 + 失败换源）
+                logEvent(
+                    "download_parallel_fallback: 顺序单流兜底（${DownloadFailures.classify(e)}）",
                 )
-                verify(
-                    part, expectedSha256, expectedSize, 0, pool.size,
-                    "${pool.size}源并行", progress,
-                )
+                if (e is DownloadIntegrityException) {
+                    part.delete()
+                    metaFile.delete()
+                }
+            }
+            if (parallelDone) {
                 if (target.exists()) target.delete()
                 if (!part.renameTo(target)) {
                     part.copyTo(target, overwrite = true)
                     part.delete()
                 }
                 metaFile.delete()
-                logEvent(
-                    "download_route_completed: ${pool.size}源并行(" +
-                        pool.joinToString("·") { label(it.url) } + ")",
-                )
+                logEvent("download_route_completed: $completedLabel")
                 return target
             }
-            // 池空 → 顺序单流循环兜底（v8.1.x 语义）
+            // 落到顺序单流循环（v8.1.x 语义）
         }
         var lastError: Exception? = null
         var slowSwitchesUsed = 0
@@ -799,6 +860,30 @@ object UpdateDownloader {
     /** 多源会话段数上限。 */
     private const val MULTI_SEGMENTS_CAP = 12
 
+    /* ───────── v2.1.14 会话级自动重试（用户实锤「每次下载中途都会失败一次，
+     * 还要点击重新下载才可以完成，几乎每次都需要两次」根治）─────────
+     *
+     * 事故形态（v2.1.5-2.1.13 结构性缺陷）：多源会话单次失败（工人 2 连败
+     * 退场 + failedBy 段×源矩阵会话内永久中毒——瞬时抖动一波即可把全部
+     * 段×源组合烧穿）→ 直接抛异常报「下载失败」——而位图断点完好，用户
+     * 手动点「重新下载」必成（断点只拉缺失段）。修法：会话失败不再上抛，
+     * 退避后自动重开会话（全新 failedBy 矩阵 + 全新工人，中毒自动解毒；
+     * 位图复用，重开只拉缺失段）至多重试 2 次；仍失败 → 回退顺序单流
+     * 循环（v8.1.x 语义，Range 续传/停滞闸/慢速道全保留）。完整性失败
+     * （SHA/大小不符）特殊处理：删除断点字节防毒段被后续会话复用，再走
+     * 单流全新下载。取消（CancellationException）永远如实上抛不重试。 */
+
+    /** 多源会话重试上限（首次 + 2 次重试 = 至多 3 会话；位图复用代价极低）。 */
+    private const val MULTI_SESSION_RETRY_MAX = 2
+
+    /** 会话重试退避基数（线性递增：1×/2×——探测竞速已在途，小退避足够）。 */
+    @Volatile
+    internal var sessionRetryBackoffMs: Long = 1_200L
+
+    /** 工人段失败微退避（防瞬时抖动快速烧穿连败预算；测试可置 0 提速）。 */
+    @Volatile
+    internal var workerFailureBackoffMs: Long = 500L
+
     /** 探测成功的池源（url + 总长 + ETag）。 */
     private class ProbedSource(
         val url: String,
@@ -1043,6 +1128,10 @@ object UpdateDownloader {
                                     queue.addLast(seg)
                                     consecutiveFailures++
                                     if (consecutiveFailures >= 2) return@launch
+                                    // v2.1.14 段失败微退避：瞬时抖动（代理并发
+                                    // 限流/网络切换）不瞬间烧穿连败预算——小憩
+                                    // 再抢下一段，给线路恢复窗口。
+                                    if (workerFailureBackoffMs > 0) delay(workerFailureBackoffMs)
                                 }
                             }
                         }

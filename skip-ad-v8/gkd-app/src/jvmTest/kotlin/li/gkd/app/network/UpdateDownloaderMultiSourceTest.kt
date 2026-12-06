@@ -3,9 +3,17 @@ package li.gkd.app.network
 import java.io.File
 import java.net.SocketException
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -19,8 +27,32 @@ import kotlinx.coroutines.runBlocking
  *   · 段失败回队尾转投其他源；死源工人连续 2 败退场；
  *   · 全部线路不支持 Range/全超时 → 回退顺序单流（v8.1.x 语义）；
  *   · 完整性闸（SHA-256 + 大小）全过后原子落位。
+ *
+ * v2.1.14 会话级自动重试契约（用户实锤「每次下载中途都会失败一次，还要点击
+ * 重新下载才可以完成」）：
+ *   · 会话失败（段×源组合烧穿/工人全退场）→ 退避后自动重开（全新 failedBy
+ *     矩阵 = 中毒解毒；位图复用只拉缺失段），至多 2 次重试；
+ *   · 重试耗尽 → 回退顺序单流循环（v8.1.x 语义），绝不「一次失败即报失败」；
+ *   · 完整性失败（SHA/大小）→ 删断点后单流全新下载（毒段不复用）；
+ *   · 取消（CancellationException）永远如实上抛，不重试不兑底。
  */
 class UpdateDownloaderMultiSourceTest {
+    /** v2.1.14：测试提速（微退避/重试退避归零）+ 还原现场，防污染其他测试类。 */
+    private val savedWorkerBackoff = UpdateDownloader.workerFailureBackoffMs
+    private val savedSessionBackoff = UpdateDownloader.sessionRetryBackoffMs
+
+    @BeforeTest
+    fun zeroBackoffs() {
+        UpdateDownloader.workerFailureBackoffMs = 0L
+        UpdateDownloader.sessionRetryBackoffMs = 5L
+    }
+
+    @AfterTest
+    fun restoreBackoffs() {
+        UpdateDownloader.workerFailureBackoffMs = savedWorkerBackoff
+        UpdateDownloader.sessionRetryBackoffMs = savedSessionBackoff
+    }
+
     private class RangedScript(
         val bytes: ByteArray,
         val etag: String? = "\"etag-m\"",
@@ -31,10 +63,10 @@ class UpdateDownloaderMultiSourceTest {
         val probeConnectError: Exception? = null,
     )
 
-    private class RangedFakeSource(scripts: Map<String, RangedScript>) : DownloadSource {
-        val probes = mutableListOf<String>()
-        val segmentRequests = mutableListOf<Triple<String, Long, Long>>()
-        val openGets = mutableListOf<Pair<String, Long>>()
+    private open class RangedFakeSource(scripts: Map<String, RangedScript>) : DownloadSource {
+        val probes = java.util.concurrent.CopyOnWriteArrayList<String>() /* v2.1.14：并发协程追加——线程安全采集（ArrayList 高负载丢更新假红） */
+        val segmentRequests = java.util.concurrent.CopyOnWriteArrayList<Triple<String, Long, Long>>()
+        val openGets = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Long>>()
         private val scriptOf = scripts
 
         private fun streamer(
@@ -258,5 +290,189 @@ class UpdateDownloaderMultiSourceTest {
         val result = download(source, listOf("https://solo.only/apk"), bytes, target)
         assertEquals(sha(bytes), sha(result.readBytes()))
         assertTrue(source.segmentRequests.isNotEmpty())
+    }
+
+    /* ───────── v2.1.14 会话级自动重试（用户实锤「每次下载中途失败一次，
+       必须点重新下载才能完成」根治——针对性测试）───────── */
+
+    /** 会话感知假源：按「已完成的探测轮数」门控段失败——模拟瞬时抖动波
+     * （首 N 轮会话全部段失败，之后恢复）。探测竞速每轮对全部线路各探一次，
+     * 轮数 = 总探测次数 / 线路数；顺序单流兑底的探测（每 URL 一次）计入。 */
+    private class SessionAwareFakeSource(
+        scripts: Map<String, RangedScript>,
+        private val failWhileProbeRoundAtMost: Int,
+    ) : RangedFakeSource(scripts) {
+        private val probeCount = AtomicInteger(0)
+        private val urlCount = scripts.size
+        val boundedFailures = AtomicInteger(0)
+
+        private fun round(): Int = probeCount.get() / urlCount
+
+        override suspend fun <R> getRange(
+            url: String,
+            from: Long,
+            to: Long,
+            use: suspend (DownloadMeta, ChunkStream) -> R,
+        ): R {
+            if (from == 0L && to == 0L) {
+                probeCount.incrementAndGet()
+            } else if (round() <= failWhileProbeRoundAtMost) {
+                boundedFailures.incrementAndGet()
+                throw SocketException("transient wave reset")
+            }
+            return super.getRange(url, from, to, use)
+        }
+    }
+
+    @Test
+    fun transientWaveSessionRetriesAndCompletesWithoutManualRetry() {
+        // 核心场景复刻（用户实锤）：首会话全部段×源组合被瞬时抖动烧穿 → 会话失败
+        // → v2.1.14 自动重开（全新 failedBy 矩阵）→ 第二会话全部完成——
+        // 用户零手动操作，断言无 fallback 事件（并行路径自愈）。
+        val bytes = ByteArray(600 * 1024) { (it % 197).toByte() }
+        val dir = tempDir()
+        val target = File(dir, "app.apk")
+        val events = mutableListOf<String>()
+        val source =
+            SessionAwareFakeSource(
+                mapOf(
+                    "https://a.wave/apk" to RangedScript(bytes = bytes),
+                    "https://b.wave/apk" to RangedScript(bytes = bytes),
+                ),
+                failWhileProbeRoundAtMost = 1, // 第 1 轮（首会话）段全败，第 2 轮起恢复
+            )
+        val result =
+            runBlocking {
+                UpdateDownloader.download(
+                    source = source,
+                    urls = listOf("https://a.wave/apk", "https://b.wave/apk"),
+                    target = target,
+                    fingerprint = "test:${sha(bytes)}",
+                    expectedSha256 = sha(bytes),
+                    expectedSize = bytes.size.toLong(),
+                    progress = { },
+                    logFailure = { _, _ -> },
+                    logEvent = { events += it },
+                    parallel = true,
+                )
+            }
+        assertEquals(sha(bytes), sha(result.readBytes()), "重试后完整性全过")
+        assertTrue(source.boundedFailures.get() > 0, "首会话确实发生过段失败")
+        assertTrue(
+            events.any { it.startsWith("download_session_retry") },
+            "会话级自动重试事件在场：${events}",
+        )
+        assertTrue(
+            events.none { it.startsWith("download_parallel_fallback") },
+            "并行路径自愈——不应落入单流兑底",
+        )
+    }
+
+    @Test
+    fun sessionRetriesExhaustedFallsBackToSequentialAndSucceeds() {
+        // 三次多源会话全部被抖动烧穿 → 重试预算耗尽 → 顺序单流兑底完成
+        //（v8.1.x 语义；用户永远有第二次自动机会，绝不需要手动点重新下载）。
+        val bytes = ByteArray(500 * 1024) { (it % 191).toByte() }
+        val dir = tempDir()
+        val target = File(dir, "app.apk")
+        val events = mutableListOf<String>()
+        val source =
+            SessionAwareFakeSource(
+                mapOf(
+                    "https://a.storm/apk" to RangedScript(bytes = bytes),
+                    "https://b.storm/apk" to RangedScript(bytes = bytes),
+                ),
+                failWhileProbeRoundAtMost = 3, // 3 轮多源会话全败；第 4 次探测（顺序单流首源）起恢复
+            )
+        val result =
+            runBlocking {
+                UpdateDownloader.download(
+                    source = source,
+                    urls = listOf("https://a.storm/apk", "https://b.storm/apk"),
+                    target = target,
+                    fingerprint = "test:${sha(bytes)}",
+                    expectedSha256 = sha(bytes),
+                    expectedSize = bytes.size.toLong(),
+                    progress = { },
+                    logFailure = { _, _ -> },
+                    logEvent = { events += it },
+                    parallel = true,
+                )
+            }
+        assertEquals(sha(bytes), sha(result.readBytes()), "兑底路径完整性全过")
+        assertTrue(
+            events.count { it.startsWith("download_session_retry") } >= 2,
+            "两次会话重试全部在场：${events}",
+        )
+        assertTrue(
+            events.any { it.startsWith("download_parallel_fallback") },
+            "重试耗尽后落入顺序单流兑底：${events}",
+        )
+    }
+
+    @Test
+    fun cancellationPropagatesWithoutRetryOrFallback(): Unit = runBlocking {
+        // 取消语义不妥协（真实作业取消路径——自发 CE 会被协程作用域吸收，
+        // 必须以「外部取消下载作业」验证）：用户取消 → CancellationException
+        // 原样上抛——不重试、不兑底、不吞。
+        val bytes = ByteArray(400 * 1024) { (it % 181).toByte() }
+        val dir = tempDir()
+        val target = File(dir, "app.apk")
+        val events = mutableListOf<String>()
+        // 段请求永挂起（工人阻塞在段内——等真实取消到来）；探测立即应答
+        val source =
+            object : DownloadSource {
+                override suspend fun <R> get(
+                    url: String,
+                    rangeFrom: Long,
+                    use: suspend (DownloadMeta, ChunkStream) -> R,
+                ): R = throw SocketException("unused")
+
+                override suspend fun <R> getRange(
+                    url: String,
+                    from: Long,
+                    to: Long,
+                    use: suspend (DownloadMeta, ChunkStream) -> R,
+                ): R {
+                    if (from == 0L && to == 0L) {
+                        return use(
+                            DownloadMeta(206, "\"e\"", 0, bytes.size.toLong()),
+                            ChunkStream { _ -> },
+                        )
+                    }
+                    while (true) {
+                        delay(10_000)
+                    }
+                    @Suppress("UNREACHABLE_CODE")
+                    throw AssertionError("unreachable")
+                }
+            }
+        val dl =
+            async(Dispatchers.IO) {
+                UpdateDownloader.download(
+                    source = source,
+                    urls = listOf("https://a.hang/apk", "https://b.hang/apk"),
+                    target = target,
+                    fingerprint = "test:${sha(bytes)}",
+                    expectedSha256 = sha(bytes),
+                    expectedSize = bytes.size.toLong(),
+                    progress = { },
+                    logFailure = { _, _ -> },
+                    logEvent = { events += it },
+                    parallel = true,
+                )
+            }
+        delay(400) // 首会话已在跑（工人阻塞在段请求）
+        dl.cancel() // 用户取消
+        try {
+            dl.await()
+            fail("用户取消必须以 CancellationException 上抛")
+        } catch (_: CancellationException) {
+            // 预期终局
+        }
+        assertTrue(
+            events.none { it.startsWith("download_session_retry") || it.startsWith("download_parallel_fallback") },
+            "取消不得触发重试/兑底：${events}",
+        )
     }
 }

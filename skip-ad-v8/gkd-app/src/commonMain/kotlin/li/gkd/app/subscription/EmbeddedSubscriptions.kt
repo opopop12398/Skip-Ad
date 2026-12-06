@@ -20,6 +20,15 @@ package li.gkd.app.subscription
  * 已排除候选：AIsouler（12.2k 星但订阅自名「已停止维护」，2026-02 后停更）、
  * gkd 官方订阅（gkd-kit/subscription 仓库 2024-05 已归档）、其余高更新小仓库（≤2 星，不可信源）。
  *
+ * ## v2.1.14 单源化（用户指令 2026-12-06：「把 id667 订阅放在奥怪上面，若 id667
+ * 订阅范围覆盖奥怪范围，只保留 id667、删除奥怪」——功耗与开启的订阅挂钩，按需开启）
+ *
+ * 覆盖范围实测（当日最新版字节级比对）：667 v654 共 1325 款应用；86 v89 共 82 款；
+ * 重叠 81 款，86 独有仅 com.zhaopin.social（智联招聘，其两组规则在 86 内作者默认关
+ * enable:false——从未默认生效），已移植入官方本地补充规则（VendorSplashRules v3）。
+ * 结论：667 覆盖 86 的有效范围 → 只保留 667（单源 = 更少评估负载与同步流量 = 更低
+ * 功耗）；86 移入 removedSeeds（升级设备自动移除；用户自定义 URL 永不触碰）。
+ *
  * ## 通道历史（2026-11-30 v8.1.7 修正）
  *
  * SubscriptionUpdateUrlRequestFailed 跨 7+ 大陆机型复现；境外三通道 200 OK：
@@ -55,22 +64,20 @@ object EmbeddedSubscriptions {
                         "https://gkd-subscription-667.pages.dev/gkd.json5",
                     ),
             ),
-            Seed(
-                id = 86L,
-                updateUrl =
-                    "https://gcore.jsdelivr.net/gh/aoguai/subscription@custom/dist/aoguai_gkd.json5",
-                legacyUpdateUrls =
-                    setOf(
-                        // v8.0.5 – V8.1.3 种子通道（cdn.jsdelivr.net，大陆间歇污染）
-                        "https://cdn.jsdelivr.net/gh/aoguai/subscription@custom/dist/aoguai_gkd.json5",
-                    ),
-            ),
         )
 
     /**
      * v8.1.8 移除清单：订阅 233（ganlinte）——npm 侧 2026-09-24 起停更两个月，
      * 12h 日志实证其评估负载最高（12216 次未命中窗口参与）而动作产出最低，
      * 且 53 个长尾独有 App 使用率低。用户指令「最多保留两个」。
+     *
+     * v2.1.14 移除清单：订阅 86（aoguai/奥怪）——用户指令「若 id667 订阅范围
+     * 覆盖奥怪范围，只保留 id667、删除奥怪」。覆盖实测（2026-12-06 当日最新版
+     * 字节级比对）：82 款应用中 81 款被 667 v654（1325 款）覆盖，唯一例外
+     * com.zhaopin.social（智联招聘）已移植入官方本地补充规则
+     * （VendorSplashRules v3，作者默认关语义原样保留）。单源 = 更低评估
+     * 负载与同步流量 = 更低功耗（功耗与开启的订阅挂钩）。仅当 updateUrl
+     * 精确命中历史种子 URL 才移除；用户自定义 URL 的同 id 行永不动。
      */
     val removedSeeds =
         listOf(
@@ -79,6 +86,16 @@ object EmbeddedSubscriptions {
                 knownUpdateUrls =
                     setOf(
                         "https://registry.npmmirror.com/@ganlinte/gkd-subscription/latest/files/dist/ganlin_gkd.json5",
+                    ),
+            ),
+            RemovedSeed(
+                id = 86L,
+                knownUpdateUrls =
+                    setOf(
+                        // v8.1.4 – v2.1.13 现行通道
+                        "https://gcore.jsdelivr.net/gh/aoguai/subscription@custom/dist/aoguai_gkd.json5",
+                        // v8.0.5 – v8.1.3 旧通道（cdn.jsdelivr.net，大陆间歇污染）
+                        "https://cdn.jsdelivr.net/gh/aoguai/subscription@custom/dist/aoguai_gkd.json5",
                     ),
             ),
         )

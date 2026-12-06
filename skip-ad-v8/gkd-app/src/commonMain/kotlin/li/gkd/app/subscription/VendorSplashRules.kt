@@ -34,8 +34,10 @@ import li.gkd.db.SubscriptionIds
  * vid 含 skip 且可点。应用级规则不受全局组 matchSystemApp 门控。
  */
 object VendorSplashRules {
-    /** 规则批次版本：抬升 = 向存量设备合入新一批应用（App.kt 守卫键联动）。 */
-    const val RULES_VERSION = 2
+    /** 规则批次版本：抬升 = 向存量设备合入新一批应用（App.kt 守卫键联动）。
+     *  v3（v2.1.14）：智联招聘（原奥怪订阅 #86 独有条目——订阅单源化移植，
+     *  作者默认关语义原样保留，见 EmbeddedSubscriptions v2.1.14 注释）。 */
+    const val RULES_VERSION = 3
 
     /**
      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
@@ -194,6 +196,38 @@ object VendorSplashRules {
                   ],
                 }],
               }],
+            }
+            """.trimIndent(),
+            // 智联招聘（v2.1.14 订阅单源化移植：原奥怪订阅 #86 v89 唯一不被 667
+            // 覆盖的应用——两组规则在奥怪内即作者默认关 enable:false，移植后语义
+            // 原样保留（默认关，需用户在规则页手动开启），零误触面变化）
+            """
+            {
+              id: 'com.zhaopin.social',
+              name: '智联招聘',
+              groups: [
+                {
+                  key: 2,
+                  name: '局部广告-我的页面卡片广告',
+                  desc: '官方补充规则(v3)：关闭我的页面卡片广告（默认关，按需开启）',
+                  enable: false,
+                  fastQuery: true,
+                  activityIds: 'com.zhaopin.social.homepage.ZSC_MainTabActivity',
+                  rules: [{
+                    matches: '[id="com.zhaopin.social:id/rl_banner_close"][visibleToUser=true][clickable=true]',
+                  }],
+                },
+                {
+                  key: 3,
+                  name: '全屏广告-社区页面弹窗广告',
+                  desc: '官方补充规则(v3)：关闭社区页弹窗推广（默认关，按需开启）',
+                  enable: false,
+                  activityIds: ['com.zhaopin.social.homepage.ZSC_MainTabActivity'],
+                  rules: [{
+                    matches: 'ImageView[clickable=true&&focusable=true] < FrameLayout + FrameLayout > ImageView[clickable=false&&focusable=false]',
+                  }],
+                },
+              ],
             }
             """.trimIndent(),
         )

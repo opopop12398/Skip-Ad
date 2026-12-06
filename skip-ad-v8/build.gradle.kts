@@ -180,6 +180,20 @@ plugins {
 // （CategorySetting 三态：on/off/follow 作者默认）接进 H5 规则页
 // （SubsCategoryControls + 桥 subsCategoriesJson/subsCategorySetAsync），
 // 写入走原生 SubsCategoryConfig 表，引擎响应式刷新保存即生效。
+// v2.1.14（2026-12-06）：用户 IM 八点反馈——
+// ①按应用精确开关输入框溢出边界（v2.1.13 创建 .subs-cat-search-row 类
+//   遗漏 CSS 规则定义——block 容器里 flex:1 失效，WebView 大字号下溢出；
+//   补 display:flex 修复）+ ②开关卡置顶规则页 + ③分类描述新增功耗挂钩
+//   （「功耗与开启的订阅挂钩：开的分类越多、代点越频繁、耗电越多——
+//   按需开启」）+ ④订阅单源化（覆盖实测 667 v654 1325 款覆盖奥怪 v89
+//   82 款中的 81 款，唯一例外智联招聘移植官方本地补充 v3 默认关语义保留；
+//   86 移入 removedSeeds——功耗与订阅数量挂钩，单源更省电）+ ⑤帮助页
+//   退役（卫士状态卡迁入我的页顶部，五 Tab：首页/规则/版本/反馈/我的）+
+// ⑥使用报告五磁贴精简（累计拦截整行主数字 + 开屏秒跳/弹窗关闭/拦截应用/
+//   能耗估算 2×2——饼图/Top5/分组标题/尾注全退役，报告区零滚动条）+
+// ⑦我的页底注纠错（日志自动提交实为 72h 一次，非 8h 三次）+ ⑧下载「中途
+//   失败一次需手动重下」根治（多源会话级自动重试×2 + 顺序单流兜底 + 工人
+//   微退避；位图断点复用只拉缺失段——CancellationException 如实上抛）。
 // v2.1.13（2026-12-05）：用户三件反馈（IM 截图实锤）——
 // ①「无论什么版本，检查更新直接可以下载最新版本」：UpdateClient 相间
 //   合流 + 相内全等（废除两处快路径——@tag 命中步长内中间版本即返回会让
@@ -189,9 +203,9 @@ plugins {
 //   条目两行制（状态徽标升主行）+ 按应用搜索独立成卡 + 大段说明折叠化。
 // ③「卫士使用报告重新构造——不用展开直接看数据，矩形一块一块显示」：
 //   磁贴网格重构（大数字+小标签两列网格常驻，五段折叠明细退役）。
-extra["gkdVersionName"] = "2.1.13" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.14" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 90800
+extra["gkdVersionCode"] = 90900
 
 object Cfg {
     val compileSdk
