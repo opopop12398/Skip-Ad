@@ -180,6 +180,19 @@ plugins {
 // （CategorySetting 三态：on/off/follow 作者默认）接进 H5 规则页
 // （SubsCategoryControls + 桥 subsCategoriesJson/subsCategorySetAsync），
 // 写入走原生 SubsCategoryConfig 表，引擎响应式刷新保存即生效。
+// v2.1.15（2026-12-06）：UI 功能层次重构 + 双反馈落地（#2195/#2196）——
+// ①底栏四 Tab（首页/功能/版本/我的）+ 功能页垂直列（应用白名单/反馈/
+//   规则四子模块入口/弹窗广告屏蔽/跳过广告触发提示，子页可多层下钻）。
+// ②跳过广告触发提示可自定义文字（setActionToastText 桥 + ${1}/${2}/${3}
+//   变量 + 实时预览，默认卫士卡片样式不变）+ 精简小气泡开关（默认关）
+//   （#2195「可以让跳过通知变成可自定义吗 做小一点」）。③快照列表支持
+//   删除（snapshotDeleteAsync 桥，页内确认弹窗）（#2196「快照怎么没有
+//   删除选项」）。④弹窗广告屏蔽开关迁入功能页（默认开启）。⑤使用报告
+//   六磁贴（新增信息流跳过，2×3 对称网格）。⑥全局毛玻璃（backdrop-
+//   filter + 渐变光斑背景层，@supports 回退）。⑦功耗三处——触发提示
+//   Toast 移除 FLAG_KEEP_SCREEN_ON（不再阻屏熄）、H5 页面隐藏时看门狗
+//   休眠（visibilitychange 拆/建 interval；文件尾心跳轮询刻意不门控）、
+//   日志提交新增能耗估算行（与 energyStats 同口径）。
 // v2.1.14（2026-12-06）：用户 IM 八点反馈——
 // ①按应用精确开关输入框溢出边界（v2.1.13 创建 .subs-cat-search-row 类
 //   遗漏 CSS 规则定义——block 容器里 flex:1 失效，WebView 大字号下溢出；
@@ -203,9 +216,9 @@ plugins {
 //   条目两行制（状态徽标升主行）+ 按应用搜索独立成卡 + 大段说明折叠化。
 // ③「卫士使用报告重新构造——不用展开直接看数据，矩形一块一块显示」：
 //   磁贴网格重构（大数字+小标签两列网格常驻，五段折叠明细退役）。
-extra["gkdVersionName"] = "2.1.14" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.15" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 90900
+extra["gkdVersionCode"] = 91000
 
 object Cfg {
     val compileSdk

@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.10"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90500"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.15"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -76,7 +76,7 @@ const CURRENT_RELEASE = {
     "毛玻璃界面 + 提交日志附能耗估算",
   ],
   summary: "v2.1.15：UI 功能层次重构 + 双反馈落地。①底栏四 Tab（首页/功能/版本/我的），规则与反馈迁入新「功能」模块（垂直功能列，可多层下钻）；②规则拆四子模块：订阅规则分类 / 自定义规则 / 两份使用说明（每个分类干什么、该不该开——重要字加粗着色）；③首页只留守护状态与全局开关，弹窗广告屏蔽开关迁入「功能」模块（默认开启）；④跳过触发提示更名「跳过广告触发提示」并支持自定义文字（更小气泡显示，默认卫士卡片保留）+ 新增精简小气泡开关（默认关）；⑤快照列表支持删除；⑥使用报告六磁贴对称网格；⑦毛玻璃界面；日志提交附带能耗估算",
-  notes: "本版为 UI 功能层次重构 + 反馈驱动（2026-12-06 用户指令 + #2195/#2196）：①H5 导航——四 Tab + 功能子页导航栈（tab 记忆映射 rules/feedback→features）；②H5 功能模块五行固定顺序：应用白名单/反馈/规则（四子模块）/弹窗广告屏蔽（行内开关，默认开）/跳过广告触发提示；③自定义提示内容（setActionToastText 桥 + actionToastPreview 预览 + ${1}/${2}/${3} 变量）+ 精简小气泡开关（actionToastCompact，默认关）；④快照删除（snapshotDeleteAsync 桥）；⑤报告六磁贴（新增信息流跳过，2×3 对称）；⑥毛玻璃（backdrop-filter + 渐变光斑背景层，@supports 回退）；⑦FeedbackReport 基本环境新增能耗估算行；⑧性能/功耗——Toast 移除 FLAG_KEEP_SCREEN_ON、白名单隐藏页零渲染；检查更新一步直达最新版语义保持（永久规则）",
+  notes: "本版为 UI 功能层次重构 + 反馈驱动（2026-12-06 用户指令 + #2195/#2196）：①H5 导航——四 Tab + 功能子页导航栈（tab 记忆映射 rules/feedback→features）；②H5 功能模块五行固定顺序：应用白名单/反馈/规则（四子模块）/弹窗广告屏蔽（行内开关，默认开）/跳过广告触发提示；③自定义提示内容（setActionToastText 桥 + actionToastPreview 预览 + ${1}/${2}/${3} 变量）+ 精简小气泡开关（actionToastCompact，默认关）；④快照删除（snapshotDeleteAsync 桥）；⑤报告六磁贴（新增信息流跳过，2×3 对称）；⑥毛玻璃（backdrop-filter + 渐变光斑背景层，@supports 回退）；⑦FeedbackReport 基本环境新增能耗估算行；⑧性能/功耗——Toast 移除 FLAG_KEEP_SCREEN_ON、页面隐藏时看门狗休眠（可见性门控，心跳轮询不门控）、白名单隐藏页零渲染；检查更新一步直达最新版语义保持（永久规则）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -600,10 +600,24 @@ $("#btn-revive").addEventListener("click", () => {
  * 旧版：服务死了但登记仍在时，页面只显示「服务待恢复」等用户点按钮——
  * 部分用户以为要重新开启（甚至去系统设置）。现在前台期间每 3s 自查：
  * 登记仍在 + 服务未跑 + 未在恢复中 → 自动静默深挖拉活（15s 自适应），
- * 恢复成功 UI 自动切「守护中」。全程无需用户任何操作。 */
+ * 恢复成功 UI 自动切「守护中」。全程无需用户任何操作。
+ * ────────────────────────────────────────────────────────────────
+ * v2.1.15 可见性生命周期门控（性能功耗）：本看门狗由「常驻 interval +
+ * tick 内 document.hidden 早退」升级为「隐藏即 clearInterval 拆除、
+ * 可见即恢复」。依据：v2.1.8 起原生已移除 pauseTimers()（MainActivity
+ * onPause 只调 per-WebView onPause，不冻结 JS 定时器），隐藏期间旧实现
+ * 每 3s 仍唤醒一次 JS 引擎（tick 首行即 return，零桥调用，但定时器照醒，
+ * 空转唤醒阻止 CPU 深睡）——现隐藏期间零定时器唤醒。语义零变化：
+ * 旧 tick 隐藏时本就一事无成，仅去掉「空唤醒」；可见期 3s 节奏与 tick
+ * 体逐行保留。start 幂等（重复 visible 事件不重复注册）。
+ * 注意：文件尾 5s 轮询（bootOk 心跳 + refreshHome）【刻意不门控】——
+ * 心跳是 MainActivity 周期看门狗（仅前台执法 + 25s 新鲜窗）的续命通道，
+ * 后台断流会让回前台 +300ms 快检误判「曾活过后冻死」而整建 WebView
+ * （v2.1.8 设计决策：后台 JS 存活 = 心跳持续 = healthy() 判定准确）。 */
 let lastAutoReviveKick = 0;
-setInterval(() => {
-  if (document.hidden) return; // v8.0.7 性能守卫：后台零轮询（本看门狗语义即「前台期间每 3s 自查」）
+let autoReviveTimer = 0;
+function autoReviveTick() {
+  if (document.hidden) return; // 防御性保留（生命周期门控下通常不可达：装载即隐藏等边角由 tick 内兜底）
   if (!HAS_BRIDGE || reviving) return;
   try {
     const running = !!AndroidApp.isServiceRunning();
@@ -615,7 +629,20 @@ setInterval(() => {
     lastAutoReviveKick = now;
     doRevive(); // 静默深挖（toast 只在完成/失败时出现）
   } catch (e) {}
-}, 3000);
+}
+function autoReviveWatchStart() {
+  if (autoReviveTimer) return; // 幂等：已在岗直接返回（重复 visible 事件零重复注册）
+  autoReviveTimer = setInterval(autoReviveTick, 3000);
+}
+function autoReviveWatchStop() {
+  if (autoReviveTimer) { clearInterval(autoReviveTimer); autoReviveTimer = 0; }
+}
+/* 顶层脚本每页面装载恰好执行一次 → 本监听器注册恰一次（无重复注册面） */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") autoReviveWatchStart();
+  else autoReviveWatchStop();
+});
+if (!document.hidden) autoReviveWatchStart(); // 装载时已可见（隐藏装载则等首个 visible 事件再上岗）
 
 /* ═══ v6.1.0 免打扰持久模式已取消 ═══
  * 用户实锤：「高级免打扰持久模式不能直接在安装的时候实现，一定要在

@@ -1,5 +1,7 @@
 package li.gkd.app.upload
 
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.withTimeout
 import li.gkd.app.META
@@ -111,6 +113,25 @@ private suspend fun assertUnifiedReportSections() {
     )
     assertTrue(report.contains("双层脱敏"), "日志说明含脱敏说明")
     assertTrue(report.contains("上传通道: 手动上传"), "通道标注")
+    // v2.1.15：§1 末尾能耗估算行——与「进程本次启动」计数行同源同刻，
+    // 口径与 WebUiState.energyStats 完全一致（事件×0.22 + 扫描×0.72 µWh，
+    // 整数式 events*22/100+scans*72/100；系数估算非实测）。
+    val processCounts =
+        Regex("- 进程本次启动: 无障碍事件 (\\d+) · 规则扫描 (\\d+)").find(report)
+    val energyLine =
+        Regex("- 能耗估算: (\\d+) µWh（事件 (\\d+)×0\\.22 \\+ 扫描 (\\d+)×0\\.72，系数估算非实测）")
+            .find(report)
+    assertNotNull(processCounts, "进程启动计数行在场: $report")
+    assertNotNull(energyLine, "能耗估算行在场（v2.1.15 §1 末尾）: $report")
+    val (events, scans) = processCounts.destructured
+    val (microWh, energyEvents, energyScans) = energyLine.destructured
+    assertEquals(events, energyEvents, "能耗行事件计数与进程启动行同源")
+    assertEquals(scans, energyScans, "能耗行扫描计数与进程启动行同源")
+    assertEquals(
+        events.toLong() * 22 / 100 + scans.toLong() * 72 / 100,
+        microWh.toLong(),
+        "能耗估算 = 事件×0.22 + 扫描×0.72（与 energyStats 同整数式）",
+    )
 }
 
 private suspend fun assertMatchMissRecorder() {

@@ -24,6 +24,9 @@ data class SettingsStore(
     val captureVolumeChange: Boolean = false,
     val toastWhenClick: Boolean = true,
     val actionToast: String = "开屏卫士",
+    // v2.1.15 精简触发提示（反馈 #2195「做小一点」）：true=单行小气泡（自定义
+    // 文案），false=默认卫士玻璃大卡（logo+标题+副标题）——默认保留默认样式。
+    val actionToastCompact: Boolean = false,
     val autoClearMemorySubs: Boolean = false,
     val hideSnapshotStatusBar: Boolean = false,
     val autoSaveSnapshotToDownloads: Boolean = false,

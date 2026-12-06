@@ -43,6 +43,7 @@ import li.gkd.app.record.EngineEventLogWriter
 import li.gkd.app.service.A11yService
 import li.gkd.app.settings.FileSettingsStorage
 import li.gkd.app.settings.SettingsRepository
+import li.gkd.app.settings.SettingsRepository.actionCount
 import li.gkd.app.settings.SettingsRepository.settings
 import li.gkd.app.settings.SubscriptionUpdateInterval
 import li.gkd.app.storage.appStorage
@@ -287,6 +288,11 @@ class WebUiBridge(activity: MainActivity) {
             // 广告」底部提示却找不到入口——WebView UI 此前无任何开关暴露
             // toastWhenClick；默认开，嫌打扰可在此一键关闭）
             "actionToast" -> SettingsRepository.updateSettings { it.copy(toastWhenClick = value) }
+            // v2.1.15 精简触发提示开关（反馈 #2195「做小一点」）：独立开关——
+            // true=单行小气泡（H5 功能页行内开关，默认关），false=默认卫士玻璃
+            // 大卡；与自定义文案（setActionToastText）互不联动，保存/清空文案
+            // 不会自动切换该开关（样式选择与文案各自独立入口）
+            "actionToastCompact" -> SettingsRepository.updateSettings { it.copy(actionToastCompact = value) }
         }
         if (key != null) {
             val label =
@@ -295,6 +301,7 @@ class WebUiBridge(activity: MainActivity) {
                     "learning" -> "订阅自动同步"
                     "hideRecents" -> "后台隐藏"
                     "actionToast" -> "跳过触发提示"
+                    "actionToastCompact" -> "触发提示小气泡"
                     else -> key
                 }
             EngineEventLogWriter.log(
@@ -307,6 +314,61 @@ class WebUiBridge(activity: MainActivity) {
     /** 系统设置中无障碍是否仍登记本服务（精确解析，非 contains；TTL 缓存直返，声明见类头） */
     @JavascriptInterface
     fun a11yEnabledInSettings(): Boolean = a11yEnabledCache.get()
+
+    // ───────── v2.1.15 自定义触发提示文案（反馈 #2195「可以让跳过通知变成可
+    // 自定义吗 做小一点 这样可以改成格言之类的」）─────────
+    // H5 功能页「跳过广告触发提示」的文案输入框：保存 → setActionToastText 写
+    // 设置本体（留空=恢复默认「开屏卫士」）；预览 → actionToastPreview 用当前
+    // 已保存设置真实弹一次（文案+精简开关+useSystemToast 全取设置本体）。变量
+    // ${1}/${2}/${3} 由 ActionToastTemplate 原生渲染（与真实触发/系统 Toast 同源）。
+
+    /**
+     * 写入自定义触发提示文案（trim 后空串=恢复默认「开屏卫士」，长度截到 40）。
+     * 只改 text：enabled/useSystemToast 读设置现值原样回写。落盘走
+     * [SettingsRepository.saveActionToast]（含 awaitPersistence 的磁盘 IO）——
+     * 一律丢后台协程，桥线程瞬时返回（铁律：JavaBridge 线程零磁盘 IO）。
+     */
+    @JavascriptInterface
+    fun setActionToastText(text: String): Boolean {
+        val normalized = text.trim().ifEmpty { "开屏卫士" }.take(40)
+        appScope.launch(Dispatchers.IO) {
+            try {
+                // 只改 text：enabled/useSystemToast 读设置现值原样回写（保存瞬读，
+                // 避免桥线程读取与落盘之间设置被改的窗口覆盖用户的样式选择）
+                val current = settings.value
+                SettingsRepository.saveActionToast(
+                    enabled = current.toastWhenClick,
+                    useSystemToast = current.useSystemToast,
+                    text = normalized,
+                )
+            } catch (e: Throwable) {
+                LogUtils.e("saveActionToast failed", e)
+            }
+        }
+        EngineEventLogWriter.log(
+            kind = "config_changed",
+            message = "⚙️ 触发提示文案 → $normalized",
+        )
+        return true
+    }
+
+    /**
+     * 用当前已保存设置预览一次触发提示（文案渲染 + 精简开关 + useSystemToast
+     * 全取 settings.value；示例规则/分组名与 Compose 预览页同文案，计数取真实
+     * 累计值）。UI 挂载由 AndroidToastUtils 内部 post 到主线程，桥线程零阻塞。
+     */
+    @JavascriptInterface
+    fun actionToastPreview() {
+        val current = settings.value
+        val text =
+            li.gkd.app.ui.util.ActionToastTemplate.render(
+                current.actionToast,
+                "示例子规则",
+                "示例规则",
+                actionCount.value,
+            )
+        li.gkd.app.util.AndroidToastUtils.previewAction(text, current.useSystemToast, current.actionToastCompact)
+    }
 
     /** 直达无障碍设置开关页；{ok} / {ok,reason:still_registered}（7.15.14 契约） */
     @JavascriptInterface
@@ -1077,6 +1139,49 @@ class WebUiBridge(activity: MainActivity) {
                 }
             netCb(cbName, json)
         }
+    }
+
+    /**
+     * v2.1.15 删除单条快照（快照列表的删除按钮——netCb 异步回调，签名与
+     * [snapshotNodesAsync] 完全镜像：数据参数在前、回调名殿后，H5 netCall
+     * `AndroidApp.snapshotDeleteAsync(id, cbName)`）。列表数据从
+     * Db.snapshotDao 取 Snapshot 行（[SnapshotStore.delete] 需要 Snapshot
+     * 对象而非裸 id——按 id 查列表命中即删，文件+DB 行同事务清理）。
+     * 正被自定义规则引用（snapshotId）不阻断删除：快照仅是建规则的原材料，
+     * 规则入库时已拷贝选择器文本，删除快照不影响既有规则。
+     * 成功 `{"ok":true}`；失败 `{"ok":false,"error":"…"}`。
+     */
+    @JavascriptInterface
+    fun snapshotDeleteAsync(id: Long, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) {
+                        val snapshot = Db.snapshotDao.queryAll().find { it.id == id }
+                        if (snapshot == null) {
+                            "{\"ok\":false,\"error\":\"快照不存在或已被删除\"}"
+                        } else {
+                            li.gkd.app.snapshot.SnapshotStore.delete(snapshot)
+                            "{\"ok\":true}"
+                        }
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "删除快照失败")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /**
+     * v2.1.15 删除快照的契约字面重载（cb 前 id 后）。H5 既有 netCall 约定
+     * 数据参数在前、回调名殿后（上方主签名），本重载兜底「回调名在前」的
+     * 直调形态——JavaBridge 按参数类型精确解析（回调名恒为非数字字符串，
+     * 两形态互不歧义）。
+     */
+    @JavascriptInterface
+    fun snapshotDeleteAsync(cb: String?, id: Long) {
+        snapshotDeleteAsync(id, cb)
     }
 
     // ───────── 应用内更新（三源清单 + SHA-256 校验 + 页内进度）─────────

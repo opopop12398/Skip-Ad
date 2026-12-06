@@ -1043,7 +1043,12 @@ body {
 .feat-name { font-size: 15px; font-weight: 700; line-height: 1.3; }
 .feat-desc {
   font-size: 11.5px; color: var(--sub); line-height: 1.4;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  /* 两行 clamp（修 390px 窄屏截断：弹窗广告屏蔽行因行内开关占宽最窄，
+   * 单行 ellipsis 把「——默认开启」整段截掉——改两行 -webkit-box clamp，
+   * 多数行仍一行展示，超长行最多两行兜底） */
+  display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden;
 }
 .feat-arrow { flex: none; color: #a9bcb0; font-size: 20px; line-height: 1; }
 /* 行内开关行（弹窗广告屏蔽）：非导航行——整行即开关（JS 代理点击

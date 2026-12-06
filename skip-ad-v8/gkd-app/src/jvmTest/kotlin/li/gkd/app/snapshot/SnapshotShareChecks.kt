@@ -7,11 +7,9 @@ import java.util.zip.ZipFile
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import li.gkd.app.platform.PlatformResult
@@ -26,16 +24,32 @@ import li.gkd.db.Snapshot
 suspend fun assertSnapshotSharing(layout: AppStorageLayout) =
     withContext(Dispatchers.Main) {
         val targets = (2L..4L).map { Snapshot(it, "share.test", null, 1, 1, false) }
+        // v2.1.15 确定性夹具：高熵 PNG（~0.7MB，压缩后仍高熵）——每次归档制备的
+        // withContext(IO) 跳转都是数十毫秒级真实 IO，确保分享协程必然在制备中途
+        // 挂起（见下方取消场景的确定性论证；原 1×1 像素夹具下 IO 微秒级完成，
+        // Main.immediate 未分发内联级联可整体跑完分享，是竞态载体）。
+        val noiseImage =
+            java.awt.image.BufferedImage(512, 512, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        val noiseRandom = java.util.Random(0x5EED)
+        noiseImage.setRGB(
+            0,
+            0,
+            512,
+            512,
+            IntArray(512 * 512) { noiseRandom.nextInt() },
+            0,
+            512,
+        )
+        val noisePng =
+            java.io.ByteArrayOutputStream().also {
+                javax.imageio.ImageIO.write(noiseImage, "png", it)
+            }.toByteArray()
         targets.forEach { snapshot ->
             Db.snapshotDao.insert(snapshot)
             layout.snapshot.resolve("${snapshot.id}").apply {
                 mkdirs()
                 resolve("${snapshot.id}.json").writeText("{\"id\":${snapshot.id}}")
-                javax.imageio.ImageIO.write(
-                    java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB),
-                    "png",
-                    resolve("${snapshot.id}.png"),
-                )
+                resolve("${snapshot.id}.png").writeBytes(noisePng)
             }
         }
         val cacheBefore = layout.sharedCache.listFiles().orEmpty().toSet()
@@ -104,35 +118,52 @@ suspend fun assertSnapshotSharing(layout: AppStorageLayout) =
             }
 
             // Both explicit cancellation and navigation-entry disposal clean already prepared
-            // files.
+            // files without ever invoking the platform.
             for (dispose in listOf(false, true)) {
                 val owner = ViewModelStore()
                 val vm = SnapshotViewModel().also { owner.put("snapshot", it) }
                 var launched = false
                 try {
-                    coroutineScope {
-                        val cancel =
-                            launch(start = CoroutineStart.UNDISPATCHED) {
-                                vm.shareProgress.first { it != null && it.completed > 0 }
-                                if (dispose) owner.clear() else vm.cancelShare()
-                            }
-                        vm.shareSnapshots(
-                            targets,
-                            SharePlatform {
-                                launched = true
-                                PlatformResult.Success(Unit)
-                            },
-                        )
-                        // Repeated requests cannot start a second preparation while the first is
-                        // active.
-                        vm.shareSnapshots(
-                            targets,
-                            SharePlatform { throw AssertionError("Duplicate share") },
-                        )
-                        awaitShare(vm)
-                        cancel.join()
-                    }
+                    // v2.1.15 竞态终局根治（v2.1.14 环境性说明的分享竞态）：高熵夹具
+                    // 保证首个归档制备在 withContext(IO) 上真实挂起——微秒级的
+                    // Main.immediate 未分发事件循环必然空转退出，首个 shareSnapshots
+                    // 调用返回时分享仍处于制备中，随后在 EDT 上同步取消/销毁是纯
+                    // 单线程因果序，不存在任何 CPU 竞态。原「取消协程抢在移交前」
+                    // 形态在 2 核沙箱下被并行饥饿系统性击败（EDT 内联级联 + IO 工人
+                    // 占满双核：platform 仍被调用假红，或取消协程错过 StateFlow 窗口
+                    // 后 cancel.join 永久挂起）。
+                    vm.shareSnapshots(
+                        targets,
+                        SharePlatform {
+                            launched = true
+                            PlatformResult.Success(Unit)
+                        },
+                    )
+                    if (dispose) owner.clear() else vm.cancelShare()
+                    awaitShare(vm)
                     assertFalse(launched)
+                    assertEquals(cacheBefore, layout.sharedCache.listFiles().orEmpty().toSet())
+                } finally {
+                    owner.clear()
+                }
+            }
+
+            // A repeated request cannot start a second preparation while the first is active.
+            // v2.1.15 确定性重构：首个分享钉在移交点（平台 awaitCancellation 挂起），
+            // progress 必然非空——二次请求被守卫拒绝不再依赖 EDT 调度时序（原形态下
+            // 首个分享可整体完成于两次调用之间，守卫合法放行触发 "Duplicate share"，
+            // 且取消协程错过窗口后 cancel.join 永久挂起）。
+            run {
+                val owner = ViewModelStore()
+                val vm = SnapshotViewModel().also { owner.put("snapshot", it) }
+                try {
+                    vm.shareSnapshots(targets, SharePlatform { awaitCancellation() })
+                    vm.shareSnapshots(
+                        targets,
+                        SharePlatform { throw AssertionError("Duplicate share") },
+                    )
+                    vm.cancelShare()
+                    awaitShare(vm)
                     assertEquals(cacheBefore, layout.sharedCache.listFiles().orEmpty().toSet())
                 } finally {
                     owner.clear()
