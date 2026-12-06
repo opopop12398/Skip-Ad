@@ -1,4 +1,4 @@
-/* 开屏卫士 v4.0.0 · 绿色主题 · 极简 */
+/* 开屏卫士 v4.0.0 · 绿色主题 · 极简 · v2.1.15 毛玻璃化（浅色品牌不变） */
 :root {
   --bg: #f2f7f3;
   --card: #ffffff;
@@ -35,6 +35,38 @@ body {
   margin: 0 auto;
 }
 
+/* ══════════ v2.1.15 毛玻璃背景装饰层（index.html .glass-bg：<i>×3）══════════
+ * fixed 全视口层：z-index 0 铺在页面内容（#main z-index 1）之下，
+ * pointer-events none 零交互；三个绿色系（emerald/teal）渐变光斑错落
+ * 分布、blur 60-90px、低透明度——纯 CSS 静态层次，零动画零循环
+ * （省电：无逐帧合成开销）。 */
+.glass-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.glass-bg i { position: absolute; display: block; border-radius: 50%; }
+.glass-bg i:nth-child(1) {
+  width: 340px; height: 340px;
+  left: -100px; top: -90px;
+  background: rgba(16, 185, 129, .42);
+  filter: blur(80px);
+}
+.glass-bg i:nth-child(2) {
+  width: 300px; height: 300px;
+  right: -80px; top: 24%;
+  background: rgba(45, 212, 191, .35);
+  filter: blur(66px);
+}
+.glass-bg i:nth-child(3) {
+  width: 380px; height: 380px;
+  left: 16%; bottom: -140px;
+  background: rgba(5, 150, 105, .38);
+  filter: blur(88px);
+}
+
 /* ───────── 顶栏 ───────── */
 .topbar {
   display: flex;
@@ -43,9 +75,9 @@ body {
   padding: calc(14px + env(safe-area-inset-top)) 20px 14px;
   position: sticky;
   top: 0;
-  background: rgba(242, 247, 243, .92);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(242, 247, 243, .86);
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
   z-index: 10;
 }
 
@@ -74,19 +106,30 @@ body {
  * v8.2.3：底栏改 fixed 后，#main 底部让出固定栏高度（按钮 9+8+图标 22+
  * 文字 ~13 ≈ 56px + 分隔线，取 72px 冗余 + 手势条安全区）——内容底部
  * 不被固定栏遮挡，滚到底完整可见。 */
-#main { flex: 1; padding: 14px 16px calc(72px + env(safe-area-inset-bottom)); }
+#main {
+  flex: 1;
+  padding: 14px 16px calc(72px + env(safe-area-inset-bottom));
+  /* v2.1.15：内容层压在 .glass-bg（z-index 0）之上 */
+  position: relative;
+  z-index: 1;
+}
 
 .page { display: none; animation: fade .18s ease; }
 .page.active { display: block; }
 @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 .card {
-  background: var(--card);
-  border: 1px solid var(--line);
+  /* v2.1.15 毛玻璃卡片：半透明白 + backdrop-filter 模糊（.glass-bg 光斑
+   * 在卡后透出层次）；不支持 backdrop-filter 的老 WebView 由文件尾
+   * @supports 回退块兜底为实底白卡（视觉语义不丢）。 */
+  background: rgba(255, 255, 255, .62);
+  border: 1px solid rgba(255, 255, 255, .55);
   border-radius: var(--radius);
   padding: 16px;
   margin-bottom: 12px;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
 }
 
 .card-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
@@ -302,9 +345,9 @@ body {
   width: 100%;
   max-width: 480px;
   display: flex;
-  background: rgba(255, 255, 255, .95);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, .86);
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
   z-index: 10;
@@ -401,11 +444,20 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
-/* v2.1.14 五磁贴精简形态：首块（累计拦截）整行主数字 + 2×2 常驻——
- * 用户指令「保留 5 个矩形模块就行」，报告区零滚动零折叠零冗余描述 */
-.rp-tiles-5 .rp-tile-wide { grid-column: 1 / -1; }
-.rp-tile-wide .rp-tile-num { font-size: 24px; }
-.rp-tile-wide .rp-tile-lbl { font-size: 11px; }
+/* v2.1.14 五磁贴形态已随 v2.1.15 六磁贴退役（.rp-tile-wide 首块整行
+ * 布局不再使用——renderReport 六块等宽）；规则见下方 .rp-tiles-6 */
+
+/* v2.1.15 六磁贴对称网格（用户指令「由 5 个矩形改为 6 个矩形，新增一个
+ * 矩形，对称一点更好看」）：六块等宽 2×3——累计拦截/开屏秒跳/弹窗关闭/
+ * 信息流跳过/拦截应用/能耗估算；等高行（grid-auto-rows:1fr）+ 磁贴
+ * 内容垂直居中，长数字不顶行；磁贴底改白透渐变（毛玻璃卡片上的次级
+ * 玻璃质感，无 backdrop-filter——避免嵌套模糊在低端机的开销） */
+.rp-tiles-6 { grid-auto-rows: 1fr; }
+.rp-tiles-6 .rp-tile {
+  display: flex; flex-direction: column; justify-content: center;
+  background: linear-gradient(155deg, rgba(255, 255, 255, .78) 0%, rgba(231, 246, 238, .5) 100%);
+  border: 1px solid rgba(255, 255, 255, .7);
+}
 .rp-tile {
   background: rgba(16, 185, 129, 0.07);
   border: 1px solid rgba(16, 185, 129, 0.16);
@@ -673,6 +725,9 @@ body {
   margin: 0 auto;
   width: 100%;
   padding: 0 12px;
+  /* v2.1.15：静态容器压在 .glass-bg（z-index 0）之上（与 #main 同层） */
+  position: relative;
+  z-index: 1;
 }
 
 .upd-banner {
@@ -835,8 +890,14 @@ body {
 }
 .dlg-card {
   width: 100%; max-width: 400px;
-  background: #fff; border-radius: 20px;
+  /* v2.1.15 毛玻璃弹窗：高不透白（深色遮罩上保对比度）+ 模糊；
+   * @supports 回退见文件尾 */
+  background: rgba(255, 255, 255, .88);
+  border: 1px solid rgba(255, 255, 255, .6);
+  border-radius: 20px;
   box-shadow: 0 18px 50px rgba(12, 32, 21, .25);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
   display: flex; flex-direction: column;
   max-height: 100%;  /* 受 .dlg-mask（JS 键盘守卫已贴合可视区）约束 */
   overflow: hidden;
@@ -851,7 +912,7 @@ body {
 .dlg-foot {
   display: flex; gap: 10px; flex: none;
   padding: 10px 18px calc(12px + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--line); background: #fff;
+  border-top: 1px solid var(--line); background: rgba(255, 255, 255, .65);
 }
 .dlg-foot .btn { flex: 1; }
 /* 旧 .cr-sheet 底部抽屉样式退役（v2.1.6 居中化；保留 .cr-item/.cr-chip 等
@@ -882,18 +943,9 @@ body {
 .fb-env svg { flex: 0 0 14px; margin-top: 2px; color: var(--brand-deep); }
 .fb-env b { color: var(--brand-deep); }
 
-/* ───────── v2.1.3 规则说明（v2.1.4 迁「规则」独立页底部：内容解释适合谁用+怎么用）───────── */
-.rules-guide { border: 1px solid var(--line); }
-.rg-block { margin-top: 10px; }
-.rg-title {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 13px; font-weight: 800; color: var(--brand-deep);
-}
-.rg-title::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
-.rg-safety {
-  margin-top: 12px; font-size: 11.5px; line-height: 1.65; color: var(--sub);
-  background: var(--warn-bg); border-radius: 10px; padding: 8px 11px;
-}
+/* v2.1.15 冗余清理：v2.1.3 规则页底部说明 .rules-guide/.rg-* 系列已随
+ * 「规则模块底部描述文字去除」（用户指令）迁「订阅规则分类使用说明 /
+ * 自定义规则使用说明」两子页（.guide-card/.gd-* 体系）而退役。 */
 
 /* ───────── v2.1.4 规则编辑器（GKD 源码路线：双模式 + 芯片组 + 实时预览）───────── */
 .cr-mode-row { display: flex; gap: 8px; margin: 10px 0 6px; }
@@ -963,3 +1015,114 @@ body {
   background: var(--brand); border-radius: 999px; padding: 1.5px 6px;
 }
 .snap-node:active { transform: scale(.96); }
+
+/* ══════════ v2.1.15 功能模块（垂直功能列 + 子页返回头 + 行内开关行）══════════
+ * 「功能」Tab 一屏五行固定顺序（用户原话）：应用白名单 / 反馈 / 规则 /
+ * 弹窗广告屏蔽（行内开关，默认开）/ 跳过广告触发提示。行高 56px——
+ * 触控目标 ≥44px 的整行热区；圆角分组卡片由父级 .card.feat-card 承载。 */
+.feat-card { padding: 6px 16px 10px; }
+.feat-card .card-title { margin: 10px 0 4px; }
+.feat-list { display: flex; flex-direction: column; }
+.feat-row {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 56px;
+  padding: 10px 2px;
+  background: none; border: none; border-top: 1px solid rgba(12, 32, 21, .06);
+  font-family: inherit; color: var(--ink); text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.feat-list .feat-row:first-child { border-top: none; }
+.feat-row:active { opacity: .62; }
+.feat-ico {
+  flex: none; width: 38px; height: 38px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--brand-soft); color: var(--brand-deep);
+}
+.feat-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.feat-name { font-size: 15px; font-weight: 700; line-height: 1.3; }
+.feat-desc {
+  font-size: 11.5px; color: var(--sub); line-height: 1.4;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.feat-arrow { flex: none; color: #a9bcb0; font-size: 20px; line-height: 1; }
+/* 行内开关行（弹窗广告屏蔽）：非导航行——整行即开关（JS 代理点击
+ * checkbox → change → bindToggle 桥链路），无 chevron、无整行按压反馈
+ * （按压反馈由开关滑块自身表达） */
+.feat-row.feat-toggle { cursor: default; }
+.feat-row.feat-toggle:active { opacity: 1; }
+
+/* 子页返回头（‹ 返回 + 页标题——feat-head 在功能子页顶部） */
+.feat-head {
+  display: flex; align-items: center; gap: 4px;
+  margin: 2px 0 12px;
+}
+.feat-back {
+  border: none; background: none;
+  min-height: 44px; padding: 8px 10px 8px 0;
+  font-family: inherit; font-size: 14px; font-weight: 700;
+  color: var(--brand-deep); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.feat-back:active { opacity: .6; }
+.feat-title { font-size: 17px; font-weight: 800; }
+/* 功能子页进入动画（一次性 180ms 右滑入场——非循环，省电语义不变；
+ * 与 .page 的 fade 同时长档，仅方向不同：下钻感） */
+.feat-sub.active { animation: featIn .18s ease; }
+@keyframes featIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .feat-sub.active { animation: none; } }
+
+/* 行内重点字（v2.1.15 各子页说明文字通用强调：品牌绿加粗） */
+.hl { color: var(--brand-deep); font-weight: 700; }
+
+/* ══════════ v2.1.15 使用说明子页（订阅规则分类 / 自定义规则）══════════
+ * 用户指令「根据使用说明生成对应说明，重要字体加粗和颜色」：
+ * 小标题分节（.gd-h）+ 分类条目（.gd-cat 两行制）+ 重点字（.gd-key 品牌
+ * 绿强调 / .gd-warn 警示橙提醒）+ 顶部功耗警示横幅（.gd-power）。 */
+.guide-card { padding: 14px 16px; }
+.gd-h {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 14px; font-weight: 800; color: var(--brand-deep);
+  margin-bottom: 8px;
+}
+.gd-h::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
+/* 顶部醒目功耗提示（加粗 + 警示色——用户指令） */
+.gd-power {
+  background: var(--warn-bg);
+  border: 1px solid #f3dfb7;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 13px; font-weight: 800; color: var(--warn);
+  line-height: 1.6;
+}
+/* 分类条目列表（11 类，每条两行制）：长列表收纳——max-height + 细滚动条
+ * （与 .wl-list 同形态；约 5 条半可见 + 滚动条提示还有更多） */
+.gd-cat-list {
+  display: flex; flex-direction: column;
+  max-height: 520px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.gd-cat-list::-webkit-scrollbar { width: 4px; }
+.gd-cat-list::-webkit-scrollbar-thumb { background: #c8dccf; border-radius: 2px; }
+.gd-cat {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(12, 32, 21, .06);
+}
+.gd-cat:first-child { border-top: none; padding-top: 2px; }
+.gd-cat-name { font-size: 14px; font-weight: 700; }
+.gd-cat-desc { flex-basis: 100%; font-size: 12px; color: var(--sub); line-height: 1.65; }
+.gd-key { color: var(--brand-deep); font-weight: 700; }
+.gd-warn { color: var(--warn); font-weight: 700; }
+
+/* ══════════ v2.1.15 毛玻璃老设备回退 ══════════
+ * @supports 否定探测（标准 + WebKit 前缀双通道）：都不支持
+ * backdrop-filter 的老 WebView → 卡片/弹窗回退实底白卡——半透明无模糊
+ * 在光斑背景上会伤可读性，实底白卡视觉语义不丢（对比度铁律优先）。 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card { background: #fff; border-color: var(--line); }
+  .dlg-card { background: #fff; }
+  .dlg-foot { background: #fff; }
+}

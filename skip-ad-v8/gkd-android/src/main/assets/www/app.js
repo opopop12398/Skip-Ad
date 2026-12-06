@@ -75,8 +75,8 @@ const CURRENT_RELEASE = {
     "快照可删除；报告改六磁贴对称",
     "毛玻璃界面 + 提交日志附能耗估算",
   ],
-  summary: "v2.1.15：UI 功能层次重构 + 双反馈落地。①底栏四 Tab（首页/功能/版本/我的），规则与反馈迁入新「功能」模块（垂直功能列，可多层下钻）；②规则拆四子模块：订阅规则分类 / 自定义规则 / 两份使用说明（每个分类干什么、该不该开——重要字加粗着色）；③首页只留守护状态与全局开关，弹窗广告屏蔽内置默认开启；④跳过触发提示更名「跳过广告触发提示」并支持自定义文字（更小气泡显示，默认卫士卡片保留）；⑤快照列表支持删除；⑥使用报告六磁贴对称网格；⑦毛玻璃界面；日志提交附带能耗估算",
-  notes: "本版为 UI 功能层次重构 + 反馈驱动（2026-12-06 用户指令 + #2195/#2196）：①H5 导航——四 Tab + 功能子页导航栈（tab 记忆映射 rules/feedback→features）；②H5 功能模块——应用白名单/跳过广告触发提示/规则（四子模块）/意见反馈；③自定义提示内容（setActionToastText 桥 + actionToastPreview 预览 + ${1}/${2}/${3} 变量）；④快照删除（snapshotDeleteAsync 桥）；⑤报告六磁贴（新增信息流跳过，2×3 对称）；⑥毛玻璃（backdrop-filter + 渐变光斑背景层，@supports 回退）；⑦FeedbackReport 基本环境新增能耗估算行；⑧性能/功耗——Toast 移除 FLAG_KEEP_SCREEN_ON、白名单隐藏页零渲染；检查更新一步直达最新版语义保持（永久规则）",
+  summary: "v2.1.15：UI 功能层次重构 + 双反馈落地。①底栏四 Tab（首页/功能/版本/我的），规则与反馈迁入新「功能」模块（垂直功能列，可多层下钻）；②规则拆四子模块：订阅规则分类 / 自定义规则 / 两份使用说明（每个分类干什么、该不该开——重要字加粗着色）；③首页只留守护状态与全局开关，弹窗广告屏蔽开关迁入「功能」模块（默认开启）；④跳过触发提示更名「跳过广告触发提示」并支持自定义文字（更小气泡显示，默认卫士卡片保留）+ 新增精简小气泡开关（默认关）；⑤快照列表支持删除；⑥使用报告六磁贴对称网格；⑦毛玻璃界面；日志提交附带能耗估算",
+  notes: "本版为 UI 功能层次重构 + 反馈驱动（2026-12-06 用户指令 + #2195/#2196）：①H5 导航——四 Tab + 功能子页导航栈（tab 记忆映射 rules/feedback→features）；②H5 功能模块五行固定顺序：应用白名单/反馈/规则（四子模块）/弹窗广告屏蔽（行内开关，默认开）/跳过广告触发提示；③自定义提示内容（setActionToastText 桥 + actionToastPreview 预览 + ${1}/${2}/${3} 变量）+ 精简小气泡开关（actionToastCompact，默认关）；④快照删除（snapshotDeleteAsync 桥）；⑤报告六磁贴（新增信息流跳过，2×3 对称）；⑥毛玻璃（backdrop-filter + 渐变光斑背景层，@supports 回退）；⑦FeedbackReport 基本环境新增能耗估算行；⑧性能/功耗——Toast 移除 FLAG_KEEP_SCREEN_ON、白名单隐藏页零渲染；检查更新一步直达最新版语义保持（永久规则）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -216,6 +216,9 @@ function showPageRaw(id) {
 function onPageShow(id) {
   if (id === "page-home") refreshHome();
   if (id === "page-me") { renderHelpDynamic(); renderLog(); renderReport(); }
+  /* v2.1.15：进入功能页同步行内开关键勾选态（弹窗广告屏蔽——state.popupShield；
+   * applyHomeState 内含全部开关同步，元素不在当前页时无害） */
+  if (id === "page-features") applyHomeState(getRealState());
   if (id === "page-feat-whitelist") renderWhitelist(true);
   if (id === "page-feat-toast") syncToastFeaturePage();
   if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）
@@ -244,8 +247,24 @@ function featBack() {
   if (prev) { showPageRaw(prev); onPageShow(prev); }
   else showTab("features");
 }
-$$(".feat-row").forEach(b => b.addEventListener("click", () => navFeat(b.dataset.feat)));
+$$(".feat-row").forEach(b => {
+  /* v2.1.15：行内开关键行（弹窗广告屏蔽）无 data-feat——不进导航栈 */
+  if (!b.dataset.feat) return;
+  b.addEventListener("click", () => navFeat(b.dataset.feat));
+});
 $$(".feat-back").forEach(b => b.addEventListener("click", featBack));
+/* v2.1.15 弹窗广告屏蔽行内开关行：整行可点（≥44px 触控目标）——点开关
+ * 本体不代理（label 已切状态，冒泡到行会双触发）；点行其余部分代理
+ * checkbox.click()（模拟点击切状态并触发 change → bindToggle 桥链路）。 */
+(function () {
+  const row = $("#feat-popup-row");
+  if (!row) return;
+  row.addEventListener("click", (ev) => {
+    if (ev.target.closest && ev.target.closest(".switch")) return;
+    const t = $("#toggle-popup");
+    if (t) t.click();
+  });
+})();
 
 /* v2.1.2：恢复上次所在页（tab 记忆读侧）——合法页名白名单校验，
  * 坏值/空值回落默认首页态（HTML 初始即 home active，无需操作）。
@@ -352,8 +371,11 @@ function applyHomeState(st) {
   $("#st-auto").textContent = s.auto || 0;
   $("#st-popup").textContent = s.popup || 0;
   $("#st-manual").textContent = s.byApp ? Object.keys(s.byApp).length : 0;
-  /* v2.1.15：弹窗广告屏蔽开关退役（功能内置默认开启）——toggle-popup
-   * 元素已移除，此处不再同步（设置本体 enableMatch 默认 true）。 */
+  /* v2.1.15：弹窗广告屏蔽开关迁入功能模块（用户指令「功能移入功能模块
+   * 且内置默认开启」）——默认开；state.popupShield 来自设置本体
+   * enableMatch（旧版 state 无此键时默认开）。首页不再显示该开关。 */
+  const ppEl = $("#toggle-popup");
+  if (ppEl) ppEl.checked = st.popupShield !== false;
   $("#toggle-learning").checked = st.learning !== false;
   /* v8.2.7 后台隐藏：与真实设置同步（state 快照来自 SettingsRepository——
    * 唯一数据源，H5 永不自行缓存防回弹）。 */
@@ -363,6 +385,11 @@ function applyHomeState(st) {
    * 旧版 state 无此键时默认开（设置本体默认即 true）。 */
   const atEl = $("#toggle-action-toast");
   if (atEl) atEl.checked = st.actionToast !== false;
+  /* v2.1.15 精简小气泡（反馈 #2195 后续）：默认关（保持默认触发提示
+   * 样式）；state 下发字段 actionToastCompact 由原生侧并行实现，
+   * 缺失时恒为关。 */
+  const tcEl = $("#toggle-toast-compact");
+  if (tcEl) tcEl.checked = st.actionToastCompact === true;
 }
 
 function renderHero(running, enabledInSettings, masterOn) {
@@ -710,8 +737,10 @@ function renderKeepAlive() {
   card.style.display = "";
 }
 
-/* v2.1.15：弹窗广告屏蔽开关退役（用户指令「首页模块的弹窗广告屏蔽去除
- * 和内置默认开启」）——enableMatch 默认 true 且不再暴露 UI 开关。 */
+/* v2.1.15：弹窗广告屏蔽开关自首页迁入功能模块（用户指令「功能移入功能
+ * 模块且内置默认开启」）——开关存在于此、默认 on；state key popupShield
+ * （设置本体 enableMatch），桥 setStateBool 与其它开关同链路。 */
+bindToggle("toggle-popup", "popupShield", "弹窗广告屏蔽已开启", "弹窗广告屏蔽已关闭（软件内弹窗不再自动关闭）");
 bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅自动同步已暂停");
 /* v8.2.7 后台隐藏（excludeFromRecents——GKD 原生能力接线到 H5 开关）：
  * 12h 反馈 #1346/#1329/#1256 三位用户同名请求「像李跳跳/GKD 一样
@@ -720,8 +749,12 @@ bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅
 bindToggle("toggle-hide-recent", "hideRecents", "后台隐藏已开启（最近任务不再显示卡片）", "后台隐藏已关闭");
 /* v2.1.1 跳过触发提示开关（toastWhenClick）：12h 反馈 #2092 实锤「如何
  * 关闭已跳过广告的底部弹窗提示」——底部提示是卫士的触发 Toast（默认开），
- * 此前 WebView UI 无入口可关。现在首页一键开关，即时生效。 */
+ * 此前 WebView UI 无入口可关。v2.1.15 迁入功能子页一键开关，即时生效。 */
 bindToggle("toggle-action-toast", "actionToast", "跳过广告触发提示已开启", "跳过广告触发提示已关闭（跳过照常，只是不再弹提示）");
+/* v2.1.15 精简小气泡（反馈 #2195 后续「做小一点」）：开启后触发提示变为
+ * 小号单行气泡，更省眼、适合格言显示；默认关——保留默认触发提示样式。
+ * 桥 setStateBool("actionToastCompact", v)，原生侧并行实现中。 */
+bindToggle("toggle-toast-compact", "actionToastCompact", "已切换为精简小气泡", "已恢复默认提示样式");
 
 /* ══════════ v2.1.15 自定义提示内容（反馈 #2195「可以让跳过通知变成可
  * 自定义吗 做小一点 这样可以改成格言之类的」）══════════
@@ -742,7 +775,7 @@ function syncToastFeaturePage() {
   const inp = $("#toast-custom-text");
   if (!inp) return;
   inp.value = toastCustomText();
-  applyHomeState(getRealState()); // 开关勾选态同步（toggle-action-toast）
+  applyHomeState(getRealState()); // 开关勾选态同步（toggle-action-toast / toggle-toast-compact）
 }
 function toastCustomSave(v) {
   v = String(v || "").trim().slice(0, 40);

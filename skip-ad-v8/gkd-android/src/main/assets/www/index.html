@@ -33,7 +33,7 @@
   <main id="main">
 
     <!-- ───────── 首页（v2.1.15：应用白名单迁「功能」、弹窗广告屏蔽开关
-         退役（内置默认开启）、跳过触发提示迁「功能」——首页只留守护状态
+         迁「功能」（默认开启）、跳过触发提示迁「功能」——首页只留守护状态
          与全局开关）───────── -->
     <section class="page active" id="page-home">
 
@@ -83,8 +83,8 @@
         </div>
       </div>
 
-      <!-- 开关（v2.1.15：弹窗广告屏蔽开关退役——功能内置默认开启，不再
-           需要用户管理；「跳过触发提示」已迁功能模块并更名「跳过广告触发
+      <!-- 开关（v2.1.15：弹窗广告屏蔽开关迁「功能」模块（内置默认开启）——
+           首页不再显示；「跳过触发提示」已迁功能模块并更名「跳过广告触发
            提示」） -->
       <div class="card switch-card">
         <div class="switch-row">
@@ -105,33 +105,44 @@
       </div>
     </section>
 
-    <!-- ───────── 功能（v2.1.15 新增：底栏「功能」Tab——垂直功能列，一层
-             只显示功能名；点击进入各功能模块内容（规则类功能下钻两层）。
-             入驻模块：应用白名单（自首页迁入）/ 跳过广告触发提示（自首页
-             迁入 + 自定义内容）/ 规则（自底栏迁入，四子模块）/ 意见反馈
-             （自底栏迁入）───────── -->
+    <!-- ───────── 功能（v2.1.15 新增：底栏「功能」Tab——垂直功能列，
+             一屏五行固定顺序（用户原话）：①应用白名单 ②反馈 ③规则
+             ④弹窗广告屏蔽（行内开关，默认开启）⑤跳过广告触发提示。
+             点击进入各功能模块内容（规则类功能下钻两层）───────── -->
     <section class="page" id="page-features">
       <div class="card feat-card">
         <div class="card-title">功能</div>
         <div class="feat-list" id="feat-list">
+          <!-- ① 应用白名单（自首页迁入） -->
           <button type="button" class="feat-row" data-feat="page-feat-whitelist">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3.2 19 6v5.2c0 4.6-2.9 8-7 9.6-4.1-1.6-7-5-7-9.6V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 11.6 2.1 2.1 3.9-4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             <span class="feat-txt"><span class="feat-name">应用白名单</span><span class="feat-desc">白名单内应用不扫描、不点击、不打扰</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
-          <button type="button" class="feat-row" data-feat="page-feat-toast">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 10h8M8 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">跳过广告触发提示</span><span class="feat-desc">跳过成功后的底部提示——可开关、可自定义文字</span></span>
+          <!-- ② 反馈（自底栏迁入） -->
+          <button type="button" class="feat-row" data-feat="page-feedback">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20.6 7.3 16.7 3.4a1.2 1.2 0 0 0-1.7 0L3.9 14.5a1.2 1.2 0 0 0-.3.6l-.9 4.6a1.2 1.2 0 0 0 1.4 1.4l4.6-.9a1.2 1.2 0 0 0 .6-.3L20.6 9a1.2 1.2 0 0 0 0-1.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m14.5 5.6 3.9 3.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">反馈</span><span class="feat-desc">遇到问题或有好想法，直接告诉我们——每天都会看</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
+          <!-- ③ 规则（自底栏迁入，四子模块枢纽） -->
           <button type="button" class="feat-row" data-feat="page-feat-rules">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 6.5h8.5M16.5 6.5H20M4 12h3.5M11.5 12H20M4 17.5h11.5M19.5 17.5H20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="14" cy="6.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="17.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
             <span class="feat-txt"><span class="feat-name">规则</span><span class="feat-desc">订阅规则分类 · 自定义规则 · 使用说明</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
-          <button type="button" class="feat-row" data-feat="page-feedback">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20.6 7.3 16.7 3.4a1.2 1.2 0 0 0-1.7 0L3.9 14.5a1.2 1.2 0 0 0-.3.6l-.9 4.6a1.2 1.2 0 0 0 1.4 1.4l4.6-.9a1.2 1.2 0 0 0 .6-.3L20.6 9a1.2 1.2 0 0 0 0-1.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m14.5 5.6 3.9 3.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">意见反馈</span><span class="feat-desc">遇到问题或有好想法，直接告诉我们——每天都会看</span></span>
+          <!-- ④ 弹窗广告屏蔽（v2.1.15 自首页迁入：功能移入功能模块且内置
+               默认开启——开关在这里，默认 on；整行可点（≥44px 触控目标），
+               无下钻子页，行内开关替代 chevron） -->
+          <div class="feat-row feat-toggle" id="feat-popup-row">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-5.4l-4.1 3.2v-3.2H5A1.5 1.5 0 0 1 3.5 14V6A1.5 1.5 0 0 1 5 4.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9.5 8 5 5m0-5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">弹窗广告屏蔽</span><span class="feat-desc">自动关闭软件内弹窗/插屏广告——默认开启</span></span>
+            <label class="switch"><input type="checkbox" id="toggle-popup" checked><span class="slider"></span></label>
+          </div>
+          <!-- ⑤ 跳过广告触发提示（自首页迁入 + 自定义内容） -->
+          <button type="button" class="feat-row" data-feat="page-feat-toast">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 10h8M8 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">跳过广告触发提示</span><span class="feat-desc">跳过成功后的底部提示——可开关、可自定义文字</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
         </div>
@@ -261,8 +272,10 @@
 
     <!-- 跳过广告触发提示（v2.1.1 生于首页开关（#2092）· v2.1.15 更名 +
          迁入功能模块（用户指令）+ 新增自定义提示内容（反馈 #2195「可以让
-         跳过通知变成可自定义吗 做小一点 这样可以改成格言之类的」）：自定义
-         文字以更小的气泡显示；留空 = 默认卫士卡片提示（保留默认触发提示） -->
+         跳过通知变成可自定义吗 做小一点 这样可以改成格言之类的」）+ 精简
+         小气泡开关（actionToastCompact，默认关——保留默认触发提示样式）：
+         不修改任何内容时始终是默认卫士提示样式（用户要求「保留默认的
+         触发提示」） -->
     <section class="page feat-sub" id="page-feat-toast">
       <div class="feat-head">
         <button type="button" class="feat-back" data-back aria-label="返回功能">‹ 功能</button>
@@ -277,11 +290,21 @@
           </div>
           <label class="switch"><input type="checkbox" id="toggle-action-toast" checked><span class="slider"></span></label>
         </div>
+        <!-- v2.1.15 精简小气泡（反馈 #2195 后续）：开启后提示变小号单行
+             气泡，更省眼、适合格言显示；默认关——保留默认触发提示样式。
+             桥 setStateBool("actionToastCompact", v)，原生侧并行实现 -->
+        <div class="switch-row">
+          <div>
+            <span class="sw-name">精简小气泡</span>
+            <div class="sub-note" style="margin:2px 0 0">开启后提示变为小号单行气泡，更省眼、适合格言显示（<b class="hl">默认关闭</b>，保持默认提示样式）</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="toggle-toast-compact"><span class="slider"></span></label>
+        </div>
       </div>
 
       <div class="card">
         <div class="card-title">自定义提示内容</div>
-        <div class="sub-note" style="margin-bottom:10px">填写后以<b class="hl">更小的气泡</b>显示你的文字（如一句格言）；<b class="hl">留空使用默认</b>卫士提示卡片</div>
+        <div class="sub-note" style="margin-bottom:10px"><b class="hl">不修改任何内容 = 保持默认提示样式</b>（卫士提示卡片）；填写后才以更小气泡显示你的文字（如一句格言）</div>
         <input class="wl-search" id="toast-custom-text" type="text" maxlength="40" placeholder="留空使用默认提示；可写格言，如：今天也要好心情" aria-label="自定义跳过提示文字" autocomplete="off">
         <div class="sub-note" style="margin:8px 0 0">支持变量：<b class="hl">${1}</b>=规则名 · <b class="hl">${2}</b>=分组名 · <b class="hl">${3}</b>=累计跳过次数（不用变量则原样显示）</div>
         <div class="btn-row" style="margin-top:12px">
@@ -390,7 +413,8 @@
 
     <!-- 订阅规则分类使用说明（v2.1.15 新增（用户指令「订阅规则说明的订阅
          规则分类中每个可以开启的功能进行描述，让用户知道这个是用于什么的
-         确定是否开启」）——分类清单以 id667 订阅为基准（当前唯一内置订阅），
+         确定是否开启」）——分类清单与典型应用提取自 id667 订阅真实数据
+         （assets/subscriptions/667.json5 v650：11 个分类、1014 款应用），
          重要文字加粗 + 着色，层级化言简意赅） -->
     <section class="page feat-sub" id="page-feat-subsguide">
       <div class="feat-head">
@@ -398,44 +422,51 @@
         <span class="feat-title">订阅规则分类使用说明</span>
       </div>
 
+      <!-- 顶部醒目功耗提示（加粗 + 警示色——用户指令） -->
+      <div class="gd-power">⚠ 功耗与开启的订阅分类数量直接挂钩——按需开启，不用的分类建议关闭</div>
+
       <div class="card guide-card">
-        <div class="gd-h">怎么读这份说明</div>
-        <div class="sub-note" style="line-height:1.8">每个分类 = 一批同类规则。开关打开 = 卫士<b class="hl">替你处理</b>；关闭 = <b class="hl">完全不碰</b>。默认只开「开屏广告」，其余<b class="hl">按需开启</b>。</div>
+        <div class="gd-h">开关层级（谁管谁）</div>
+        <div class="sub-note" style="line-height:1.9;margin:0">
+          · <b class="gd-key">分类开关</b>（「订阅规则分类」页）：批量启停一整类——开一个分类 = 该分类下<b class="gd-key">所有规则组</b>一起生效<br>
+          · <b class="gd-key">按应用精确开关</b>（同页顶部搜索）：精确到<b class="gd-key">单个应用的某个规则组</b>，优先级最高——可只开某一组，或在整类开启后单独关掉某一组<br>
+          · <b class="gd-warn">应用白名单</b>（功能页）：让某个应用<b class="gd-warn">整体让路</b>——任何规则都不碰它（误点止损用）<br>
+          · 「恢复默认」= 回到订阅作者的设定（作者默认关的分类恢复后<b class="gd-warn">不再生效</b>）
+        </div>
       </div>
 
       <div class="card guide-card">
-        <div class="gd-h">分类一览（id667 订阅）</div>
+        <div class="gd-h">分类一览（id667 订阅 · 11 类）</div>
         <div class="gd-cat-list">
-          <div class="gd-cat"><span class="gd-cat-name">开屏广告</span><span class="sc-badge sc-badge-author-on">默认开</span><span class="gd-cat-desc">打开应用瞬间的开屏广告，自动点「跳过」——<b class="hl">最常用，建议保持开启</b></span></div>
-          <div class="gd-cat"><span class="gd-cat-name">青少年模式</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">自动关闭「青少年模式」提醒弹窗</span></div>
-          <div class="gd-cat"><span class="gd-cat-name">更新提示</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">自动关闭应用内「发现新版本 / 立即更新」弹窗</span></div>
-          <div class="gd-cat"><span class="gd-cat-name">评价提示</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">自动关闭「求好评 / 打分」弹窗</span></div>
-          <div class="gd-cat"><span class="gd-cat-name">通知提示</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">自动关闭「开启通知」引导弹窗</span></div>
-          <div class="gd-cat"><span class="gd-cat-name">权限提示</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">自动关闭「申请定位 / 相机」等权限引导弹窗——<b class="hl">可能影响应用首次配置，谨慎开启</b></span></div>
-          <div class="gd-cat"><span class="gd-cat-name">局部广告</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">页面局部横幅 / 卡片广告</span></div>
-          <div class="gd-cat"><span class="gd-cat-name">全屏广告</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">全屏插屏广告弹窗</span></div>
-          <div class="gd-cat"><span class="gd-cat-name">分段广告</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">视频 / 内容里的分段广告</span></div>
-          <div class="gd-cat"><span class="gd-cat-name">功能类</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">非点击动作（自动滑动 / 返回等）——<b class="hl">执行后目标留在屏上属正常</b></span></div>
-          <div class="gd-cat"><span class="gd-cat-name">其他</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">不属于以上分类的杂项规则</span></div>
+          <div class="gd-cat"><span class="gd-cat-name">开屏广告</span><span class="sc-badge sc-badge-author-on">默认开</span><span class="gd-cat-desc">拦截<b class="gd-key">打开应用瞬间的开屏广告</b>（自动点「跳过」）——覆盖约 185 款应用（哔哩哔哩、抖音、京东…）。<b class="gd-key">功耗低</b>：只在应用打开的头几秒出手。<b class="gd-key">建议保持开启</b></span></div>
+          <div class="gd-cat"><span class="gd-cat-name">青少年模式</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">自动关闭「青少年模式」提醒弹窗——约 10 款应用（抖音、拼多多）。<b class="gd-key">功耗极低</b>。<b class="gd-warn">家里有孩子用青少年模式的不要开</b></span></div>
+          <div class="gd-cat"><span class="gd-cat-name">更新提示</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">自动关闭「发现新版本 / 立即更新」弹窗——约 239 款应用（WPS Office、百度网盘、哔哩哔哩）。<b class="gd-key">功耗低</b>。按需开启——不想被催更新的可开</span></div>
+          <div class="gd-cat"><span class="gd-cat-name">评价提示</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">自动关闭「求好评 / 打分」弹窗——约 69 款应用（美团、淘宝、饿了么）。<b class="gd-key">功耗低</b>。按需开启</span></div>
+          <div class="gd-cat"><span class="gd-cat-name">通知提示</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">自动关闭应用内「开启通知」引导弹窗（<b class="gd-key">不动系统通知设置</b>）——约 69 款应用（饿了么、学习通）。<b class="gd-key">功耗低</b>。按需开启</span></div>
+          <div class="gd-cat"><span class="gd-cat-name">权限提示</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">自动关闭「申请定位 / 相机」等权限引导弹窗——约 184 款应用（百度地图、哔哩哔哩、爱奇艺）。<b class="gd-warn">谨慎开启</b>：可能影响应用首次配置（需要授权时得自己去系统设置开）</span></div>
+          <div class="gd-cat"><span class="gd-cat-name">局部广告</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">页面里嵌着的横幅 / 卡片 / 悬浮小广告——约 303 款应用（百度贴吧、抖音、饿了么）。<b class="gd-warn">功耗中</b>：页面每次变化都要比对。按需开启</span></div>
+          <div class="gd-cat"><span class="gd-cat-name">全屏广告</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">突然弹出的全屏插屏广告——约 551 款应用（爱奇艺、番茄免费小说、百度地图）。<b class="gd-warn">功耗中</b>。<b class="gd-key">免费阅读 / 工具类应用弹窗多，值得开</b></span></div>
+          <div class="gd-cat"><span class="gd-cat-name">分段广告</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">视频 / 内容中间插的分段（中插）广告——约 125 款应用（腾讯视频、网易云音乐、快手）。<b class="gd-warn">功耗中</b>：视频界面切换频繁、扫描更勤。<b class="gd-key">常看视频再开</b></span></div>
+          <div class="gd-cat"><span class="gd-cat-name">功能类</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">非广告处理——自动滑过引导页、自动返回等辅助动作，约 212 款应用（哔哩哔哩、抖音、高德地图）。<b class="gd-warn">执行后目标留在屏上属正常</b>（比如滑过一页引导）。按需开启</span></div>
+          <div class="gd-cat"><span class="gd-cat-name">其他</span><span class="sc-badge sc-badge-author-off">默认关</span><span class="gd-cat-desc">不属于以上分类的杂项规则——约 58 款应用（微博、网易云音乐）。<b class="gd-warn">建议保持关闭</b>（用途不明，误点风险未知）</span></div>
         </div>
-        <div class="sub-note" style="margin-top:10px">不同订阅的分类略有差异，本页以当前内置的 id667 订阅为准。</div>
+        <div class="sub-note" style="margin-top:10px">应用数为当前内置 id667 订阅（v650）的约数，订阅每日自动更新会有小幅增减。</div>
       </div>
 
       <div class="card guide-card">
         <div class="gd-h">使用要点</div>
-        <div class="sub-note" style="line-height:1.9">
-          · 分类是<b class="hl">批量开关</b>：开一个分类 = 该分类下<b class="hl">所有规则组</b>一起生效<br>
-          · 只想开某一个应用：用「按应用精确开关」搜到该应用<b class="hl">单独处理</b><br>
-          · 出现误点：<b class="hl">关掉对应分类</b>，或把应用加入「应用白名单」立即止损<br>
-          · <b class="hl">功耗与开启的订阅挂钩</b>：开的分类越多、代点越频繁、耗电越多——按需开启<br>
-          · 「恢复默认」= 跟随订阅作者设定（默认关的分类恢复后<b class="hl">不再生效</b>）
+        <div class="sub-note" style="line-height:1.9;margin:0">
+          · 出现误点：<b class="gd-warn">关掉对应分类</b>，或把应用加入「应用白名单」<b class="gd-warn">立即止损</b><br>
+          · 只想开某一个应用：用「按应用精确开关」搜到它<b class="gd-key">单独处理</b>，不用开整个分类<br>
+          · 开得越多越费电：<b class="gd-key">只开真正需要的分类</b>，其余保持关闭
         </div>
       </div>
     </section>
 
     <!-- 自定义规则使用说明（v2.1.15：自原规则页底部说明卡改写迁入（用户
          指令「规则模块底部的规则描述文字去除，根据使用说明生成对应说明」）
-         ——重要文字加粗 + 着色，层级化言简意赅） -->
+         ——覆盖：两种新增方式 / 五要素 / 快照流程 / 规则测试 / 保险丝 /
+         快照管理；重要文字加粗 + 着色，层级化言简意赅 -->
     <section class="page feat-sub" id="page-feat-crguide">
       <div class="feat-head">
         <button type="button" class="feat-back" data-back aria-label="返回规则">‹ 规则</button>
@@ -444,26 +475,47 @@
 
       <div class="card guide-card">
         <div class="gd-h">适合谁用</div>
-        <div class="sub-note" style="line-height:1.9">
-          · 某 App 的开屏 / 弹窗广告<b class="hl">一直没被自动跳过</b>（订阅规则还没覆盖到它）<br>
+        <div class="sub-note" style="line-height:1.9;margin:0">
+          · 某 App 的开屏 / 弹窗广告<b class="gd-key">一直没被自动跳过</b>（订阅规则还没覆盖到它）<br>
           · 想让卫士自动点掉特定按钮：如「允许」「我知道了」「下次再说」「暂不升级」<br>
-          · <b class="hl">不想写代码</b>——只需认得按钮上的文字，填进表单就能生效
+          · <b class="gd-key">不想写代码</b>——只需认得按钮上的文字，填进表单就能生效
         </div>
       </div>
 
       <div class="card guide-card">
-        <div class="gd-h">怎么使用</div>
-        <div class="sub-note" style="line-height:1.9">
-          ① <b class="hl">拍屏选按钮（推荐，GKD 同款）</b>：到广告页按<b class="hl">音量下键</b>拍一张屏幕快照 → 回卫士点「新增规则（拍屏选按钮）」→ 选快照 → 在文字清单里点一下目标按钮 → 确认保存（包名和按钮文字已自动填好）<br>
-          ② <b class="hl">手动填写</b>：只需填<b class="hl">要点点的按钮文字</b>（如「允许」）就能用；可选：备注随便写、应用包名留空对所有应用生效、<b class="hl">前置文字</b>（如「即将离开微信」）填了以后只有先看见这行字才会去点，防误触<br>
-          ③ <b class="hl">「完全一致」默认勾选</b>（「允许」绝不误点「不允许」）；按钮带倒计时字样（如「允许（3s）」）时取消勾选改包含匹配<br>
-          ④ <b class="hl">保存立即生效</b>：屏幕出现目标按钮，卫士 1 秒内代点；规则可随时停用 / 编辑 / 删除，不影响订阅规则
+        <div class="gd-h">两种新增方式</div>
+        <div class="sub-note" style="line-height:1.9;margin:0">
+          ① <b class="gd-key">拍屏选按钮（推荐，GKD 同款）</b>——到广告页按<b class="gd-key">音量下键</b>拍一张屏幕快照 → 回卫士选快照 → 在文字清单里<b class="gd-key">点一下目标按钮</b> → 确认保存（包名和按钮文字已自动填好）<br>
+          ② <b class="gd-key">手动填写</b>——打开「手动填写」表单，只需填<b class="gd-key">要点点的按钮文字</b>就能用，其余都可选
         </div>
       </div>
 
       <div class="card guide-card">
-        <div class="gd-h">保险丝</div>
-        <div class="sub-note" style="line-height:1.8">同一规则两次点击<b class="hl">至少间隔 2 秒</b>（0.5–60 秒可调）、单页面<b class="hl">最多出手 6 次</b>（1–50 次可调，切页自动复位）——<b class="hl">规则写错也不会失控乱点</b></div>
+        <div class="gd-h">表单五要素</div>
+        <div class="sub-note" style="line-height:1.9;margin:0">
+          · <b class="gd-key">备注</b>：随便写（可空），方便自己认<br>
+          · <b class="gd-key">包名</b>：指定只在该应用里生效；<b class="gd-key">留空 = 所有应用</b><br>
+          · <b class="gd-key">前置文字</b>（可空）：如「即将离开微信」——填了以后只有先看见这行字才会去点，<b class="gd-warn">防误触</b><br>
+          · <b class="gd-key">按钮文字</b>（必填）：屏幕上要自动点掉的按钮写的是什么<br>
+          · <b class="gd-key">完全一致</b>（默认勾选）：「允许」绝不误点「不允许」；按钮带倒计时字样（如「允许（3s）」）时再取消勾选改包含匹配
+        </div>
+      </div>
+
+      <div class="card guide-card">
+        <div class="gd-h">快照流程与管理</div>
+        <div class="sub-note" style="line-height:1.9;margin:0">
+          · <b class="gd-key">音量下键拍屏</b>（需先一键开启，音量不会减小）→ <b class="gd-key">快照列表</b>选一张 → <b class="gd-key">选文字节点</b> → <b class="gd-key">自动生成规则</b>（表单已预填，确认即保存生效）<br>
+          · 快照<b class="gd-key">可以删除</b>：列表里点「删除」，已按它创建的规则<b class="gd-key">不受影响</b>
+        </div>
+      </div>
+
+      <div class="card guide-card">
+        <div class="gd-h">规则测试与保险丝</div>
+        <div class="sub-note" style="line-height:1.9;margin:0">
+          · 保存前点<b class="gd-key">「试一试」</b>：对着快照逐条求值，<b class="gd-key">命中 / 未命中 / 前置锁死</b>一目了然——把「为什么没命中」从猜测变成一眼看穿<br>
+          · 保险丝：同一规则两次点击<b class="gd-warn">至少间隔 2 秒</b>（0.5–60 秒可调）、单页面<b class="gd-warn">最多出手 6 次</b>（1–50 次可调，切页自动复位）——<b class="gd-key">规则写错也不会失控乱点、不耗电</b><br>
+          · 规则保存<b class="gd-key">立即生效</b>：屏幕出现目标按钮卫士 1 秒内代点；可随时停用 / 编辑 / 删除，不影响订阅规则
+        </div>
       </div>
     </section>
 
