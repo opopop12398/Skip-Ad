@@ -61,8 +61,18 @@ v2.1.13 创建 `.subs-cat-search-row` 类**遗漏 CSS 规则定义**（style.css
 
 - 构建：tag `v2.1.14-build` 打在构建提交 → `GKD_STORE_FILE/…（gkd-android 相对路径 ../../android-app/keystore/adshield.keystore）:gkd-android:assembleGkdRelease -Dorg.gradle.workers.max=1`（低内存配方）
 - 验签：v2 证书 SHA-256 == 官方证书 `05ada6e3…6f79` ✓ · versionName `2.1.14` 无后缀 ✓ · versionCode `90900` ✓ · package `com.zai.adshield` ✓
-- （构建后回填：APK 字节数 / SHA-256）
+- 实测：APK **3,641,252 字节** · SHA-256 `ac37a9b785afe281b9d5bfc6b233c59a1273602d03969ef87fdfba4771757ef1` · v2 scheme `Verifies` ✓ · 证书 SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79` == 官方 ✓
 
 ## 五、发布链路
 
-提交 → tag `v2.1.14-build` → 构建 → 验签 → readiness → 探针三通道 → 推送（令牌 `~/.config/skip-ad/gh-token`，/user 200 实测）→ Release `v2.1.14`（正文带 `versionCode: 90900` 行）+ APK 资产 → `update/latest.json` 清单接管 → cdn 孤儿分支 → 答复反馈（#2187/#2182/#2178/#2166/#2165/#2164）。（发布后回填各步状态码）
+提交 → tag `v2.1.14-build` → 构建 → 验签 → readiness → 探针三通道 → 推送（令牌 `~/.config/skip-ad/gh-token`，/user 200 实测）→ Release `v2.1.14`（正文带 `versionCode: 90900` 行）+ APK 资产 → `update/latest.json` 清单接管 → cdn 孤儿分支 → 答复反馈（#2187/#2182/#2178/#2166/#2165/#2164）。
+
+**发布后核验（逐步状态码）**：
+- readiness A-F 全绿（令牌指纹 ghp_… · /user 200 · push=true）
+- push：extraheader + HTTP/1.1 配方 → main `ea8175d` + tag `v2.1.14-build` ✓（首试 URL 内嵌令牌形态静默未达——远端核验发现后换 extraheader 配方成功）
+- Release `v2.1.14`（id 471009180）创建 ✓ · 正文含 `versionCode: 90900` 行 ✓ · APK 资产 `adshield-v2.1.14.apk`（3,641,252 字节）uploaded ✓
+- 清单：release 触发的 update-manifest 工作流自动接管（`73cf313`）——v2.1.14/90900/SHA `ac37a9b785afe281…`/8 镜像，与本地生成版逐字段一致（手动版让位丢弃，无冲突）
+- cdn 孤儿分支：`d5f6edd`（adshield-v2.1.13.apk + adshield-v2.1.14.apk）✓
+- 六通道抽检（§5.5.6）：GitHub 主源 SHA ✓（首试传输截断，重传即验）· ghfast ✓ · gh-proxy ✓ · gcore @cdn APK 200 + SHA ✓（孤儿分支 pack 小于 50MB 红线，通道健康）· testingcf/cdn.jsdelivr @cdn APK 沿 §5.5.7 红线不可用（清单内即有，下载器按失败线路处理）
+- 三通道探针：GitHub API `releases/latest` → v2.1.14 ✓ · @tag `v2.1.14` → 陈旧 2.1.13（**§5.5.5 v8.2.2 同款时序坑**：tag 打在构建提交早于清单提交——jsDelivr 文件缓存锁定陈旧清单 ≤12h；客户端无卡死风险（versionCode>当前 才返回，raw/代理 @main 与 API 兜底链新鲜），仅拖慢相邻版本引导；下版必须严格走「本地 tag@release（不 push）→ 构建 → manifest 提交 → 本地重打 tag → 一次性 push」时序）· @main → gcore 缓存陈旧 2.1.13（12h TTL 兜底内，raw/代理源新鲜）
+- 答复：#2187/#2182/#2182/#2178/#2166/#2165/#2164 六条全部 201 ✓（图片点选规划/分类开关指引/大麦规则样本归档）
