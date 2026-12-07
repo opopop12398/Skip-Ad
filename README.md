@@ -7,8 +7,8 @@
 
 | 项目 | 说明 |
 |---|---|
-| 当前版本 | **v2.1.16 · versionCode 91101**（以 [Releases](../../releases/latest) 最新 tag 为准） |
-| 上游基线 | Skip-Ad v2.1.16（versionCode 91100），随上游自动同步推进 |
+| 当前版本 | **v2.1.16 · versionCode 91102**（以 [Releases](../../releases/latest) 最新 tag 为准） |
+| 上游基线 | Skip-Ad v2.1.16（versionCode 91101），随上游自动同步推进 |
 | 系统要求 | Android 8.0+（minSdk 26） |
 | APK 大小 | 约 3.9 MB |
 | 签名 | 与上游原版一致，可**直接覆盖安装** |
@@ -173,12 +173,12 @@ https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.
 
 用法：把 `https://ghfast.top/` 拼在原 GitHub 链接前面即可。下载后用任意文件管理器打开安装。
 
-当前版本：`v2.1.16-dns-91101`。资产有两个，内容完全相同：`adshield-latest.apk`（固定名，链接恒指最新）与 `adshield-v<版本>-dns-<code>.apk`（带号存档，用于校验）。版本号随上游自动同步推进，以后发新版无需改动本页。
+当前版本：`v2.1.16-dns-91102`。资产有两个，内容完全相同：`adshield-latest.apk`（固定名，链接恒指最新）与 `adshield-v<版本>-dns-<code>.apk`（带号存档，用于校验）。版本号随上游自动同步推进，以后发新版无需改动本页。
 
 ### 安装说明
 
 - **签名与上游一致**（SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`），装过上游版本的可以直接覆盖，数据保留
-- 版本号规则：本版 = 上游 versionCode + 1（当前 `91101 = 91100 + 1`），保证系统认作升级
+- 版本号规则：本版 = 上游 versionCode + 1（当前 `91102 = 91101 + 1`），保证系统认作升级
 - 首次开启 DNS 过滤需要授权 VPN（系统弹窗，选「确定」）
 - **不要用应用内的「检查更新」升级**，原因见上方警告
 
