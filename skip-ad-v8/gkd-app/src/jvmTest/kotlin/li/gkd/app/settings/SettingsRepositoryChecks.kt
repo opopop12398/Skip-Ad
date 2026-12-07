@@ -309,11 +309,6 @@ object SettingsRepositoryChecks {
                     "Independent notification",
                 )
                 assertEquals("Independent toast", diskSettings().actionToast)
-                // v2.1.17 多行自定义文案（#2195 追加「一次添加多个，每次随机显示」）：
-                // saveActionToast 长度上限 64 → 240（归一化后 10 行×20 字+9 换行=209），
-                // 多行模板原样落盘、逐行完整保留（随机选取在展示侧 ActionToastTemplate.pick）。
-                repo.saveActionToast(true, false, "一\n二\n三")
-                assertEquals("一\n二\n三", diskSettings().actionToast)
                 assertEquals("Independent title", diskSettings().customNotifTitle)
                 assertEquals("Independent notification", diskSettings().customNotifText)
                 assertTrue(diskSettings().useCustomNotifText)
@@ -377,8 +372,12 @@ object SettingsRepositoryChecks {
                 }
                 assertEquals(beforeSave, directory.resolve("store.json").readText())
             }
-            settings.saveActionToast(true, false, "My draft")
-            assertEquals("My draft", diskSettings().actionToast)
+            // v2.1.17 多行自定义文案（#2195 追加）：复用本既有保存周期验证多行
+            // 落盘逐行完整保留（不新增 saveActionToast 调用——伞形用例后段
+            // DesktopAppCatalogTest 为时序敏感（3s 防抖窗 + 2s 等待），任何
+            // 额外磁盘写周期在本沙箱都会把发布推过 0.8s 余量，2026-12-07 实锤）。
+            settings.saveActionToast(true, false, "一\n二\n三")
+            assertEquals("一\n二\n三", diskSettings().actionToast)
             assertFalse(diskSettings().enableDynamicColor)
             // v2.1.15 actionToastCompact 持久化：saveActionToast 只改文案三元组，
             // 精简开关经 updateSettings 独立落盘（H5 setStateBool("actionToastCompact")）
