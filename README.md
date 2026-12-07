@@ -8,7 +8,7 @@
 | 项目 | 说明 |
 |---|---|
 | 当前版本 | **v2.1.16 · versionCode 91102**（以 [Releases](../../releases/latest) 最新 tag 为准） |
-| 上游基线 | Skip-Ad v2.1.16（versionCode 91101），随上游自动同步推进 |
+| 上游基线 | Skip-Ad v2.1.16（随上游自动同步推进，具体 versionCode 见上游仓库） |
 | 系统要求 | Android 8.0+（minSdk 26） |
 | APK 大小 | 约 3.9 MB |
 | 签名 | 与上游原版一致，可**直接覆盖安装** |
@@ -178,7 +178,7 @@ https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.
 ### 安装说明
 
 - **签名与上游一致**（SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`），装过上游版本的可以直接覆盖，数据保留
-- 版本号规则：本版 = 上游 versionCode + 1（当前 `91102 = 91101 + 1`），保证系统认作升级
+- 版本号规则：本版 versionCode 始终大于上游当前版（当前 `91102`），保证系统认作升级
 - 首次开启 DNS 过滤需要授权 VPN（系统弹窗，选「确定」）
 - **不要用应用内的「检查更新」升级**，原因见上方警告
 

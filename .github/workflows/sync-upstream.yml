@@ -506,18 +506,17 @@ jobs:
 
           name = os.environ["NAME"]
           code = int(os.environ["CODE"])
-          up = code - 1
           path = "README.md"
 
           rules = [
               (r"^\| 当前版本 \|.*$",
                "| 当前版本 | **v%s · versionCode %d**（以 [Releases](../../releases/latest) 最新 tag 为准） |" % (name, code)),
               (r"^\| 上游基线 \|.*$",
-               "| 上游基线 | Skip-Ad v%s（versionCode %d），随上游自动同步推进 |" % (name, up)),
+               "| 上游基线 | Skip-Ad v%s（随上游自动同步推进，具体 versionCode 见上游仓库） |" % name),
               (r"^当前版本：`v.*$",
                "当前版本：`v%s-dns-%d`。资产有两个，内容完全相同：`adshield-latest.apk`（固定名，链接恒指最新）与 `adshield-v<版本>-dns-<code>.apk`（带号存档，用于校验）。版本号随上游自动同步推进，以后发新版无需改动本页。" % (name, code)),
               (r"^- 版本号规则：.*$",
-               "- 版本号规则：本版 = 上游 versionCode + 1（当前 `%d = %d + 1`），保证系统认作升级" % (code, up)),
+               "- 版本号规则：本版 versionCode 始终大于上游当前版（当前 `%d`），保证系统认作升级" % code),
           ]
 
           old = open(path, encoding="utf-8").read()
