@@ -35,11 +35,12 @@ class EngineActionEffectTrackerTest {
         EngineActionEffectTracker.sink = { kind, _, _, _, _ -> logged.add(kind) }
     }
 
-    private fun rule(): li.gkd.app.rule.AppRule {
+    private fun rule(action: String? = null): li.gkd.app.rule.AppRule {
+        val actionJson = action?.let { ",action:'$it'" } ?: ""
         val raw =
             RawSubscriptionParser.parse(
                 """{id:1,name:'Test',version:1,
-                apps:[{id:'app.test',groups:[{key:1,name:'开屏',rules:[{name:'跳过',matches:'*'}]}]}]}""",
+                apps:[{id:'app.test',groups:[{key:1,name:'开屏',rules:[{name:'跳过',matches:'*'$actionJson}]}]}]}""",
             )
         return RuleSummaryBuilder.build(
                 RuleRuntime(now = { 0L }),
@@ -63,6 +64,18 @@ class EngineActionEffectTrackerTest {
         repeat(3) { now += 100; EngineActionEffectTracker.onObserved(r, "app.test", ".AdActivity", now) }
         assertEquals(1, logged.size)
         assertEquals("action_no_effect", logged.first())
+    }
+
+    /** v2.1.11（#2153）：滑动等功能类规则执行后目标留在屏上属正常——独立 kind，不套「广告疑似仍在」。 */
+    @Test
+    fun swipeActionUsesFunctionalKindNotAdWording() {
+        installSink()
+        var now = 1_000L
+        val r = rule(action = "swipe")
+        EngineActionEffectTracker.onActionSuccess(r, "app.test", ".LiveActivity", now = now)
+        repeat(3) { now += 100; EngineActionEffectTracker.onObserved(r, "app.test", ".LiveActivity", now) }
+        assertEquals(1, logged.size)
+        assertEquals("action_no_effect_fn", logged.first(), "非点击动作走功能类 kind（话术不再误导）")
     }
 
     @Test

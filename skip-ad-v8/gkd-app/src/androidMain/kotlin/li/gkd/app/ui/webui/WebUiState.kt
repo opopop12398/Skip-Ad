@@ -188,6 +188,10 @@ object WebUiState {
         sb.append(",\"hideRecents\":").append(settings.excludeFromRecents)
         // v2.1.1 跳过触发提示开关（H5 #toggle-action-toast 同步用；12h 反馈 #2092）
         sb.append(",\"actionToast\":").append(settings.toastWhenClick)
+        // v2.1.15 自定义触发提示（反馈 #2195）：文案随 state 下发同步 H5 输入框
+        //（留空=默认卫士玻璃大卡）；精简开关同步 H5 小气泡形态（true=单行小气泡）。
+        sb.append(",\"actionToastText\":").append(jsonStr(settings.actionToast))
+        sb.append(",\"actionToastCompact\":").append(settings.actionToastCompact)
         sb.append(",\"stats\":{\"auto\":").append(auto)
             .append(",\"popup\":").append(popup)
             .append(",\"feed\":").append(feed)

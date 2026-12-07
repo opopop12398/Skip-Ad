@@ -33,6 +33,8 @@ object SettingsRepositoryChecks {
     suspend fun run(directory: File, appName: String) {
         val repo = SettingsRepository
         assertEquals(appName, repo.settings.value.actionToast)
+        // v2.1.15 精简触发提示默认关（false=默认卫士玻璃大卡；H5 setStateBool 通道写开）
+        assertFalse(repo.settings.value.actionToastCompact)
         assertEquals(7, repo.settings.value.serviceScopeAppGroupType)
         assertFalse(repo.settings.value.enableDynamicColor)
         assertEquals(listOf(12, 34), repo.overlayPositions.value["legacy"])
@@ -373,6 +375,16 @@ object SettingsRepositoryChecks {
             settings.saveActionToast(true, false, "My draft")
             assertEquals("My draft", diskSettings().actionToast)
             assertFalse(diskSettings().enableDynamicColor)
+            // v2.1.15 actionToastCompact 持久化：saveActionToast 只改文案三元组，
+            // 精简开关经 updateSettings 独立落盘（H5 setStateBool("actionToastCompact")）
+            settings.updateSettings { it.copy(actionToastCompact = true) }
+            repo.awaitPersistence()
+            assertTrue(diskSettings().actionToastCompact)
+            assertTrue(repo.settings.value.actionToastCompact)
+            settings.updateSettings { it.copy(actionToastCompact = false) }
+            repo.awaitPersistence()
+            assertFalse(diskSettings().actionToastCompact)
+            assertFalse(repo.settings.value.actionToastCompact)
             val beforeInvalid = repo.settings.value
             assertFalse(repo.saveHttpServerPort("65536"))
             assertFalse(repo.saveHttpServerPort("text"))

@@ -44,11 +44,13 @@ import li.gkd.app.record.EngineEventLogWriter
 import li.gkd.app.service.A11yService
 import li.gkd.app.settings.FileSettingsStorage
 import li.gkd.app.settings.SettingsRepository
+import li.gkd.app.settings.SettingsRepository.actionCount
 import li.gkd.app.settings.SettingsRepository.settings
 import li.gkd.app.settings.SubscriptionUpdateInterval
 import li.gkd.app.storage.appStorage
 import li.gkd.app.logging.LogUtils
 import li.gkd.app.subscription.CustomRules
+import li.gkd.app.subscription.CustomRuleTester
 import li.gkd.app.subscription.SnapshotRulePicks
 import li.gkd.app.util.tryStartActivity
 import li.gkd.db.Db
@@ -287,6 +289,11 @@ class WebUiBridge(activity: MainActivity) {
             // 广告」底部提示却找不到入口——WebView UI 此前无任何开关暴露
             // toastWhenClick；默认开，嫌打扰可在此一键关闭）
             "actionToast" -> SettingsRepository.updateSettings { it.copy(toastWhenClick = value) }
+            // v2.1.15 精简触发提示开关（反馈 #2195「做小一点」）：独立开关——
+            // true=单行小气泡（H5 功能页行内开关，默认关），false=默认卫士玻璃
+            // 大卡；与自定义文案（setActionToastText）互不联动，保存/清空文案
+            // 不会自动切换该开关（样式选择与文案各自独立入口）
+            "actionToastCompact" -> SettingsRepository.updateSettings { it.copy(actionToastCompact = value) }
         }
         if (key != null) {
             val label =
@@ -295,12 +302,28 @@ class WebUiBridge(activity: MainActivity) {
                     "learning" -> "订阅自动同步"
                     "hideRecents" -> "后台隐藏"
                     "actionToast" -> "跳过触发提示"
+                    "actionToastCompact" -> "触发提示小气泡"
                     else -> key
                 }
             EngineEventLogWriter.log(
                 kind = "config_changed",
                 message = "⚙️ $label → ${if (value) "开" else "关"}",
             )
+            /* v2.1.16 开关回弹根治第二层（用户实锤「功能里的多个按钮开启了
+             * 有时候会自动关闭」）：写设置后强制刷新 state memo 并立即推送
+             * 新鲜 state（__stateCb）——H5 勾选态与设置本体即刻收敛。旧路径
+             * 依赖 5s 轮询 + memo 2s TTL，切换后短窗口内轮询命中陈旧快照
+             * 会把刚开的开关翻回去（纯 UI 回弹，用户再点一次 = 真关）。
+             * 与 H5 侧本地缓存即时合并（第一层）+ __stateCb 无条件应用
+             * （第三层）共三层修复。 */
+            if (key in H5_STATE_KEYS) {
+                appScope.launch {
+                    runCatching { WebUiState.snapshotState(force = true) }
+                    WebUiState.stateMemoJson()?.let { fresh ->
+                        pushRawJs("window.__stateCb && window.__stateCb(${WebUiState.jsonStr(fresh)})")
+                    }
+                }
+            }
         }
     }
 
@@ -340,6 +363,76 @@ class WebUiBridge(activity: MainActivity) {
     /** 系统设置中无障碍是否仍登记本服务（精确解析，非 contains；TTL 缓存直返，声明见类头） */
     @JavascriptInterface
     fun a11yEnabledInSettings(): Boolean = a11yEnabledCache.get()
+
+    // ───────── v2.1.15 自定义触发提示文案（反馈 #2195「可以让跳过通知变成可
+    // 自定义吗 做小一点 这样可以改成格言之类的」）─────────
+    // H5 功能页「跳过广告触发提示」的文案输入框：保存 → setActionToastText 写
+    // 设置本体（留空=恢复默认「开屏卫士」）；预览 → actionToastPreview 用当前
+    // 已保存设置真实弹一次（文案+精简开关+useSystemToast 全取设置本体）。变量
+    // ${1}/${2}/${3} 由 ActionToastTemplate 原生渲染（与真实触发/系统 Toast 同源）。
+
+    /**
+     * 写入自定义触发提示文案（trim 后空串=恢复默认「开屏卫士」，长度截到 40）。
+     * 只改 text：enabled/useSystemToast 读设置现值原样回写。落盘走
+     * [SettingsRepository.saveActionToast]（含 awaitPersistence 的磁盘 IO）——
+     * 一律丢后台协程，桥线程瞬时返回（铁律：JavaBridge 线程零磁盘 IO）。
+     */
+    @JavascriptInterface
+    fun setActionToastText(text: String): Boolean {
+        val normalized = text.trim().ifEmpty { "开屏卫士" }.take(40)
+        appScope.launch(Dispatchers.IO) {
+            try {
+                // 只改 text：enabled/useSystemToast 读设置现值原样回写（保存瞬读，
+                // 避免桥线程读取与落盘之间设置被改的窗口覆盖用户的样式选择）
+                val current = settings.value
+                SettingsRepository.saveActionToast(
+                    enabled = current.toastWhenClick,
+                    useSystemToast = current.useSystemToast,
+                    text = normalized,
+                )
+            } catch (e: Throwable) {
+                LogUtils.e("saveActionToast failed", e)
+            }
+        }
+        EngineEventLogWriter.log(
+            kind = "config_changed",
+            message = "⚙️ 触发提示文案 → $normalized",
+        )
+        return true
+    }
+
+    /**
+     * 用当前已保存设置预览一次触发提示（文案渲染 + 精简开关 + useSystemToast
+     * 全取 settings.value；示例规则/分组名与 Compose 预览页同文案，计数取真实
+     * 累计值）。UI 挂载由 AndroidToastUtils 内部 post 到主线程，桥线程零阻塞。
+     */
+    @JavascriptInterface
+    fun actionToastPreview(text: String?) {
+        val current = settings.value
+        /* v2.1.16 预览草稿（用户实锤「点击试一试弹出的还是默认的」）：H5 传
+         * 输入框当前值——所见即所试；留空/空白回落已保存文案（未保存/
+         * 恢复默认场景），样式（精简小气泡/系统 Toast）仍按当前已存设置。 */
+        val base = text?.trim().takeUnless { it.isNullOrEmpty() } ?: current.actionToast
+        val rendered =
+            li.gkd.app.ui.util.ActionToastTemplate.render(
+                base,
+                "示例子规则",
+                "示例规则",
+                actionCount.value,
+            )
+        li.gkd.app.util.AndroidToastUtils.previewAction(rendered, current.useSystemToast, current.actionToastCompact)
+    }
+
+    /* ═══ v2.1.16 侧边返回手势旗标（H5 → 原生）═══
+     * H5 每次导航/弹窗状态变化后推送 canBack：true = 功能子页栈有层或
+     * 弹窗在场（返回 = 逐层返回，由 h5BackCallback 拦截并回调
+     * window.__h5Back）；false = 根页（返回走系统默认退出）。主线程
+     * 切换 isEnabled（dispatcher 非线程安全，桥线程零阻塞铁律不破）。 */
+    @JavascriptInterface
+    fun setH5CanBack(can: Boolean) {
+        val a = activityRef.get() ?: return
+        a.runOnUiThread { a.h5BackFlag(can) }
+    }
 
     /** 直达无障碍设置开关页；{ok} / {ok,reason:still_registered}（7.15.14 契约） */
     @JavascriptInterface
@@ -875,6 +968,50 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
+    /**
+     * v2.1.11 自定义规则「试一试」（#2156 实锤驱动）：对最近一张快照（或指定
+     * snapshotId——快照选点入口带入）逐规则求值，返回命中报告 + 病灶指认。
+     * payload：{scope:"app"|"global", appId, json5, snapshotId?}。
+     */
+    @JavascriptInterface
+    fun customRuleTestAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) { runCustomRuleTest(payloadJson) }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "测试异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    private suspend fun runCustomRuleTest(payloadJson: String?): String {
+        val obj =
+            try {
+                org.json.JSONObject(payloadJson ?: return "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            } catch (e: Throwable) {
+                return "{\"ok\":false,\"error\":\"参数解析失败\"}"
+            }
+        val json5 = obj.optString("json5")
+        if (json5.isBlank()) return "{\"ok\":false,\"error\":\"规则内容为空——先在表单里填好再试\"}"
+        val scope = if (obj.optString("scope") == "global") "global" else "app"
+        val appId = obj.optString("appId")
+        val requested = obj.optLong("snapshotId", 0L)
+        val snapId =
+            if (requested > 0) {
+                requested
+            } else {
+                Db.snapshotDao.queryAll().firstOrNull()?.id
+                    ?: return "{\"ok\":false,\"error\":\"还没有快照——去广告页按【音量下键】拍一张（音量不会减小），回来再试\"}"
+            }
+        val snap =
+            li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(snapId)
+                ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——去广告页重新拍一张\"}"
+        return CustomRuleTester.testGroupJson5(scope, appId, json5, snap)
+    }
+
     private fun parseRuleTarget(targetJson: String?): Triple<String, String, Int>? =
         parseRuleTargetWithEnable(targetJson)?.first
 
@@ -891,6 +1028,94 @@ class WebUiBridge(activity: MainActivity) {
         } catch (_: Throwable) {
             null
         }
+
+    // ───────── v2.1.12 订阅分类开关（#2165/#2166 实锤驱动——社区订阅作者
+    // 默认只启用「开屏广告」分类，其余分类（分段广告-朋友圈广告/局部广告/
+    // 全屏广告/功能类等）用户此前无处可开；本组桥方法把 GKD 原生分类开关
+    // 能力接进 H5 规则页。读短查同步，写异步 netCb（v7.15.0 桥线程纪律）。─────────
+
+    /** 订阅分类列表（每个启用中的远程订阅 + 全部分类的作者默认/覆写/生效态）。 */
+    @JavascriptInterface
+    fun subsCategoriesJson(): String =
+        runBridge("{\"ok\":false,\"error\":\"订阅库未就绪，请稍后重试\"}") {
+            li.gkd.app.subscription.SubsCategoryControls.listJson()
+        }
+
+    /**
+     * 设置分类开关（payload：{subsId, categoryKey, action:"on"|"off"|"follow"}——
+     * follow=恢复作者默认，删除用户覆写行）。
+     */
+    @JavascriptInterface
+    fun subsCategorySetAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val parsed =
+            try {
+                val obj = org.json.JSONObject(payloadJson.orEmpty())
+                Triple(obj.optLong("subsId", -1L), obj.optInt("categoryKey", Int.MIN_VALUE), obj.optString("action"))
+            } catch (_: Throwable) {
+                null
+            }
+        if (parsed == null || parsed.first < 0 || parsed.second == Int.MIN_VALUE) {
+            netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            return
+        }
+        val (subsId, categoryKey, action) = parsed
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.subscription.SubsCategoryControls.setCategoryJson(subsId, categoryKey, action)
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /** 按应用搜索规则组（query 匹配应用名/包名；返回应用 + 全部组及三态开关状态）。 */
+    @JavascriptInterface
+    fun subsAppGroupsJson(query: String?): String =
+        runBridge("{\"ok\":false,\"error\":\"订阅库未就绪，请稍后重试\"}") {
+            li.gkd.app.subscription.SubsCategoryControls.appGroupsJson(query.orEmpty())
+        }
+
+    /**
+     * 设置单个规则组开关（payload：{subsId, appId, groupKey, action:"on"|"off"|"follow"}——
+     * 组级覆写优先级最高：分类默认关 + 组覆写开 = 生效开）。
+     */
+    @JavascriptInterface
+    fun subsGroupSetAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        data class GroupTarget(val subsId: Long, val appId: String, val groupKey: Int, val action: String)
+
+        val parsed =
+            try {
+                val obj = org.json.JSONObject(payloadJson.orEmpty())
+                GroupTarget(
+                    obj.optLong("subsId", -1L),
+                    obj.optString("appId"),
+                    obj.optInt("groupKey", Int.MIN_VALUE),
+                    obj.optString("action"),
+                )
+            } catch (_: Throwable) {
+                null
+            }
+        if (parsed == null || parsed.subsId < 0 || parsed.appId.isBlank() ||
+            parsed.groupKey == Int.MIN_VALUE
+        ) {
+            netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            return
+        }
+        val t = parsed
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.subscription.SubsCategoryControls.setGroupJson(t.subsId, t.appId, t.groupKey, t.action)
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
 
     // ───────── v2.1.5 从屏幕快照新增规则（GKD 快照路线——用户指令「参考GKD
     // 新增规则的功能怎么把它引入我们项目的模块」）─────────
@@ -978,6 +1203,49 @@ class WebUiBridge(activity: MainActivity) {
                 }
             netCb(cbName, json)
         }
+    }
+
+    /**
+     * v2.1.15 删除单条快照（快照列表的删除按钮——netCb 异步回调，签名与
+     * [snapshotNodesAsync] 完全镜像：数据参数在前、回调名殿后，H5 netCall
+     * `AndroidApp.snapshotDeleteAsync(id, cbName)`）。列表数据从
+     * Db.snapshotDao 取 Snapshot 行（[SnapshotStore.delete] 需要 Snapshot
+     * 对象而非裸 id——按 id 查列表命中即删，文件+DB 行同事务清理）。
+     * 正被自定义规则引用（snapshotId）不阻断删除：快照仅是建规则的原材料，
+     * 规则入库时已拷贝选择器文本，删除快照不影响既有规则。
+     * 成功 `{"ok":true}`；失败 `{"ok":false,"error":"…"}`。
+     */
+    @JavascriptInterface
+    fun snapshotDeleteAsync(id: Long, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) {
+                        val snapshot = Db.snapshotDao.queryAll().find { it.id == id }
+                        if (snapshot == null) {
+                            "{\"ok\":false,\"error\":\"快照不存在或已被删除\"}"
+                        } else {
+                            li.gkd.app.snapshot.SnapshotStore.delete(snapshot)
+                            "{\"ok\":true}"
+                        }
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "删除快照失败")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /**
+     * v2.1.15 删除快照的契约字面重载（cb 前 id 后）。H5 既有 netCall 约定
+     * 数据参数在前、回调名殿后（上方主签名），本重载兜底「回调名在前」的
+     * 直调形态——JavaBridge 按参数类型精确解析（回调名恒为非数字字符串，
+     * 两形态互不歧义）。
+     */
+    @JavascriptInterface
+    fun snapshotDeleteAsync(cb: String?, id: Long) {
+        snapshotDeleteAsync(id, cb)
     }
 
     // ───────── 应用内更新（三源清单 + SHA-256 校验 + 页内进度）─────────
@@ -1156,6 +1424,11 @@ class WebUiBridge(activity: MainActivity) {
 
     private companion object {
         const val CHANNEL_WEBUI = "webui"
+
+        /** v2.1.16 开关回弹根治：影响 state JSON 的 setStateBool 键——写后
+         * 强制刷新 memo 并推送新鲜 state（见 setStateBool 尾部注释）。 */
+        val H5_STATE_KEYS =
+            setOf("popupShield", "learning", "hideRecents", "actionToast", "actionToastCompact")
     }
 }
 

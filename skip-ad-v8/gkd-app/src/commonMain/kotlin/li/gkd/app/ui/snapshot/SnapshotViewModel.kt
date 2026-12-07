@@ -72,6 +72,10 @@ class SnapshotViewModel : BaseViewModel() {
                     currentCoroutineContext().ensureActive()
                     shareProgress.value = SnapshotShareProgress(archives.size, targets.size)
                 }
+                // v2.1.15：移交前最后一道取消闸——最后一条进度发布与平台移交之间
+                // 原无取消检查，用户在该窗口取消（或退出页面）仍会拉起分享面板；
+                // 已取消的分享绝不调用平台（取消必须赢得移交竞态）。
+                currentCoroutineContext().ensureActive()
                 when (platform.share(archives)) {
                     is PlatformResult.Success -> handedOff = true
                     PlatformResult.Unsupported ->

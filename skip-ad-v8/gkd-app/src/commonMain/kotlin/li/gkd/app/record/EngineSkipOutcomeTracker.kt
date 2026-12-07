@@ -66,6 +66,7 @@ object EngineSkipOutcomeTracker {
         var activityId: String? = null
         var groupName = ""
         var ruleName = ""
+        var actionType = "click"
         var successAt = 0L
         var targetGone = false
         var pageSwitched = false
@@ -100,6 +101,7 @@ object EngineSkipOutcomeTracker {
                     this.activityId = activityId
                     this.groupName = rule.g.group.name
                     this.ruleName = rule.rule.name ?: ""
+                    this.actionType = rule.rule.action ?: "click"
                     this.successAt = now
                 }
             lastSkipAt[appId] = now
@@ -171,6 +173,9 @@ object EngineSkipOutcomeTracker {
             val outcome =
                 when {
                     entry == null -> "动作已执行"
+                    entry.rematched && entry.actionType !in setOf("click", "clickNode", "clickCenter") ->
+                        // v2.1.11（#2153）：功能类规则（滑动等）执行后目标留在屏上属正常
+                        "执行后目标仍在（功能动作）"
                     entry.rematched -> "点击后广告疑似仍在"
                     entry.targetGone && entry.pageSwitched -> "已确认广告消失(目标消失+页面切换)"
                     entry.targetGone -> "已确认广告消失(目标消失)"

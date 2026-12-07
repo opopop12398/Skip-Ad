@@ -89,6 +89,30 @@ class MainActivity : ComponentActivity() {
 
     fun webViewOrNull(): WebView? = webView
 
+    /* ═══ v2.1.16 侧边返回手势（全面屏习惯迁移）═══
+     * 用户指令：全面屏手机都习惯侧边返回——此前侧滑/返回键直接退出卫士，
+     * 必须点左上角 < 才能逐层返回。现协议：H5 功能子页栈有层 / 任一弹窗
+     * 在场时（H5 经 AndroidApp.setH5CanBack 推送旗标），返回 = 逐层返回；
+     * 根页时旗标 false，返回走系统默认（退出）。
+     * 单例注册（onCreate 一次，跨 WebView 重建存续）：回调里实时取当前
+     * webView 执行 __h5Back——旧实例重建后旗标由新页面 init 重同步，
+     * 无双重拦截风险（v2.1.5 WebView 重建代际语义不变）。 */
+    private val h5BackCallback =
+        object : androidx.activity.OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                webViewOrNull()?.let { wv ->
+                    try {
+                        wv.evaluateJavascript("window.__h5Back && window.__h5Back()", null)
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+
+    /** JS 桥入口（WebUiBridge.setH5CanBack）：H5 导航/弹窗状态变化时同步旗标 */
+    fun h5BackFlag(can: Boolean) {
+        h5BackCallback.isEnabled = can
+    }
+
     init {
         useMainActivityLifecycle()
         useLogLifecycle()
@@ -145,6 +169,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         fixTransparentNavigationBar()
         super.onCreate(savedInstanceState)
+        /* v2.1.16 侧边返回手势：单例注册（生命周期随 Activity，自动解绑）。
+         * Manifest enableOnBackInvokedCallback=false（legacy 模式）——返回
+         * 手势/按键均经 onBackPressed → dispatcher，旗标拦截与系统默认
+         * （不拦截时退出）同源生效。 */
+        onBackPressedDispatcher.addCallback(this, h5BackCallback)
         activityResultHost.bind(mainVm.androidState.activityResults)
         permissionRequestHost.bind(mainVm.androidState.permissionRequests)
         mainVm.registerCurrent()

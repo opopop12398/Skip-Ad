@@ -34,8 +34,18 @@ import li.gkd.db.SubscriptionIds
  * vid 含 skip 且可点。应用级规则不受全局组 matchSystemApp 门控。
  */
 object VendorSplashRules {
-    /** 规则批次版本：抬升 = 向存量设备合入新一批应用（App.kt 守卫键联动）。 */
-    const val RULES_VERSION = 1
+    /** 规则批次版本：抬升 = 向存量设备合入新一批应用（App.kt 守卫键联动）。
+     *  v3（v2.1.14）：智联招聘（原奥怪订阅 #86 独有条目——订阅单源化移植，
+     *  作者默认关语义原样保留，见 EmbeddedSubscriptions v2.1.14 注释）。 */
+    const val RULES_VERSION = 3
+
+    /**
+     * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
+     * 包含 <10 / 关闭全等 / 关闭描述包含 <6），后三档控件面（vid skip/close
+     * 且可点）——「左下角图标关闭钮」（#2154：uni-app DCloud 内嵌开屏，无文字
+     * 只有图标/vid）与「无跳过字样的开屏」（#2155：正气 407 轮 not_matched）
+     * 都在射程。关闭档刻意收窄（全等/长度<6）：防误吃正文里的「关闭」长句。
+     */
 
     /** 官方补充应用清单（JSON5 应用对象——经 SubscriptionInputParser 标准校验链）。 */
     val APPS_JSON5: List<String> =
@@ -131,6 +141,93 @@ object VendorSplashRules {
                   ],
                 }],
               }],
+            }
+            """.trimIndent(),
+            // 今日油价（#2154 实锤：广告没跳过 · 关闭窗口在左下角就不会进行关闭 ·
+            // vivo V2547DA——uni-app/DCloud 内嵌开屏（io.dcloud.PandoraEntryActivity），
+            // 18 轮评估全未命中：三方订阅只覆盖了优量汇 PortraitADActivity 变体）
+            """
+            {
+              id: 'com.chuange.youjia',
+              name: '今日油价',
+              groups: [{
+                key: 0,
+                name: '开屏广告',
+                desc: '官方补充规则(v2.1.11 #2154)：点击跳过/关闭（含左下角图标钮）',
+                matchTime: 10000,
+                actionMaximum: 1,
+                resetMatch: 'app',
+                rules: [{
+                  fastQuery: true,
+                  matches: [
+                    '[text*="跳过"][text.length<10][visibleToUser=true]',
+                    '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    '[text="关闭"][visibleToUser=true]',
+                    '[desc*="关闭"][desc.length<6][visibleToUser=true]',
+                    '[vid*="skip"][clickable=true][visibleToUser=true]',
+                    '[vid*="close"][clickable=true][visibleToUser=true]',
+                  ],
+                }],
+              }],
+            }
+            """.trimIndent(),
+            // 正气（#2155 实锤：广告没跳过 · HONOR BKQ-AN90——com.yxl.medicinemanager
+            // 407 轮评估全未命中：两枚三方订阅均无该应用条目，全局组也追不上其布局）
+            """
+            {
+              id: 'com.yxl.medicinemanager',
+              name: '正气',
+              groups: [{
+                key: 0,
+                name: '开屏广告',
+                desc: '官方补充规则(v2.1.11 #2155)：点击跳过/关闭',
+                matchTime: 10000,
+                actionMaximum: 1,
+                resetMatch: 'app',
+                rules: [{
+                  fastQuery: true,
+                  matches: [
+                    '[text*="跳过"][text.length<10][visibleToUser=true]',
+                    '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    '[text="关闭"][visibleToUser=true]',
+                    '[desc*="关闭"][desc.length<6][visibleToUser=true]',
+                    '[vid*="skip"][clickable=true][visibleToUser=true]',
+                    '[vid*="close"][clickable=true][visibleToUser=true]',
+                  ],
+                }],
+              }],
+            }
+            """.trimIndent(),
+            // 智联招聘（v2.1.14 订阅单源化移植：原奥怪订阅 #86 v89 唯一不被 667
+            // 覆盖的应用——两组规则在奥怪内即作者默认关 enable:false，移植后语义
+            // 原样保留（默认关，需用户在规则页手动开启），零误触面变化）
+            """
+            {
+              id: 'com.zhaopin.social',
+              name: '智联招聘',
+              groups: [
+                {
+                  key: 2,
+                  name: '局部广告-我的页面卡片广告',
+                  desc: '官方补充规则(v3)：关闭我的页面卡片广告（默认关，按需开启）',
+                  enable: false,
+                  fastQuery: true,
+                  activityIds: 'com.zhaopin.social.homepage.ZSC_MainTabActivity',
+                  rules: [{
+                    matches: '[id="com.zhaopin.social:id/rl_banner_close"][visibleToUser=true][clickable=true]',
+                  }],
+                },
+                {
+                  key: 3,
+                  name: '全屏广告-社区页面弹窗广告',
+                  desc: '官方补充规则(v3)：关闭社区页弹窗推广（默认关，按需开启）',
+                  enable: false,
+                  activityIds: ['com.zhaopin.social.homepage.ZSC_MainTabActivity'],
+                  rules: [{
+                    matches: 'ImageView[clickable=true&&focusable=true] < FrameLayout + FrameLayout > ImageView[clickable=false&&focusable=false]',
+                  }],
+                },
+              ],
             }
             """.trimIndent(),
         )

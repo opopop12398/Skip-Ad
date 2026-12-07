@@ -99,16 +99,18 @@ class EmbeddedSubscriptionsTest {
     @Test
     fun seedsKeepStableRemoteIdsAndHttpsOnly() {
         // v8.1.8 择优收敛（用户指令：最多保留两个）：667 Lin-arm（每日迭代主力）+
-        // 86 aoguai（快速查询兑底）；233 已移入 removedSeeds
-        assertEquals(setOf(667L, 86L), EmbeddedSubscriptions.ids, "seed ids are a public contract")
+        // 86 aoguai（快速查询兑底）；233 已移入 removedSeeds。
+        // v2.1.14 单源化（用户指令「若 id667 覆盖奥怪则只保留 id667」——实测
+        // 82 款中 81 款被覆盖，唯一例外智联招聘已移植官方本地补充）：仅 667。
+        assertEquals(setOf(667L), EmbeddedSubscriptions.ids, "seed ids are a public contract")
         for (seed in EmbeddedSubscriptions.seeds) {
             assertTrue(seed.id >= 0, "seed id must be remote (>=0): ${seed.id}")
             assertTrue(
                 seed.updateUrl.startsWith("https://"),
                 "seed urls must be https: ${seed.updateUrl}",
             )
-            // 事故回归：667 的 pages.dev 官方通道与 86 的 cdn.jsdelivr 通道
-            // 不得作为现行 URL 回归（大陆不可达——多设备日志实锤）
+            // 事故回归：667 的 pages.dev 官方通道不得作为现行 URL 回归
+            //（大陆不可达——多设备日志实锤）
             assertNotEquals(
                 "https://gkd-subscription-667.pages.dev/gkd.json5",
                 EmbeddedSubscriptions.seeds.first { it.id == 667L }.updateUrl,
@@ -116,10 +118,14 @@ class EmbeddedSubscriptionsTest {
         }
     }
 
-    /** v8.1.8 淘汰种子移除裁决：精确命中历史种子 URL 才移除，其余永不动。 */
+    /** v8.1.8 / v2.1.14 淘汰种子移除裁决：精确命中历史种子 URL 才移除，其余永不动。 */
     @Test
     fun removedSeedDecisions() {
-        assertEquals(listOf(233L), EmbeddedSubscriptions.removedSeeds.map { it.id }, "v8.1.8 移除清单")
+        assertEquals(
+            listOf(233L, 86L),
+            EmbeddedSubscriptions.removedSeeds.map { it.id },
+            "移除清单：v8.1.8 移 233；v2.1.14 单源化移 86（奥怪）",
+        )
         // 移除清单与现行种子不得重叠（防自我打架）
         assertTrue(
             EmbeddedSubscriptions.removedSeeds.map { it.id }.toSet()

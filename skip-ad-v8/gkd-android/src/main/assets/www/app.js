@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.10"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "90500"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.16"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91100"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,19 +64,22 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.10",
-  versionCode: 90500,
-  date: "2026-12-05",
-  title: "日志提交令牌分离修复",
+  version: "2.1.16",
+  versionCode: 91100,
+  date: "2026-12-06",
+  title: "体验打磨：侧滑返回 + 提示自定义完善",
+  /* v2.1.16（用户指令）：版本记录功能条目保持 v2.1.15 原 5 条不变——
+   * 本版为同批功能的体验打磨（溢出修复/预览草稿/侧滑返回/开关回弹），
+   * 不另立新条目。 */
   features: [
-    "提交/运维令牌分离：日志断流不影响发版",
-    "内置提交令牌第四次轮换（用户专用交付）",
-    "发布前探针实测：建 Issue/归并/日志库全通",
-    "发布预检盲区修复：改探真实构建面令牌",
-    "轮换工具入库：三硬闸防死令牌入版",
+    "底栏四 Tab：首页 / 功能 / 版本 / 我的",
+    "新功能中心：白名单、提示、规则、反馈",
+    "跳过提示可自定义文字（更小气泡）",
+    "快照可删除；报告改六磁贴对称",
+    "毛玻璃界面 + 提交日志附能耗估算",
   ],
-  summary: "v2.1.10：用户交付提交专用令牌并指令「先把日志提交打通」。v2.1.9 三代令牌与运维令牌同源共享——设备日志洪水再触发 GitHub 二级限流时（12-03 事故形态），被连坐封禁的将是运维令牌本体，断流期间无法 push/发版救灾。本轮换入专用提交令牌与运维令牌物理分离（建 Issue/归并 PATCH/设备日志 PUT 三通道共用，发布前探针实测 201/200/200 全通）；发布预检 F 闸同步修复为探真实构建面令牌（此前误探遗留文件，存在「死令牌入版」盲区）",
-  notes: "本版为提交链路加固版（2026-12-05 指令「先把日志提交打通」）：①内置令牌第四次轮换——提交专用令牌分离架构（CLAUDE.md §三十四）：App 端只负责设备提交（createIssue/updateIssue/putDeviceLogFile 三通道），运维令牌（push/Release API）永不入 App；日志洪水触发二级限流时被封的只是提交令牌，发版救灾通道不受牵连；②发布前探针实测（P11 铁律）：POST /repos/…/issues 201（探针即建即关）+ PATCH close 200 + device-logs 分支 contents 200；③轮换工具 scripts/rotate-app-token.mjs 入库（硬闸：令牌形态校验/API 探活 200+repo scope/磁盘回读互逆一致，绝不把死令牌轮进去）；④check-release-readiness.mjs F 闸盲区修复：改探 FeedbackUploader.kt（真实构建面 GKD 基座），此前误探不参与构建的遗留 Net.java（其 L2 为已死二代令牌历史遗存，探它永远与发布物无关）",
+  summary: "v2.1.16：体验打磨四件（反馈驱动）。①全面屏侧边返回：子页/弹窗在层时侧滑即逐层返回，不再退出卫士（仅根页侧滑退出）；②自定义提示输入框溢出修复（大字号手机不再超出边框）；③「试一试」预览输入框当前文字（所见即所试）；④开关自动关闭根治（开启后不再自己弹回）。功能内容与 v2.1.15 一致，建议全量升级",
+  notes: "v2.1.16 为 v2.1.15 同批功能的体验打磨（2026-12-06 用户反馈）：①侧边返回手势（全面屏习惯迁移）——功能子页/弹窗在层时侧滑返回 = 逐层返回（setH5CanBack 旗标桥 + MainActivity 单例 OnBackPressedCallback 拦截回调 window.__h5Back，跨 WebView 重建存续；根页侧滑仍为系统默认退出）；②自定义提示输入框溢出修复（.wl-search flex:1/min-width:0 必须在 flex 容器内，包 .wl-search-row——与 v2.1.14 搜索行同款根因）；③「试一试」预览草稿（actionToastPreview 桥增 text 参数，预览输入框当前值，留空回落已保存文案）；④开关自动关闭根治（三层：bindToggle 本地缓存即时合并 + setStateBool 写后强制刷 memo 推送新鲜 state + __stateCb 无条件应用）。v2.1.15 要点存档：四 Tab + 功能子页导航栈 / 自定义提示（setActionToastText + ${1}/${2}/${3}）/ 精简小气泡（actionToastCompact 默认关）/ 快照删除（snapshotDeleteAsync）/ 报告六磁贴 / 毛玻璃 / 能耗估算行 / 功耗三处；检查更新一步直达最新版语义保持（永久规则）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -198,37 +201,135 @@ function renderReleaseNotes(d) {
 /* v5.8.0：权限使用审计卡已移除（用户实测：我的模块不需要展示权限审计——
  * 零权限声明已在 GitHub README 与系统设置里可查，App 内不再堆叠信息）。 */
 
-/* ══════════ 路由 ══════════ */
-$$(".tabbtn").forEach(b => b.addEventListener("click", () => {
-  $$(".tabbtn").forEach(x => x.classList.remove("active"));
-  b.classList.add("active");
+/* ══════════ 路由（v2.1.15 四 Tab + 功能子页导航栈）══════════
+ * 底栏四 Tab：home / features / version / me（用户指令「底栏只保留
+ * 首页、功能、版本、我的」）；规则与反馈不再是 Tab——由「功能」垂直列
+ * 下钻进入（可多层：功能 → 规则 → 订阅规则分类）。
+ * · featStack：功能子页栈，返回头逐层回退，回到栈底即回功能列表；
+ * · tab 记忆只记 Tab 级页（子页不记忆——重进回到功能列表，层级清晰）；
+ * · 历史 lastPage=rules/feedback 映射到 features（两模块均已迁入功能）；
+ * · 切页一律回顶（v8.2.3 语义不变）。 */
+let featStack = [];
+function showPageRaw(id) {
   $$(".page").forEach(p => p.classList.remove("active"));
-  $("#page-" + b.dataset.page).classList.add("active");
-  const pg = b.dataset.page;
-  /* v2.1.2 tab 记忆（「一直给我往首页跳」根治）：看门狗 reload / 退出重进后
-   * 回到用户最后所在页，而不是默认弹回首页——正在版本页下载的用户不再被
-   * 扔回首页重新找入口（下载进度由 init 在途接续自动恢复）。 */
-  try { store.set("lastPage", pg); } catch (e) {}
-  /* v8.2.3：切页一律回顶（移动端 Tab 标准语义）。根治「从长页（首页白
-   * 名单展开态）切到短页（版本/反馈）时保留旧滚动位」——sticky 底栏时代
-   * 该残留在 WebView 滚动钳制时序下表现为底栏上移跳动（底栏现已改
-   * fixed 双保险，此处再消掉内容跳变的另一半）。 */
+  const pg = document.getElementById(id);
+  if (pg) pg.classList.add("active");
   try { window.scrollTo(0, 0); } catch (e) {}
-  if (pg === "home") { refreshHome(); renderWhitelist(true); }
-  if (pg === "rules") { renderCustomRules(); crFillAppList(); } // v2.1.4：规则独立页（进入即刷新列表 + 包名 datalist）
-  if (pg === "help") renderHelpDynamic();
-  /* v8.2.1：反馈升底栏一级 Tab（用户指令：从「我的」拿出来单独放底栏，
-   * 提交更直达）；进入即初始化表单 + 刷新环境上下文（最近跳过预填）。 */
-  if (pg === "feedback") initFeedbackPage();
-  if (pg === "me") { renderLog(); renderReport(); } // v7.2.0：进入我的页静默刷新使用报告（饼图常驻，零 toast）；v7.15.7：版本相关已迁「版本」页
-}));
+}
+function onPageShow(id) {
+  if (id === "page-home") refreshHome();
+  if (id === "page-me") { renderHelpDynamic(); renderLog(); renderReport(); }
+  /* v2.1.15：进入功能页同步行内开关键勾选态（弹窗广告屏蔽——state.popupShield；
+   * applyHomeState 内含全部开关同步，元素不在当前页时无害） */
+  if (id === "page-features") applyHomeState(getRealState());
+  if (id === "page-feat-whitelist") renderWhitelist(true);
+  if (id === "page-feat-toast") syncToastFeaturePage();
+  if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）
+  if (id === "page-feat-crules") { renderCustomRules(); crFillAppList(); }
+  if (id === "page-feedback") initFeedbackPage();
+}
+function showTab(pg) {
+  featStack = [];
+  $$(".tabbtn").forEach(x => x.classList.remove("active"));
+  const btn = document.querySelector('.tabbtn[data-page="' + pg + '"]');
+  if (btn) btn.classList.add("active");
+  showPageRaw("page-" + pg);
+  /* v2.1.2 tab 记忆（看门狗 reload / 退出重进后回到最后所在 Tab） */
+  try { store.set("lastPage", pg); } catch (e) {}
+  onPageShow("page-" + pg);
+}
+$$(".tabbtn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.page)));
+function navFeat(pageId) {
+  featStack.push(pageId);
+  showPageRaw(pageId);
+  onPageShow(pageId);
+}
+function featBack() {
+  featStack.pop();
+  const prev = featStack[featStack.length - 1];
+  if (prev) { showPageRaw(prev); onPageShow(prev); }
+  else showTab("features");
+}
+$$(".feat-row").forEach(b => {
+  /* v2.1.15：行内开关键行（弹窗广告屏蔽）无 data-feat——不进导航栈 */
+  if (!b.dataset.feat) return;
+  b.addEventListener("click", () => navFeat(b.dataset.feat));
+});
+$$(".feat-back").forEach(b => b.addEventListener("click", featBack));
+/* v2.1.15 弹窗广告屏蔽行内开关行：整行可点（≥44px 触控目标）——点开关
+ * 本体不代理（label 已切状态，冒泡到行会双触发）；点行其余部分代理
+ * checkbox.click()（模拟点击切状态并触发 change → bindToggle 桥链路）。 */
+(function () {
+  const row = $("#feat-popup-row");
+  if (!row) return;
+  row.addEventListener("click", (ev) => {
+    if (ev.target.closest && ev.target.closest(".switch")) return;
+    const t = $("#toggle-popup");
+    if (t) t.click();
+  });
+})();
+
+/* ══════════ v2.1.16 侧边返回手势（全面屏习惯迁移）══════════
+ * 用户指令：全面屏手机都习惯侧边返回——此前侧滑/返回键直接退出卫士，
+ * 必须点左上角 < 才能逐层返回。现协议：功能子页栈有层 / 任一弹窗在场
+ * 时，侧滑返回 = 逐层返回（与 < 同效）；仅在根页（四 Tab + 无弹窗）
+ * 时侧滑才是默认行为（退出）。
+ * 机制：H5 每次导航/弹窗状态变化后 h5BackSync() 把 canBack 旗标推给
+ * 原生（AndroidApp.setH5CanBack）；原生 OnBackPressedCallback（MainActivity
+ * 单例注册，跨 WebView 重建存续）按旗标拦截系统返回（手势/按键同源），
+ * 拦截时回调 window.__h5Back() 执行逐层返回。无桥环境（浏览器预览）
+ * 旗标推送静默跳过，不影响任何既有行为。 */
+function h5BackSync() {
+  try {
+    const can = featStack.length > 0
+      || !!document.querySelector(".dlg-mask")
+      || !!document.getElementById("splash-tip-modal")
+      || !!document.getElementById("upload-done-modal");
+    if (HAS_BRIDGE && AndroidApp.setH5CanBack) AndroidApp.setH5CanBack(can);
+  } catch (e) {}
+}
+window.__h5Back = function () {
+  try {
+    if (document.querySelector(".dlg-mask")) {
+      /* 弹窗优先关最顶层：快照选择器 / 规则表单有各自的收尾函数
+       * （状态复位），其余（确认框等）dlgClose 直删即可 */
+      if (document.getElementById("snap-dialog")) closeSnapPicker();
+      else if (document.getElementById("cr-dialog")) closeCrDialog();
+      else dlgClose();
+    } else if (document.getElementById("splash-tip-modal")) {
+      closeSplashTip();
+    } else if (document.getElementById("upload-done-modal")) {
+      closeModal();
+    } else if (featStack.length > 0) {
+      featBack();
+    }
+  } catch (e) {}
+  h5BackSync();
+};
+/* 导航/弹窗生命周期挂钩（幂等——多推无害，漏推由下一状态变化自愈；
+ * 全部为顶层函数声明，重赋值后既有调用点经绑定晚绑定自然走包裹版） */
+(function () {
+  const _showTab = showTab, _navFeat = navFeat, _featBack = featBack;
+  showTab = function (pg) { _showTab(pg); h5BackSync(); };
+  navFeat = function (pid) { _navFeat(pid); h5BackSync(); };
+  featBack = function () { _featBack(); h5BackSync(); };
+  const _dlgOpen = dlgOpen, _dlgClose = dlgClose;
+  dlgOpen = function (id, html) { const w = _dlgOpen(id, html); h5BackSync(); return w; };
+  dlgClose = function () { _dlgClose(); h5BackSync(); };
+  const _closeSplash = closeSplashTip, _closeModal = closeModal;
+  closeSplashTip = function () { _closeSplash(); h5BackSync(); };
+  closeModal = function () { _closeModal(); h5BackSync(); };
+})();
 
 /* v2.1.2：恢复上次所在页（tab 记忆读侧）——合法页名白名单校验，
- * 坏值/空值回落默认首页态（HTML 初始即 home active，无需操作）。 */
+ * 坏值/空值回落默认首页态（HTML 初始即 home active，无需操作）。
+ * v2.1.15：四 Tab 迁移——历史记忆 rules/feedback 映射 features
+ * （两模块已迁入功能）；help 等白名单外值落回首页（白名单外即忽略）。 */
 function restoreLastPage() {
   let pg = "home";
   try { pg = String(store.get("lastPage", "home") || "home"); } catch (e) {}
-  if (["home", "rules", "help", "version", "feedback", "me"].indexOf(pg) < 0) return;
+  if (pg === "rules" || pg === "feedback") pg = "features";
+  if (["home", "features", "version", "me"].indexOf(pg) < 0) return;
   if (pg === "home") return;
   const btn = document.querySelector('.tabbtn[data-page="' + pg + '"]');
   if (btn && !btn.classList.contains("active")) btn.click();
@@ -276,8 +377,10 @@ window.__stateCb = (raw) => {
     const d = (typeof raw === "string") ? JSON.parse(raw) : raw;
     if (d && !d.minimal) {
       lastRealState = d;
-      const home = $("#page-home");
-      if (home && home.classList.contains("active")) applyHomeState(d);
+      /* v2.1.16 开关回弹修复第三层：无条件应用（旧版仅首页 active 才
+       * 应用）——功能页行内开关（弹窗广告屏蔽/精简小气泡）与首页开关
+       * 同源同步，推送到达即收敛（页面均常驻 DOM，隐藏页写入无害）。 */
+      applyHomeState(d);
     }
   } catch (e) {}
 };
@@ -290,12 +393,18 @@ window.__stateCb = (raw) => {
 function bindToggle(id, key, onMsg, offMsg) {
   const el = $("#" + id);
   el.addEventListener("change", () => {
+    /* v2.1.16 开关自动关闭根治（用户实锤「功能里的多个按钮开启了有时候会
+     * 自动关闭」）：旧路径桥在场时只写原生设置、不更新 H5 本地 state 缓存
+     * （lastRealState）——切页/页面重进的 applyHomeState(getRealState())
+     * 会用切换前的陈旧 state 把勾选态翻回去（设置本体已生效，纯 UI 回弹；
+     * 用户看到「自动关闭」再点一次 = 真关了）。三层修复：①本地缓存即时
+     * 合并（此处，与无桥路径同款）；②原生 setStateBool 写后强制刷新 memo
+     * 并推送新鲜 state（__stateCb）；③__stateCb 无条件应用（见上）。 */
+    const st = getRealState();
+    st[key] = el.checked;
+    setRealState(st);
     if (HAS_BRIDGE && AndroidApp.setStateBool) {
       try { AndroidApp.setStateBool(key, el.checked); } catch (e) {}
-    } else {
-      const st = getRealState();
-      st[key] = el.checked;
-      setRealState(st);
     }
     toast(el.checked ? onMsg : offMsg);
   });
@@ -325,7 +434,11 @@ function applyHomeState(st) {
   $("#st-auto").textContent = s.auto || 0;
   $("#st-popup").textContent = s.popup || 0;
   $("#st-manual").textContent = s.byApp ? Object.keys(s.byApp).length : 0;
-  $("#toggle-popup").checked = st.popupShield === true;
+  /* v2.1.15：弹窗广告屏蔽开关迁入功能模块（用户指令「功能移入功能模块
+   * 且内置默认开启」）——默认开；state.popupShield 来自设置本体
+   * enableMatch（旧版 state 无此键时默认开）。首页不再显示该开关。 */
+  const ppEl = $("#toggle-popup");
+  if (ppEl) ppEl.checked = st.popupShield !== false;
   $("#toggle-learning").checked = st.learning !== false;
   /* v8.2.7 后台隐藏：与真实设置同步（state 快照来自 SettingsRepository——
    * 唯一数据源，H5 永不自行缓存防回弹）。 */
@@ -335,6 +448,11 @@ function applyHomeState(st) {
    * 旧版 state 无此键时默认开（设置本体默认即 true）。 */
   const atEl = $("#toggle-action-toast");
   if (atEl) atEl.checked = st.actionToast !== false;
+  /* v2.1.15 精简小气泡（反馈 #2195 后续）：默认关（保持默认触发提示
+   * 样式）；state 下发字段 actionToastCompact 由原生侧并行实现，
+   * 缺失时恒为关。 */
+  const tcEl = $("#toggle-toast-compact");
+  if (tcEl) tcEl.checked = st.actionToastCompact === true;
 }
 
 function renderHero(running, enabledInSettings, masterOn) {
@@ -405,6 +523,10 @@ $("#cr-add").addEventListener("click", () => {
 });
 const crAddSnapBtn = $("#cr-add-snap");
 if (crAddSnapBtn) crAddSnapBtn.addEventListener("click", () => { openSnapPicker(); });
+
+/* v2.1.12 订阅规则分类：手动刷新（进入规则页自动刷新之外的就地重载） */
+const subsCatRefreshBtn = $("#subs-cat-refresh");
+if (subsCatRefreshBtn) subsCatRefreshBtn.addEventListener("click", () => { renderSubsCategories(); });
 
 $("#btn-resume").addEventListener("click", () => {
   if (!HAS_BRIDGE) return;
@@ -541,10 +663,24 @@ $("#btn-revive").addEventListener("click", () => {
  * 旧版：服务死了但登记仍在时，页面只显示「服务待恢复」等用户点按钮——
  * 部分用户以为要重新开启（甚至去系统设置）。现在前台期间每 3s 自查：
  * 登记仍在 + 服务未跑 + 未在恢复中 → 自动静默深挖拉活（15s 自适应），
- * 恢复成功 UI 自动切「守护中」。全程无需用户任何操作。 */
+ * 恢复成功 UI 自动切「守护中」。全程无需用户任何操作。
+ * ────────────────────────────────────────────────────────────────
+ * v2.1.15 可见性生命周期门控（性能功耗）：本看门狗由「常驻 interval +
+ * tick 内 document.hidden 早退」升级为「隐藏即 clearInterval 拆除、
+ * 可见即恢复」。依据：v2.1.8 起原生已移除 pauseTimers()（MainActivity
+ * onPause 只调 per-WebView onPause，不冻结 JS 定时器），隐藏期间旧实现
+ * 每 3s 仍唤醒一次 JS 引擎（tick 首行即 return，零桥调用，但定时器照醒，
+ * 空转唤醒阻止 CPU 深睡）——现隐藏期间零定时器唤醒。语义零变化：
+ * 旧 tick 隐藏时本就一事无成，仅去掉「空唤醒」；可见期 3s 节奏与 tick
+ * 体逐行保留。start 幂等（重复 visible 事件不重复注册）。
+ * 注意：文件尾 5s 轮询（bootOk 心跳 + refreshHome）【刻意不门控】——
+ * 心跳是 MainActivity 周期看门狗（仅前台执法 + 25s 新鲜窗）的续命通道，
+ * 后台断流会让回前台 +300ms 快检误判「曾活过后冻死」而整建 WebView
+ * （v2.1.8 设计决策：后台 JS 存活 = 心跳持续 = healthy() 判定准确）。 */
 let lastAutoReviveKick = 0;
-setInterval(() => {
-  if (document.hidden) return; // v8.0.7 性能守卫：后台零轮询（本看门狗语义即「前台期间每 3s 自查」）
+let autoReviveTimer = 0;
+function autoReviveTick() {
+  if (document.hidden) return; // 防御性保留（生命周期门控下通常不可达：装载即隐藏等边角由 tick 内兜底）
   if (!HAS_BRIDGE || reviving) return;
   try {
     const running = !!AndroidApp.isServiceRunning();
@@ -556,7 +692,20 @@ setInterval(() => {
     lastAutoReviveKick = now;
     doRevive(); // 静默深挖（toast 只在完成/失败时出现）
   } catch (e) {}
-}, 3000);
+}
+function autoReviveWatchStart() {
+  if (autoReviveTimer) return; // 幂等：已在岗直接返回（重复 visible 事件零重复注册）
+  autoReviveTimer = setInterval(autoReviveTick, 3000);
+}
+function autoReviveWatchStop() {
+  if (autoReviveTimer) { clearInterval(autoReviveTimer); autoReviveTimer = 0; }
+}
+/* 顶层脚本每页面装载恰好执行一次 → 本监听器注册恰一次（无重复注册面） */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") autoReviveWatchStart();
+  else autoReviveWatchStop();
+});
+if (!document.hidden) autoReviveWatchStart(); // 装载时已可见（隐藏装载则等首个 visible 事件再上岗）
 
 /* ═══ v6.1.0 免打扰持久模式已取消 ═══
  * 用户实锤：「高级免打扰持久模式不能直接在安装的时候实现，一定要在
@@ -678,7 +827,10 @@ function renderKeepAlive() {
   card.style.display = "";
 }
 
-bindToggle("toggle-popup", "popupShield", "弹窗屏蔽已开启", "弹窗屏蔽已关闭");
+/* v2.1.15：弹窗广告屏蔽开关自首页迁入功能模块（用户指令「功能移入功能
+ * 模块且内置默认开启」）——开关存在于此、默认 on；state key popupShield
+ * （设置本体 enableMatch），桥 setStateBool 与其它开关同链路。 */
+bindToggle("toggle-popup", "popupShield", "弹窗广告屏蔽已开启", "弹窗广告屏蔽已关闭（软件内弹窗不再自动关闭）");
 bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅自动同步已暂停");
 /* v8.2.7 后台隐藏（excludeFromRecents——GKD 原生能力接线到 H5 开关）：
  * 12h 反馈 #1346/#1329/#1256 三位用户同名请求「像李跳跳/GKD 一样
@@ -687,8 +839,72 @@ bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅
 bindToggle("toggle-hide-recent", "hideRecents", "后台隐藏已开启（最近任务不再显示卡片）", "后台隐藏已关闭");
 /* v2.1.1 跳过触发提示开关（toastWhenClick）：12h 反馈 #2092 实锤「如何
  * 关闭已跳过广告的底部弹窗提示」——底部提示是卫士的触发 Toast（默认开），
- * 此前 WebView UI 无入口可关。现在首页一键开关，即时生效。 */
-bindToggle("toggle-action-toast", "actionToast", "跳过触发提示已开启", "跳过触发提示已关闭（跳过照常，只是不再弹提示）");
+ * 此前 WebView UI 无入口可关。v2.1.15 迁入功能子页一键开关，即时生效。 */
+bindToggle("toggle-action-toast", "actionToast", "跳过广告触发提示已开启", "跳过广告触发提示已关闭（跳过照常，只是不再弹提示）");
+/* v2.1.15 精简小气泡（反馈 #2195 后续「做小一点」）：开启后触发提示变为
+ * 小号单行气泡，更省眼、适合格言显示；默认关——保留默认触发提示样式。
+ * 桥 setStateBool("actionToastCompact", v)，原生侧并行实现中。 */
+bindToggle("toggle-toast-compact", "actionToastCompact", "已切换为精简小气泡", "已恢复默认提示样式");
+
+/* ══════════ v2.1.15 自定义提示内容（反馈 #2195「可以让跳过通知变成可
+ * 自定义吗 做小一点 这样可以改成格言之类的」）══════════
+ * · 保留默认触发提示：留空 = 默认卫士玻璃卡片（logo + 开屏卫士 + 正在守护）；
+ * · 自定义文字：填写后以更小的单行气泡显示（AndroidToastUtils 自定义
+ *   文案小号玻璃）；
+ * · 变量：${1}=规则名 ${2}=分组名 ${3}=累计跳过次数（ActionToastTemplate
+ *   原生渲染，与系统 Toast 路径同源）；
+ * · 桥：setActionToastText（写设置本体）/ actionToastPreview（真实预览）；
+ *   state.actionToastText 随 state JSON 下发同步输入框。 */
+const TOAST_DEFAULT_TEXT = "开屏卫士";
+function toastCustomText() {
+  const st = getRealState();
+  const v = st && typeof st.actionToastText === "string" ? st.actionToastText : "";
+  return v === TOAST_DEFAULT_TEXT ? "" : v;
+}
+function syncToastFeaturePage() {
+  const inp = $("#toast-custom-text");
+  if (!inp) return;
+  inp.value = toastCustomText();
+  applyHomeState(getRealState()); // 开关勾选态同步（toggle-action-toast / toggle-toast-compact）
+}
+function toastCustomSave(v) {
+  v = String(v || "").trim().slice(0, 40);
+  if (HAS_BRIDGE && AndroidApp.setActionToastText) {
+    try { AndroidApp.setActionToastText(v); } catch (e) {}
+  } else {
+    const st = getRealState();
+    st.actionToastText = v;
+    setRealState(st);
+  }
+  const box = $("#toast-custom-result");
+  if (box) {
+    box.className = "fb-result ok";
+    box.style.display = "";
+    box.textContent = v
+      ? "已保存——下次跳过广告时按你的文字显示（更小气泡，立即生效）"
+      : "已恢复默认——下次跳过广告时显示卫士提示卡片";
+  }
+  toast(v ? "自定义提示已保存" : "已恢复默认提示");
+}
+if ($("#toast-custom-save")) {
+  $("#toast-custom-save").addEventListener("click", () => {
+    toastCustomSave(($("#toast-custom-text") || {}).value);
+  });
+  $("#toast-custom-reset").addEventListener("click", () => {
+    const inp = $("#toast-custom-text");
+    if (inp) inp.value = "";
+    toastCustomSave("");
+  });
+  $("#toast-custom-preview").addEventListener("click", () => {
+    /* v2.1.16 预览草稿（用户实锤「点击试一试弹出的还是默认的」）：把输入框
+     * 当前值传给原生预览——所见即所试；留空则原生回落已保存/默认文案。 */
+    const v = (($("#toast-custom-text") || {}).value || "").trim();
+    if (HAS_BRIDGE && AndroidApp.actionToastPreview) {
+      try { AndroidApp.actionToastPreview(v); return; } catch (e) {}
+    }
+    toast(v ? "预览：" + v : "预览：默认卫士提示卡片（留空时）");
+  });
+}
 
 /* ══════════ v4.3.0 应用白名单 · v8.0.6 名称/图标/搜索/就绪态 ══════════ */
 let wlCache = null; // {list:Set, known:[{pkg,label}], ready:bool}
@@ -734,7 +950,10 @@ window.__wlCb = (d) => {
   try {
     if (!d) return;
     wlCache = { list: new Set(d.list || []), known: d.known || [], ready: d.snapshotReady !== false };
-    renderWhitelist(false);
+    /* v2.1.15 功耗/性能：白名单页不可见时只更新缓存不渲染 DOM
+     * （隐藏页整表重建纯浪费——进页时 renderWhitelist(true) 兑底） */
+    const pg = document.getElementById("page-feat-whitelist");
+    if (!pg || pg.classList.contains("active")) renderWhitelist(false);
   } catch (e) {}
 };
 
@@ -939,22 +1158,45 @@ let crAppListDone = false;  // 应用选择 datalist 就绪标记
 let crRetryTimer = null;    // 订阅库未就绪时的自动重试（3s 一次，成功即停）
 let crEditing = null;       // v2.1.4：正在编辑的条目（null=新增）
 let crSrcMode = false;      // v2.1.4：源码模式（true=JSON5 直接编辑）
+let crTestSnapshotId = null; // v2.1.11：试一试目标快照（null=最近一张；快照选点入口带入）
+let crTesting = false;      // v2.1.11：试一试在途锁
 
 /* ── 选择器工具：GKD text/desc 选择器 ↔ 表单文字（v2.1.4：选择器即用户面）──
  * v2.1.7：新增 desc 字段（内容描述）——快照选点常遇到图标按钮（关闭×、跳过
  * 箭头等 ImageView，无 text 只有 contentDescription），若一律生成 [text=…]
  * 选择器则永不匹配（保存成功但执行永远空转——用户实锤「执行添加的快照更
- * 是一个难的实现」的隐藏病灶之一）。表单可切换；快照选到描述节点自动切换。 */
+ * 是一个难的实现」的隐藏病灶之一）。表单可切换；快照选到描述节点自动切换。
+ * v2.1.11（#2156 实锤）：完全一致 → 首尾空白容忍的锚定正则 [f~="^\s*…\s*$"]——
+ * 用户照记忆敲文字，节点 text 带首尾空白/全角空格时旧 [text="…"] 永不命中
+ * 且无任何反馈（Redmi 用户连改 4 次「以后再说」全 not_matched）。语义仍是
+ * 完全一致（锚定 ^$），只是不再被看不见的空格杀死。 */
 function crSelQuote(s) { return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
+function crRegexEscape(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+/* 首尾空白字符类（正则源，单反斜杠形态）：含全角空格（\u3000）与不间断空格（\u00A0）。
+ * 转义分层（v2.1.11 实测定案）：正则源（\s）→ GKD 字面量层全部反斜杠加倍（\\s——
+ * 字面量只认 \\ 不认 \s，报错 Expected escape character）→ crSelQuote/JSON5 再翻倍。
+ * 回程（crParseSelector）逐层还原：字面量反转义 → 剥锚（单反斜杠）→ 正则反转义。*/
+const CR_TRIM_CLS = "[\\s\\u3000\\u00A0]";
 function crSelector(text, contains, field) {
   const f = field === "desc" ? "desc" : "text";
-  return "[" + f + (contains ? "*" : "") + "=" + crSelQuote(text) + "][visibleToUser=true]";
+  if (contains) return "[" + f + "*=" + crSelQuote(text) + "][visibleToUser=true]";
+  /* 正则源（单反斜杠）→ 一次字面量转义（反斜杠加倍 + 引号转义）——
+   * 不得再过 crSelQuote（会把反斜杠二次翻倍，正则收到 \\s 字面反斜杠） */
+  const src = "^" + CR_TRIM_CLS + "*" + crRegexEscape(text) + CR_TRIM_CLS + "*$";
+  const lit = src.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return "[" + f + '~="' + lit + '"][visibleToUser=true]';
 }
-/* 从 GKD 选择器反提文字（编辑回填用；非 text/desc 选择器返回 null） */
+/* 从 GKD 选择器反提文字（编辑回填用；非 text/desc 选择器返回 null）
+ * v2.1.11：兼容 ~= 锚定 trim 正则形态（剥锚 + 正则反转义）*/
 function crParseSelector(sel) {
-  const m = /^\[(text|desc)(\*)?="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
+  const m = /^\[(text|desc)(\*|~)?="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
   if (!m) return null;
-  return { contains: !!m[2], text: m[3].replace(/\\(.)/g, "$1"), field: m[1] };
+  let v = m[3].replace(/\\(.)/g, "$1"); /* GKD 字面量层反转义（\\→\） */
+  if (m[2] === "~") {
+    v = v.replace(/^\^\[\\s\\u3000\\u00A0\]\*/, "").replace(/\[\\s\\u3000\\u00A0\]\*\$$/, "").replace(/\\(.)/g, "$1");
+    return { contains: false, text: v, field: m[1] };
+  }
+  return { contains: m[2] === "*", text: v, field: m[1] };
 }
 /* 列表条目 → 主规则/前置规则（canonical：pre=action none 且主规则带 preKeys） */
 function crMainRuleOf(r) {
@@ -989,6 +1231,260 @@ function crEntryToGroupJson5(r) {
   return JSON.stringify(g, null, 2);
 }
 
+/* ══════════ v2.1.12 订阅规则分类（#2165/#2166 实锤驱动）══════════
+ * 病灶：社区订阅（奥怪#86 / id667#667）作者在 categories 里默认只启用
+ * 「开屏广告」，其余分类（分段广告-朋友圈广告 / 局部广告 / 全屏广告 /
+ * 更新提示 / 权限提示 / 功能类…）全部 enable:false——GKD 用户靠订阅详情
+ * 分类开关自行启用，本产品 H5 此前没有任何入口：规则在库、引擎在跑、
+ * 组被作者默认关停且用户无处可开（多台设备日志「已停用组」59/36/30 组
+ * 实证）。本卡 = GKD 原生分类开关的 H5 形态：三态（开/关/跟随作者默认），
+ * 写入走原生 SubsCategoryConfig（引擎响应式刷新，保存即生效）。
+ * v2.1.13 显示重构（用户实锤「规则模块的功能显示很乱」）：
+ *  · 每个订阅独立分组容器（.subs-grp：浅绿分组头 + 组内条目内聚边框）
+ *    ——旧版多订阅分类串行堆叠在同一卡内，用户分不清哪些条目属于哪个
+ *    订阅（截图实锤：上一订阅尾部灰暗条目直接接下一订阅标题）；
+ *  · 分类条目两行制：主行 = 分类名 + 状态徽标（作者默认关/已手动开/已
+ *    手动关）+ 开关，副行 = 纯数字（N 组规则 · M 款应用）——旧版把数字
+ *    与状态全部挤在副行一行文字里（「72 组规则 · 48 款应用 · 作者默认…」
+ *    截断），视觉层级混乱；
+ *  · 状态徽标即语义（颜色 + 文字一眼看清态），不再靠长文本说明。 */
+let subsCatRetryTimer = null;
+let subsCatData = null;
+function scBadge(c) {
+  /* 状态徽标（v2.1.13）：作者默认关=灰绿 / 作者默认开=绿 / 已手动开=深绿
+   * / 已手动关=橙（与「作者默认」区分——覆写态用户可「恢复默认」） */
+  if (c.override === true) return '<span class="sc-badge sc-badge-on">已手动开启</span>';
+  if (c.override === false) return '<span class="sc-badge sc-badge-off">已手动关闭</span>';
+  if (c.authorDefault === false) return '<span class="sc-badge sc-badge-author-off">作者默认关</span>';
+  return '<span class="sc-badge sc-badge-author-on">作者默认开</span>';
+}
+function renderSubsCategories() {
+  const box = $("#subs-cat-body");
+  if (!box) return;
+  if (!HAS_BRIDGE) {
+    box.innerHTML = '<div class="empty">仅 APK 内可管理——分类开关数据存于手机本地</div>';
+    return;
+  }
+  let d = null;
+  try { d = JSON.parse(AndroidApp.subsCategoriesJson()); } catch (e) {}
+  if (!d || !d.ok) {
+    subsCatData = null;
+    box.innerHTML = '<div class="empty">' + esc((d && d.error) || "订阅库加载中，稍后自动刷新") + "</div>";
+    /* 冷启动竞态自愈（同 renderCustomRules 口径）：3 秒后重试一次 */
+    if (!subsCatRetryTimer) {
+      subsCatRetryTimer = setTimeout(() => {
+        subsCatRetryTimer = null;
+        const pg = document.getElementById("page-rules");
+        if (pg && pg.classList.contains("active")) renderSubsCategories();
+      }, 3000);
+    }
+    return;
+  }
+  subsCatData = d;
+  const subsList = d.subscriptions || [];
+  if (!subsList.length) {
+    box.innerHTML = '<div class="empty">还没有启用中的社区订阅（首页「订阅自动同步」保持开启即可，每日自动导入）</div>';
+    return;
+  }
+  /* v2.1.13：每订阅一个独立分组容器——分组头（订阅名 + 版本 chip）+ 组内
+   * 条目列表；订阅之间物理分隔，多订阅堆叠不再谁是谁分不清 */
+  let html = "";
+  subsList.forEach(s => {
+    html += '<div class="subs-grp">' +
+      '<div class="subs-grp-hd">' +
+        '<span class="subs-grp-name">' + esc(s.name || ("订阅#" + s.id)) + '</span>' +
+        '<span class="chip">v' + esc(String(s.version)) + '</span>' +
+      '</div>' +
+      '<div class="subs-grp-bd">';
+    (s.categories || []).forEach(c => {
+      const overridden = c.override === true || c.override === false;
+      const cnt = c.groups > 0
+        ? (c.groups + " 组规则" + (c.apps > 0 ? " · " + c.apps + " 款应用" : ""))
+        : "本订阅此分类暂无规则";
+      html += '<div class="sc-item cr-item' + (c.effective ? "" : " off") +
+        '" data-subs="' + s.id + '" data-cat="' + c.key + '">' +
+        '<div class="cr-main">' +
+          '<div class="sc-line1">' +
+            '<span class="cr-name">' + esc(c.name) + '</span>' +
+            scBadge(c) +
+          '</div>' +
+          '<div class="cr-meta">' + esc(cnt) + '</div>' +
+        '</div>' +
+        '<div class="cr-ops">' +
+          (overridden ? '<button type="button" class="sc-reset" data-sc-reset aria-label="恢复作者默认">恢复默认</button>' : "") +
+          '<label class="switch"><input type="checkbox" data-sc-toggle ' + (c.effective ? "checked" : "") +
+            ' aria-label="启停分类「' + esc(c.name) + '」"><span class="slider"></span></label>' +
+        '</div>' +
+      '</div>';
+    });
+    html += "</div></div>";
+  });
+  box.innerHTML = html;
+  if (!box.dataset.bound) {
+    box.dataset.bound = "1";
+    box.addEventListener("change", ev => {
+      const t = ev.target.closest("[data-sc-toggle]");
+      if (!t) return;
+      const item = t.closest(".sc-item");
+      if (!item) return;
+      const enable = t.checked;
+      scSet(item, enable ? "on" : "off", enable
+        ? "分类已开启——对应规则组即刻参与评估"
+        : "分类已停用（规则保留，随时可再开）");
+    });
+    box.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-sc-reset]");
+      if (!btn) return;
+      const item = btn.closest(".sc-item");
+      if (!item) return;
+      const c = scFindCategory(item);
+      const authorOn = c && c.authorDefault !== false;
+      uiConfirm("恢复作者默认？",
+        authorOn
+          ? "「" + (c ? c.name : "该分类") + "」将按订阅作者的设定保持开启。"
+          : "「" + (c ? c.name : "该分类") + "」将回到作者默认的关闭状态（规则保留，随时可再开）。",
+        () => { scSet(item, "follow", "已恢复作者默认设定"); },
+        "恢复默认");
+    });
+  }
+  /* v2.1.13 使用说明折叠已随 v2.1.15 迁「订阅规则分类使用说明」子模块
+   * （用户指令：根据使用说明生成对应说明页）——本页不再挂折叠说明。 */
+}
+function scFindCategory(item) {
+  if (!subsCatData) return null;
+  for (const s of (subsCatData.subscriptions || [])) {
+    if (s.id !== +item.dataset.subs) continue;
+    return (s.categories || []).find(c => c.key === +item.dataset.cat) || null;
+  }
+  return null;
+}
+function scSet(item, action, okMsg) {
+  netCall("subsCategorySetAsync", JSON.stringify({
+    subsId: +item.dataset.subs, categoryKey: +item.dataset.cat, action: action,
+  })).then(r => {
+    if (r && r.ok) { toast(okMsg); }
+    else { toast((r && r.error) || "操作失败"); }
+    renderSubsCategories();
+  });
+}
+
+/* ══════════ v2.1.12 按应用精确开关规则组 ══════════
+ * 分类是批量强制面（覆写行遮蔽组级默认——开分类=整类生效）；本区按应用
+ * 名/包名搜索（服务端过滤，2000+ 应用不整表下发）提供组级精确面：
+ * 只开某一组（组覆写开压过分类默认关）或整类开后关掉单个易误触组（组
+ * 覆写关压过分类覆写开）——组配置最高优先级，与 GKD 原生语义同源。 */
+let subsAppSearchTimer = null;
+let subsAppLastQuery = "";
+function renderSubsAppSearch() {
+  const box = $("#subs-app-body");
+  const input = $("#subs-app-search");
+  if (!box || !input) return;
+  if (!box.dataset.bound) {
+    box.dataset.bound = "1";
+    /* 组开关（change 委托——结果区整块重渲染） */
+    box.addEventListener("change", ev => {
+      const t = ev.target.closest("[data-sg-toggle]");
+      if (!t) return;
+      const item = t.closest(".sg-row");
+      if (!item) return;
+      const enable = t.checked;
+      sgSet(item, enable ? "on" : "off", enable
+        ? "规则组已开启（组级覆写，最高优先级）"
+        : "规则组已停用（规则保留，随时可再开）");
+    });
+    box.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-sg-reset]");
+      if (!btn) return;
+      const item = btn.closest(".sg-row");
+      if (!item) return;
+      uiConfirm("恢复默认？", "该规则组将回到订阅作者的默认设定（分类开关与组自身默认共同决定，可能变为关闭）。",
+        () => { sgSet(item, "follow", "已恢复作者默认设定"); }, "恢复默认");
+    });
+    /* 输入防抖 400ms（服务端搜索——不每键一查） */
+    input.addEventListener("input", () => {
+      if (subsAppSearchTimer) clearTimeout(subsAppSearchTimer);
+      subsAppSearchTimer = setTimeout(doSubsAppSearch, 400);
+    });
+  }
+  doSubsAppSearch();
+}
+function doSubsAppSearch() {
+  const box = $("#subs-app-body");
+  const input = $("#subs-app-search");
+  if (!box || !input) return;
+  const q = (input.value || "").trim();
+  if (!q) { box.innerHTML = ""; return; }
+  if (!HAS_BRIDGE) { box.innerHTML = '<div class="empty">仅 APK 内可管理</div>'; return; }
+  if (q === subsAppLastQuery && box.dataset.loaded === "1") return;
+  let d = null;
+  try { d = JSON.parse(AndroidApp.subsAppGroupsJson(q)); } catch (e) {}
+  if (!d || !d.ok) {
+    box.innerHTML = '<div class="empty">' + esc((d && d.error) || "搜索失败，稍后重试") + "</div>";
+    return;
+  }
+  subsAppLastQuery = q;
+  box.dataset.loaded = "1";
+  const apps = d.apps || [];
+  if (!apps.length) {
+    box.innerHTML = '<div class="empty">没有找到相关应用——试试应用名（如「哔哩哔哩」）或包名片段（如「bili」）</div>';
+    return;
+  }
+  /* v2.1.13：两行制 + 应用分组容器（与订阅分类同视觉体系） */
+  let html = "";
+  apps.forEach(a => {
+    html += '<div class="subs-grp">' +
+      '<div class="subs-grp-hd">' +
+        '<span class="subs-grp-name">' + esc(a.appName) + '</span>' +
+        '<span class="chip">' + esc(a.subsName || ("订阅#" + a.subsId)) + '</span>' +
+      '</div>' +
+      '<div class="subs-grp-bd">';
+    (a.groups || []).forEach(g => {
+      const overridden = g.wasOverridden === true;
+      const meta = [];
+      if (g.categoryName) meta.push("分类：" + g.categoryName);
+      if (g.desc) meta.push(esc(g.desc).slice(0, 40));
+      if (!g.valid) meta.push("规则无效（订阅格式问题）");
+      let badge = "";
+      if (g.override === true) badge = '<span class="sc-badge sc-badge-on">已手动开启</span>';
+      else if (g.override === false) badge = '<span class="sc-badge sc-badge-off">已手动关闭</span>';
+      else if (g.authorDefault === false) badge = '<span class="sc-badge sc-badge-author-off">作者组级默认关</span>';
+      else if (g.authorDefault === true) badge = '<span class="sc-badge sc-badge-author-on">作者组级默认开</span>';
+      html += '<div class="cr-item sg-row' + (g.effective ? "" : " off") +
+        '" data-subs="' + a.subsId + '" data-app="' + esc(a.appId) + '" data-gkey="' + g.groupKey + '">' +
+        '<div class="cr-main">' +
+          '<div class="sc-line1">' +
+            '<span class="cr-name">' + esc(g.name) + '</span>' +
+            badge +
+          '</div>' +
+          '<div class="cr-meta">' + meta.join(" · ") + '</div>' +
+        '</div>' +
+        '<div class="cr-ops">' +
+          (overridden ? '<button type="button" class="sc-reset" data-sg-reset aria-label="恢复作者默认">恢复默认</button>' : "") +
+          '<label class="switch"><input type="checkbox" data-sg-toggle ' + (g.effective ? "checked" : "") +
+            ' aria-label="启停规则组「' + esc(g.name) + '」"><span class="slider"></span></label>' +
+        '</div>' +
+      '</div>';
+    });
+    html += "</div></div>";
+  });
+  box.innerHTML = html;
+}
+function sgSet(item, action, okMsg) {
+  netCall("subsGroupSetAsync", JSON.stringify({
+    subsId: +item.dataset.subs, appId: item.dataset.app,
+    groupKey: +item.dataset.gkey, action: action,
+  })).then(r => {
+    if (r && r.ok) { toast(okMsg); }
+    else { toast((r && r.error) || "操作失败"); }
+    /* 组开关与分类视图联动刷新（组覆写会改变分类计数口径外的生效态） */
+    subsAppLastQuery = "";
+    const box2 = $("#subs-app-body");
+    if (box2) box2.dataset.loaded = "";
+    renderSubsAppSearch();
+    renderSubsCategories();
+  });
+}
+
 function renderCustomRules() {
   const box = $("#cr-list");
   if (!box) return;
@@ -1006,7 +1502,9 @@ function renderCustomRules() {
     if (!crRetryTimer) {
       crRetryTimer = setTimeout(() => {
         crRetryTimer = null;
-        const pg = document.getElementById("page-rules");
+        /* v2.1.15：自定义规则已迁功能子页 page-feat-crules（原 page-rules
+         * 现为「订阅规则分类」子页） */
+        const pg = document.getElementById("page-feat-crules");
         if (pg && pg.classList.contains("active")) renderCustomRules();
       }, 3000);
     }
@@ -1137,7 +1635,10 @@ function crBuildGroupJson5(v) {
     enable: true,
     actionCd: Math.round(Math.min(60, Math.max(0.5, v.cdSec)) * 1000),
     actionMaximum: Math.min(50, Math.max(1, v.maxN)),
-    fastQuery: true,
+    /* v2.1.11（#2156）：用户手敲规则改全树遍历（fastQuery=false）——
+     * 快路径（findAccessibilityNodeInfosByText）在部分 ROM 上有漏配且无从
+     * 发现；用户规则少而目标转瞬即逝，全遍历的确定性值得这点成本 */
+    fastQuery: false,
     rules: [],
   };
   if (hasPre) {
@@ -1274,6 +1775,9 @@ function openCrDialog(entry, prefill) {
   closeSnapPicker();
   crFillAppList();
   crEditing = entry || null;
+  /* v2.1.11：试一试目标快照——快照选点入口带入（对着刚选的那张测），
+   * 手动新增/编辑 → null（用最近一张） */
+  crTestSnapshotId = (prefill && prefill.snapshotId) || null;
   const e = entry || null;
   const pf = prefill || null;
   /* 回填值预计算（非常规形态 → 源码模式原样编辑） */
@@ -1319,7 +1823,7 @@ function openCrDialog(entry, prefill) {
           '<input class="fb-input" id="cr-f-desc" type="text" maxlength="20" placeholder="备注，随便写（可空）" autocomplete="off" value="' + esc(remark) + '">' +
           '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名，留空 = 所有应用（如 com.tencent.mm）" autocomplete="off" value="' + esc(appId) + '">' +
           '<datalist id="cr-app-list"></datalist>' +
-          '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（如 即将离开微信，可空）" autocomplete="off" value="' + esc(preText) + '">' +
+          '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（填了它，只有这字出现时才会点按钮——拿不准就留空）" autocomplete="off" value="' + esc(preText) + '">' +
           '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="要点点的按钮文字（如 允许 / 关闭）" autocomplete="off" value="' + esc(btnText) + '">' +
           '<div class="cr-chip-row" style="margin-top:10px">' +
             '<span class="cr-chip-label">按钮类型</span>' +
@@ -1353,9 +1857,11 @@ function openCrDialog(entry, prefill) {
           '<div class="cr-check-note">源码模式：直接编辑 GKD 规则组 JSON5（与订阅规则同格式）。新规则建议先用表单填好再切过来；组名去重/保险丝钳制由原生侧统一执行。</div>' +
         "</div>" +
         '<div class="cr-err" id="cr-f-err" style="display:none"></div>' +
+        '<div class="cr-test-result" id="cr-f-test-result" style="display:none" aria-live="polite"></div>' +
       "</div>" +
       '<div class="dlg-foot">' +
         '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
+        '<button type="button" class="btn btn-ghost" data-act="test" id="cr-f-test">试一试</button>' +
         '<button type="button" class="btn btn-primary" data-act="save" id="cr-f-save">保存</button>' +
       "</div>" +
     "</div>");
@@ -1397,6 +1903,7 @@ function openCrDialog(entry, prefill) {
     }
   });
   $("#cr-f-save").addEventListener("click", () => { void submitCrRule(); });
+  $("#cr-f-test").addEventListener("click", () => { void testCrRule(); });
   const btnEl = $("#cr-f-btn");
   if (btnEl) btnEl.addEventListener("keydown", e2 => { if (e2.key === "Enter") { e2.preventDefault(); void submitCrRule(); } });
   crUpdatePreview();
@@ -1461,14 +1968,31 @@ function loadSnapList() {
       el.innerHTML = '<div class="empty">还没有快照——先点上方「一键开启」，去广告页按【音量下键】拍一张（音量不会减小），回来点「刷新快照」</div>';
       return;
     }
+    /* v2.1.15 快照删除（反馈 #2196「快照怎么没有删除选项这样没用快照
+     * 删不掉」）：每张快照右侧新增删除按钮（页内确认弹窗——已建规则
+     * 不受影响，只删快照本体）。 */
+    snapItemsCache = items;
     el.innerHTML = items.map(s => {
       const t = s.id > 1e12 ? fmtSnapTime(s.id) : "#" + String(s.id).slice(-6);
-      return '<div class="cr-item snap-item" data-id="' + s.id + '" role="button" tabindex="0">' +
-        '<div class="cr-main"><div class="cr-name">' + esc(s.appLabel || s.appId) +
+      return '<div class="cr-item snap-item" data-id="' + s.id + '">' +
+        '<div class="cr-main" role="button" tabindex="0"><div class="cr-name">' + esc(s.appLabel || s.appId) +
         '<span class="cr-btn-text">' + esc(t) + "</span></div>" +
-        '<div class="cr-meta">点开 → 选要自动点掉的按钮文字</div></div></div>';
+        '<div class="cr-meta">点开 → 选要自动点掉的按钮文字</div></div>' +
+        '<div class="cr-ops"><button type="button" class="btn btn-ghost btn-sm" data-snap-del aria-label="删除这张快照">删除</button></div>' +
+        '</div>';
     }).join("");
   });
+}
+let snapItemsCache = null; // 最近一次快照列表（删除确认时取应用名）
+function deleteSnapshot(id) {
+  const it = (snapItemsCache || []).find(x => x.id === id);
+  const name = (it && (it.appLabel || it.appId)) || "这张快照";
+  uiConfirm("删除这张快照？", "「" + name + "」删除后不可恢复；已按它创建的规则不受影响。", () => {
+    netCall("snapshotDeleteAsync", id).then(r => {
+      if (r && r.ok) { toast("快照已删除"); loadSnapList(); }
+      else { toast((r && r.error) || "删除失败，请重试"); }
+    });
+  }, "删除");
 }
 function openSnapNodes(id) {
   const box = $("#snap-list");
@@ -1490,7 +2014,7 @@ function openSnapNodes(id) {
         const t = b.getAttribute("data-t") || "";
         const fromDesc = b.getAttribute("data-d") === "1";
         closeSnapPicker();
-        openCrDialog(null, { btnText: t, appId: d.appId, fromDesc: fromDesc });
+        openCrDialog(null, { btnText: t, appId: d.appId, fromDesc: fromDesc, snapshotId: id });
       });
     });
   });
@@ -1516,6 +2040,14 @@ function openSnapPicker() {
     "</div>");
   wrap.addEventListener("click", ev => {
     if (ev.target === wrap) { closeSnapPicker(); return; }
+    /* v2.1.15：删除按钮判定先于快照条目（按钮在条目内，closest(.snap-item)
+     * 会命中——先判 data-snap-del 才不会误开节点清单） */
+    const del = ev.target.closest && ev.target.closest("[data-snap-del]");
+    if (del) {
+      const item = del.closest(".snap-item");
+      if (item) deleteSnapshot(+item.getAttribute("data-id"));
+      return;
+    }
     const item = ev.target.closest && ev.target.closest(".snap-item");
     if (item) { openSnapNodes(+item.getAttribute("data-id")); return; }
     const act = ev.target.closest && ev.target.closest("[data-act]");
@@ -1584,6 +2116,84 @@ async function submitCrRule() {
   crSubmitting = false;
 }
 
+/* ═══ v2.1.11 自定义规则「试一试」（#2156 实锤驱动——「保存后未生效，没有点
+ * 我需要点击的文字」：用户对着记忆敲文字，敲错全角空格/前置写了个屏上不存在
+ * 的字，规则就静默空转，只能干等）═══
+ * 对最近一张快照（或快照选点带入的那张）逐规则求值：命中/未命中/前置锁死
+ * 一目了然——把「为什么没命中」从猜测变成一眼看穿。与保存同一解析校验链。 */
+async function testCrRule() {
+  if (crTesting) return;
+  const err = $("#cr-f-err");
+  const showErr = (msg) => { if (err) { err.textContent = msg; err.style.display = ""; } };
+  if (err) err.style.display = "none";
+  const out = $("#cr-f-test-result");
+  if (out) out.style.display = "none";
+  let json5 = "", scope = "global", appId = "";
+  if (crSrcMode) {
+    json5 = (($("#cr-f-json5") || {}).value || "").trim();
+    if (!json5) { showErr("源码不能为空——写一个 GKD 规则组（表单模式可自动生成）"); return; }
+    scope = crEditing ? crEditing.scope : "global";
+    appId = crEditing ? (crEditing.appId || "") : "";
+  } else {
+    const v = crDialogVals();
+    if (!v.btnText) { showErr("按钮文字不能为空——先填好再试"); return; }
+    json5 = crBuildGroupJson5(v);
+    scope = v.scopeApp ? "app" : "global";
+    appId = v.scopeApp ? v.appId : "";
+  }
+  crTesting = true;
+  const btn = $("#cr-f-test");
+  if (btn) { btn.disabled = true; btn.textContent = "测试中…"; }
+  try {
+    const payload = { scope: scope, appId: appId, json5: json5 };
+    if (crTestSnapshotId) payload.snapshotId = crTestSnapshotId;
+    const r = await netCall("customRuleTestAsync", JSON.stringify(payload));
+    renderCrTestResult(r, out);
+  } catch (e4) {
+    if (out) {
+      out.innerHTML = '<div class="tr-line miss">测试失败：网络异常，请重试</div>';
+      out.style.display = "";
+    }
+  }
+  if (btn) { btn.disabled = false; btn.textContent = "试一试"; }
+  crTesting = false;
+}
+
+function renderCrTestResult(r, out) {
+  if (!out) return;
+  if (!r || !r.ok) {
+    out.innerHTML = '<div class="tr-line miss">' + esc((r && r.error) || "测试失败") + "</div>";
+    out.style.display = "";
+    return;
+  }
+  const snapLabel = r.snapshot ? (r.snapshot.appId + (r.snapshot.time ? " · " + fmtSnapTime(r.snapshot.time) : "")) : "";
+  const rules = r.rules || [];
+  const lines = rules.map(x => {
+    const label = x.name || (x.action === "none" ? "前置" : "主规则");
+    if (!x.hit) {
+      return '<div class="tr-line miss">✗ ' + esc(label) + "：快照里没找到</div>";
+    }
+    let meta = "";
+    if (x.first) {
+      const bits = [];
+      if (x.first.text) bits.push("文字「" + x.first.text + "」");
+      if (x.first.desc) bits.push("描述「" + x.first.desc + "」");
+      if (x.first.clickable) bits.push("可点");
+      if (!x.first.clickable) bits.push("不可点（引擎点它的坐标，通常没问题）");
+      if (x.first.w) bits.push(x.first.w + "×" + x.first.h + "px");
+      meta = bits.join(" · ");
+    }
+    const locked = x.locked ? ' <b class="tr-lock">但被前置锁住（前置没出现）</b>' : "";
+    return '<div class="tr-line hit">✓ ' + esc(label) + "：命中 " + (x.count || 1) + " 处" +
+      (meta ? "（" + esc(meta) + "）" : "") + locked + "</div>";
+  });
+  out.innerHTML =
+    '<div class="tr-head">对着快照试的结果' + (snapLabel ? '（' + esc(snapLabel) + "）" : "") + "</div>" +
+    lines.join("") +
+    '<div class="tr-advice">' + esc(r.advice || "") + "</div>";
+  out.style.display = "";
+}
+
 
 /* ══════════ v2.1.3 反馈附带信息亮牌（用户指令「反馈日志模块提交的内容带版本信息和设备信息」）══════════
  * 提交正文由原生侧固定附带（UserFeedback：版本/设备/系统/上传设备号/订阅来源）——
@@ -1626,9 +2236,9 @@ function netCall(method, ...args) {
   });
 }
 
-/* ══════════ v7.15.0 帮助页动态状态行（进入帮助页刷新）═════════
- * 帮助正文是静态指引（index.html）；这里只补一行「当前守护状态 +
- * 订阅自动导入状态」的实时行——用户从帮助页也能一眼知道卫士在不在岗。 */
+/* ══════════ v7.15.0 卫士状态卡（v2.1.14 自帮助页迁入我的页顶部）══════════
+ * 帮助页整体移除（用户指令），仅保留本卡；id 不变零桥改动——
+ * 一行「当前守护状态 + 订阅自动导入状态」实时行，我的页一眼知岗哨。 */
 function renderHelpDynamic() {
   const box = $("#help-status");
   if (!box) return;
@@ -1719,6 +2329,7 @@ function showSplashTip() {
     + '<button data-act="upload" class="tip-btn tip-btn-go" disabled>去上传日志</button>'
     + '</div></div>';
   document.body.appendChild(wrap);
+  h5BackSync(); /* v2.1.16 侧滑返回：直挂弹窗（不经 dlgOpen）到场即推旗标 */
   /* ═══ v7.15.7 观闸 / v8.2.7 强制 3 秒：三按钮禁用 + 倒计时行，到点解锁 ═══
    * v8.0.9：计时改绝对时间基准（见 tipUnlockAt/tipHoldLeftMs 注释）——
    * interval 只负责刷新显示，倒计时不再随 pauseTimers 冻结；
@@ -1901,8 +2512,9 @@ function tagCandidatesOf(v) {
   if (!onNewSeries) {
     /* v2.1.4：阶梯补 v2.1.4 档；v2.1.5：补 v2.1.5 档（召回版后的落点，
      * 与 Kotlin RESTART_LADDER 同步）——旧系列客户端直接落到新系列最新版，
-     * 收敛跳版次数（#2122）。 */
-    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.1.4", "v2.1.5", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
+     * 收敛跳版次数（#2122）。v2.1.12：补 v2.1.12 档（跳过中间档——落点
+     * 只保留最新稳定版，与 Kotlin 同步）。 */
+    for (const t of ["v2.1.0", "v2.1.1", "v2.1.2", "v2.1.3", "v2.1.4", "v2.1.5", "v2.1.8", "v2.1.12", "v2.2.0"]) if (cands.indexOf(t) < 0) cands.push(t);
   }
   return cands;
 }
@@ -2440,6 +3052,7 @@ function showUploadDoneModal(number) {
     + '<button data-act="close" style="width:100%;border:0;border-radius:10px;background:#10B981;'
     + 'color:#fff;font-size:14px;font-weight:600;padding:11px 0">好的</button></div>';
   document.body.appendChild(wrap);
+  h5BackSync(); /* v2.1.16 侧滑返回：直挂弹窗（不经 dlgOpen）到场即推旗标 */
   wrap.addEventListener("click", (ev) => {
     const act = ev.target.getAttribute && ev.target.getAttribute("data-act");
     if (act === "close" || ev.target === wrap) closeModal();
@@ -2572,52 +3185,32 @@ async function doUploadLog() {
 
 $("#btn-upload-log").addEventListener("click", () => { void doUploadLog(); });
 
-/* ══════════ v7.1.0 卫士使用报告 · v7.2.0 饼图常驻 + 明细折叠 ══════════
- * （用户实锤：报告生成后太长看着难受——顶部拦截分布饼图常驻 + 五段明细
- *  默认收起，点标题行展开/收起；进入「我的」页时自动静默刷新）
- * 数据全部来自本机（状态快照/订阅状态/能耗画像/设备信息），零上传零联网：
- *  · 饼图：纯 CSS conic-gradient 甜甜圈（绿色系五档，取自 style.css 既有
- *    色板），五类计数：开屏秒跳 / 信息流关闭 / 弹窗关闭 / 返回键 / 反馈面板
- *    收起；全 0 时灰色整环 +「暂无拦截记录」；旁边图例（色块 + 名称 + 次数）
- *  · 折叠明细：拦截战绩（累计）/ 订阅两源命中 / 应用战绩 Top5 / 能耗画像 /
- *    设备画像（行格式沿用 reportLine；数据源桥调用原样保留，能耗/Top5
- *    仍按有无数据出现）
- *  · feed（信息流关闭）单独记账，stats 缺字段时按 0 兜底
- * 浏览器预览（无桥）渲染演示数据。 */
-function reportLine(k, v) {
-  return '<div class="rp-line">' + esc(k) + "：" + esc(v) + "</div>";
+/* ══════════ v7.1.0 卫士使用报告 · v7.2.0 饼图常驻 · v2.1.13 磁贴网格重构 ══════════
+ * （用户指令「重新构造显示——不用展开切过来直接看数据，用矩形做成
+ *  一块一块的显示」：五段折叠明细退役，全部数据常驻直接可见。借鉴仪表板
+ *  磁贴网格通行形态（GKD 概览页 GkRuleStats 数据分组同思想）：
+ *  大数字 + 小标签的矩形磁贴两列网格，分组标题分区——进入页面即看全部
+ *  数据，零展开零切换。数据源与桥调用原样保留（零 Kotlin 改动）：
+ *  饼图（分布一眼）→ 拦截战绩六磁贴 → 订阅命中两磁贴+小字 →
+ *  应用 Top5 排行条 → 能耗与设备两磁贴+一行 → 生成时间尾注。 */
+/* v2.1.13 磁贴：大数字 + 小标签的矩形块（两列网格用 .rp-tiles 容器） */
+function reportTile(num, lbl, wide) {
+  return '<div class="rp-tile' + (wide ? ' rp-tile-wide' : '') + '"><div class="rp-tile-num">' + num + '</div>' +
+    '<div class="rp-tile-lbl">' + esc(lbl) + '</div></div>';
 }
 
-/* v7.2.0 折叠段：<div class="rp-fold"><div class="rp-fold-hd">标题 + 箭头</div>
- * <div class="rp-fold-bd">行…</div></div>——默认收起，点标题行切换 .open */
-function reportFold(title, bodyLines) {
-  return '<div class="rp-fold">'
-    + '<div class="rp-fold-hd"><span class="rp-fold-tt">' + esc(title) + '</span>'
-    + '<span class="rp-fold-arrow"></span></div>'
-    + '<div class="rp-fold-bd">' + bodyLines.join("") + '</div>'
-    + '</div>';
-}
-
-/* v7.2.0 饼图配色：只用绿色系五档（深绿/中绿/翠绿/浅绿/灰绿，均取自
- * style.css 既有色板 --brand-deep/--brand/#10B981/#34D399/#C8DCCF），
- * 顺序与 segs 一一对应；空态（全 0）用中性灰 #CBD5D1 整环。 */
-const RP_PIE_COLORS = ["#047857", "#059669", "#10B981", "#34D399", "#C8DCCF"];
-
-/* v7.2.0 刷新语义：每次全量重渲染（折叠态回默认收起）；函数内零 toast
- * （提示一律由调用方决定）。v7.15.6 冗余清理：refresh 形参从未使用，移除。 */
+/* v2.1.13 刷新语义：每次全量重渲染（数据全常驻，无折叠态可回退）；
+ * 函数内零 toast（提示一律由调用方决定）。 */
 function renderReport() {
   const box = $("#report-body");
   if (!box) return;
-  let st = { stats: {} }, sub = { builtinApps: 0, builtinRules: 0, remoteHits: 0, builtinHits: 0 };
-  let en = null, dev = {};
+  let st = { stats: {} };
+  let en = null;
   if (HAS_BRIDGE) {
     try { st = getRealState(); } catch (e) {}
-    try { sub = JSON.parse(AndroidApp.subState()); } catch (e) {}
     try { en = JSON.parse(AndroidApp.energyStats()); } catch (e) {}
-    try { dev = JSON.parse(AndroidApp.deviceInfo()); } catch (e) {}
   } else {
-    // 浏览器演示数据（无桥环境——面板与真实 APK 内数据结构完全一致；
-    // v7.2.0：stats 加 feed: 23，byApp 加一条带 feed 的应用（信息流单独记账））
+    // 浏览器演示数据（无桥环境——面板与真实 APK 内数据结构完全一致）
     st = { stats: { auto: 128, feed: 23, popup: 36, back: 9, feedback: 14, manual: 21, byApp: {
       "com.ss.android.ugc.aweme": { auto: 41, popup: 12 },
       "com.xingin.xhs": { auto: 27 },
@@ -2626,110 +3219,26 @@ function renderReport() {
       "com.zhihu.android": { auto: 11 },
       "com.tencent.mm": { feed: 12 },
     } } };
-    sub = { builtinApps: 21, builtinRules: 21, remoteOk: true, remoteName: "id667 的 GKD 订阅",
-      remoteApps: 610, remoteRules: 828, remoteHits: 47, builtinHits: 12 };
     en = { ok: true, events: 312, scans: 41, microWh: 98.16, running: true };
-    dev = { brand: "Xiaomi", model: "小米 17 Pro", os: "HyperOS 3", sdk: 35 };
   }
   const s = st.stats || {};
-  // 饼图数据：五类拦截计数（feed 缺字段 → 0 兜底）
-  const segs = [
-    { k: "开屏秒跳", n: s.auto || 0 },
-    { k: "信息流关闭", n: s.feed || 0 },
-    { k: "弹窗关闭", n: s.popup || 0 },
-    { k: "返回键温和关闭", n: s.back || 0 },
-    { k: "反馈面板收起", n: s.feedback || 0 },
-  ];
-  const total = segs.reduce((a, x) => a + x.n, 0);
-  let pieStyle = "background:#CBD5D1", pieNum = "0", pieLbl = "暂无拦截记录"; // 全 0：灰色整环
-  if (total > 0) {
-    // 各段角度 = count/total*360（JS 里算好角度串拼进 style，纯字符串拼接）
-    const stops = [];
-    let acc = 0;
-    for (let i = 0; i < segs.length; i++) {
-      if (!segs[i].n) continue;
-      const from = acc / total * 360, to = (acc + segs[i].n) / total * 360;
-      stops.push(RP_PIE_COLORS[i] + " " + from.toFixed(2) + "deg " + to.toFixed(2) + "deg");
-      acc += segs[i].n;
-    }
-    pieStyle = "background:conic-gradient(" + stops.join(",") + ")";
-    pieNum = String(total);
-    pieLbl = "累计拦截";
-  }
-  const legend = segs.map((x, i) =>
-    '<div class="rp-legend-row"><span class="rp-legend-dot" style="background:' + RP_PIE_COLORS[i] + '"></span>'
-    + '<span class="rp-legend-name">' + esc(x.k) + '</span>'
-    + '<span class="rp-legend-val">' + x.n + ' 次</span></div>').join("");
-  const lines = [];
-  // 饼图常驻（进入页面即渲染显示，不再是生成后才显示）
-  lines.push('<div class="rp-pie-wrap">'
-    + '<div class="rp-pie" style="' + pieStyle + '"><div class="rp-pie-hole">'
-    + '<div class="rp-pie-num">' + pieNum + '</div><div class="rp-pie-lbl">' + esc(pieLbl) + '</div></div></div>'
-    + '<div class="rp-legend">' + legend + '</div>'
-    + '</div>');
-  // ① 拦截战绩（累计）
-  const secStats = [];
-  secStats.push(reportLine("开屏秒跳", (s.auto || 0) + " 次"));
-  secStats.push(reportLine("信息流关闭", (s.feed || 0) + " 次"));
-  secStats.push(reportLine("弹窗关闭", (s.popup || 0) + " 次"));
-  secStats.push(reportLine("返回键温和关闭", (s.back || 0) + " 次"));
-  secStats.push(reportLine("反馈面板收起", (s.feedback || 0) + " 次"));
-  secStats.push(reportLine("拦截应用数", (s.byApp ? Object.keys(s.byApp).length : 0) + " 个"));
-  lines.push(reportFold("拦截战绩（累计）", secStats));
-  // ② 订阅两源命中（市场优先、内置兜底——v7.1.0 使用顺序治理）
-  const secSub = [];
-  secSub.push(reportLine("使用顺序", "市场规则优先 → 内置兜底 → 全局组垫底"));
-  secSub.push(reportLine("市场源（导入·日更）", (sub.remoteHits || 0) + " 次命中" + (sub.remoteOk ? " ·「" + (sub.remoteName || "订阅") + "」" + (sub.remoteApps || 0) + " 款/" + (sub.remoteRules || 0) + " 条" : " · 未导入（订阅市场一键导入）")));
-  secSub.push(reportLine("内置源（APK 快照）", (sub.builtinHits || 0) + " 次命中 · " + (sub.builtinApps || 0) + " 款/" + (sub.builtinRules || 0) + " 条"));
-  /* v7.15.5 订阅瘦身：市场源零命中规则自动停用（使用报告可见——命中过
-   * 的永不自动停用；30 天复评给日更规则二次机会） */
-  secSub.push(reportLine("订阅瘦身（自动）", (sub.prunedApps || 0) > 0
-    ? "已自动停用 " + (sub.prunedApps || 0) + " 款零命中应用的市场规则（内置规则不受影响；30 天后自动复评）"
-    : "未触发（市场规则评估 ≥300 次仍零命中才停用；命中过的不停）"));
-  lines.push(reportFold("订阅两源命中", secSub));
-  // ③ 应用战绩 Top5（秒跳/弹窗/手动合计）
-  try {
-    const byApp = s.byApp || {};
-    const top = Object.keys(byApp).map(k => {
-      const a = byApp[k] || {};
-      return { k, score: (a.auto || 0) + (a.popup || 0) + (a.manual || 0), a };
-    }).filter(x => x.score > 0).sort((x, y) => y.score - x.score).slice(0, 5);
-    if (top.length) {
-      const secTop = [];
-      top.forEach(x => {
-        secTop.push(reportLine(shortPkgName(x.k), (x.a.auto || 0) + " 秒跳 / " + (x.a.popup || 0) + " 弹窗 / " + (x.a.manual || 0) + " 手动"));
-      });
-      lines.push(reportFold("应用战绩 Top5", secTop));
-    }
-  } catch (e) {}
-  /* ④ 能耗画像（v8.0.7 真实数据：进程本次启动以来事件/扫描计数 + 系数估算
-   * 能耗；新引擎无探针机制，probes/profileSkips 旧字段不再返回、不再展示） */
-  if (en && en.ok) {
-    const secEn = [];
-    if (en.running === false) {
-      secEn.push(reportLine("能耗画像", "暂无数据（引擎未运行）"));
-    } else if (!(en.events || 0) && !(en.scans || 0)) {
-      secEn.push(reportLine("能耗画像", "暂无数据（进程本次启动以来无事件）"));
-    } else {
-      secEn.push(reportLine("无障碍事件 / 全量扫描", (en.events || 0) + " / " + (en.scans || 0)));
-      secEn.push(reportLine("手势能耗估算", energyMicroWh(en) + " µWh（系数估算）（≈" + (energyMicroWh(en) / 1000).toFixed(2) + " mWh）"));
-    }
-    lines.push(reportFold("能耗画像（进程本次启动以来）", secEn));
-  }
-  // ⑤ 设备画像
-  const secDev = [];
-  secDev.push(reportLine("设备", (dev.brand || "--") + " " + (dev.model || "") + " · " + (dev.os || "--") + " · Android " + (dev.sdk || "?")));
-  secDev.push(reportLine("引擎内核", "GKD 高级选择器引擎 · 三订阅自动同步（Lin-arm / aoguai / 甘霖）"));
-  lines.push(reportFold("设备画像", secDev));
-  // 底部生成时间行（折叠区外最底部——全收起/全展开都常驻）
-  lines.push('<div class="rp-meta">生成于 ' + new Date().toLocaleString("zh-CN", { hour12: false })
-    + " · 数据仅存本机 · 上传日志时本报告要点随引擎画像一并附带</div>");
-  box.innerHTML = lines.join("");
+  const auto = s.auto || 0, popup = s.popup || 0, feed = s.feed || 0,
+    back = s.back || 0, feedback = s.feedback || 0;
+  const total = auto + feed + popup + back + feedback;
+  const appCount = s.byApp ? Object.keys(s.byApp).length : 0;
+  const enOk = en && en.ok && en.running !== false && ((en.events || 0) > 0 || (en.scans || 0) > 0);
+  /* v2.1.15 六磁贴（用户指令「由 5 个矩形改为 6 个矩形，新增一个矩形，
+   * 对称一点更好看」）：新增「信息流跳过」，六块等宽 2×3 对称网格——
+   * 累计拦截/开屏秒跳/弹窗关闭/信息流跳过/拦截应用/能耗估算 */
+  box.innerHTML = '<div class="rp-tiles rp-tiles-6">'
+    + reportTile(total, "累计拦截（次）")
+    + reportTile(auto, "开屏秒跳（次）")
+    + reportTile(popup, "弹窗关闭（次）")
+    + reportTile(feed, "信息流跳过（次）")
+    + reportTile(appCount, "拦截应用（个）")
+    + reportTile(enOk ? (energyMicroWh(en) / 1000).toFixed(2) : "--", "能耗估算（mWh）")
+    + '</div>';
   box.style.display = "";
-  // 折叠交互：点标题行切换 .open（默认全收起，CSS 控制展示）
-  box.querySelectorAll(".rp-fold-hd").forEach(hd => {
-    hd.addEventListener("click", () => { hd.parentNode.classList.toggle("open"); });
-  });
 }
 
 if ($("#btn-report")) {
@@ -3231,10 +3740,9 @@ async function submitFeedback() {
    * 8 秒后自动 reload 页面（「只能退出重进」由 App 代办）。 */
   try { if (HAS_BRIDGE && AndroidApp.bootOk) AndroidApp.bootOk(); } catch (e) {}
   setTimeout(() => {
-    renderWhitelist(true);
     renderKeepAlive();
-    /* v2.1.4：自定义规则已迁「规则」独立页——冷启动不再在首页预载；
-     * lastPage=rules 时 restoreLastPage 点击 tab 即触发渲染（同步路径）。 */
+    /* v2.1.15：应用白名单已迁功能子页——冷启动/首页不再预载（进功能→
+     * 应用白名单时 renderWhitelist(true) 按需加载，首帧更轻）。 */
   }, 250);
   // v4.4.0 零触摸自愈：打开 App 即发现服务掉线（设置仍登记）→ 自动深度拉活，
   // 用户连「一键恢复」都不用点（点按钮跳系统设置看 10 秒警告的历史遗留痛点
@@ -3348,6 +3856,9 @@ async function submitFeedback() {
   // v2.1.2 tab 记忆读侧：看门狗 reload / 退出重进后回到用户最后所在页
   // （「一直往首页跳」根治——下载中 reload 直接回到版本页+进度接续）。
   try { restoreLastPage(); } catch (e) {}
+  // v2.1.16 侧边返回：初始旗标同步（tab 记忆恢复后即为终态——根页 false；
+  // WebView 重建/看门狗 reload 后 init 重跑本行即恢复正确旗标）
+  h5BackSync();
   // v7.0.0：初始化完成哨兵（index.html 内联保险丝在 5s 后检查——
   // app.js 早期崩溃时不再「检查中/加载中」永久占位，给出可操作指引）
   // v8.2.0：哨兵已提前至首屏渲染后（重活延后不拖哨兵）；Kotlin 侧启动看门狗

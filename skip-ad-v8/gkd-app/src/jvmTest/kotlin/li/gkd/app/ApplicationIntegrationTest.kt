@@ -687,7 +687,8 @@ class ApplicationIntegrationTest {
         val repository = SubscriptionRepository
         val settings = SettingsRepository
         val manager = BackupManager
-        settings.updateSettings { it.copy(actionToast = "archive") }
+        // v2.1.15：actionToastCompact 随备份归档/恢复往返（store.json 序列化字段）
+        settings.updateSettings { it.copy(actionToast = "archive", actionToastCompact = true) }
         settings.awaitPersistence()
         val original = repository.awaitSnapshot().subscriptions.getValue(-2)
         val archive = manager.exportData()
@@ -696,7 +697,7 @@ class ApplicationIntegrationTest {
             assertNotNull(zip.getEntry("subscription/-2.json"))
             assertNotNull(zip.getEntry("db.json"))
         }
-        settings.updateSettings { it.copy(actionToast = "later") }
+        settings.updateSettings { it.copy(actionToast = "later", actionToastCompact = false) }
         settings.awaitPersistence()
         androidx.sqlite.driver.bundled
             .BundledSQLiteDriver()
@@ -714,6 +715,7 @@ class ApplicationIntegrationTest {
                 }
             }
         assertEquals("later", settings.settings.value.actionToast)
+        assertFalse(settings.settings.value.actionToastCompact)
         assertEquals(
             SubscriptionJson.json.encodeToString(original),
             SubscriptionJson.json.encodeToString(
@@ -743,8 +745,10 @@ class ApplicationIntegrationTest {
             malformedArchive.delete()
         }
         assertEquals("later", settings.settings.value.actionToast)
+        assertFalse(settings.settings.value.actionToastCompact)
         manager.importData(FileSource.Uri(archive.toURI().toString()))
         assertEquals("archive", settings.settings.value.actionToast)
+        assertTrue(settings.settings.value.actionToastCompact)
         assertEquals(
             SubscriptionJson.json.encodeToString(original.copy(version = original.version + 1)),
             SubscriptionJson.json.encodeToString(

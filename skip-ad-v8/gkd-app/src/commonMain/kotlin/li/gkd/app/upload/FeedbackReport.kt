@@ -112,8 +112,16 @@ object FeedbackReport {
         }
         appendLine("- 引擎状态: ${engineStatusText()}")
         Hooks.foregroundAppIdProvider?.invoke()?.let { appendLine("- 上传时前台应用: $it") }
-        appendLine("- 进程本次启动: 无障碍事件 ${EngineRuntimeCounters.eventCount()} · 规则扫描 ${EngineRuntimeCounters.scanCount()} · 拦截总数(累计) ${SettingsRepository.actionCount.value}")
+        // v2.1.15：事件/扫描计数单点取值——下方「进程本次启动」与「能耗估算」
+        // 两行同源同刻（避免两次读取间计数器推进造成行间自相矛盾）。
+        val events = EngineRuntimeCounters.eventCount()
+        val scans = EngineRuntimeCounters.scanCount()
+        appendLine("- 进程本次启动: 无障碍事件 $events · 规则扫描 $scans · 拦截总数(累计) ${SettingsRepository.actionCount.value}")
         appendLine("- 上传通道: $channel")
+        // v2.1.15：能耗估算行（反馈 #2196）——口径与 WebUiState.energyStats 完全
+        // 一致（事件×0.22 + 扫描×0.72 µWh，沿用旧版 7.15.14 PowerGovernor 系数
+        // 估算，非实测；整数运算与 energyStats 同式 events*22/100+scans*72/100）。
+        appendLine("- 能耗估算: ${events * 22 / 100 + scans * 72 / 100} µWh（事件 ${events}×0.22 + 扫描 ${scans}×0.72，系数估算非实测）")
         appendLine()
     }
 
@@ -131,6 +139,9 @@ object FeedbackReport {
         when (kind) {
             "splash_dismissed" -> "✅已确认广告消失"
             "action_no_effect" -> "🔁点击后广告疑似仍在"
+            // v2.1.11（#2153）：功能类规则（滑动/长按等非点击动作）执行后目标留在
+            // 屏上属正常——不再套「广告疑似仍在」误导话术。
+            "action_no_effect_fn" -> "🔁执行后目标仍在（功能动作，常属正常）"
             "result_unknown" -> "❔结果未确认"
             else -> null
         }

@@ -146,6 +146,10 @@ object AndroidToastUtils {
                     )
                 if (settings.value.useSystemToast) {
                     showSystem(text)
+                } else if (settings.value.actionToastCompact) {
+                    // v2.1.15 精简小气泡（反馈 #2195「做小一点」）：节流与样式分派
+                    // 同在此处——两种样式共用上方 2600ms triggerInterval 节流。
+                    showCompact(text)
                 } else {
                     showA11y()
                 }
@@ -161,9 +165,17 @@ object AndroidToastUtils {
         }
     }
 
-    fun previewAction(text: CharSequence, useSystemToast: Boolean) {
+    fun previewAction(text: CharSequence, useSystemToast: Boolean) =
+        previewAction(text, useSystemToast, settings.value.actionToastCompact)
+
+    /** v2.1.15：compact 感知预览——与真实触发同形态（compact=true 单行小气泡）。 */
+    fun previewAction(text: CharSequence, useSystemToast: Boolean, compact: Boolean) {
         ThreadUtils.runMainOrPost {
-            if (useSystemToast) showSystem(text) else showA11y()
+            when {
+                useSystemToast -> showSystem(text)
+                compact -> showCompact(text)
+                else -> showA11y()
+            }
         }
     }
 
@@ -329,10 +341,11 @@ object AndroidToastUtils {
         }.getOrNull()
     }
 
-    /** 当前唯一附着的玻璃视图（同刻至多一层）。 */
+    /** 当前唯一附着的玻璃视图（同刻至多一层；v2.1.15 起大卡与精简小气泡共用
+     *  这一半槽位——pulseDot 可空：仅大卡有呼吸点，小气泡无）。 */
     private class GlassLayer(
         val view: View,
-        val pulseDot: View,
+        val pulseDot: View?,
         val windowManager: WindowManager,
     )
 
@@ -429,15 +442,6 @@ object AndroidToastUtils {
     private fun showA11y() {
         cacheToast?.cancel()
         cacheToast = null
-        val a11yWm = A11yService.instance?.wm
-        val appWm = if (PermissionStates.drawOverlays.updateAndGet()) app.windowManager else null
-        val wm = a11yWm ?: appWm
-        if (wm == null) {
-            showSystemFallback()
-            return
-        }
-        // 残影根治①：同一时刻至多一个玻璃视图——新提示先强制移除旧视图
-        removeAttachedGlass()
         // v8.1.1 调研定论（android-37 android.jar 实测核验）：跨窗真模糊公开通道
         // 不可用——backgroundBlurRadius 非公开字段；setBlurBehindRadius 需
         // FLAG_BLUR_BEHIND（全屏模糊，不适用于小卡片）。四项开源玻璃项目均为
@@ -447,19 +451,15 @@ object AndroidToastUtils {
         val (view, pulseDot) = buildGlassView()
         val layoutParams =
             WindowManager.LayoutParams().apply {
-                type =
-                    if (wm === appWm) {
-                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                    } else {
-                        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-                    }
                 format = PixelFormat.TRANSLUCENT
                 flags =
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                         WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                // 不加 FLAG_KEEP_SCREEN_ON（与 compact 气泡同一功耗口径）：
+                // 触发提示只在用户刚交互后出现（屏幕必然已亮），保留该 flag
+                // 只会白耗电 1.9s——纯功耗优化，不改任何可见行为。
                 packageName = app.packageName
                 width = WindowManager.LayoutParams.WRAP_CONTENT
                 height = WindowManager.LayoutParams.WRAP_CONTENT
@@ -470,23 +470,11 @@ object AndroidToastUtils {
                 // 字段；blurBehindRadius 需 FLAG_BLUR_BEHIND（全屏模糊，不适用
                 // 小卡片）。静态多层磨砂玻璃即视觉基线，全 Android 版本一致。
             }
-        // 残影根治②：addView 全程保护——a11y wm 垂死（BadToken）不再崩溃；
-        // a11y wm 失败回退应用 wm，再失败回退系统 Toast（显示永不失败）。
-        try {
-            wm.addView(view, layoutParams)
-            presentGlass(view, pulseDot, wm)
-        } catch (_: Exception) {
-            var shown = false
-            if (wm !== appWm && appWm != null) {
-                try {
-                    layoutParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                    appWm.addView(view, layoutParams)
-                    presentGlass(view, pulseDot, appWm)
-                    shown = true
-                } catch (_: Exception) {
-                }
-            }
-            if (!shown) showSystemFallback()
+        // 残影根治①②（挂载链与回退语义收进 attachOverlay，v2.1.15 起大卡与
+        // 精简小气泡共用同一安全链）：a11y wm 优先 → 应用 wm 回退 → 系统
+        // Toast 兜底（显示永不失败）。
+        attachOverlay(view, layoutParams, onAttached = { v, wm -> presentGlass(v, pulseDot, wm) }) {
+            showSystemFallback()
         }
     }
 
@@ -513,7 +501,7 @@ object AndroidToastUtils {
             .setInterpolator(DecelerateInterpolator(1.15f))
             .start()
         startStatusPulse(pulseDot)
-        scheduleGlassExit()
+        scheduleGlassExit(GLASS_ENTER_MS + GLASS_HOLD_MS)
     }
 
     /** 守护状态微动画：呼吸圆点（停留期轻微明暗，无位移无复杂装饰）。 */
@@ -532,21 +520,21 @@ object AndroidToastUtils {
 
     private var glassExitToken = 0
 
-    private fun scheduleGlassExit() {
+    private fun scheduleGlassExit(visibleMs: Long) {
         val token = ++glassExitToken
-        ThreadUtils.runMainOrPost(GLASS_ENTER_MS + GLASS_HOLD_MS) {
+        ThreadUtils.runMainOrPost(visibleMs) {
             if (glassExitToken == token) exitGlass()
         }
     }
 
-    /** 退场：柔和淡出 + 轻微缩小 + 完全移除（幂等）。 */
+    /** 退场：柔和淡出 + 轻微缩小 + 完全移除（幂等；大卡/小气泡共用）。 */
     private fun exitGlass() {
         val layer = attachedGlass ?: return
         attachedGlass = null
         val view = layer.view
         val wm = layer.windowManager
-        (layer.pulseDot.tag as? ValueAnimator)?.cancel()
-        layer.pulseDot.tag = null
+        (layer.pulseDot?.tag as? ValueAnimator)?.cancel()
+        layer.pulseDot?.tag = null
         view.animate().cancel()
         try {
             view
@@ -574,10 +562,178 @@ object AndroidToastUtils {
     private fun removeAttachedGlass() {
         val layer = attachedGlass ?: return
         attachedGlass = null
-        (layer.pulseDot.tag as? ValueAnimator)?.cancel()
-        layer.pulseDot.tag = null
+        (layer.pulseDot?.tag as? ValueAnimator)?.cancel()
+        layer.pulseDot?.tag = null
         layer.view.animate().cancel()
         runCatching { layer.windowManager.removeViewImmediate(layer.view) }
+    }
+
+    // ───────── v2.1.15 精简单行小气泡（反馈 #2195「可以让跳过通知变成可自定义吗
+    // 做小一点 这样可以改成格言之类的」）─────────
+    //
+    // settings.actionToastCompact=true 时的触发提示形态（H5 自定义文案入口）：
+    // · 单行胶囊（无 logo 大卡）：内容 = ActionToastTemplate.render(...) 渲染结果
+    //   （${1}/${2}/${3} 变量已展开）；
+    // · 字号 12.5sp、padding 横 14dp 纵 8dp、胶囊圆角（高度一半）、短阴影（4dp）、
+    //   停留 1400ms（大卡 1900ms）；
+    // · 默认（false）仍走上方 buildGlassView 大卡，行为完全不变；节流（2600ms
+    //   triggerInterval）在 showAction 入口两形态共用；系统 Toast 通道
+    //   （useSystemToast=true）不受 compact 影响；
+    // · 不加 FLAG_KEEP_SCREEN_ON（v2.1.15 功耗口径：提示不阻屏熄）；
+    // · 挂载/回退/退场与大卡同构：a11y wm → 应用 wm → 系统 Toast 兑底，
+    //   同刻至多一层（attachedGlass 单槽），兑底移除定时器无条件注册。
+
+    /** 精简气泡显隐时长（ms）：入场 200 + 停留 1400 + 淡出（共用 GLASS_EXIT_MS）。 */
+    private const val COMPACT_ENTER_MS = 200L
+    private const val COMPACT_HOLD_MS = 1400L
+
+    private fun buildCompactView(message: CharSequence): View {
+        val dark = darkTheme
+        val density = app.resources.displayMetrics.density
+        fun dp(v: Float) = (v * density).toInt()
+
+        val label = TextView(app)
+        label.text = message
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        label.typeface =
+            android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        label.setTextColor(if (dark) 0xFFF4FCF6.toInt() else 0xFF1E3A2C.toInt())
+        label.maxLines = 1
+        label.ellipsize = TextUtils.TruncateAt.END
+        // 长文案（≤40 字 + 变量展开）不撑出屏：宽度封顶屏宽 82%，超出尾部省略
+        label.maxWidth = (ScreenUtils.getSize().width * 0.82f).toInt()
+        label.setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+        label.background = compactBackground()
+        label.outlineProvider =
+            object : ViewOutlineProvider() {
+                override fun getOutline(view: View?, outline: Outline?) {
+                    if (view != null && outline != null) {
+                        // 胶囊：圆角 = 高度一半
+                        outline.setRoundRect(0, 0, view.width, view.height, view.height / 2f)
+                    }
+                }
+            }
+        label.clipToOutline = true
+        // 短阴影（大卡 12dp → 小气泡 4dp，轻悬浮感）
+        label.elevation = 4.dp.px
+        label.layoutParams =
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        return label
+    }
+
+    /** 精简气泡材质：大卡五层玻璃的轻量版（磨砂底 + 边缘高光描边，静态零成本）。 */
+    private fun compactBackground(): LayerDrawable {
+        val density = app.resources.displayMetrics.density
+        val highlightStroke = (1f * density).toInt()
+        return LayerDrawable(
+            arrayOf(
+                // 层1：磨砂玻璃底（TL_BR 渐变，深浅色各自材质）
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    orientation = GradientDrawable.Orientation.TL_BR
+                    colors =
+                        if (darkTheme) {
+                            intArrayOf(0xE6202822.toInt(), 0xD91C241F.toInt())
+                        } else {
+                            intArrayOf(0xF2FFFFFF.toInt(), 0xE6F4F9F1.toInt())
+                        }
+                    cornerRadius = 999f
+                },
+                // 层2：边缘高光描边（玻璃壁厚感）
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 999f
+                    setStroke(highlightStroke, if (darkTheme) 0x2EFFFFFF else 0x66FFFFFF)
+                },
+            ),
+        )
+    }
+
+    private fun showCompact(message: CharSequence) {
+        cacheToast?.cancel()
+        cacheToast = null
+        val view = buildCompactView(message)
+        val layoutParams =
+            WindowManager.LayoutParams().apply {
+                format = PixelFormat.TRANSLUCENT
+                flags =
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                packageName = app.packageName
+                width = WindowManager.LayoutParams.WRAP_CONTENT
+                height = WindowManager.LayoutParams.WRAP_CONTENT
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                y = toastYOffset
+            }
+        attachOverlay(view, layoutParams, onAttached = ::presentCompact) {
+            // 无障碍/悬浮窗通道全失 → 系统 Toast 兑底（文案不丢）
+            showSystem(message)
+        }
+    }
+
+    private fun presentCompact(view: View, wm: WindowManager) {
+        attachedGlass = GlassLayer(view, null, wm)
+        // 轻入场：上浮 10dp + 透明度 0→1（Decelerate）
+        view.alpha = 0f
+        view.translationY = 10.dp.px
+        view.animate().cancel()
+        view
+            .animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(COMPACT_ENTER_MS)
+            .setInterpolator(DecelerateInterpolator(1.15f))
+            .start()
+        scheduleGlassExit(COMPACT_ENTER_MS + COMPACT_HOLD_MS)
+    }
+
+    /**
+     * 悬浮窗挂载（大卡与小气泡共用的安全链）：a11y wm 优先 → 应用 wm 回退
+     * → 双双失败走 [fallback]（系统 Toast）。addView 全程保护（a11y wm 垂死
+     * BadToken 不崩溃）；挂载前先移除旧视图（同刻至多一层）。
+     */
+    private fun attachOverlay(
+        view: View,
+        layoutParams: WindowManager.LayoutParams,
+        onAttached: (View, WindowManager) -> Unit,
+        fallback: () -> Unit,
+    ) {
+        val a11yWm = A11yService.instance?.wm
+        val appWm = if (PermissionStates.drawOverlays.updateAndGet()) app.windowManager else null
+        val wm = a11yWm ?: appWm
+        if (wm == null) {
+            fallback()
+            return
+        }
+        // 残影根治①：同一时刻至多一个玻璃视图——新提示先强制移除旧视图
+        removeAttachedGlass()
+        layoutParams.type =
+            if (wm === appWm) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+            }
+        try {
+            wm.addView(view, layoutParams)
+            onAttached(view, wm)
+        } catch (_: Exception) {
+            var shown = false
+            if (wm !== appWm && appWm != null) {
+                try {
+                    layoutParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    appWm.addView(view, layoutParams)
+                    onAttached(view, appWm)
+                    shown = true
+                } catch (_: Exception) {
+                }
+            }
+            if (!shown) fallback()
+        }
     }
 
     /** 无障碍/悬浮窗通道全部不可用时的可靠回退（系统 Toast）。 */

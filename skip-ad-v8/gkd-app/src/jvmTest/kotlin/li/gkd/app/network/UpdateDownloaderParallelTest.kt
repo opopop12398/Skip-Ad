@@ -46,9 +46,9 @@ class UpdateDownloaderParallelTest {
         scripts: Map<String, RangedScript>,
         private val clock: Clock? = null,
     ) : DownloadSource {
-        val probes = mutableListOf<String>()
-        val segmentRequests = mutableListOf<Triple<String, Long, Long>>()
-        val openGets = mutableListOf<Pair<String, Long>>()
+        val probes = java.util.concurrent.CopyOnWriteArrayList<String>() /* v2.1.14：并发协程追加——线程安全采集（ArrayList 高负载丢更新假红） */
+        val segmentRequests = java.util.concurrent.CopyOnWriteArrayList<Triple<String, Long, Long>>()
+        val openGets = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Long>>()
         val scriptOf = scripts
 
         private fun streamer(
