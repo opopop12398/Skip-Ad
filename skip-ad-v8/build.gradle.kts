@@ -230,7 +230,7 @@ plugins {
 //   磁贴网格重构（大数字+小标签两列网格常驻，五段折叠明细退役）。
 extra["gkdVersionName"] = "2.1.16"
 
-extra["gkdVersionCode"] = 91101
+extra["gkdVersionCode"] = 91102
 
 object Cfg {
     val compileSdk

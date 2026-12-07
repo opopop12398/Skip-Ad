@@ -111,8 +111,30 @@ GKD_KEY_ALIAS=adshield GKD_KEY_PASSWORD=adshield2026 \
    报「Modifier 'private' is not applicable to 'local variable'」——那是类体被提前闭合的
    假象，不是修饰符问题。重建（`recreateWebView`）里要重新置 `webViewCovered = true`。
 
-3. **上游改 H5 版式可能让入口静默消失**：合并无冲突、编译通过，但用户在「我的」页找不到入口。
-   现在入口是数据驱动（`#app-entries` 容器 + 桥返回列表），比硬编码稳，但仍需人工看一眼。
+3. **`index.html` 绝对不能用 union 合并（2026-12-07 事故，已发出去的 91101 就是这么坏的）**
+
+   上游 v2.1.14 把帮助页整体删除、内容并进「我的」页；我们唯一的改动是在同一位置
+   开头插 `#app-entries` 容器。两者位置重合，一度用 `merge=htmlunion` 让两侧都保留，
+   结果 **整个旧 `page-me` 被复制成第二份**：
+
+   ```
+   sections: ['page-features', 'page-version', 'page-me', 'page-me']   ← 重复
+   重复 id: page-me, btn-report, real-log, link-repo …（共 10 个）
+   ```
+
+   浏览器只认第一个 `page-me`（上游那个，里面没有容器），第二份永不显示 →
+   **编译通过、签名正确、包内字符串齐全，但 DNS 入口凭空消失**。当时的自检只 grep
+   「关键字存在」，查不出重复。
+
+   正确做法（工作流已固化）：
+
+   | 环节 | 做法 |
+   |---|---|
+   | 冲突裁决 | `index.html` 整份取上游（`git checkout --theirs`） |
+   | 合并后 | 「补 H5 原生入口容器」步骤幂等插入 `#app-entries`（已有则跳过，多份则去重） |
+   | 自检 | 校验 `id="page-me"` 与 `id="app-entries"` 各出现**恰好 1 次** |
+
+   `.gitattributes` 里的 `merge=htmlunion` 已删除，不要加回来。
 
 4. **`GkSettingItem` 的 `suffix` 只在传了 `subtitle` 时才渲染**（suffix 拼在副标题行里）。
    只传 `suffix` 会得到「有标题、没数值」的空行。

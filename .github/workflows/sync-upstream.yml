@@ -130,6 +130,15 @@ jobs:
                 git checkout --ours -- "$f" && git add "$f"
                 echo "自动裁决 $f → 保留本 fork 版本"
                 ;;
+              skip-ad-v8/gkd-android/src/main/assets/www/index.html)
+                # 【教训】这个文件曾用 union 合并，结果整段 page-me 被复制两份：
+                # 上游 2.1.14 把帮助页并入「我的」页，而我们在同一位置插了入口容器，
+                # union 把两边都保留 → 出现两个 id="page-me"，浏览器只认第一个，
+                # 上游那个没有 DNS 入口 → 功能「凭空消失」（v2.1.16/91101 事故）。
+                # 正确做法：以上游为唯一基准，容器由下一步「补容器」重新插入。
+                git checkout --theirs -- "$f" && git add "$f"
+                echo "自动裁决 $f → 取上游，本 fork 的入口容器稍后重新插入"
+                ;;
               *)
                 bad=1
                 ;;
@@ -183,6 +192,52 @@ jobs:
           UP_CODE: ${{ steps.cmp.outputs.up_code }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: 补 H5 原生入口容器
+        if: ${{ steps.merge.outputs.clean == 'yes' }}
+        run: |
+          set -euo pipefail
+          # index.html 冲突时整份取上游（见合并步骤注释），本 fork 唯一的改动
+          # 就是「我的」页开头那个容器，这里幂等地补回去。
+          python3 - <<'PY'
+          import sys
+
+          p = "skip-ad-v8/gkd-android/src/main/assets/www/index.html"
+          key = 'id="app-entries"'
+          block = (
+              '\n'
+              '      <!-- 原生功能入口容器（数据驱动）：内容由 app.js 从 AndroidApp.webEntries()\n'
+              '           渲染，新增原生功能不需要改本文件。桥不可用（纯浏览器调试）时整块移除。 -->\n'
+              '      <div class="card links-card" id="app-entries"></div>\n'
+          )
+          s = open(p, encoding="utf-8").read()
+          n = s.count(key)
+
+          if n == 1:
+              print("入口容器已在（1 处），无需改动")
+              sys.exit(0)
+
+          if n > 1:
+              out, kept = [], False
+              for line in s.splitlines(keepends=True):
+                  if key in line:
+                      if kept:
+                          print("删除重复容器：", line.strip()[:70])
+                          continue
+                      kept = True
+                  out.append(line)
+              open(p, "w", encoding="utf-8").writelines(out)
+              print("重复容器已去重，保留 1 处")
+              sys.exit(0)
+
+          anchor = '    <section class="page" id="page-me">\n'
+          if s.count(anchor) != 1:
+              print("::error::page-me 锚点不唯一（%d 处），无法插入入口容器" % s.count(anchor))
+              sys.exit(1)
+          open(p, "w", encoding="utf-8").write(s.replace(anchor, anchor + block, 1))
+          print("已在 page-me 开头插入入口容器")
+          PY
+          git diff --stat -- skip-ad-v8/gkd-android/src/main/assets/www/index.html || true
+
       - name: 校验接入点是否被上游吃掉
         id: guard
         if: ${{ steps.merge.outputs.clean == 'yes' }}
@@ -202,6 +257,12 @@ jobs:
           check "桥 openWebEntry" "$K/ui/webui/WebUiBridge.kt"     'fun openWebEntry'
           check "启动浮层"      "$K/MainActivity.kt"               'webViewCovered'
           check "VPN 服务"      "skip-ad-v8/gkd-android/src/main/AndroidManifest.xml" 'DnsVpnService'
+          # 页面唯一性：曾因重复 page-me 导致「我的」页显示上游版、DNS 入口不出现
+          for pid in page-me app-entries; do
+            c=$(grep -c "id=\"$pid\"" "$A/index.html" || true)
+            if [ "$c" = "1" ]; then echo "  ✓ id=$pid 唯一"
+            else echo "::error::index.html 中 id=\"$pid\" 出现 $c 次（应为 1 次），页面会错乱"; fail=1; fi
+          done
           n=$(ls "$K/dns"/*.kt 2>/dev/null | wc -l)
           if [ "$n" -lt 30 ]; then echo "::error::DNS 模块文件数异常：$n（应 ≥30）"; fail=1
           else echo "  ✓ DNS 模块 $n 个文件"; fi
@@ -237,9 +298,10 @@ jobs:
           open(path, "w", encoding="utf-8").writelines(out)
           PY
           grep -n '^extra\["gkdVersion' $f
-          if ! git diff --quiet -- $f; then
-            git add $f
-            git commit -m "chore(version): ${UP_NAME} / ${new_code}（上游 +1）"
+          # index.html 的入口容器补插也一并进这个提交（合并时整份取的是上游版）
+          git add "$f" skip-ad-v8/gkd-android/src/main/assets/www/index.html
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(version): ${UP_NAME} / ${new_code}（上游 +1，含 H5 入口容器）"
           fi
           git push origin HEAD:${BRANCH}
           echo "版本号：${UP_NAME} / ${new_code}"
