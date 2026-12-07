@@ -309,6 +309,11 @@ object SettingsRepositoryChecks {
                     "Independent notification",
                 )
                 assertEquals("Independent toast", diskSettings().actionToast)
+                // v2.1.17 多行自定义文案（#2195 追加「一次添加多个，每次随机显示」）：
+                // saveActionToast 长度上限 64 → 240（归一化后 10 行×20 字+9 换行=209），
+                // 多行模板原样落盘、逐行完整保留（随机选取在展示侧 ActionToastTemplate.pick）。
+                repo.saveActionToast(true, false, "一\n二\n三")
+                assertEquals("一\n二\n三", diskSettings().actionToast)
                 assertEquals("Independent title", diskSettings().customNotifTitle)
                 assertEquals("Independent notification", diskSettings().customNotifText)
                 assertTrue(diskSettings().useCustomNotifText)

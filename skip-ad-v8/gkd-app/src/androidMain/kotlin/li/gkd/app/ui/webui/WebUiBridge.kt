@@ -338,14 +338,31 @@ class WebUiBridge(activity: MainActivity) {
     // ${1}/${2}/${3} 由 ActionToastTemplate 原生渲染（与真实触发/系统 Toast 同源）。
 
     /**
-     * 写入自定义触发提示文案（trim 后空串=恢复默认「开屏卫士」，长度截到 40）。
+     * v2.1.17 多行自定义文案归一化（#2195 追加「一次添加多个，每次随机显示」）：
+     * 按行拆分 → 每行 trim + 截到 20 字（精简气泡单行 12.5sp、宽度封顶屏宽 82%，
+     * 20 字内不触尾部省略，显示美观度上限）→ 滤空 → 取前 10 条 → 换行拼接。
+     * 全空 → 「开屏卫士」（默认文案）。归一化后最长 10×20+9=209 字符。
+     */
+    private fun normalizeActionToastText(text: String): String {
+        val lines =
+            text
+                .split('\n')
+                .map { it.trim().take(20) }
+                .filter { it.isNotEmpty() }
+                .take(10)
+        return if (lines.isEmpty()) "开屏卫士" else lines.joinToString("\n")
+    }
+
+    /**
+     * 写入自定义触发提示文案（v2.1.17 起支持多行：每行一条，每条截到 20 字、
+     * 最多 10 条，全部为空=恢复默认「开屏卫士」——触发时随机选一条显示）。
      * 只改 text：enabled/useSystemToast 读设置现值原样回写。落盘走
      * [SettingsRepository.saveActionToast]（含 awaitPersistence 的磁盘 IO）——
      * 一律丢后台协程，桥线程瞬时返回（铁律：JavaBridge 线程零磁盘 IO）。
      */
     @JavascriptInterface
     fun setActionToastText(text: String): Boolean {
-        val normalized = text.trim().ifEmpty { "开屏卫士" }.take(40)
+        val normalized = normalizeActionToastText(text)
         appScope.launch(Dispatchers.IO) {
             try {
                 // 只改 text：enabled/useSystemToast 读设置现值原样回写（保存瞬读，
@@ -379,9 +396,11 @@ class WebUiBridge(activity: MainActivity) {
          * 输入框当前值——所见即所试；留空/空白回落已保存文案（未保存/
          * 恢复默认场景），样式（精简小气泡/系统 Toast）仍按当前已存设置。 */
         val base = text?.trim().takeUnless { it.isNullOrEmpty() } ?: current.actionToast
+        /* v2.1.17 多条随机：预览与真实触发同源——多行草稿先随机选一条再渲染
+         * （连续点「试一试」能看到不同条目，即所见即所试）。 */
         val rendered =
             li.gkd.app.ui.util.ActionToastTemplate.render(
-                base,
+                li.gkd.app.ui.util.ActionToastTemplate.pick(base),
                 "示例子规则",
                 "示例规则",
                 actionCount.value,

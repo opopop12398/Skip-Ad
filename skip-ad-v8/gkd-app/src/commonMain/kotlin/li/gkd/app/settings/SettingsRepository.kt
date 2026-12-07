@@ -203,7 +203,8 @@ object SettingsRepository {
     }
 
     suspend fun saveActionToast(enabled: Boolean, useSystemToast: Boolean, text: String): Boolean {
-        require(text.isNotEmpty() && text.length <= 64)
+        // v2.1.17 多行自定义文案（每行一条随机显示）：归一化上限 10×20+9=209 字符
+        require(text.isNotEmpty() && text.length <= 240)
         val store = settings.value
         val changed =
             store.toastWhenClick != enabled ||

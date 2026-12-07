@@ -718,3 +718,67 @@ assembleGkdRelease 构建配方：gradle daemon `-Xmx1150m -XX:MaxMetaspaceSize=
 ### 11. 遗留：MatchNodeReaderTest 沙箱基线
 
 `stoppedCaptureCannotDelayResultOrOccupyReaderWorkers` 为 2 核沙箱负载敏感存量 flaky（v2.1.4/v8.2.0/v8.1.3 基线同败、v2.1.15 两次复核同败、matching/ 域零改动）——沿 §三十六.3 规约归因放行；**真机/CI 多核不受影响，禁止在沙箱环境内为它改 matching 代码或无限重试**。
+
+## 四十、v2.1.16 定案：侧滑返回 + 开关回弹根治 + 全用户推送（全版本检测与下载方案永久记录 2026-12-06）
+
+### 1. 系统返回拦截协议（setH5CanBack 旗标桥 + Activity 单例 callback）
+
+H5 每次导航/弹窗状态变化推 `AndroidApp.setH5CanBack(can)`（can = featStack 有层 || .dlg-mask || #splash-tip-modal || #upload-done-modal）→ MainActivity **onCreate 单例注册** `OnBackPressedCallback(false)`（跨 WebView 重建存续，拦截时实时取当前 webView 回调 `window.__h5Back()`）。铁律：**callback 必须注册在 Activity 层而非 WebUiBridge/AndroidView factory**（factory 每 WebView 重建执行一次会叠 callback，旧实例持死 webView 引用拦截失效）。H5 侧七个导航/弹窗函数（showTab/navFeat/featBack/dlgOpen/dlgClose/closeSplashTip/closeModal）顶层函数声明**重赋值包裹**同步旗标——既有调用点晚绑定自然走包裹版；**直挂弹窗（不经 dlgOpen 的开屏提示/上传完成）必须在 appendChild 后补 h5BackSync()**。根页（四 Tab + 无弹窗）旗标 false = 系统默认退出。__h5Back 弹窗优先关最顶层（snap/cr 弹窗走各自收尾函数）。Manifest `enableOnBackInvokedCallback=false`（legacy 模式，手势/按键同源经 onBackPressed → dispatcher）。
+
+### 2. 开关回弹三层修复（「开关自动关闭」根治口径）
+
+①H5 bindToggle 切换后本地缓存即时合并（getRealState 返回 lastRealState 引用，原地写键）；②原生 setStateBool 写后 `snapshotState(force=true)` 强刷 memo + `__stateCb` 推送新鲜 state（H5_STATE_KEYS = popupShield/learning/hideRecents/actionToast/actionToastCompact）；③`__stateCb` **无条件** applyHomeState（不再仅首页 active——页面常驻 DOM 隐藏页写入无害）。诊断口径：UI 回弹（设置本体已生效）≠ 设置丢失；「用户看到自动关闭再点一次=真关」是二次伤害根源。
+
+### 3. 输入框溢出同款根因二次复发（.wl-search 必须 flex 容器）
+
+`.wl-search` 的 flex:1/min-width:0 **必须在 flex 容器内才生效**——直接放卡片（block）按固有宽度渲染，textZoom 大字号溢出。v2.1.14（.subs-cat-search-row）与 v2.1.16（#toast-custom-text 包 .wl-search-row）两次同根。**新增输入框一律包 flex 行容器**。
+
+### 4. 预览草稿契约（actionToastPreview(text)）
+
+H5 传输入框当前值（trim 空串回落已保存文案）——所见即所试；样式（compact/useSystemToast）仍按已存设置真实弹出。改桥签名安全前提：H5 与桥同 APK 打包永不跨版本。
+
+### 5. 全版本检测与下载方案（永久记录 · 用户指令固化）
+
+**检测**（四代设备全兼容）：①现行 v2.1.x=多源合流取 max versionCode（@tag 探测链 + jsDelivr 四域 @main + raw + ghfast/gh-proxy 代理 raw + releases/latest API 兜底）——任一新鲜源即发现，单一 CDN 陈旧缓存无害；②v7.15.x=jsDelivr @main/@tag + ghfast raw，下载含 jsDelivr **@main android-app/dist/** 合成通道——**新版 APK 必须提交进 dist/ 并推送 main**（本通道文件源）；③v8.0.x=kilo 历史仓 @main 兜底——**发布时 kilo/update/latest.json 需手动同步**。jsDelivr @main 边缘缓存独立过期（实测 17h+ 仍陈旧过）→ 发布后必跑 purge-update-cdn.mjs + 逐域验证；陈旧域 ≤12h 自愈不阻塞（合流架构保证）。
+
+**下载**（中国免 VPN）：latest.json 八镜像（ghfast/gh-proxy/ghproxy.vip/gh.ddlc/github.moeyu 五 Release 代理 + jsDelivr @cdn 三域）+ cdn 孤儿分支（Git Data API 孤儿 commit：blob→tree→无父 commit→强推 refs/heads/cdn，**必须 Release 发布前推**——清单先上线而 cdn 404=全部通道失败）+ dist 双落位。App 内 v2.1.14 起会话级自动重试×2+断点复用+单流兜底。沙箱内 github.com 直链 000 属出网代理限制（ghfast 代理+API 资产端点交叉验证法）。
+
+**tag 时序（§5.5.5 延伸）**：清单工作流提交后**强推重打 release tag** 指向清单提交（@tag 通道含新鲜清单）；重打前若 tag 已被 jsDelivr 解析则缓存旧值——无害（合流取 max），下版发布时新 tag 首解析即新鲜。
+
+### 6. 全用户回复推送活动（2150 设备逐人）
+
+issue 全由应用内嵌令牌以 owner 账号提交——**真实用户以设备签名区分**（安装内随机标识+机型，body 头 skip-ad-record JSON）。活动铁律：每设备一条（反馈设备答最新反馈 issue，其余答最新 issue，避免同设备多 issue 重复轰炸）；断点续跑（replied.json 检查点 50 条一存）；403/429 指数退避+抖动间隔。`<font color>` 评论区被剥则降级粗体。**v2.1.17 起用户指令：逐人回复活动不再执行**（只答当轮驱动反馈的 issue）。
+
+### 7. README 同步口径
+
+发布轮 README 必改：版本徽章/下载区九通道/订阅描述（id667 单源化）/72h 节流纠错（8h 为 v2.1.14 前旧口径）/截图重拍（UI 大改版后旧截图立即失效）/升级历史行补档/用户致谢（加粗+着色）。
+
+### 8. 构建内存争用教训
+
+沙箱 4GB：构建期间避免并行跑截图采集/VLM/多进程任务（两轮 daemon OOM 被杀实锤）；被杀后 `./gradlew --stop` 清场再启同配方即过。配方维持 1150m/440m/workers=1。jvmTest 与 E2E 并行跑会拖出负载敏感假失败（ApplicationIntegrationTest TimeoutCancellationException，v2.1.17 实锤）——**测试一律串行**。
+
+## 四十一、v2.1.17 定案：自定义提示多条随机 + 保存自动开精简气泡 + 小气泡五层玻璃 + 规则滑动删除（#2195 追加 + #2213 + IM 指令 2026-12-07）
+
+### 1. 多条自定义提示契约（H5/原生双侧同规则归一化 + pick 随机）
+
+**存储**：settings.actionToast 一串多行文本（\n 分隔，每行一条）——不加新字段（存量迁移零成本）。**归一化双侧幂等同规**：每行 trim + 截 20 字（显示美观度上限：精简气泡单行 12.5sp、maxWidth=屏宽 82%，20 字内不触尾部省略）→ 滤空行 → 取前 10 条 → \n 拼接；全空=「开屏卫士」默认。H5 `toastNormalize`（app.js）与原生 `normalizeActionToastText`（WebUiBridge）**必须同规修改**（H5 maxlength=209=10×20+9 只是第一道，原生侧是权威）。`saveActionToast` require 上限 64→240。**随机选取**：`ActionToastTemplate.pick`（commonMain）按行拆滤空随机取一，**单行/全空白模板恒原值**（v2.1.16 存量完全兼容）；接入三处：showAction / showSystemFallback / actionToastPreview（预览与真实触发同源随机——连续「试一试」看到不同条目即功能正常）。H5 input→textarea（rows=3），`.wl-search-area` 追加 resize:none/line-height:1.6。
+
+### 2. 保存自动开精简小气泡（toastEnsureCompactOn 走 bindToggle 完整链）
+
+自定义文字的展示形态**就是**精简小气泡——默认大卡固定卫士品牌内容（logo+开屏卫士+正在守护），自定义文字只有小气泡承载。保存非空 → 程序化置勾 `#toggle-toast-compact` + `dispatchEvent(change)` → 走 bindToggle 完整链（本地缓存合并 + setStateBool 写原生 + toast 提示语），与手动开启同路径（不绕开开关通道=不破 §四十.2 三层修复）。**留空恢复默认不动开关**（默认大卡本来就不显示自定义文字）。UI 文案明示（子说明「保存自定义内容后会自动开启」）。
+
+### 3. 精简小气泡背景=大卡五层玻璃（glassBackground 参数化半径）
+
+`glassBackground(radius: Float = glassRadius)`——大卡 26dp，compact 传 999f（GradientDrawable cornerRadius 超半高自动钳制成胶囊）。v2.1.15 两层轻量版（compactBackground）退役删除。**改动约束**：五层材质参数（渐变色/描边）不动，只参数化半径——深浅色双材质路径共用。
+
+### 4. 规则滑动删除（Pointer Events 方向锁 + 过半吸附 + 页内确认）
+
+**结构**：.cr-item（position:relative + overflow:hidden 裁切容器）> .cr-del（absolute 沉底右 76px 红色删除位）+ .cr-card（原卡片视觉 + transition transform .18s + touch-action:pan-y）。**手势**：pointerdown 记起点 → 方向锁 6px（|dx|>|dy| 横向锁定；竖向交还页面滚动）→ 拖动实时 translateX（clamp [-delW-24, 0] 橡皮筋）→ 松手按过半（t < -delW/2）吸附展开/收回。**同刻至多一行展开**（crSwipeOpenCard 单槽）；点已展开卡片本体（locked===null 原地点击）收回；点 .cr-del 走既有 `uiConfirm` 页内确认（v2.1.8 禁令不破）→ 确认后 customRuleRemoveAsync。**卡片上删除按钮退役**（用户指令「不要点击删除」），编辑/启停保留。E2E 用合成 PointerEvent（bubbles:true）驱动同一路径。
+
+### 5. 8 小时窗口反馈处置口径（#2230-32 得到/喜马拉雅）
+
+引擎日志实证（#2229）：得到 HomeTabActivity 380+ 轮 not_matched——667 订阅对得到**内部广告页零规则**（得到 app 无条目；上游 gkd-kit/subscription 仓库已归档仅剩 README，无法同步补规则）。按 §三十六反臆测铁律：**无快照不盲写规则**（盲写的 app 专属选择器=误点正文风险）。答复口径：如实告知覆盖缺口 + 引导「功能→规则枢纽→自定义规则→新增规则（拍屏选按钮）」一拍即建 + 说明引擎日志「上传日志可帮我们补规则」的正确用法（带快照的反馈才能转化为规则）。
+
+### 6. 沙箱重置灾备（本轮实锤 2026-12-07）
+
+沙箱跨日重置：本地未提交改动全灭（v2.1.17 首轮实现+测试脚本丢失）。**恢复路径**：API tarball 拉远端 main（`api.github.com/repos/.../tarball/main`，86MB，一次到位——比 Git Data API 重放快得多）+ 令牌文件重建 + Android SDK 重装（cmdline-tools→`platforms;android-37.0`（注意是 37.0 不是 37）+ build-tools;37.0.0 + platform-tools）+ local.properties。**教训：长会话每完成一个可提交里程碑立即推送远端**——本轮 v2.1.17 首轮完成时未推（等测试全绿一起推），11 小时中断即全灭重做。

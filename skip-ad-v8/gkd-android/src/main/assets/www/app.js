@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.16"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91100"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.17"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91200"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,22 +64,22 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.16",
-  versionCode: 91100,
-  date: "2026-12-06",
-  title: "体验打磨：侧滑返回 + 提示自定义完善",
-  /* v2.1.16（用户指令）：版本记录功能条目保持 v2.1.15 原 5 条不变——
-   * 本版为同批功能的体验打磨（溢出修复/预览草稿/侧滑返回/开关回弹），
-   * 不另立新条目。 */
+  version: "2.1.17",
+  versionCode: 91200,
+  date: "2026-12-07",
+  title: "提示自定义升级：多条随机 + 滑动删除",
+  /* v2.1.17（反馈 #2195 追加 + #2213 + 用户指令）：功能条目在 v2.1.15
+   * 五条框架上更新两条（提示自定义升级为多条随机；新增规则滑动删除），
+   * 仍保持 5 条一句话短条目（v8.1.6 简约化规约）。 */
   features: [
     "底栏四 Tab：首页 / 功能 / 版本 / 我的",
     "新功能中心：白名单、提示、规则、反馈",
-    "跳过提示可自定义文字（更小气泡）",
-    "快照可删除；报告改六磁贴对称",
+    "跳过提示可自定义多条随机显示",
+    "快照可删除；规则左滑删除更顺手",
     "毛玻璃界面 + 提交日志附能耗估算",
   ],
-  summary: "v2.1.16：体验打磨四件（反馈驱动）。①全面屏侧边返回：子页/弹窗在层时侧滑即逐层返回，不再退出卫士（仅根页侧滑退出）；②自定义提示输入框溢出修复（大字号手机不再超出边框）；③「试一试」预览输入框当前文字（所见即所试）；④开关自动关闭根治（开启后不再自己弹回）。功能内容与 v2.1.15 一致，建议全量升级",
-  notes: "v2.1.16 为 v2.1.15 同批功能的体验打磨（2026-12-06 用户反馈）：①侧边返回手势（全面屏习惯迁移）——功能子页/弹窗在层时侧滑返回 = 逐层返回（setH5CanBack 旗标桥 + MainActivity 单例 OnBackPressedCallback 拦截回调 window.__h5Back，跨 WebView 重建存续；根页侧滑仍为系统默认退出）；②自定义提示输入框溢出修复（.wl-search flex:1/min-width:0 必须在 flex 容器内，包 .wl-search-row——与 v2.1.14 搜索行同款根因）；③「试一试」预览草稿（actionToastPreview 桥增 text 参数，预览输入框当前值，留空回落已保存文案）；④开关自动关闭根治（三层：bindToggle 本地缓存即时合并 + setStateBool 写后强制刷 memo 推送新鲜 state + __stateCb 无条件应用）。v2.1.15 要点存档：四 Tab + 功能子页导航栈 / 自定义提示（setActionToastText + ${1}/${2}/${3}）/ 精简小气泡（actionToastCompact 默认关）/ 快照删除（snapshotDeleteAsync）/ 报告六磁贴 / 毛玻璃 / 能耗估算行 / 功耗三处；检查更新一步直达最新版语义保持（永久规则）",
+  summary: "v2.1.17：自定义提示与规则管理升级（反馈驱动）。①自定义提示支持一次添加多条（每行一条，每条 20 字内，最多 10 条），每次跳过广告随机显示一条；②保存自定义内容后自动开启精简小气泡（不再出现「保存了还显示默认内容」）；③精简小气泡背景升级为与默认提示相同的五层玻璃材质；④历史规则改左滑删除（红色删除位 + 确认弹窗，误触更少）。建议全量升级",
+  notes: "v2.1.17 由 2026-12-06 用户反馈驱动（#2195 追加「一次添加多个，每次随机显示」+ #2213「能做滑动的动作吗」+ IM 指令「保存后自动开精简小气泡/小气泡背景改默认提示背景/规则滑动删除」）：①多条随机——input 改 textarea（每行一条），H5 toastNormalize 与原生 normalizeActionToastText 双侧同规则归一化（每条 trim+截 20 字、滤空、最多 10 条），触发时 ActionToastTemplate.pick 随机选一条（单行模板恒原值，存量数据完全兼容），saveActionToast 长度上限 64→240；②保存自动开精简气泡——自定义文字仅小气泡承载（默认大卡固定卫士品牌内容），保存非空内容时程序化置勾+派发 change 走 bindToggle 完整链（本地缓存合并+setStateBool+提示语），留空恢复默认不动开关；③小气泡背景——glassBackground 参数化半径，compact 传胶囊半径 999f，与大卡共享同一套五层玻璃材质（v2.1.15 两层轻量版退役）；④规则滑动删除——.cr-item 改裁切容器+.cr-del 沉底红色删除位+.cr-card 可横移（Pointer Events 方向锁 6px + touch-action:pan-y 竖向滚动不受影响 + 橡皮筋边界 + 过半吸附），原 .cr-ops 删除按钮退役，编辑/启停保留，删除仍走页内确认弹窗；⑤试一试预览与真实触发同源随机（连续点可见不同条目）。v2.1.16 要点存档：侧滑返回（setH5CanBack+__h5Back）/输入框溢出修复/预览草稿/开关回弹三层根治；检查更新一步直达最新版语义保持（永久规则）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -856,6 +856,17 @@ bindToggle("toggle-toast-compact", "actionToastCompact", "已切换为精简小�
  * · 桥：setActionToastText（写设置本体）/ actionToastPreview（真实预览）；
  *   state.actionToastText 随 state JSON 下发同步输入框。 */
 const TOAST_DEFAULT_TEXT = "开屏卫士";
+/* v2.1.17 多条归一化上限：每条 ≤ 20 字（精简气泡单行 12.5sp、宽度封顶
+ * 屏宽 82%——20 字内不触尾部省略，显示最美观）、最多 10 条；与原生
+ * normalizeActionToastText（WebUiBridge）同规则（双侧幂等）。 */
+const TOAST_LINE_MAX = 20, TOAST_LINES_MAX = 10;
+function toastNormalize(v) {
+  const lines = String(v || "").split("\n")
+    .map(x => x.trim().slice(0, TOAST_LINE_MAX))
+    .filter(x => x.length > 0)
+    .slice(0, TOAST_LINES_MAX);
+  return lines.join("\n");
+}
 function toastCustomText() {
   const st = getRealState();
   const v = st && typeof st.actionToastText === "string" ? st.actionToastText : "";
@@ -867,8 +878,22 @@ function syncToastFeaturePage() {
   inp.value = toastCustomText();
   applyHomeState(getRealState()); // 开关勾选态同步（toggle-action-toast / toggle-toast-compact）
 }
+/* v2.1.17 保存后自动开启精简小气泡（用户实锤「自定义提示内容保存后就
+ * 自动开启精简小气泡按钮，不然保存了也还是跳默认内容」）：自定义文字
+ * 的展示形态就是精简小气泡——默认大卡固定显示卫士品牌内容（开屏卫士/
+ * 正在守护），自定义文字只有小气泡才承载。保存非空内容时若开关未开，
+ * 程序化置勾 + 派发 change——走 bindToggle 完整链（本地缓存合并 +
+ * setStateBool 写原生 + 提示语），与用户手动开启完全同路径。留空恢复
+ * 默认时开关保持原样（默认大卡本来就不显示自定义文字）。 */
+function toastEnsureCompactOn() {
+  const tgl = $("#toggle-toast-compact");
+  if (!tgl || tgl.checked) return false;
+  tgl.checked = true;
+  try { tgl.dispatchEvent(new Event("change")); } catch (e) {}
+  return true;
+}
 function toastCustomSave(v) {
-  v = String(v || "").trim().slice(0, 40);
+  v = toastNormalize(v);
   if (HAS_BRIDGE && AndroidApp.setActionToastText) {
     try { AndroidApp.setActionToastText(v); } catch (e) {}
   } else {
@@ -876,15 +901,18 @@ function toastCustomSave(v) {
     st.actionToastText = v;
     setRealState(st);
   }
+  const lines = v ? v.split("\n").length : 0;
+  const autoCompact = v ? toastEnsureCompactOn() : false;
   const box = $("#toast-custom-result");
   if (box) {
     box.className = "fb-result ok";
     box.style.display = "";
-    box.textContent = v
-      ? "已保存——下次跳过广告时按你的文字显示（更小气泡，立即生效）"
-      : "已恢复默认——下次跳过广告时显示卫士提示卡片";
+    box.textContent = !v
+      ? "已恢复默认——下次跳过广告时显示卫士提示卡片"
+      : "已保存 " + lines + " 条——每次跳过广告随机显示一条" +
+        (autoCompact ? "（精简小气泡已自动开启）" : "");
   }
-  toast(v ? "自定义提示已保存" : "已恢复默认提示");
+  toast(v ? "已保存 " + lines + " 条自定义提示" : "已恢复默认提示");
 }
 if ($("#toast-custom-save")) {
   $("#toast-custom-save").addEventListener("click", () => {
@@ -897,7 +925,9 @@ if ($("#toast-custom-save")) {
   });
   $("#toast-custom-preview").addEventListener("click", () => {
     /* v2.1.16 预览草稿（用户实锤「点击试一试弹出的还是默认的」）：把输入框
-     * 当前值传给原生预览——所见即所试；留空则原生回落已保存/默认文案。 */
+     * 当前值传给原生预览——所见即所试；留空则原生回落已保存/默认文案。
+     * v2.1.17 多条随机：多行草稿由原生 pick 随机选一条再渲染——连续点
+     * 「试一试」能看到不同条目，与真实触发完全同源。 */
     const v = (($("#toast-custom-text") || {}).value || "").trim();
     if (HAS_BRIDGE && AndroidApp.actionToastPreview) {
       try { AndroidApp.actionToastPreview(v); return; } catch (e) {}
@@ -1322,6 +1352,72 @@ function renderSubsCategories() {
   box.innerHTML = html;
   if (!box.dataset.bound) {
     box.dataset.bound = "1";
+    /* ══ v2.1.17 历史规则滑动删除（Pointer Events 实现）══
+     * pointerdown 记起点 → 方向锁（位移 >6px 才定向：|dx|>|dy| 为横向拖动，
+     * 竖向交还页面滚动——.cr-card touch-action:pan-y 保证滚动不受影响）→
+     * 拖动实时 translate（橡皮筋：不超出 -删除位宽-24px）→ 松手按过半吸附
+     * 展开/收回（.18s 过渡）。同刻至多一条展开；点已展开卡片本体收回；
+     * 点红色删除位走既有页内确认弹窗（uiConfirm）——确认后才真正删除。
+     * 桥 mock/E2E 可用合成 PointerEvent（bubbles:true）驱动同一路径。 */
+    let crSwipeOpenCard = null;
+    const crDelWidth = () => {
+      const d = box.querySelector(".cr-del");
+      return d ? d.offsetWidth : 76;
+    };
+    const crSwipeClose = (card) => {
+      card.classList.remove("open", "dragging");
+      card.style.transform = "";
+      if (crSwipeOpenCard === card) crSwipeOpenCard = null;
+    };
+    box.addEventListener("pointerdown", ev => {
+      const card = ev.target.closest ? ev.target.closest(".cr-card") : null;
+      if (!card) {
+        /* 点在删除位/空白处：先收回当前展开行（删除位的 click 仍会正常触发） */
+        if (crSwipeOpenCard) crSwipeClose(crSwipeOpenCard);
+        return;
+      }
+      const startX = ev.clientX, startY = ev.clientY;
+      const delW = crDelWidth();
+      const base = card.classList.contains("open") ? -delW : 0;
+      let locked = null; // null=未定向 · "h"=横向拖动 · "v"=竖向(交还滚动)
+      const onMove = e => {
+        const dx = e.clientX - startX, dy = e.clientY - startY;
+        if (!locked) {
+          if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+          if (Math.abs(dx) > Math.abs(dy)) {
+            locked = "h";
+            card.classList.add("dragging");
+          } else { locked = "v"; return; }
+        }
+        if (locked !== "h") return;
+        const t = Math.max(-delW - 24, Math.min(0, base + dx));
+        card.style.transform = t ? "translateX(" + t + "px)" : "";
+      };
+      const onEnd = e => {
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onEnd);
+        document.removeEventListener("pointercancel", onEnd);
+        card.classList.remove("dragging");
+        if (locked === "h") {
+          const dx = e.clientX - startX;
+          const t = Math.max(-delW - 24, Math.min(0, base + dx));
+          if (t < -delW / 2) {
+            if (crSwipeOpenCard && crSwipeOpenCard !== card) crSwipeClose(crSwipeOpenCard);
+            crSwipeOpenCard = card;
+            card.classList.add("open");
+            card.style.transform = "translateX(" + (-delW) + "px)";
+          } else {
+            crSwipeClose(card);
+          }
+        } else if (locked === null && card.classList.contains("open")) {
+          /* 原地点击已展开卡片本体：收回（点删除位/编辑/开关不受影响） */
+          crSwipeClose(card);
+        }
+      };
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onEnd);
+      document.addEventListener("pointercancel", onEnd);
+    });
     box.addEventListener("change", ev => {
       const t = ev.target.closest("[data-sc-toggle]");
       if (!t) return;
@@ -1527,23 +1623,95 @@ function renderCustomRules() {
     const preBadge = pre ? "前置在场才点 · " : "";
     const matchBadge = mt ? (mt.field === "desc" ? "描述" : "") + (mt.contains ? "包含匹配" : "完全一致") : "";
     const fuse = "间隔 " + (Math.round((r.actionCd || 2000) / 100) / 10) + "s · 单页 " + (r.actionMaximum || 6) + " 次";
+    /* v2.1.17 滑动删除（反馈 #2213「还有能做滑动的动作吗 光点击有些不够用」+
+     * 用户指令「历史的规则不要点击删除，改为滑动删除」）：结构改为
+     * .cr-item（裁切容器）> .cr-del（沉底红色删除位）+ .cr-card（原卡片，
+     * 可横移）——原 .cr-ops 里的删除按钮退役，编辑/启停保留在卡片上。 */
     return '<div class="cr-item' + (r.enabled ? "" : " off") + '" data-scope="' + esc(r.scope) + '" data-app="' + esc(r.appId) + '" data-key="' + r.groupKey + '">' +
-      '<div class="cr-main">' +
-        '<div class="cr-name">' + esc(r.remark || r.groupName) +
-          '<span class="cr-btn-text">' + actionLabel + mainLabel + "</span></div>" +
-        '<div class="cr-meta">' + esc(target) + " · " + esc(preBadge) + esc(fuse) +
-          (matchBadge ? " · " + esc(matchBadge) : "") +
-          (r.invalid ? ' · <span class="cr-warn">规则无效</span>' : "") + "</div>" +
-      "</div>" +
-      '<div class="cr-ops">' +
-        '<label class="switch"><input type="checkbox" data-cr-toggle ' + (r.enabled ? "checked" : "") + ' aria-label="启停该规则"><span class="slider"></span></label>' +
-        '<button type="button" class="btn btn-ghost btn-sm" data-cr-edit>编辑</button>' +
-        '<button type="button" class="btn btn-ghost btn-sm" data-cr-del>删除</button>' +
+      '<div class="cr-del" data-cr-del role="button" tabindex="0" aria-label="删除这条规则">删除</div>' +
+      '<div class="cr-card">' +
+        '<div class="cr-main">' +
+          '<div class="cr-name">' + esc(r.remark || r.groupName) +
+            '<span class="cr-btn-text">' + actionLabel + mainLabel + "</span></div>" +
+          '<div class="cr-meta">' + esc(target) + " · " + esc(preBadge) + esc(fuse) +
+            (matchBadge ? " · " + esc(matchBadge) : "") +
+            (r.invalid ? ' · <span class="cr-warn">规则无效</span>' : "") + "</div>" +
+        "</div>" +
+        '<div class="cr-ops">' +
+          '<label class="switch"><input type="checkbox" data-cr-toggle ' + (r.enabled ? "checked" : "") + ' aria-label="启停该规则"><span class="slider"></span></label>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-cr-edit>编辑</button>' +
+        "</div>" +
       "</div>" +
     "</div>";
   }).join("");
   if (!box.dataset.bound) {
     box.dataset.bound = "1";
+    /* ══ v2.1.17 历史规则滑动删除（Pointer Events 实现）══
+     * pointerdown 记起点 → 方向锁（位移 >6px 才定向：|dx|>|dy| 为横向拖动，
+     * 竖向交还页面滚动——.cr-card touch-action:pan-y 保证滚动不受影响）→
+     * 拖动实时 translate（橡皮筋：不超出 -删除位宽-24px）→ 松手按过半吸附
+     * 展开/收回（.18s 过渡）。同刻至多一条展开；点已展开卡片本体收回；
+     * 点红色删除位走既有页内确认弹窗（uiConfirm）——确认后才真正删除。
+     * 桥 mock/E2E 可用合成 PointerEvent（bubbles:true）驱动同一路径。 */
+    let crSwipeOpenCard = null;
+    const crDelWidth = () => {
+      const d = box.querySelector(".cr-del");
+      return d ? d.offsetWidth : 76;
+    };
+    const crSwipeClose = (card) => {
+      card.classList.remove("open", "dragging");
+      card.style.transform = "";
+      if (crSwipeOpenCard === card) crSwipeOpenCard = null;
+    };
+    box.addEventListener("pointerdown", ev => {
+      const card = ev.target.closest ? ev.target.closest(".cr-card") : null;
+      if (!card) {
+        /* 点在删除位/空白处：先收回当前展开行（删除位的 click 仍会正常触发） */
+        if (crSwipeOpenCard) crSwipeClose(crSwipeOpenCard);
+        return;
+      }
+      const startX = ev.clientX, startY = ev.clientY;
+      const delW = crDelWidth();
+      const base = card.classList.contains("open") ? -delW : 0;
+      let locked = null; // null=未定向 · "h"=横向拖动 · "v"=竖向(交还滚动)
+      const onMove = e => {
+        const dx = e.clientX - startX, dy = e.clientY - startY;
+        if (!locked) {
+          if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+          if (Math.abs(dx) > Math.abs(dy)) {
+            locked = "h";
+            card.classList.add("dragging");
+          } else { locked = "v"; return; }
+        }
+        if (locked !== "h") return;
+        const t = Math.max(-delW - 24, Math.min(0, base + dx));
+        card.style.transform = t ? "translateX(" + t + "px)" : "";
+      };
+      const onEnd = e => {
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onEnd);
+        document.removeEventListener("pointercancel", onEnd);
+        card.classList.remove("dragging");
+        if (locked === "h") {
+          const dx = e.clientX - startX;
+          const t = Math.max(-delW - 24, Math.min(0, base + dx));
+          if (t < -delW / 2) {
+            if (crSwipeOpenCard && crSwipeOpenCard !== card) crSwipeClose(crSwipeOpenCard);
+            crSwipeOpenCard = card;
+            card.classList.add("open");
+            card.style.transform = "translateX(" + (-delW) + "px)";
+          } else {
+            crSwipeClose(card);
+          }
+        } else if (locked === null && card.classList.contains("open")) {
+          /* 原地点击已展开卡片本体：收回（点删除位/编辑/开关不受影响） */
+          crSwipeClose(card);
+        }
+      };
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onEnd);
+      document.addEventListener("pointercancel", onEnd);
+    });
     box.addEventListener("change", ev => {
       const t = ev.target.closest("[data-cr-toggle]");
       if (!t) return;
@@ -1568,7 +1736,9 @@ function renderCustomRules() {
           x.scope === item.dataset.scope && x.appId === item.dataset.app && x.groupKey === +item.dataset.key);
         const name = (r && (r.remark || r.name)) || "该规则";
         /* v2.1.8：window.confirm → 页内确认弹窗（无 WebChromeClient 下
-         * confirm 恒 false——v2.1.7「删除按钮点了没用」的病灶，本行根治） */
+         * confirm 恒 false——v2.1.7「删除按钮点了没用」的病灶，本行根治）；
+         * v2.1.17 入口从卡片上的删除按钮改为左滑展开的红色删除位（#2213），
+         * 确认弹窗与删除链路不变 */
         uiConfirm("删除这条规则？", "「" + name + "」删除后，对应按钮不再自动点击。",
           () => {
             netCall("customRuleRemoveAsync", JSON.stringify({
