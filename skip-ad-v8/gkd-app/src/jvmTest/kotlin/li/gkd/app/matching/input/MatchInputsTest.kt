@@ -387,6 +387,50 @@ class MatchInputsTest {
     private fun event(app: String = "app.a", context: MatchEventContext = this.context) =
         MatchInput.Accessibility(MatchEventKey(MatchEventKind.Content, app, "Window"), context)
 
+    // ══ v2.1.19 功耗治理：稳态页内容扫描频率地板（settledContentFloorMillis）══
+    // 5h 日志实证（#2250 OPPO 34454 事件/16000 扫描 · #2249 一加 57% 扫描比）：
+    // 信息流滚动的内容事件稳态期经 100ms 合并仍可达 10 扫描/s。地板语义：
+    // · 稳态页（pageAge>pageSettle 且 actionAge>followUpWindow）内容事件在
+    //   地板窗内并入下一次扫描（≤2/s）；
+    // · 未稳态页（开屏/新窗口）/动作后验证窗/窗口状态事件永不设地板——
+    //   跳过速度红线不动；
+    // · 被并入的事件不刷新锚（滚动洪流按固定节拍放行，不连锁延期）。
+    @Test
+    fun settledContentFloorThrottlesScrollingBurstsButNotFreshPagesOrPostAction() {
+        val reducer = MatchInputReducer(ForegroundIdentity("app.a"))
+        val policy = MatchTimingPolicy()
+        val fresh = context.copy(pageAgeMillis = 1000)
+        val postAction = context.copy(actionAgeMillis = 1000)
+        // 稳态滚动洪流：首个事件接受（锚定），500ms 地板窗内的后续事件全并入
+        assertTrue(reducer.accept(event(), policy, 1000, 1000).accepted)
+        for (t in longArrayOf(1050, 1100, 1150, 1400)) {
+            assertFalse(reducer.accept(event(), policy, t, t).accepted, "t=$t")
+        }
+        // 地板窗过期（≥500ms）→ 重新接受并刷新锚
+        assertTrue(reducer.accept(event(), policy, 1520, 1520).accepted)
+        assertFalse(reducer.accept(event(), policy, 1560, 1560).accepted)
+        // 未稳态页（pageAge<5s，开屏/新窗口场景）不设地板：110ms 间隔连续接受
+        assertTrue(reducer.accept(event(context = fresh), policy, 1630, 1630).accepted)
+        assertTrue(reducer.accept(event(context = fresh), policy, 1740, 1740).accepted)
+        // 动作后验证窗（actionAge<3s）不设地板
+        assertTrue(reducer.accept(event(context = postAction), policy, 1850, 1850).accepted)
+        assertTrue(reducer.accept(event(context = postAction), policy, 1960, 1960).accepted)
+        // 窗口状态事件永不设地板
+        val window = event().copy(key = MatchEventKey(MatchEventKind.WindowState, "app.a", "W"))
+        assertTrue(reducer.accept(window, policy, 2000, 2000).accepted)
+        assertTrue(reducer.accept(window, policy, 2010, 2010).accepted)
+    }
+
+    @Test
+    fun settledContentFloorZeroRestoresLegacyBehavior() {
+        val reducer = MatchInputReducer(ForegroundIdentity("app.a"))
+        val policy = MatchTimingPolicy(settledContentFloorMillis = 0)
+        assertTrue(reducer.accept(event(), policy, 1000, 1000).accepted)
+        // 旧行为：仅 100ms 合并窗生效
+        assertFalse(reducer.accept(event(), policy, 1050, 1050).accepted)
+        assertTrue(reducer.accept(event(), policy, 1150, 1150).accepted)
+    }
+
     @Test
     fun diagnosticSnapshotKeepsPreCaptureTimingAndPendingForegroundWithoutRestoringExecution() {
         var now = 1000L
@@ -451,7 +495,10 @@ class MatchInputsTest {
         send(event(), 100)
         now += 20
         send(event(), 110)
-        policy = policy.copy(contentMergeMillis = 10)
+        // v2.1.19：本用例验证 contentMergeMillis 策略变化的即时响应——
+        // 显式关闭新引入的稳态内容地板（settledContentFloorMillis=0，
+        // 地板行为由 settledContentFloor* 专项用例覆盖），保持原断言语义。
+        policy = policy.copy(contentMergeMillis = 10, settledContentFloorMillis = 0)
         send(event(), 120)
         now += 20
         send(event(), 90)

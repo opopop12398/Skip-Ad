@@ -12,6 +12,15 @@ data class MatchTimingPolicy(
     val followUpWindowMillis: Long = 3000,
     val pageSettleMillis: Long = 5000,
     val serviceHandoffMillis: Long = 1000,
+    // v2.1.19 功耗治理（用户指令「功耗压一压」）：已稳态页面（pageAge>
+    // pageSettleMillis 且距上次动作 > followUpWindowMillis——即纯浏览/信息流
+    // 滚动场景）的内容事件扫描频率地板。5h 日志实证：#2250 OPPO 34454 事件
+    // /16000 扫描（46% 扫描比，能耗 19.1mWh）、#2249 一加 57% 扫描比——
+    // 信息流滚动的内容事件经 100ms 合并后仍可达 10 扫描/s，树读+规则评估
+    // 全程空转（规则在场但持续不命中）。地板把稳态期内容扫描压到 ≤2/s
+    // （滚动期间最多延迟一个地板窗 ≤500ms 检出，开屏/新窗口（WindowState
+    // /未稳态页）不受影响——跳过速度红线不动），动作后 3s 验证窗照常全速。
+    val settledContentFloorMillis: Long = 500,
 ) {
     init {
         require(contentMergeMillis in 0..5000)
@@ -22,5 +31,6 @@ data class MatchTimingPolicy(
         require(followUpWindowMillis in 0..60000)
         require(pageSettleMillis in 0..60000)
         require(serviceHandoffMillis in 0..10000)
+        require(settledContentFloorMillis in 0..5000)
     }
 }

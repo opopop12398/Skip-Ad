@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.18"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91300"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.19"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91400"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -64,22 +64,22 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.18",
-  versionCode: 91300,
+  version: "2.1.19",
+  versionCode: 91400,
   date: "2026-12-07",
-  title: "下载提速 + 误触治理 + 体验补全",
-  /* v2.1.18（用户实锤四项 + #2234/#2237 反馈）：功能条目在 v2.1.17 五条
-   * 框架上更新（下载/误触/恢复默认/快照滑删/服务警示），仍保持 5 条一句话
-   * 短条目（v8.1.6 简约化规约）。 */
+  title: "功耗优化 + 仅名单内生效 + 滑动规则",
+  /* v2.1.19（5h 扫描 21 Issue · #2242/#2240/#2243/#2244/#2254 反馈驱动 +
+   * 用户指令「优化广告跳转速度以及功耗压一压」）：功能条目保持 5 条
+   * 一句话短条目（v8.1.6 简约化规约）。 */
   features: [
-    "底栏四 Tab：首页 / 功能 / 版本 / 我的",
-    "下载通道治理：稳定源首选 + 剪除死道",
-    "自定义规则防误触 + 服务未运行提醒",
-    "恢复默认同步关小气泡；快照左滑删",
-    "豆瓣开屏坐标误触治理（安全规则替换）",
+    "功耗治理：稳态页扫描地板（省电）",
+    "仅名单内生效模式（#2242）",
+    "自定义规则支持上滑动作（#2244）",
+    "源码模式作用域跟包名走（#2240）",
+    "快照一键清空（#2254）",
   ],
-  summary: "v2.1.18：下载与误触治理（用户实锤驱动）。①下载通道重排：稳定源 gh-proxy 首选，剪除已死通道（ghproxy.vip/moeyy），多源并行竞速不变——下载成功率与首速双升；②自定义规则防误触：包含匹配自动限定按钮文字长度（正文长句不误点）；无障碍服务未运行时自定义规则页顶部实况警示（「规则无效」类问题一眼自诊）；③恢复默认（留空保存/点按钮）同步关闭精简小气泡，与保存自动开启完全对称；④快照列表接入左滑删除（与规则同款手势，删除按钮退役）；⑤豆瓣开屏误触治理：上游坐标点击组默认停用，官方安全规则合入本地订阅。建议全量升级",
-  notes: "v2.1.18 由 2026-12-07 用户实锤四项 + 反馈 #2234/#2237 驱动（IM 指令「扫描最新日志和反馈针对性修复/解决自定义规则无效和误触/滑动删除还是按钮/恢复默认关小气泡/下载通道默认稳定首选」）：①下载通道治理——实测探活 ghproxy.vip（12s 超时零字节）与 github.moeyu.xyz（连接即拒）已死，整链剪除（探测池免耗 5s 预算、单流兑底免耗 30s 看门狗），首选 ghfast→gh-proxy.com（实测 256KB 首块 1.36s vs 1.62s，ghfast 高峰 429 限流频发——用户「下载 3 次才成功」的窗口正是它掉链子），清单 apkMirrors/H5 本地拼装/浏览器预览链三源同序；②自定义规则防误触（搜索学习 gkd.li 选择器文档 + 社区订阅惯例定案）——包含匹配选择器追加动态长度闸 [text.length<所填长度+6]（按钮本体与短变体在射程、正文段落被闸掉），完全一致档锚定正则不动；③服务未运行警示——#2234 与 #2238/39 日志均实锤「无障碍服务未运行（规则不会执行）」而无页面提示，自定义规则页顶部琥珀横幅实况显示 + 去开启（与首页同一动作链），回前台即刷新；④恢复默认对称关小气泡——toastEnsureCompactOff 与 On 镜像（程序化取消勾选+派发 change 走 bindToggle 完整链）；⑤快照左滑删除——滑动手势抽共享 bindSwipeDelete（规则/快照同源同实现），v2.1.17 误复制到订阅分类容器的死绑定一并移除，.cr-card 追加 -webkit-touch-callout:none 真机硬化；⑥豆瓣误触治理（#2237）——上游 667 订阅豆瓣开屏组含坐标点击①-④（left=width*0.875 布局偏移即点中广告本体开广告页），批次 v4：官方安全规则（六档选择器 + sdk_view 控件面）合入本地订阅 + 上游坐标组一次性默认停用（订阅页可重开）。v2.1.17 要点存档：多条随机/保存自动开小气泡/五层玻璃/规则左滑删；检查更新一步直达最新版语义保持（永久规则）",
+  summary: "v2.1.19：功耗与自定义规则三连（反馈驱动）。①功耗治理：信息流滚动时稳态页扫描降到≤2次/秒（开屏/新窗口/动作后验证窗零影响，跳过速度不变），#2250/#2249 实证 46%~57% 扫描比空转归零；②仅名单内生效模式（#2242）：开启后只有名单内应用参与跳过，名单外一律忽略——有广告的软件少时更省电；③自定义规则表单新增上滑动作（#2244，「上滑继续观看短剧」场景一键建规则），滑动规则参数不再丢失；④源码模式作用域跟着包名走（#2240/#2243），自写规则不再「自动变成所有应用都有」；⑤快照一键清空（#2254）。建议全量升级",
+  notes: "v2.1.19 由 2026-12-07 5h 扫描（21 Issue：反馈 8 + 日志 13）驱动 + 用户 IM 指令「优化广告跳转速度以及功耗压一压」：①功耗治理（引擎实测事件→动作 39~87ms 无瓶颈——速度优化落点在规则内容而非引擎；扫描比 #2250 OPPO 34454 事件/16000 扫描 46%、#2249 一加 57%，信息流滚动内容事件经 100ms 合并仍可达 10 扫/s 全程空转）——MatchTimingPolicy 新增 settledContentFloorMillis=500：稳态页（静置>5s 且 3s 内无动作）内容扫描压到≤2/s，开屏/新窗口（WindowState）/动作后验证窗永不设地板（跳过速度红线不动，专项测试覆盖）；②仅名单内生效（#2242 原话「有广告的软件很少，只想针对特定的软件跳过广告」）——SettingsStore.matchAllowMode + AppScopePolicy 语义反转（名单内放行/名单外 consumeEvent 闸早退零树读零评估）+ SystemUI/批量开关/a11y 跟随三处旧判定统一 + H5 白名单页开关与动态文案；③上滑动作（#2244 原话「表单只能点击 导致只能做成全局又误报」）——动作行出高级区三档可选（点击/上滑/仅匹配），标准滑动参数（屏幕中心 0.6→0.3·200ms，上游 667 同款惯例）；listJson 携带 swipeArg（此前滑动规则进源码编辑即丢参数变必败规则）；手写裸 swipe（无 swipeArg 引擎必败）回表单保存自动补参；④源码模式作用域（#2240「自己做的规则会自动变成所有应用都有」/「源码模式默认就是所有 app 都生效」）——备注/包名两输入移出模式分区常显，源码模式保存时作用域随包名（填=仅该应用，空=全局），新增不再无声落回全局，编辑改包名给明确指引；⑤快照一键清空（#2254）——snapshotClearAsync 桥 + 底栏「清空全部」+ 页内确认；⑥#2247 头条跳过慢已定位：引擎 39~87ms 无瓶颈，根因是上游竖屏视频广告「更多→不感兴趣」两段规则的第二步在该设备菜单结构不命中（已回复引导音量下键拍菜单快照，按快照补精准规则）。v2.1.18 要点存档：下载通道治理/包含匹配长度闸/服务未运行警示/恢复默认关小气泡/快照左滑删/豆瓣误触治理",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -453,6 +453,11 @@ function applyHomeState(st) {
    * 缺失时恒为关。 */
   const tcEl = $("#toggle-toast-compact");
   if (tcEl) tcEl.checked = st.actionToastCompact === true;
+  /* v2.1.19 仅名单内生效（反馈 #2242）：白名单页开关勾选态 + 三处文案
+   * 随 state 同步（旧版 state 无此键时默认关——设置本体默认即 false）。 */
+  const waEl = $("#toggle-wl-allow");
+  if (waEl) waEl.checked = st.matchAllowMode === true;
+  applyWlModeCopy();
 }
 
 function renderHero(running, enabledInSettings, masterOn) {
@@ -849,6 +854,39 @@ bindToggle("toggle-action-toast", "actionToast", "跳过广告触发提示已开
  * 小号单行气泡，更省眼、适合格言显示；默认关——保留默认触发提示样式。
  * 桥 setStateBool("actionToastCompact", v)，原生侧并行实现中。 */
 bindToggle("toggle-toast-compact", "actionToastCompact", "已切换为精简小气泡", "已恢复默认提示样式");
+/* v2.1.19 仅名单内生效（反馈 #2242「能否支持黑名单模式？因为有广告的软件
+ * 很少，所以我想只针对特定的软件跳过广告」）：同一份名单语义反转——默认
+ * 名单内让路（不扫描不打扰）；开启后名单内才参与跳过、名单外一律忽略
+ * （consumeEvent 闸早退零树读零评估，更省电）。切模式不清名单；文案随
+ * state.matchAllowMode 动态切换（applyWlModeCopy）。 */
+bindToggle("toggle-wl-allow", "matchAllowMode",
+  "已开启仅名单内生效：只有名单内应用参与跳过广告",
+  "已恢复默认：名单内应用不扫描、不点击、不打扰");
+/* v2.1.19 文案即时收口：bindToggle 的 change 链先合并本地 state（三层修复
+ * 第一层）再触发本监听——文案零延迟跟随；原生 __stateCb 推送到达时
+ * applyHomeState→applyWlModeCopy 幂等再应用（权威态收口，两路同源）。 */
+(function () {
+  const el = $("#toggle-wl-allow");
+  if (el) el.addEventListener("change", () => applyWlModeCopy());
+})();
+
+/* v2.1.19 名单模式文案收口：白名单卡标题/副注、功能页入口描述、应用行
+ * 开关 toast 三处随 matchAllowMode 同步（state 到达/切换即刷新——页面
+ * 常驻 DOM，隐藏页写入无害）。 */
+function wlAllowMode() {
+  try { return (getRealState() || {}).matchAllowMode === true; } catch (e) { return false; }
+}
+function applyWlModeCopy() {
+  const on = wlAllowMode();
+  const t = $("#wl-card-title"), n = $("#wl-card-note"), d = $("#feat-wl-desc");
+  if (t) t.textContent = on ? "应用生效名单" : "应用白名单";
+  if (n) n.textContent = on
+    ? "只有名单内应用参与跳过广告，名单外一律忽略（更省电）"
+    : "白名单内应用不扫描、不点击、不打扰";
+  if (d) d.textContent = on
+    ? "开启「仅名单内生效」：名单内才跳过，名单外忽略"
+    : "白名单内应用不扫描、不点击、不打扰";
+}
 
 /* ══════════ v2.1.15 自定义提示内容（反馈 #2195「可以让跳过通知变成可
  * 自定义吗 做小一点 这样可以改成格言之类的」）══════════
@@ -1184,7 +1222,10 @@ function renderWhitelist(force) {
         if (t.checked) AndroidApp.whitelistAdd(pkg);
         else AndroidApp.whitelistRemove(pkg);
       } catch (e) {}
-      toast(t.checked ? "已加入白名单：卫士在该应用内完全让路" : "已移出白名单：恢复守护");
+      /* v2.1.19：toast 文案随模式（仅名单内生效时勾选=加入生效范围） */
+      toast(t.checked
+        ? (wlAllowMode() ? "已加入名单：此应用参与跳过广告" : "已加入白名单：卫士在该应用内完全让路")
+        : (wlAllowMode() ? "已移出名单：此应用不再参与跳过广告" : "已移出白名单：恢复守护"));
       renderWhitelist(true);
     });
   });
@@ -1264,7 +1305,20 @@ function crPreRuleOf(r) {
   if (!(main.preKeys || []).length) return null;
   return rs.find(x => x && x !== main && x.action === "none") || null;
 }
-/* 条目 → GKD 组 JSON5（编辑的源码模式回填——任意形态原样） */
+/* ══ v2.1.19 上滑动作（#2244）：标准滑动参数与上游 667 订阅「上滑继续观看」
+ * 系列同款惯例（屏幕中心、高度 0.6→0.3、200ms）——表单上滑档生成/回填
+ * 识别均以此为准；非标准参数（左右滑/自定义距离/时长）→ 源码模式。 ══ */
+const CR_STD_SWIPE_ARG = { start: { x: "screenWidth/2", y: "screenHeight * 0.6" }, end: { x: "screenWidth/2", y: "screenHeight * 0.3" }, duration: 200 };
+function crIsStdSwipeArg(sa) {
+  if (!sa) return true; // 无 swipeArg（手写半成品，引擎 swipe_arg_missing 必败）→ 表单保存时自动补标准参数
+  const s = sa.start || {}, en = sa.end || {};
+  return String(s.x) === CR_STD_SWIPE_ARG.start.x && String(s.y) === CR_STD_SWIPE_ARG.start.y &&
+    String(en.x) === CR_STD_SWIPE_ARG.end.x && String(en.y) === CR_STD_SWIPE_ARG.end.y &&
+    Number(sa.duration) === CR_STD_SWIPE_ARG.duration;
+}
+/* 条目 → GKD 组 JSON5（编辑的源码模式回填——任意形态原样）
+ * v2.1.19：规则字段带上 swipeArg（此前滑动规则进源码模式即丢参数——
+ * 保存后变 swipe_arg_missing 必败规则的静默破坏链）。 */
 function crEntryToGroupJson5(r) {
   const g = {
     name: r.name || (r.groupName || "").replace(/^自定义·/, ""),
@@ -1272,13 +1326,17 @@ function crEntryToGroupJson5(r) {
     actionCd: r.actionCd || 2000,
     actionMaximum: r.actionMaximum || 6,
     fastQuery: r.fastQuery !== false,
-    rules: (r.rules || []).map(x => ({
-      key: x.key || 0,
-      name: x.name || "",
-      action: x.action || "click",
-      preKeys: (x.preKeys && x.preKeys.length) ? x.preKeys : null,
-      matches: x.matches || [],
-    })),
+    rules: (r.rules || []).map(x => {
+      const o = {
+        key: x.key || 0,
+        name: x.name || "",
+        action: x.action || "click",
+        preKeys: (x.preKeys && x.preKeys.length) ? x.preKeys : null,
+        matches: x.matches || [],
+      };
+      if (x.swipeArg) o.swipeArg = x.swipeArg;
+      return o;
+    }),
   };
   if (r.remark && r.remark !== (r.groupName || "")) g.desc = r.remark;
   if (r.scope === "global" && r.matchAnyApp) g.matchAnyApp = true;
@@ -1679,7 +1737,9 @@ function renderCustomRules() {
     const main = crMainRuleOf(r);
     const pre = crPreRuleOf(r);
     const mt = crParseSelector((main.matches || [])[0] || "");
-    const actionLabel = main.action === "none" ? "仅匹配" : "点击";
+    /* v2.1.19 摘要随动作分档（#2244 上滑规则在列表里仍显示「点击」会让
+     * 用户困惑规则实际行为——点击/上滑/仅匹配三档各自明示）。 */
+    const actionLabel = main.action === "none" ? "仅匹配" : main.action === "swipe" ? "上滑" : "点击";
     const mainLabel = mt ? "「" + mt.text + "」" : "·" + esc(((main.matches || [])[0] || "").slice(0, 20)) + "·";
     const preBadge = pre ? "前置在场才点 · " : "";
     const matchBadge = mt ? (mt.field === "desc" ? "描述" : "") + (mt.contains ? "包含匹配" : "完全一致") : "";
@@ -1789,6 +1849,8 @@ function crDialogVals() {
     preText: (($("#cr-f-pre") || {}).value || "").trim(),
     preContains: active('.cr-chip[data-preop="contains"]'),
     actionNone: active('.cr-chip[data-action="none"]'),
+    /* v2.1.19 上滑（#2244）：动作三档互斥——click（默认）/swipe/none */
+    actionSwipe: active('.cr-chip[data-action="swipe"]'),
     cdSec: parseFloat(($("#cr-f-cd") || {}).value || "2") || 2,
     maxN: parseInt(($("#cr-f-max") || {}).value || "6", 10) || 6,
   };
@@ -1815,12 +1877,15 @@ function crBuildGroupJson5(v) {
   }
   const main = {
     key: hasPre ? 1 : 0,
-    name: v.actionNone ? "匹配" : "点击",
-    action: v.actionNone ? "none" : "click",
+    name: v.actionSwipe ? "上滑" : (v.actionNone ? "匹配" : "点击"),
+    action: v.actionSwipe ? "swipe" : (v.actionNone ? "none" : "click"),
     /* v2.1.7：主规则选择器跟随按钮类型（text/desc）——快照选到图标按钮
      * （无文字只有内容描述）时生成 [desc=…] 而非永不匹配的 [text=…] */
     matches: [crSelector(v.btnText, v.btnContains, v.btnField)],
   };
+  /* v2.1.19 上滑（#2244）：标准滑动参数（上游同款惯例）——引擎 Swipe
+   * 执行器 swipeArg 缺失即 swipe_arg_missing 必败，绝不生成裸 swipe。 */
+  if (v.actionSwipe) main.swipeArg = CR_STD_SWIPE_ARG;
   if (hasPre) main.preKeys = [0];
   g.rules.push(main);
   if (!v.scopeApp) g.matchAnyApp = true;
@@ -1831,7 +1896,8 @@ function crUpdatePreview() {
   const pv = $("#cr-f-preview");
   if (pv) {
     pv.textContent = v.btnText
-      ? "主规则选择器：" + crSelector(v.btnText, v.btnContains, v.btnField)
+      ? "主规则选择器：" + crSelector(v.btnText, v.btnContains, v.btnField) +
+        (v.actionSwipe ? " → 命中后屏幕中间向上滑（200ms）" : "")
       : "主规则选择器：——填「按钮文字」后实时生成";
     pv.style.display = "";
   }
@@ -1954,7 +2020,7 @@ function openCrDialog(entry, prefill) {
   const pf = prefill || null;
   /* 回填值预计算（非常规形态 → 源码模式原样编辑） */
   let appId = "", btnText = "", btnContains = false, btnField = "text",
-      preOn = false, preText = "", preContains = false, actionNone = false,
+      preOn = false, preText = "", preContains = false, actionNone = false, actionSwipe = false,
       cdSec = 2, maxN = 6, remark = "", forceSrc = false;
   if (e) {
     appId = e.appId || "";
@@ -1964,6 +2030,13 @@ function openCrDialog(entry, prefill) {
     const main = crMainRuleOf(e);
     const pre = crPreRuleOf(e);
     actionNone = main.action === "none";
+    /* v2.1.19 上滑动作（#2244「表单只能点击」）：标准上滑参数（屏幕中心
+     * 0.6→0.3 高度·200ms，上游 667 订阅同款惯例）可表单回填编辑；
+     * 自定义滑动参数（非标准坐标/时长）→ 源码模式原样编辑。无 swipeArg
+     * 的手写滑动规则（引擎 swipe_arg_missing 必败）也回表单——保存时
+     * 自动补上标准参数（顺手根治 #2244 用户自写滑动永不生效的隐患）。 */
+    actionSwipe = main.action === "swipe";
+    if (actionSwipe && !crIsStdSwipeArg(main.swipeArg)) forceSrc = true;
     const mt = crParseSelector((main.matches || [])[0] || "");
     if (mt) { btnText = mt.text; btnContains = mt.contains; btnField = mt.field; }
     else forceSrc = true; // 非 text/desc 选择器（如 [id=…]）→ 源码模式
@@ -1991,10 +2064,14 @@ function openCrDialog(entry, prefill) {
         "</div>" +
       "</div>" +
       '<div class="dlg-body">' +
+        /* v2.1.19 备注/包名两输入移出模式分区（#2240/#2243「源码模式默认
+         * 就是所有 app 都生效」根治）：两种模式都可见——包名填了就是仅该
+         * 应用生效，留空才是所有应用；源码模式保存时作用域随包名走
+         *（不再无声落回全局）。 */
+        '<input class="fb-input" id="cr-f-desc" type="text" maxlength="20" placeholder="备注，随便写（可空）" autocomplete="off" value="' + esc(remark) + '">' +
+        '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名，留空 = 所有应用（如 com.tencent.mm）" autocomplete="off" value="' + esc(appId) + '">' +
+        '<datalist id="cr-app-list"></datalist>' +
         '<div class="cr-form" id="cr-form-wrap">' +
-          '<input class="fb-input" id="cr-f-desc" type="text" maxlength="20" placeholder="备注，随便写（可空）" autocomplete="off" value="' + esc(remark) + '">' +
-          '<input class="fb-input" id="cr-f-app" type="text" maxlength="80" list="cr-app-list" placeholder="应用包名，留空 = 所有应用（如 com.tencent.mm）" autocomplete="off" value="' + esc(appId) + '">' +
-          '<datalist id="cr-app-list"></datalist>' +
           '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（填了它，只有这字出现时才会点按钮——拿不准就留空）" autocomplete="off" value="' + esc(preText) + '">' +
           '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="要点点的按钮文字（如 允许 / 关闭）" autocomplete="off" value="' + esc(btnText) + '">' +
           '<div class="cr-chip-row" style="margin-top:10px">' +
@@ -2005,18 +2082,23 @@ function openCrDialog(entry, prefill) {
           '<div class="cr-check-note">图标按钮（关闭 ×、跳过 ▶ 这类没有文字的）选「图标/无字按钮」——按内容描述匹配；快照选点会自动选好，一般不用动。</div>' +
           '<label class="cr-check"><input type="checkbox" id="cr-f-exact"' + (btnContains ? "" : " checked") + '><span>按钮文字/描述必须完全一致（推荐）</span></label>' +
           '<div class="cr-check-note">要求完全一致，是为了不让「允许」把「不允许」也点掉。按钮若带着别的字（比如「允许（3s）」），再取消勾选改成包含匹配。</div>' +
+          /* v2.1.19 动作行出高级区（#2244 实锤「表单只能点击 导致只能做成
+           * 全局又误报」）：上滑与点击同级可选——选上滑时主规则命中后在
+           * 屏幕中间向上滑一下（短剧「上滑继续观看」、信息流换页场景）。 */
+          '<div class="cr-chip-row" style="margin-top:10px">' +
+            '<span class="cr-chip-label">动作</span>' +
+            '<button type="button" class="cr-chip' + (!actionNone && !actionSwipe ? " active" : "") + '" data-action="click">自动点击</button>' +
+            '<button type="button" class="cr-chip' + (actionSwipe ? " active" : "") + '" data-action="swipe">上滑</button>' +
+            '<button type="button" class="cr-chip' + (actionNone ? " active" : "") + '" data-action="none">仅匹配不点击</button>' +
+          "</div>" +
+          '<div class="cr-check-note">上滑：屏幕出现目标文字后，在屏幕中间向上滑一下（「上滑继续观看短剧」这类场景）；要更复杂的滑动（左右/自定义距离）用源码模式写 swipeArg。</div>' +
           '<div class="cr-preview" id="cr-f-preview"></div>' +
           '<div class="cr-preview" id="cr-f-pre-preview"></div>' +
-          '<details class="cr-adv"><summary>高级（前置匹配 · 动作 · 保险丝）</summary>' +
+          '<details class="cr-adv"><summary>高级（前置匹配 · 保险丝）</summary>' +
             '<div class="cr-chip-row">' +
               '<span class="cr-chip-label">前置匹配</span>' +
               '<button type="button" class="cr-chip' + (preContains ? "" : " active") + '" data-preop="exact">完全一致</button>' +
               '<button type="button" class="cr-chip' + (preContains ? " active" : "") + '" data-preop="contains">包含</button>' +
-            "</div>" +
-            '<div class="cr-chip-row">' +
-              '<span class="cr-chip-label">动作</span>' +
-              '<button type="button" class="cr-chip' + (actionNone ? "" : " active") + '" data-action="click">自动点击</button>' +
-              '<button type="button" class="cr-chip' + (actionNone ? " active" : "") + '" data-action="none">仅匹配不点击</button>' +
             "</div>" +
             '<div class="cr-fuse-row">' +
               '<label class="cr-fuse">间隔 <input id="cr-f-cd" type="number" min="0.5" max="60" step="0.5" value="' + cdSec + '"> 秒</label>' +
@@ -2026,7 +2108,7 @@ function openCrDialog(entry, prefill) {
         "</div>" +
         '<div class="cr-src" id="cr-src-wrap" style="display:none">' +
           '<textarea class="fb-input cr-code" id="cr-f-json5" rows="12" spellcheck="false" aria-label="GKD 规则组 JSON5"></textarea>' +
-          '<div class="cr-check-note">源码模式：直接编辑 GKD 规则组 JSON5（与订阅规则同格式）。新规则建议先用表单填好再切过来；组名去重/保险丝钳制由原生侧统一执行。</div>' +
+          '<div class="cr-check-note">源码模式：直接编辑 GKD 规则组 JSON5（与订阅规则同格式）。作用域跟着上方包名走——填了包名 = 仅该应用生效，留空 = 所有应用（表单模式生成的 matchAnyApp 即由此而来）；组名去重/保险丝钳制由原生侧统一执行。</div>' +
         "</div>" +
         '<div class="cr-err" id="cr-f-err" style="display:none"></div>' +
         '<div class="cr-test-result" id="cr-f-test-result" style="display:none" aria-live="polite"></div>' +
@@ -2211,7 +2293,7 @@ function openSnapPicker() {
     '<div class="dlg-card" aria-label="从屏幕快照选按钮">' +
       '<div class="dlg-head">' +
         '<div class="dlg-title">从屏幕快照选按钮</div>' +
-        '<div class="dlg-sub">到广告页按【音量下键】拍一张（开启后音量不会减小）→ 回来选快照 → 点一下要自动点掉的按钮；左滑快照可删除</div>' +
+        '<div class="dlg-sub">到广告页按【音量下键】拍一张（开启后音量不会减小）→ 回来选快照 → 点一下要自动点掉的按钮；左滑单张删除，底栏「清空全部」一键清空</div>' +
       "</div>" +
       '<div class="dlg-body">' +
         '<div class="snap-cap-row" id="snap-cap-row"></div>' +
@@ -2219,6 +2301,7 @@ function openSnapPicker() {
       "</div>" +
       '<div class="dlg-foot">' +
         '<button type="button" class="btn btn-ghost" data-act="reload">刷新快照</button>' +
+        '<button type="button" class="btn btn-ghost" data-act="clear" id="snap-clear-btn">清空全部</button>' +
         '<button type="button" class="btn btn-primary" data-act="close">关闭</button>' +
       "</div>" +
     "</div>");
@@ -2239,6 +2322,21 @@ function openSnapPicker() {
     const a = act.getAttribute("data-act");
     if (a === "close") closeSnapPicker();
     if (a === "reload") loadSnapList();
+    /* v2.1.19 一键清空（反馈 #2254「希望能增加快照一键删除功能」）：
+     * 页内确认（对齐 v2.1.8 禁令——绝不用 window.confirm）→
+     * snapshotClearAsync（文件+DB 行同事务清理）；确认/取消/失败三条
+     * 路径都回建快照弹窗（与单张删除同款单槽回建链）。 */
+    if (a === "clear") {
+      const n = (snapItemsCache || []).length;
+      const restorePicker = () => { if (!document.getElementById("snap-dialog")) openSnapPicker(); };
+      uiConfirm("清空全部快照？", "共 " + n + " 张快照将全部删除，不可恢复；已按它们创建的规则不受影响。", () => {
+        netCall("snapshotClearAsync").then(r => {
+          if (r && r.ok) { toast("已清空 " + (r.count || n) + " 张快照"); restorePicker(); }
+          else { toast((r && r.error) || "清空失败，请重试"); restorePicker(); }
+        });
+      }, "清空", restorePicker);
+      return;
+    }
     if (a === "cap") {
       const to = !snapCaptureOn();
       try { AndroidApp.setSnapshotCaptureEnabled(to); } catch (e) { toast("开关设置失败"); return; }
@@ -2265,22 +2363,55 @@ async function submitCrRule() {
   if (crSrcMode) {
     json5 = (($("#cr-f-json5") || {}).value || "").trim();
     if (!json5) { showErr("源码不能为空——写一个 GKD 规则组（表单模式可自动生成）"); return; }
-    /* 源码模式作用域沿用编辑条目/新增默认：用户可在 JSON5 里写
-     * matchAnyApp / apps 字段，GKD 解析器按原生语义裁决。 */
-    scope = crEditing ? crEditing.scope : "global";
-    appId = crEditing ? (crEditing.appId || "") : "";
+    /* v2.1.19 源码模式作用域根治（#2240/#2243「自己做的规则会自动变成
+     * 所有应用都有」）：作用域跟着常显的包名输入走——填了包名 = 仅该应用
+     * （parseAppGroup 链），留空 = 所有应用（parseGlobalGroup 链，组内可
+     * 写 matchAnyApp）。不再新增时无声落回全局。
+     * 编辑时保持原条目作用域（原生 replace 按原 scope 定位组），改包名
+     * 会找不到组——给明确指引而非含糊报错。 */
+    const appVal = ((($("#cr-f-app") || {}).value) || "").trim();
+    if (crEditing) {
+      scope = crEditing.scope;
+      appId = crEditing.appId || "";
+      if (appVal !== appId) {
+        showErr("编辑时不能改作用域——要换应用请删除后重新新增（「" + (appId || "所有应用") + "」→「" + (appVal || "所有应用") + "」）");
+        return;
+      }
+    } else if (appVal) {
+      if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(appVal)) { showErr("应用包名格式不正确（形如 com.tencent.mm）；想对所有应用生效请清空包名"); return; }
+      scope = "app";
+      appId = appVal;
+    } else {
+      scope = "global";
+      appId = "";
+    }
   } else {
     const v = crDialogVals();
     if (!v.btnText) { showErr("按钮文字不能为空——屏幕上要自动点掉的按钮写的是什么？"); return; }
     if (v.btnText.length > 30) { showErr("按钮文字最多 30 字"); return; }
     if (v.preOn && v.preText.length > 30) { showErr("前置文字最多 30 字"); return; }
-    if (v.scopeApp) {
-      if (!v.appId) { showErr("指定应用时包名必填（如 com.tencent.mm）；想对所有应用生效请选「所有应用」"); return; }
-      if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(v.appId)) { showErr("应用包名格式不正确（形如 com.tencent.mm）"); return; }
+    /* v2.1.19 表单模式编辑防漂移（#2240 同源缺口，E2E 当场抓出）：表单的
+     * scopeApp 即「包名是否非空」，编辑时改包名会让 upsert 按
+     * scope+appId+groupKey 定位不到旧组 → 走新增分支 → 旧组残留 + 新组
+     * 漂移 = 同一规则双份（正是 #2240「自动变成所有应用都有」的成因之
+     * 一）。与源码模式同款指引：编辑不改作用域，要换应用删了重建。 */
+    if (crEditing) {
+      if (v.appId !== (crEditing.appId || "")) {
+        showErr("编辑时不能改作用域——要换应用请删除后重新新增（「" + (crEditing.appId || "所有应用") + "」→「" + (v.appId || "所有应用") + "」）");
+        return;
+      }
+      scope = crEditing.scope;
+      appId = crEditing.appId || "";
+      json5 = crBuildGroupJson5(v);
+    } else {
+      if (v.scopeApp) {
+        if (!v.appId) { showErr("指定应用时包名必填（如 com.tencent.mm）；想对所有应用生效请选「所有应用」"); return; }
+        if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(v.appId)) { showErr("应用包名格式不正确（形如 com.tencent.mm）"); return; }
+      }
+      json5 = crBuildGroupJson5(v);
+      scope = v.scopeApp ? "app" : "global";
+      appId = v.scopeApp ? v.appId : "";
     }
-    json5 = crBuildGroupJson5(v);
-    scope = v.scopeApp ? "app" : "global";
-    appId = v.scopeApp ? v.appId : "";
   }
   crSubmitting = true;
   const btn = $("#cr-f-save");

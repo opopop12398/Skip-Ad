@@ -89,6 +89,9 @@ data class MatchInputCheckpoint(
 class MatchInputReducer(initial: ForegroundIdentity) {
     private val foreground = ForegroundTracker(initial)
     private var lastContentAt: Long? = null
+    // v2.1.19 功耗治理：最近一次「将被接受扫描」的稳态内容事件时间锚
+    //（见 acceptEvent 内 settledContentFloorMillis 闸注释）。
+    private var lastSettledContentScanAt: Long? = null
     private var lastEventSourceTime: Long? = null
     private var lastWindowSourceTime: Long? = null
 
@@ -145,6 +148,7 @@ class MatchInputReducer(initial: ForegroundIdentity) {
             }
             MatchInput.ServiceChanged -> {
                 lastContentAt = null
+                lastSettledContentScanAt = null
                 lastEventSourceTime = null
                 lastWindowSourceTime = null
                 MatchInputDecision(true, "service_changed", cancelWork = true)
@@ -217,15 +221,31 @@ class MatchInputReducer(initial: ForegroundIdentity) {
             return MatchEventDecision.OwnAppEvent
         }
         if (key.kind == MatchEventKind.Content) {
+            val settled =
+                pageAgeMillis > policy.pageSettleMillis &&
+                    actionAgeMillis > policy.followUpWindowMillis
+            // v2.1.19 功耗治理（用户指令「功耗压一压」）：稳态页内容扫描频率
+            // 地板——信息流滚动期间内容事件经 100ms 合并仍可达 10 扫描/s
+            //（5h 日志 #2250/#2249 实锤 46%~57% 扫描比），稳态期（页面静置
+            // >5s 且 3s 内无动作）规则持续不命中的扫描全程空转。地板窗内
+            // 的内容事件并入下一次扫描（≤500ms 延迟检出）；新窗口
+            //（WindowState 事件）与未稳态页/动作后验证窗不设地板——
+            // 开屏跳过速度零影响。锚只在本事件将被接受时刷新（被并入的
+            // 事件不延长地板窗，滚动洪流按固定 ≤2/s 节拍放行）。
+            if (settled &&
+                lastSettledContentScanAt?.let {
+                    receivedAtMillis - it < policy.settledContentFloorMillis
+                } == true
+            )
+                return MatchEventDecision.ContentMerged
             if (
                 lastContentAt?.let {
                     receivedAtMillis - it < policy.contentMergeMillis
-                } == true &&
-                    pageAgeMillis > policy.pageSettleMillis &&
-                    actionAgeMillis > policy.followUpWindowMillis
+                } == true && settled
             )
                 return MatchEventDecision.ContentMerged
             lastContentAt = receivedAtMillis
+            if (settled) lastSettledContentScanAt = receivedAtMillis
         }
         // Only accessibility source timestamps share this clock domain.
         val sourceTime = sourceTimeMillis

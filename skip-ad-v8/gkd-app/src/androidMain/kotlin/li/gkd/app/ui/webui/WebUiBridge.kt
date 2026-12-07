@@ -293,6 +293,11 @@ class WebUiBridge(activity: MainActivity) {
             // 大卡；与自定义文案（setActionToastText）互不联动，保存/清空文案
             // 不会自动切换该开关（样式选择与文案各自独立入口）
             "actionToastCompact" -> SettingsRepository.updateSettings { it.copy(actionToastCompact = value) }
+            // v2.1.19 仅名单内生效模式（反馈 #2242「有广告的软件很少，只想
+            // 针对特定软件跳过」）：名单语义反转——开启后名单内应用参与匹配，
+            // 名单外一律不扫描不点击（兼功耗治理）。切换即时生效（引擎
+            // 响应式读 settings）；切模式不清名单（同一 storage 两种模式共用）。
+            "matchAllowMode" -> SettingsRepository.updateSettings { it.copy(matchAllowMode = value) }
         }
         if (key != null) {
             val label =
@@ -302,6 +307,7 @@ class WebUiBridge(activity: MainActivity) {
                     "hideRecents" -> "后台隐藏"
                     "actionToast" -> "跳过触发提示"
                     "actionToastCompact" -> "触发提示小气泡"
+                    "matchAllowMode" -> "仅名单内生效"
                     else -> key
                 }
             EngineEventLogWriter.log(
@@ -1233,6 +1239,35 @@ class WebUiBridge(activity: MainActivity) {
         snapshotDeleteAsync(id, cb)
     }
 
+    /**
+     * v2.1.19 清空全部快照（反馈 #2254「希望能增加快照一键删除功能」——
+     * 逐张左滑删除对快照攒多的用户太累，一键清空收尾）。与
+     * [snapshotDeleteAsync] 同语义：文件 + DB 行同事务清理；正被自定义
+     * 规则引用不阻断（快照仅是建规则的原材料，规则入库时已拷贝选择器
+     * 文本）。返回 `{"ok":true,"count":N}`；失败 `{"ok":false,"error":"…"}`。
+     */
+    @JavascriptInterface
+    fun snapshotClearAsync(cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) {
+                        val snapshots = Db.snapshotDao.queryAll()
+                        var count = 0
+                        for (snapshot in snapshots) {
+                            li.gkd.app.snapshot.SnapshotStore.delete(snapshot)
+                            count++
+                        }
+                        "{\"ok\":true,\"count\":$count}"
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "清空快照失败")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
     // ───────── 应用内更新（三源清单 + SHA-256 校验 + 页内进度）─────────
 
     /** 检查更新：UpdateClient 多源清单 → 7.15.14 页面格式（含镜像通道）
@@ -1413,7 +1448,14 @@ class WebUiBridge(activity: MainActivity) {
         /** v2.1.16 开关回弹根治：影响 state JSON 的 setStateBool 键——写后
          * 强制刷新 memo 并推送新鲜 state（见 setStateBool 尾部注释）。 */
         val H5_STATE_KEYS =
-            setOf("popupShield", "learning", "hideRecents", "actionToast", "actionToastCompact")
+            setOf(
+                "popupShield",
+                "learning",
+                "hideRecents",
+                "actionToast",
+                "actionToastCompact",
+                "matchAllowMode",
+            )
     }
 }
 
