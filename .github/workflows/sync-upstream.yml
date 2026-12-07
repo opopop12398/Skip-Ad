@@ -429,6 +429,72 @@ jobs:
             "${{ steps.apk.outputs.base }}.apk" adshield-latest.apk
           echo "已发布 $tag"
 
+      - name: 同步 README 版本信息
+        if: ${{ !inputs.build_only && success() }}
+        env:
+          NAME: ${{ steps.ver.outputs.name }}
+          CODE: ${{ steps.ver.outputs.code }}
+        run: |
+          set -uo pipefail
+          # README 顶部版本表、下载章节的版本描述、版本号规则说明共 4 行，
+          # 发版后自动改掉，避免每次发新版都要手动编辑。
+          # 匹配失败只告警、不中断（README 结构若被大改，发版不应因此失败）。
+          python3 - <<'PY'
+          import os, re, sys
+
+          name = os.environ["NAME"]
+          code = int(os.environ["CODE"])
+          up = code - 1
+          path = "README.md"
+
+          rules = [
+              (r"^\| 当前版本 \|.*$",
+               "| 当前版本 | **v%s · versionCode %d**（以 [Releases](../../releases/latest) 最新 tag 为准） |" % (name, code)),
+              (r"^\| 上游基线 \|.*$",
+               "| 上游基线 | Skip-Ad v%s（versionCode %d），随上游自动同步推进 |" % (name, up)),
+              (r"^当前版本：`v.*$",
+               "当前版本：`v%s-dns-%d`。资产有两个，内容完全相同：`adshield-latest.apk`（固定名，链接恒指最新）与 `adshield-v<版本>-dns-<code>.apk`（带号存档，用于校验）。版本号随上游自动同步推进，以后发新版无需改动本页。" % (name, code)),
+              (r"^- 版本号规则：.*$",
+               "- 版本号规则：本版 = 上游 versionCode + 1（当前 `%d = %d + 1`），保证系统认作升级" % (code, up)),
+          ]
+
+          old = open(path, encoding="utf-8").read()
+          out, hits = [], [0] * len(rules)
+          for line in old.splitlines(keepends=True):
+              plain = line.rstrip("\n")
+              for i, (pat, rep) in enumerate(rules):
+                  if re.match(pat, plain):
+                      out.append(rep + "\n")
+                      hits[i] += 1
+                      break
+              else:
+                  out.append(line)
+
+          for i in range(len(rules)):
+              if hits[i] != 1:
+                  print("::warning::README 第 %d 条版本行匹配 %d 次（预期 1 次），跳过该行" % (i + 1, hits[i]))
+
+          new = "".join(out)
+          if new == old:
+              print("README 版本信息已是最新，无需改动")
+              sys.exit(0)
+          open(path, "w", encoding="utf-8").writelines(new)
+          print("README 版本信息已改为 v%s / %d" % (name, code))
+          PY
+          if git diff --quiet -- README.md; then
+            echo "README 无变更，跳过提交"
+            exit 0
+          fi
+          git config user.name "sync-upstream[bot]"
+          git config user.email "sync-upstream@users.noreply.github.com"
+          git add README.md
+          git commit -m "docs(readme): 版本信息同步到 v${NAME} / ${CODE}"
+          if git push origin "HEAD:${BRANCH}"; then
+            echo "README 版本信息已推送"
+          else
+            echo "::warning::README 推送失败（Release 已发布，不影响下载；下次发版会重试）"
+          fi
+
       - name: 失败告警
         if: failure()
         env:
