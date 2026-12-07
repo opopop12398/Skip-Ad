@@ -779,6 +779,10 @@ issue 全由应用内嵌令牌以 owner 账号提交——**真实用户以设�
 
 引擎日志实证（#2229）：得到 HomeTabActivity 380+ 轮 not_matched——667 订阅对得到**内部广告页零规则**（得到 app 无条目；上游 gkd-kit/subscription 仓库已归档仅剩 README，无法同步补规则）。按 §三十六反臆测铁律：**无快照不盲写规则**（盲写的 app 专属选择器=误点正文风险）。答复口径：如实告知覆盖缺口 + 引导「功能→规则枢纽→自定义规则→新增规则（拍屏选按钮）」一拍即建 + 说明引擎日志「上传日志可帮我们补规则」的正确用法（带快照的反馈才能转化为规则）。
 
+### 7. 伞形用例时序敏感：Checks 类禁增磁盘写周期（2026-12-07 对照实验实锤）
+
+DesktopAppCatalogTest 的防抖断言（3s 窗 + 2s 等待，发布余量仅 0.8s）对**先行 Checks 类新增的任何 saveActionToast/落盘周期**零容忍——2 核沙箱下 +1 次保存即把发布推过余量（对照实验：v2.1.16 代码绿 → +1 次单行保存也必败 → 与内容无关纯时序）。**在 SettingsRepositoryChecks 等伞形成员里加保存类断言，一律改搭既有保存周期**（换字符串不换周期数）；新增性能敏感断言去独立 @Test 类。另：assembleGkdRelease 首轮 lintVitalAnalyzeRelease 可能因内存高压 worker 卡死（gkd-aidl 零改动也中招）——清场重试即过（lint 缓存已热，1m33s）。
+
 ### 6. 沙箱重置灾备（本轮实锤 2026-12-07）
 
 沙箱跨日重置：本地未提交改动全灭（v2.1.17 首轮实现+测试脚本丢失）。**恢复路径**：API tarball 拉远端 main（`api.github.com/repos/.../tarball/main`，86MB，一次到位——比 Git Data API 重放快得多）+ 令牌文件重建 + Android SDK 重装（cmdline-tools→`platforms;android-37.0`（注意是 37.0 不是 37）+ build-tools;37.0.0 + platform-tools）+ local.properties。**教训：长会话每完成一个可提交里程碑立即推送远端**——本轮 v2.1.17 首轮完成时未推（等测试全绿一起推），11 小时中断即全灭重做。

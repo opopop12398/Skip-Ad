@@ -35,11 +35,16 @@
 - **check-appjs.sh** ✓（四重语义闸：语法/顶层执行/14 符号在场/JS 对话框禁令零调用）。
 - **check-version-record.py --expect-version 2.1.17** ✓（构建 91200 与页面记录同名同码、记录形态完整、发布中状态警告不拒）。
 - **E2E 37/37 全绿**（Playwright 390×844，mock 桥 + 合成 PointerEvent）：textarea 在场/maxlength=209/溢出修复保持（flex 容器）· 多行归一化（空行滤除 3 条）· 条数反馈 · **保存自动开精简气泡（勾上+setStateBool 通道+本地缓存合并）** · 留空恢复默认不动开关 · 每条截 20 字 · 最多 10 条 · 试一试传多行草稿（随机在原生侧）· 卡片无删除按钮（仅编辑）· 删除位/横移结构在场 · 左滑展开（translateX(-76px)）· 同刻仅一行 · 点展开卡片收回 · 竖向方向锁 · 不足半程弹回 · 删除全链（确认弹窗→参数正确→列表重渲染）· 启停/编辑保留 · 版本号/5 条记录/两条更新条目 · console 零错误 · 桌面 480px 居中。测试脚本 `/home/z/v2117-tests/e2e_v2117.py`。
-- **jvmTest**：（本节发布后回填）
+- **jvmTest 全量 668 用例**（665 基线 + 本轮新增 3 个 pick 用例）：仅 MatchNodeReaderTest 2 败——**已知 2 核沙箱负载敏感存量 flaky**（§三十九.11 基线：v2.1.4/v8.2.0/v8.1.3/v2.1.15 同败，matching/ 域本轮零改动，按 §三十六.3 规约归因放行；伞形用例含多行落盘断言全绿）。
+- **伞形用例时序敏感发现（本轮新增工程结论）**：DesktopAppCatalogTest（3s 防抖窗 + 2s 等待，余量仅 0.8s）——在先行 Checks 类**新增任何 saveActionToast 磁盘写周期**都会在本沙箱把发布推过余量（对照实验：v2.1.16 代码绿 / +1 次保存必败 / 多行断言改搭既有保存周期绿）。多行落盘断言最终落在「My draft」成功保存位（零新增周期，同覆盖）。已录 CLAUDE.md §四十一.7。
 
 ## 四、构建与验签
 
-（本节发布后回填：tag/构建时长/versionName 2.1.17 无后缀/versionCode 91200/证书 05ada6e3…6f79 同源/apksigner/APK 字节数+SHA-256/www 资产字节级一致）
+- 本地提交 `ff16868` 打 tag `v2.1.17-build` → `assembleGkdRelease` BUILD SUCCESSFUL（首轮 lintVitalAnalyzeRelease 因内存高压 worker 卡死失败——gkd-aidl 零改动，清场重试 1m33s 一次过，lint 缓存已热）。
+- versionName `2.1.17` **无后缀** ✓ · versionCode `91200` ✓ · package `com.zai.adshield` ✓
+- v2 证书 SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79` == 官方证书（与历史全部正式版一致）✓ · apksigner Verifies ✓
+- APK **3,661,852 字节** · SHA-256 `a3aa0c5402eb43dd73fc4dc90fd8b7a1131096a1c546eb7d75c160ea1f7cd8a4`
+- www 资产（app.js/index.html/style.css）与源**字节级一致** ✓
 
 ## 五、发布链路（全用户正式推送 · 非分阶段）
 
