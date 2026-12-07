@@ -48,7 +48,14 @@
 
 ## 五、发布链路（全用户正式推送 · 非分阶段）
 
-（本节发布后回填：Git Data API 推送→Release 正式（prerelease=false）+资产→清单工作流接管 91200→cdn 孤儿分支→tag 重打→kilo 同步→CDN purge 逐域验证）
+1. **主链推送**（本轮 HTTPS git 协议恢复可用——历轮 Git Data API 重放退役）：本地三提交（d85b5f8 功能实现 → db09cb6 测试修正+文档 → 791f954 发布物料）经 rebase --onto 远端 main（616f460a）后推送；tarball 恢复+全新 git init 曾漏掉 7 个远端已跟踪但被 .gitignore 忽略的历史文件（.env/.zscripts/dev.pid/tool-results 等），rebase 挂回 origin/main 基树时正确找回（零误删）。tag v2.1.17-build → db09cb6（APK 构建提交）。
+2. **cdn 孤儿分支**（Release 发布前）：git plumbing（hash-object→mktree→commit-tree 无父提交）→ commit 9f1b7d56（tree 221afe7b，仅 adshield-v2.1.17.apk，blob 307bd278 与本地 APK hash-object 全等）→ 强推 refs/heads/cdn（0343be5f→9f1b7d56）；gcore @cdn 200 + content-length 3,661,852 验证 ✓（cdn.jsdelivr 301→raw 属正常跳转）。
+3. **Release 471761370**（**prerelease=false 正式发布**，tag v2.1.17）+ APK 资产 843635588（uploaded 3,661,852 B，与本地 SHA-256 a3aa0c54…f7cd8a4 全等）。
+4. **清单工作流** run 47740261568 completed/success → `update/latest.json` 自动接管 **91200**（blob 40a88956；八镜像：五 Release 代理 + jsDelivr @cdn 三域；7/7 字段验证：versionName/versionCode/SHA-256/size/apkUrl/releaseTag/mirrors）。
+5. **tag 重打**（§5.5.5 时序规约）：v2.1.17 删除后重指向清单提交 21bdab3d（@tag 通道含新鲜清单）；删 tag 副作用 Release 转 draft 已 PATCH 复发布（make_latest=true，published_at 03:10:45Z）。
+6. **kilo 历史仓同步**：kilo/update/latest.json 91100 → 91200（commit e20bd998；blob 与主仓字节级一致 40a88956；老 v8.0.x 设备兜底检查源）。
+7. **CDN 缓存清洗**：purge-update-cdn.mjs 双仓 purge（CF+FY 生效）；kilo @main gcore 即时 91200，主仓 @main 四域边缘陈旧（cdn/fastly 91100、gcore 90800、testingcf 90900）——多源合流取 max 架构保证任一新鲜源即可发现，≤12h 自然过期自愈，不阻塞。
+8. **反馈答复**（仅驱动反馈，逐人回复活动按用户指令不执行）：#2195（多条随机+自动开气泡+玻璃背景三项落地）/#2213（快照删除已上线+左滑删除本版落地）/#2232（得到内部广告 380+ 轮未命中实证+自助拍屏建规则引导；#2230/#2231 同设备不重复轰炸）——评论 7470667476/7470667782/7470668043。
 
 ## 六、反馈答复（本轮仅答驱动反馈 · 逐人回复活动按用户指令不执行）
 
