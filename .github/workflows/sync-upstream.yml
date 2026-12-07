@@ -105,6 +105,10 @@ jobs:
         if: ${{ steps.cmp.outputs.need == 'yes' }}
         run: |
           set -uo pipefail
+          # index.html 两侧都是「同一位置各自新增一块」——用 union 驱动保留双方内容
+          # （见仓库根 .gitattributes）。否则每次上游动 H5 都会误判成不可自动裁决。
+          git config merge.htmlunion.name "union html blocks"
+          git config merge.htmlunion.driver "git merge-file --union %A %O %B"
           if git merge --no-ff upstream/main -m "merge: upstream ${UP_NAME}（versionCode ${UP_CODE}）→ DNS 集成版"; then
             echo "clean=yes" >> "$GITHUB_OUTPUT"
             exit 0
@@ -150,9 +154,24 @@ jobs:
               echo
               echo "运行日志：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             } > /tmp/issue.md
-            gh issue create \
-              --title "上游 ${UP_NAME} 合并冲突，需人工处理" \
-              --body-file /tmp/issue.md || true
+            # 用 REST API 直接建 issue：gh 失败会被静默吞掉（历史事故：两次冲突无人知晓）
+            printf '%s' "$(python3 -c "
+          import json
+          print(json.dumps({'title': '上游 ${UP_NAME} 合并冲突，需人工处理',
+                            'body': open('/tmp/issue.md', encoding='utf-8').read()}))")" > /tmp/issue.json
+            code=$(curl -sS -m 60 -X POST \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "User-Agent: sync-upstream" \
+              --data-binary @/tmp/issue.json \
+              -o /tmp/issue.resp -w "%{http_code}" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues")
+            if [ "$code" != "201" ]; then
+              echo "::error::冲突告警 issue 创建失败（HTTP $code）：$(cat /tmp/issue.resp)"
+              cat /tmp/issue.md
+              exit 1
+            fi
+            echo "已创建冲突告警 issue：$(python3 -c "import json;print(json.load(open('/tmp/issue.resp'))['html_url'])")"
             echo "conflict=yes" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -163,6 +182,34 @@ jobs:
           UP_NAME: ${{ steps.cmp.outputs.up_name }}
           UP_CODE: ${{ steps.cmp.outputs.up_code }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 校验接入点是否被上游吃掉
+        id: guard
+        if: ${{ steps.merge.outputs.clean == 'yes' }}
+        run: |
+          set -euo pipefail
+          A=skip-ad-v8/gkd-android/src/main/assets/www
+          K=skip-ad-v8/gkd-app/src/androidMain/kotlin/li/gkd/app
+          fail=0
+          check() { # 名字 文件 关键字
+            if grep -q "$3" "$2"; then echo "  ✓ $1"
+            else echo "::error::接入点丢失：$1（$2 中找不到「$3」）"; fail=1; fi
+          }
+          echo "合并后接入点自检："
+          check "H5 入口容器"   "$A/index.html"                    'id="app-entries"'
+          check "H5 入口渲染"   "$A/app.js"                        'renderAppEntries'
+          check "桥 webEntries" "$K/ui/webui/WebUiBridge.kt"       'fun webEntries'
+          check "桥 openWebEntry" "$K/ui/webui/WebUiBridge.kt"     'fun openWebEntry'
+          check "启动浮层"      "$K/MainActivity.kt"               'webViewCovered'
+          check "VPN 服务"      "skip-ad-v8/gkd-android/src/main/AndroidManifest.xml" 'DnsVpnService'
+          n=$(ls "$K/dns"/*.kt 2>/dev/null | wc -l)
+          if [ "$n" -lt 30 ]; then echo "::error::DNS 模块文件数异常：$n（应 ≥30）"; fail=1
+          else echo "  ✓ DNS 模块 $n 个文件"; fi
+          if [ "$fail" = "1" ]; then
+            echo "::error::上游合并吃掉了本 fork 的接入点，已中止（未改版本号、未构建）"
+            exit 1
+          fi
+          echo "全部接入点完好"
 
       - name: 改写版本号并推送
         id: bump
@@ -216,6 +263,32 @@ jobs:
             echo "upstream_name=${{ steps.cmp.outputs.up_name }}"
             echo "upstream_code=${{ steps.cmp.outputs.up_code }}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: 同步失败告警
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UP_NAME: ${{ steps.cmp.outputs.up_name }}
+          UP_CODE: ${{ steps.cmp.outputs.up_code }}
+        run: |
+          set -uo pipefail
+          BODY=$(printf '%s\n' \
+            "同步作业失败（上游 ${UP_NAME:-未知} / versionCode ${UP_CODE:-未知}）。" \
+            "" \
+            "常见原因：① 合并后接入点被上游吃掉（自检失败）；② 无法自动裁决的冲突；③ 版本号解析失败。" \
+            "" \
+            "运行日志：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}")
+          BODY="$BODY" TITLE="上游同步失败：${UP_NAME:-版本未知}" python3 -c "
+          import json, os
+          json.dump({'title': os.environ['TITLE'], 'body': os.environ['BODY']},
+                    open('/tmp/fail.json', 'w'), ensure_ascii=False)"
+          code=$(curl -sS -m 60 -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            -H "User-Agent: sync-upstream" --data-binary @/tmp/fail.json \
+            -o /dev/null -w "%{http_code}" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues")
+          echo "失败告警 issue 状态：HTTP $code"
+          echo "$BODY"
 
   # ── 2. 构建 + 发版 ────────────────────────────────────────
   build:

@@ -228,9 +228,9 @@ plugins {
 //   条目两行制（状态徽标升主行）+ 按应用搜索独立成卡 + 大段说明折叠化。
 // ③「卫士使用报告重新构造——不用展开直接看数据，矩形一块一块显示」：
 //   磁贴网格重构（大数字+小标签两列网格常驻，五段折叠明细退役）。
-extra["gkdVersionName"] = "2.1.16" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.16"
 
-extra["gkdVersionCode"] = 91100
+extra["gkdVersionCode"] = 91101
 
 object Cfg {
     val compileSdk
