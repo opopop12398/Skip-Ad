@@ -248,9 +248,31 @@ plugins {
 //   条目两行制（状态徽标升主行）+ 按应用搜索独立成卡 + 大段说明折叠化。
 // ③「卫士使用报告重新构造——不用展开直接看数据，矩形一块一块显示」：
 //   磁贴网格重构（大数字+小标签两列网格常驻，五段折叠明细退役）。
-extra["gkdVersionName"] = "2.1.17" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.18（2026-12-07）：用户 IM 实锤四项 + 反馈 #2234/#2237——
+// ①下载通道治理（「下载 3 次才成功」）：实测 ghproxy.vip（12s 超时零
+//   字节）/github.moeyu.xyz（连接即拒）已死，镜像链剪除；首选 ghfast→
+//   gh-proxy.com（实测 256KB 首块 1.36s vs 1.62s，ghfast 高峰 429 限流
+//   频发）；清单 apkMirrors/H5 本地拼装/浏览器预览链三源同序。
+// ②自定义规则防误触（搜索学习 gkd.li 选择器文档 + 社区订阅惯例定案）：
+//   包含匹配选择器追加动态长度闸 [text.length<所填长度+6]（正文长句不
+//   误点，按钮本体与短变体在射程）；完全一致档锚定正则不动。
+// ③「自定义规则无效」自诊断（#2234 + #2238/39 日志实锤：无障碍服务
+//   未运行而页面无提示）：自定义规则页顶部琥珀警示横幅实况显示 +
+//   「去开启」（与首页同一动作链 enableServiceAction），回前台即刷新。
+// ④恢复默认对称关精简小气泡（「点击恢复默认就关闭精简小气泡，现在
+//   关不掉」）：toastEnsureCompactOff 与 On 完全镜像（程序化取消勾选 +
+//   change 派发走 bindToggle 完整链）。
+// ⑤快照列表接入左滑删除（「历史规则还是点击按钮删除」——规则列表
+//   v2.1.17 已滑删、快照列表仍按钮，同模块手势统一）：滑动手势抽共享
+//   bindSwipeDelete（规则/快照同源），v2.1.17 误复制到订阅分类容器的
+//   死绑定移除，.cr-card 追加 -webkit-touch-callout:none 真机硬化。
+// ⑥豆瓣开屏误触治理（#2237：坐标点击① left=width*0.875 布局偏移即
+//   点中广告本体）：VendorSplashRules 批次 v4——官方安全规则（六档 +
+//   sdk_view 控件面）合入本地订阅 + 上游 667 坐标组一次性默认停用
+//   （disableUpstreamDoubanCoordinateGroup，组配置跨订阅同步持久）。
+extra["gkdVersionName"] = "2.1.18" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 91200
+extra["gkdVersionCode"] = 91300
 
 object Cfg {
     val compileSdk

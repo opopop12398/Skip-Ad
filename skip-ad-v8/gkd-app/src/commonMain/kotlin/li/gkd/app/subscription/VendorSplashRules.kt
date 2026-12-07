@@ -36,8 +36,12 @@ import li.gkd.db.SubscriptionIds
 object VendorSplashRules {
     /** 规则批次版本：抬升 = 向存量设备合入新一批应用（App.kt 守卫键联动）。
      *  v3（v2.1.14）：智联招聘（原奥怪订阅 #86 独有条目——订阅单源化移植，
-     *  作者默认关语义原样保留，见 EmbeddedSubscriptions v2.1.14 注释）。 */
-    const val RULES_VERSION = 3
+     *  作者默认关语义原样保留，见 EmbeddedSubscriptions v2.1.14 注释）。
+     *  v4（v2.1.18）：豆瓣（#2237 误触实锤——上游 667 订阅豆瓣开屏组含
+     *  坐标点击①-④，left=width*0.875 布局偏移即点中广告本体拉起广告页；
+     *  本批次双动作：官方安全规则合入本地订阅 + 上游坐标组一次性默认停用
+     *  disableUpstreamDoubanCoordinateGroup——见 App.kt mergeVendorSplashRulesOnce）。 */
+    const val RULES_VERSION = 4
 
     /**
      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
@@ -230,6 +234,42 @@ object VendorSplashRules {
               ],
             }
             """.trimIndent(),
+            // 豆瓣（v4 · v2.1.18 · #2237 误触实锤：HONOR PTP-AN00 正常打开应用
+            // 却被「点击坐标①」点中广告本体拉起广告页——上游 667 订阅豆瓣开屏组
+            // 的坐标点击①-④（left=width*0.875 四连试探）在布局偏移设备上必然
+            // 误触。本条目只保留安全面：六档选择器 + 豆瓣自家广告 SDK 的
+            // sdk_view 小控件关闭钮（上游 keys 3/4 同款选择器——小于 170px 的
+            // 控件钉在 sdk_view 下，快照实证过；坐标四连由批次 v4 的
+            // disableUpstreamDoubanCoordinateGroup 一次性默认停用上游整组）。
+            // actionMaximum=2 对齐上游组语义（「广告前可能有多次无效点击，
+            // 属于正常现象」——首点未中目标时允许补一次，不是坐标连点）。
+            """
+            {
+              id: 'com.douban.frodo',
+              name: '豆瓣',
+              groups: [{
+                key: 0,
+                name: '开屏广告',
+                desc: '官方补充规则(v2.1.18 #2237)：安全点击跳过/关闭（坐标点击误触治理——上游坐标组已默认停用）',
+                matchTime: 10000,
+                actionMaximum: 2,
+                resetMatch: 'app',
+                rules: [{
+                  fastQuery: true,
+                  matches: [
+                    '[text*="跳过"][text.length<10][visibleToUser=true]',
+                    '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    '[text="关闭"][visibleToUser=true]',
+                    '[desc*="关闭"][desc.length<6][visibleToUser=true]',
+                    '[vid*="skip"][clickable=true][visibleToUser=true]',
+                    '[vid*="close"][clickable=true][visibleToUser=true]',
+                    '@View[width<170 && height<170] <3 FrameLayout <2 FrameLayout < [vid="sdk_view"]',
+                    '@View[width<170 && height<170] <3 FrameLayout[childCount=3] < [vid="sdk_view"]',
+                  ],
+                }],
+              }],
+            }
+            """.trimIndent(),
         )
 
     /** 单条应用 JSON5 → RawApp（标准校验链：选择器语法/组名/键规范化）。 */
@@ -312,4 +352,46 @@ object VendorSplashRules {
                     parts.joinToString("；") + "——可在订阅页查看或删除",
         )
     }
+
+    /**
+     * v2.1.18 批次 v4 配套动作：上游 667 订阅「豆瓣 · 开屏广告」组（key=-1，
+     * 内含坐标点击①-④——#2237 误触源）一次性默认停用。
+     *
+     * 写入 AppGroupConfig(subsId=667, appId=com.douban.frodo, groupKey=-1,
+     * enable=false)——组配置键独立于订阅内容，667 每日同步更新后依然生效
+     * （上游改组键/删组时配置被 SubscriptionPersistence 判 obsolete 自动清理，
+     * 届时上游若已自治坐标误触则无需我们再拦）。用户可在「订阅页 → 按应用
+     * 搜索 → 豆瓣」随时重开（组覆写开压过本默认）。
+     *
+     * 幂等：组配置已是 off 时 setGroupJson 原样覆写同值；App.kt 批次守卫
+     * （merged_v4）保证整个动作只跑一次。失败（667 被用户删除/订阅库未就绪）
+     * 由调用方 runCatching 兜住——不影响批次标记（667 不在场 = 用户没有
+     * 坐标规则，无需停用）。
+     *
+     * @return true = 停用成功；false/SyntaxException = 未生效（调用方只记日志）
+     */
+    suspend fun disableUpstreamDoubanCoordinateGroup(): Boolean {
+        val json =
+            SubsCategoryControls.setGroupJson(
+                subsId = DOUBAN_UPSTREAM_SUBS_ID,
+                appId = DOUBAN_APP_ID,
+                groupKey = DOUBAN_UPSTREAM_GROUP_KEY,
+                action = "off",
+            )
+        val ok = json.contains("\"ok\":true")
+        if (ok) {
+            EngineEventLogWriter.log(
+                kind = "douban_coordinate_governed",
+                message =
+                    "🛡️ 豆瓣开屏误触治理（#2237）：上游订阅坐标点击组已默认停用，" +
+                        "官方安全规则（文本/控件面，无坐标）已合入本地订阅——需要坐标兜底可在订阅页按应用重开",
+            )
+        }
+        return ok
+    }
+
+    /** 豆瓣上游治理常量（667 = 唯一内嵌远端订阅 id，见 EmbeddedSubscriptions.seeds）。 */
+    private const val DOUBAN_UPSTREAM_SUBS_ID = 667L
+    private const val DOUBAN_APP_ID = "com.douban.frodo"
+    private const val DOUBAN_UPSTREAM_GROUP_KEY = -1
 }

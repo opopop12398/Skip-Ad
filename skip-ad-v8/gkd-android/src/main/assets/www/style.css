@@ -865,7 +865,10 @@ body {
      .cr-item 从 flex 卡片改为裁切容器（overflow hidden 保圆角）；
      .cr-del 红色删除位沉底右侧（宽 76px）；.cr-card 承载原卡片视觉并可
      横移（transition .18s，拖动中 .dragging 关过渡）——touch-action:pan-y
-     竖向滚动不受影响，user-select:none 拖动不选中文字。 */
+     竖向滚动不受影响，user-select:none 拖动不选中文字。
+     v2.1.18：手势抽共享 bindSwipeDelete 并扩展到快照列表（.snap-item 同
+     结构复用本组样式）；.cr-card 追加 -webkit-touch-callout:none 真机
+     硬化（长按不呼出系统菜单，手势全程不被打断）。 */
 .cr-item { position: relative; margin-bottom: 8px; border-radius: 14px; overflow: hidden; }
 .cr-del {
   position: absolute; top: 0; right: 0; bottom: 0; width: 76px;
@@ -879,11 +882,26 @@ body {
   padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px;
   background: #fff;
   transition: transform .18s ease; touch-action: pan-y;
-  user-select: none; -webkit-user-select: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .cr-card.dragging { transition: none; }
 .cr-item.off .cr-card { opacity: .55; }
 .cr-item.off .cr-name { text-decoration: line-through; text-decoration-thickness: 1px; }
+
+/* ───────── v2.1.18 自定义规则页服务未运行警示横幅（#2234 实锤根因：
+     无障碍服务关着规则全不执行，页面却无提示——被误报「自定义规则无效」）。
+     琥珀警示配色与既有 --warn/--warn-bg 主题变量同源；横幅+按钮同行，
+     触控目标 ≥44px。 */
+.cr-svc-warn {
+  display: flex; align-items: center; gap: 10px;
+  border: 1px solid #F0C987; background: var(--warn-bg, #fff8ec);
+  border-radius: 12px; padding: 10px 12px; margin: 0 0 10px;
+}
+.cr-svc-warn-txt {
+  flex: 1; min-width: 0; font-size: 13px; line-height: 1.6;
+  color: var(--warn, #b45309); font-weight: 600;
+}
+.cr-svc-warn .btn { flex: none; }
 .cr-main { flex: 1; min-width: 0; }
 .cr-name {
   font-size: 14px; font-weight: 700; color: var(--ink);

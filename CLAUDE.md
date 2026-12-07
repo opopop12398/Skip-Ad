@@ -10,8 +10,8 @@
 用户指令（2026-12-05）：「优化下载问题，国内必须开vpn才可以正常下载，搜索学习怎么解决」。
 （历史：2026-11-30 曾定「下载前测速选道」，2026-12-01 按用户新指令正式废止——**任何未来会话不得按旧规则把探测加回**。）
 
-**通道定序（v2.1.9 修订，现行）：`ghfast.top`（固定首选主通道）→ gh-proxy.com → ghproxy.vip → gh.ddlc.top → github.moeyu.xyz（Release 资产代理五连）→ gcore/testingcf/cdn.jsdelivr.net `@cdn` 孤儿分支（CDN 三线）→ GitHub 官方（apkUrl 恒殿后）。**
-依据（v2.1.9 实测 2026-12-05，用户实锤 v2.1.8 三通道大陆裸连全覆没「国内必须开vpn才可以正常下载」）：大陆不可达性靠通道广度对冲——单代理（ghfast 独木）或单 CDN 线（jsDelivr 双域）一旦劣化即无路可走；四代理 512KB 正文实测健康（ghfast 252KB/s、gh-proxy 359KB/s〔v2.1.8 期半死态 12-05 复活〕、ghproxy.vip 330KB/s、gh.ddlc.top 342KB/s），github.moeyu.xyz 为国内向公益镜像（海外测点连接快失败 <0.2s 不吃停滞预算，收录风险可控）。**历史裁决继续有效部分**：主仓 git pack 91.43MiB 越 jsDelivr /gh/ 50MB 包体上限 → **主仓 @tag/@main APK 镜像永久不得加回**；@cdn 孤儿分支（树内仅当版 APK，pack ~4MB）不受此限（v2.1.8 开先例，fastly @cdn 301 异常不收）。生成处：`scripts/update_manifest.py` apkMirrors 数组（工作流回写以脚本为准——改清单必改脚本，app.js manifestToPage 浏览器预览链同步）。**不得擅动首通道（ghfast 固定首选）、不得把探测/测速加回、不得把主仓 @tag/@main APK 镜像加回。**
+**通道定序（v2.1.18 修订，现行）：`gh-proxy.com`（稳定首选）→ ghfast.top → gh.ddlc.top（Release 资产代理三连）→ gcore/testingcf/cdn.jsdelivr.net `@cdn` 孤儿分支（CDN 三线）→ GitHub 官方（apkUrl 恒殿后）。**
+依据（v2.1.18 治理 2026-12-07，用户实锤「下载 3 次才成功下载完成」）：①**ghproxy.vip 与 github.moeyu.xyz 双道已死整链剪除**（实测：vip 连接 12s 超时零字节、moeyu 连接即拒——死道在 v2.1.5 并行探测池白耗 5s 预算、在顺序单流兜底链白耗 30s 连接看门狗）；②**首选 ghfast → gh-proxy.com**（实测 256KB 首块 1.36s vs ghfast 1.62s；ghfast 高峰期限流 429 频发——用户三次下载失败的窗口正是它掉链子；ghfast 降为第二道，恢复时记分卡自动抬回）。v2.1.9 依据存档：大陆不可达性靠通道广度对冲，四代理实测健康（ghfast 252KB/s、gh-proxy 359KB/s〔v2.1.8 期半死态 12-05 复活〕、ghproxy.vip 330KB/s、gh.ddlc.top 342KB/s——前两者与 ddlc 历史健康记录延续收录，vip/moeyu 12-07 探活已死除名）。**历史裁决继续有效部分**：主仓 git pack 91.43MiB 越 jsDelivr /gh/ 50MB 包体上限 → **主仓 @tag/@main APK 镜像永久不得加回**；@cdn 孤儿分支（树内仅当版 APK，pack ~4MB）不受此限（v2.1.8 开先例，fastly @cdn 301 异常不收）。生成处：`scripts/update_manifest.py` apkMirrors 数组（工作流回写以脚本为准——改清单必改脚本，app.js manifestToPage 浏览器预览链同步）。**不得把探测/测速加回、不得把主仓 @tag/@main APK 镜像加回、除名通道复活须先探活实证（12h 内三次 206 全速）。**
 
 **规则：用户在 App 内下载新版本 APK 时，必须始终满足以下四层通道结构，任何未来改动不得回退：**
 

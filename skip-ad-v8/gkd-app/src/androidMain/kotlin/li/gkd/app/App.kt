@@ -360,6 +360,11 @@ class App : Application() {
      * v2.1.1 厂商预装应用官方补充规则一次性合入（守卫：vendor_rules prefs
      * merged_v{N} 标记——同批次只跑一次；用户删除后本批次不再回加，
      * VendorSplashRules.RULES_VERSION 抬升才合入新批次）。
+     *
+     * v2.1.18 批次 v4 起批次语义扩展为「合入 + 治理」双动作：除 APPS_JSON5
+     * 合入本地订阅外，同批次执行豆瓣上游坐标组一次性默认停用
+     * （disableUpstreamDoubanCoordinateGroup——#2237 误触治理；失败只记
+     * 日志不回滚批次标记：667 不在场 = 用户本就没有坐标规则，无需停用）。
      */
     private suspend fun mergeVendorSplashRulesOnce() {
         val prefs = getSharedPreferences("vendor_rules", Context.MODE_PRIVATE)
@@ -368,6 +373,10 @@ class App : Application() {
         try {
             val outcome = VendorSplashRules.mergeIntoLocalSubscription()
             VendorSplashRules.logOutcome(outcome)
+            // v2.1.18 #2237：上游 667 豆瓣开屏坐标点击组默认停用（一次性治理，
+            // 与合入同批次守卫；失败不影响批次标记——见函数头注释）
+            runCatching { VendorSplashRules.disableUpstreamDoubanCoordinateGroup() }
+                .onFailure { LogUtils.e("Douban upstream coordinate group disable failed", it) }
             // 空结果（订阅库异常态全拒）不落标记——下次启动重试
             if (outcome.rejectedApps.size < VendorSplashRules.APPS_JSON5.size) {
                 prefs.edit().putBoolean(guardKey, true).apply()
