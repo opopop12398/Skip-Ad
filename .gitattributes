@@ -34,3 +34,6 @@ mini-services/** linguist-vendored
 
 # ── 上传/临时产物（合并侧新增）──
 upload/** linguist-generated
+
+# ── 本 fork：H5 入口容器两侧各自新增同一位置，用 union 保留双方（sync-upstream 工作流依赖）──
+skip-ad-v8/gkd-android/src/main/assets/www/index.html merge=htmlunion
