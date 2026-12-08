@@ -372,6 +372,12 @@ class App : Application() {
      * 仅对从未跑过 v4 批次的设备执行（merged_v4 缺失 = 跳版升级/新装），
      * v4 已执行过的设备绝不重写——用户可能已在订阅页手动重开上游组
      * （v2.1.18 日志明确告知可重开），重写即覆盖用户选择。
+     *
+     * v2.1.20 批次 v6 增第四动作 disableUpstreamWechatMomentsGroup
+     * （#2302 误触治理）：上游 667 微信朋友圈组（头像启发式坐标 +
+     * 任意页返回链）一次性默认停用 + 官方精准版组（本地订阅，默认关）
+     * 同批合入。与豆瓣 v4 同构：失败只记日志不回滚批次标记（667 不在场
+     * = 用户本就没有该组，无需停用）；批次 v7+ 绝不重写（尊重订阅页手动重开）。
      */
     private suspend fun mergeVendorSplashRulesOnce() {
         val prefs = getSharedPreferences("vendor_rules", Context.MODE_PRIVATE)
@@ -404,6 +410,11 @@ class App : Application() {
                     }
                 }
                 .onFailure { LogUtils.e("Douban v5 group upgrade failed", it) }
+            // v2.1.20 #2302：上游 667 微信朋友圈组一次性默认停用（头像启发式
+            // 坐标 + 任意页返回链 = 误触源）；官方精准版组已随本批次合入本地
+            // 订阅（默认关）。失败不影响批次标记（见函数头注释）。
+            runCatching { VendorSplashRules.disableUpstreamWechatMomentsGroup() }
+                .onFailure { LogUtils.e("WeChat Moments upstream group disable failed", it) }
             // 空结果（订阅库异常态全拒）不落标记——下次启动重试
             if (outcome.rejectedApps.size < VendorSplashRules.APPS_JSON5.size) {
                 prefs.edit().putBoolean(guardKey, true).apply()

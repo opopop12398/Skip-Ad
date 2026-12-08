@@ -70,3 +70,42 @@
 - 红米 M098FE（47% 扫描比 · 非 forced）与 HONOR WKL-AN20（70%）：下轮 12h 扫描观察是否需要第三刀。
 - #2283 设备实机验证：v5 推送后回访 douban_v5_upgraded 日志与命中记录；若该设备容器 vid 不在 ad_parent/ad_view/sdk_view 三联内，引导音量下键拍快照补精准规则（对齐 #2247 处置模式）。
 - 上游 667 观察位：若上游自治坐标误触（改组键或删坐标规则），批次 v4 的组配置将被 SubscriptionPersistence 判 obsolete 自动清理——届时可评估回开上游组。
+
+## 七、追加轮：微信朋友圈误触治理（批次 v6 · #2302 · 2026-12-08 下午 · 用户指令「扫描那个最新的朋友圈反馈，优化那个问题，优化完成后暂时不发布，等下次修复更多反馈的时候再一起发」）
+
+### 1. 驱动源与根因（全部带实证）
+
+- **#2302**（[意见反馈][v2.1.19] 广告没跳过 · 微信朋友圈 · Xiaomi 2410DPN6CC · Android 17 · 上传设备号 221dc300）：用户原话「开始微信朋友圈规则经常误触，能不能优化准确一点，虽然你那个开始前提示了可能会误触」。日志 5 分钟窗口（09:33:51–09:38:32）：①坐标点击[广告] 11 发（其中 coordinate_calculation_failed ×2、🔁点击后广告疑似仍在 ×3）、⑤误触后-按[返回键] 6 发、①→⑤ 循环 4 轮、②③菜单链成功 3 次（✅广告消失）、⑤事件 activityId=com.tencent.mm.plugin.appbrand.ui.AppBrandUI00（小程序=广告落地页实证）。窗口内另 3 条自动日志（#2299 vivo V2505A / #2300 Xiaomi 2211133C / #2301 Redmi M098FE）为常规记录（微信小程序开屏/规则超时限次——无朋友圈信号）。
+- **上游 667 v655「分段广告-朋友圈广告」组三重缺陷**（最新 dist 拉取比对=与内嵌 v655 字节一致，上游未自治）：① anyMatches 变体(b) 头像启发式对普通动态同样命中；② ⑤返回键 activityIds:[]（任意页）+ matchRoot + preKeys:[1]（引擎语义实证：preKeys 资格=①是 lastTriggerRule）；③ 坐标规则无 actionMaximum。
+- **上游上下文核实**：667 全局配置区微信应用级 enable:false（45+ 组全部 opt-in）——用户是手动开启朋友圈组后遭遇误触；组 desc 自带「警告⚠️：该规则有可能会误触，请谨慎开启」（用户提到的"开始前提示"）。
+
+### 2. 修复实现（VendorSplashRules 批次 v6 = RULES_VERSION 5→6）
+
+- 官方微信组（com.tencent.mm · key 0 · enable:false）八规则：文字面 0 / 收紧坐标 1（只认隐藏广告标记 + actionMaximum=3 + (0.9223,0.5) 原样）/ 结构面 2 / 菜单链 25/50/75 / ⑤返回 100（白名单 AppBrandUI/WebViewUI）/ ⑤取消 101——上游原样部分字节级保留。
+- App.kt 批次 v6 增第四动作 disableUpstreamWechatMomentsGroup（667/com.tencent.mm/groupKey=0 一次性 off，merged_v6 守卫）+ 引擎日志 wechat_moments_governed。
+- 配套：app.js CURRENT_RELEASE/appVer/appCode 补齐 v2.1.20（首轮提交漏更，check-version-record 硬闸全绿）；CHANGELOG v2.1.20 扩朋友圈条目并标注「未发布——与下批反馈修复合并发版」；CLAUDE.md §六.9 反馈答复纪律 + §四十四 本轮定案。
+
+### 3. 验证记录（全部实测）
+
+| 项 | 测试 | 结果 |
+| --- | --- | --- |
+| 朋友圈 v6 契约 | `VendorSplashRulesTest.v6BatchWechatMomentsAccuracyFirstContract`（八规则键集/enable:false/组 activityIds/坐标 actionMaximum=3+actionDelay 300+position 原样+头像启发式出局断言/⑤返回白名单/保留面上游原样）+ expectedApps 扩 com.tencent.mm + RULES_VERSION=6 | ✓ 10/10 |
+| 朋友圈选择器实配 | `VendorSplashRulesWechatMomentsMatchTest`（新增 6 测试）：误触树复现（上游变体(b) 命中普通动态树**且** v6 坐标/文字面/结构面全不命中——同树双断言）/ 真广告隐藏标记树命中 + 坐标数学 996.08/100px / 三语文字面（广告/廣告/Sponsored）/ 活动门控三态（AppBrandUI00+基名+WebViewUI 放行；LauncherUI/两朋友圈页/他应用拒绝；**上游 activityIds:[] 在 LauncherUI 放行的对照实验**=劫持实锤）/ 图标式结构钮 getChild 链 / ②关闭菜单链 anyMatches | ✓ 6/6 |
+| 豆瓣回归 | `VendorSplashRulesDoubanMatchTest` 6 测试 | ✓ 6/6 |
+| 测试基建 | 合成节点 Adapter 补 getInvoke("getChild")（上游规则 getChild(n) 属性函数——ValueEvaluator 落 adapter.getInvoke，TestNodeAdapter 同款） | ✓（首轮两测试失败的根因与修复） |
+| 版本记录硬闸 | `scripts/check-version-record.py` | ✓（发布中状态警告=预期——v2.1.20 未发版） |
+| 全量分批串行 | 96 类 6 批（本轮树复跑；next-server STOP/CONT 纪律；首轮日志归档 /tmp/jt-v2120-evidence/round1-logs/） | **694 tests / 3 failures——全部 MatchNodeReaderTest 并发时序**（批1 218/2 + 批2-5 全绿 463/0 + 批6 13/1；批1 首跑末尾 daemon 消亡[80% 堆积累后崩溃]但测试已完成并归档，重跑 196/1）；flaky 波动实证：stoppedCaptureCannotDelayResultOrOccupyReaderWorkers 四跑四现、pressure* 两用例名轮换出现，同树数分钟内 1→1→2/13 三跑三不同 |
+
+注（验证边界）：合成树证明选择器/门控语义，证明不了真机微信节点形态——#2302 设备实机验证依赖 v6 推送后回访（代理指标：wechat_moments_governed 日志 + 官方朋友圈组开启后的命中/误触记录；若该设备真广告卡既无隐藏「广告」文本又无结构钮命中，引导音量下键拍快照补精准规则）。
+
+### 4. 本轮 BLOCKED 项（如实记录）
+
+- **反馈答复执行**：reply-issues-v2120.mjs 真实执行 → #2283/#2293/#2302 **全 401 Bad credentials**（~/.config/skip-ad/gh-token 41 字节 ghp_ 形态正确但已吊销）。解锁条件：有效 token 写入后重跑脚本（三答复文案就绪：#2283 已改「随下版发布」口径）。
+- **git push**：同 token，extraheader 401 + URL 注入超时（github.com 网络抖动叠加）。本地提交 + patch 归档沿用 v2.1.20 首轮模式。
+- **发版**：按用户指令本轮不发布（无 tag/Release/latest.json）——v2.1.20 与下批反馈修复合并发版。
+
+### 5. 朋友圈遗留与跟进
+
+- #2302 设备实机验证：v6 推送后回访（误触消失=主诉闭环；若真广告卡漏跳=按快照补精准变体——隐藏广告标记之外的第三形态）。
+- 上游 667 观察位：若上游自治朋友圈误触（改组键/删坐标规则），merged_v6 组配置自动 obsolete——届时评估回开上游组。
+- 朋友圈组开启率观察：官方组默认关（opt-in），下轮 12h 扫描看 wechat_moments_governed 后的开启与命中记录。

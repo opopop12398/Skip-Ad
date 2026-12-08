@@ -180,6 +180,7 @@ purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引�
 6. **推送**：main → tag `vX.Y.Z`（tag 树自含本版清单）→ GitHub Release（正文与 latest.json releaseNotes 同源，含 versionCode: N 行首元数据行）→ 上传**验签过的** APK → CDN 全源新鲜验证（jsDelivr 多域 + ghfast + gh-proxy，发现陈旧即手动 purge；@main 解析层 12h 内可能不愈，见 §5.4）。
 7. **同步**：README 更新说明段 + `docs/CHANGELOG.md` 新版本节 + `docs/release-evidence-v8XY.md` 发布证据归档。
 8. **时间戳核验**（用户强调）：Release publishedAt / latest.json publishedAt / CHANGELOG 日期 / app.js CURRENT_RELEASE.date 四处必须对应同一版本同一天，防混版。
+9. **反馈答复纪律**（v2.1.20 定案 · 用户指令 2026-12-08「给对应用户反馈和日志进行回复啊，永久记录这个步骤，实现之后就要进行对应回复」）：**每轮按用户反馈实现修复/优化后，必须在对应反馈 Issue 下答复**（根因 + 修复说明 + 获取方式）——答复脚本随实现同批就绪（`scripts/release-tmp/reply-issues-vXXX.mjs`，与实现同一提交）；凭据缺失时执行 BLOCKED 如实记录（不谎称已答复），token 恢复后**立即补答**再继续后续发布动作。多轮合并发版时（如 v2.1.20「等下次修复更多反馈的时候再一起发」）：答复措辞用「已修复，将随下个版本发布」，不带下载链接；发版后按需补链。诊断类/建议类反馈（无代码修复）也要答复定位结论与引导（如 #2247 拍快照引导、#2293 厂商保活路径）。
 
 ## 七、用户偏好（跨会话稳定）
 
@@ -828,3 +829,24 @@ v2.1.19 内容地板的盲区实锤：hasFeatureAction（forcedTime 规则在 Re
 ### 3. 全量 jvmTest 分批串行纪律（用户永久记录指令原文收录 2026-12-08）
 
 **事故实录**：4GB 内存容器里，全量 668 用例的单进程 JVM 测试与 Next.js dev server（常驻 820MB）争内存，连续两次被系统击杀（一次 OOM、一次 SIGTERM，第二次跑了 1 小时 46 分钟才被杀）。**纪律**：96 类分 6 批、每批独立 gradle 调用（~34 秒一批）、挂了只重跑该批；构建/测试期 `pkill -STOP next-server` 暂停非必要内存大户（跑完 `pkill -CONT` 恢复——预览面板中断可接受，测试中断不可接受）。**归因规约（§三十六.3 联动执行）**：MatchNodeReaderTest 本轮树 1/13 失败 vs 干净 v2.1.19 基线树 3/13 失败——存量环境性 flaky 实锤（并发时序在 2 核争用 CPU 上抖动），禁止定罪本轮改动、禁止无限重试、如实记入证据文档后放行。
+
+## 四十四、v2.1.20 追加定案：微信朋友圈误触治理（批次 v6 准确优先）+ 反馈答复纪律永久化 + 合并发版模式（#2302 朋友圈反馈 · IM 指令「给对应用户反馈和日志进行回复啊，永久记录这个步骤，实现之后就要进行对应回复，扫描那个最新的朋友圈反馈，优化那个问题，优化完成后暂时不发布，等下次修复更多反馈的时候再一起发」2026-12-08）
+
+### 1. 朋友圈误触根因闭环与 v6 政策（#2302 · Xiaomi 2410DPN6CC · Android 17 · v2.1.19）
+
+用户原话「开始微信朋友圈规则经常误触，能不能优化准确一点，虽然你那个开始前提示了可能会误触」——日志 5 分钟窗口实锤：①坐标点击[广告]（上游 667 朋友圈组 rule key1）11 发、⑤误触后-按[返回键] 6 发、①→⑤ 循环 4 轮、coordinate_calculation_failed ×2、②③菜单链仅 3 次成功。**上游组三重缺陷定案**：① anyMatches 变体(b)「头像结构」启发式（`[getChild(0).desc$="的头像"] >2 LinearLayout[childCount=2]...`）是**每张朋友圈卡片的共性而非广告特征**——普通好友动态同样命中，0.9223 盲坐标点中点赞/评论区拉起小程序（日志 activityId=AppBrandUI00 实证）；② ⑤返回键 `activityIds:[]`（任意页）+ matchRoot + preKeys:[1]——①触发后**任何页面**（含用户自然切到的聊天页 LauncherUI）都会被劫持返回（引擎语义实证：preKeys 资格=①是 lastTriggerRule，窗口极窄但任意页生效）；③ 无 actionMaximum——「点开→返回→再点」循环无上限（actionCd 默认 1000ms 只限频不限量）。
+
+**v6 政策 = 准确优先三收紧（VendorSplashRules 批次 v6，与豆瓣 v4/v5 同构的官方接管模式）**：
+- **收紧一（误触主源根除）**：坐标规则只认「隐藏广告标记」变体(a)——`@LinearLayout >2 [text="广告"][visibleToUser=false]`（`>2`=恰两层=孙节点；不可见「广告」文本是广告卡特征，普通动态不带）；头像启发式变体(b) 整体弃用。坐标 (0.9223, 0.5)/actionDelay 300 上游原样（真广告覆盖保留——②③菜单链 3 次成功证明该坐标对真广告卡有效）。
+- **收紧二（循环有界）**：坐标规则 actionMaximum=3（每页面会话最多 3 次尝试；resetMatch 默认 activity 切页重置——RuleExecutionParameters 默认值实证）。
+- **收紧三（返回键白名单）**：⑤返回键 activityIds 收敛为小程序/内嵌网页两类广告落地页（`.plugin.appbrand.ui.AppBrandUI`/`.plugin.webview.ui.tools.WebViewUI`——AppRule.matchActivity 前缀匹配，AppBrandUI00/01 序号克隆全覆盖）；聊天页/文章页永不被劫持。文字面（①可见「广告」三语文本）/结构面（①单击图标式钮 getChild 链）/②③④关闭菜单链/⑤取消规则**上游字节级原样保留**。
+- **上游治理**：667 朋友圈组（key 0——微信应用首组）一次性默认停用（disableUpstreamWechatMomentsGroup，merged_v6 守卫，批次 v7+ 绝不重写）；官方组默认关（enable:false——上游微信应用级 enable:false + 组 desc 警告的 opt-in 语义原样保留）。**与豆瓣 v4 的语义差异**：豆瓣上游组默认开（停用=止损全员）；微信上游应用级默认关（停用只影响已手动开启的投诉人群，未开启设备组配置惰性）。
+- **针对性测试六项**（VendorSplashRulesWechatMomentsMatchTest）：误触树复现（上游变体(b) 命中普通动态树**且** v6 不命中——同树双断言钉死修复）+ 真广告隐藏标记树命中与坐标数学 + 三语文字面回归 + 活动门控三态（含**上游聊天页劫持对照实验**）+ 图标式结构钮回归 + 关闭菜单链回归。测试基建坑：合成节点 Adapter 必须实现 getInvoke("getChild")（上游规则用 getChild(n) 属性函数，ValueEvaluator 落到 adapter.getInvoke——TestNodeAdapter 同款），豆瓣轮的 Adapter 没这个也没翻车是因为豆瓣选择器不用 getChild。
+
+### 2. 反馈答复纪律永久化（用户指令原文收录）
+
+「给对应用户反馈和日志进行回复啊，**永久记录这个步骤，实现之后就要进行对应回复**」——已固化为 §六.9（发布纪律第 9 条）：修复实现后必须在对应反馈 Issue 答复（根因+修复说明+获取方式），答复脚本与实现同批提交；凭据缺失 BLOCKED 如实记录、恢复后立即补答；诊断类反馈也要答复定位结论。本轮执行实录：答复脚本（#2283 修订口径 + #2293 + #2302 新增）已就绪并真实执行——**三条全 401 Bad credentials**（~/.config/skip-ad/gh-token 存在但已失效；push 通道同亡：extraheader 401 + URL 注入超时）——BLOCKED 如实记录，解锁条件=有效 token 写入后 `bun scripts/release-tmp/reply-issues-v2120.mjs`。
+
+### 3. 合并发版模式（用户指令「优化完成后暂时不发布，等下次修复更多反馈的时候再一起发」）
+
+v2.1.20 保持未发布态累积：豆瓣 v5（12-08 晨）+ 功耗第二刀 + 朋友圈 v6（本轮）同版本合并，**等下批反馈修复一起发版**——发版时 §六全流程执行（本轮无 tag/无 Release/无 latest.json 轮换，check-version-record 的「发布中」警告为预期态）。配套修订：#2283 答复措辞改「已修复，将随下个版本发布」（不带下载链接——原稿按已发布写，已修订）；app.js CURRENT_RELEASE/appVer/appCode 补齐 v2.1.20（v2.1.20 首轮提交漏更——本轮 check-version-record 硬闸全绿修正）；CHANGELOG v2.1.20 节扩朋友圈条目并标注「未发布——与下批反馈修复合并发版」。

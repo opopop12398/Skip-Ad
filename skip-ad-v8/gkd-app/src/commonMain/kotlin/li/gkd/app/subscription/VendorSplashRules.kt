@@ -49,8 +49,22 @@ object VendorSplashRules {
      *  （12.2k★）已按屏宽分档校准：1216→0.09/1224→0.137/1440→0.125/
      *  ≥1200→0.17/<1200→0.137。v5 政策 = 宽度分档互斥单点（无级联）+
      *  互动广告标记 + v4 安全面原样保留；v4→v5 存量设备经
-     *  upgradeDoubanGroupToV5 精确替换（用户改动/删除不覆盖）。 */
-    const val RULES_VERSION = 5
+     *  upgradeDoubanGroupToV5 精确替换（用户改动/删除不覆盖）。
+     *  v6（v2.1.20）：微信朋友圈误触治理（#2302「微信朋友圈规则经常误触，
+     *  能不能优化准确一点」——小米 2410DPN6CC · Android 17 · 5 分钟日志窗口
+     *  ①坐标点击 11 发 / ⑤返回键 6 发 / ①→⑤ 循环。上游组三重缺陷：
+     *  ① 坐标规则 anyMatches 变体(b)「头像结构」对普通好友动态同样命中
+     *  （[getChild(0).desc$="的头像"] 是每张卡片的共性，非广告特征）；
+     *  ② ⑤误触后-按返回键 activityIds:[]（任意页）——武装后聊天页也被劫持返回；
+     *  ③ 无 actionMaximum——同卡 ①失手开小程序→⑤返回→①再发的循环无上限）。
+     *  v6 政策 = 准确优先三收紧：坐标仅保留「隐藏广告标记」变体(a)（不可见
+     *  [text="广告"] 是广告卡特征，普通动态不带）+ actionMaximum=3（每页面
+     *  会话最多 3 次坐标尝试，resetMatch 默认 activity 切页重置）+ ⑤返回白名单
+     *  小程序/网页两类广告落地页（AppBrandUI/WebViewUI 前缀匹配覆盖 00/01 序号）；
+     *  文字面（①可见「广告」文本）与结构面（①单击图标式）及 ②③④菜单链上游原样；
+     *  官方组默认关（enable:false，上游应用级 enable:false + 组警告 opt-in 语义
+     *  原样保留），上游组一次性默认停用（用户可在订阅页重开）。 */
+    const val RULES_VERSION = 6
 
     /**
      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
@@ -330,6 +344,101 @@ object VendorSplashRules {
               }],
             }
             """.trimIndent(),
+            // 微信（v6 · v2.1.20 · #2302 朋友圈误触治理——准确优先）。
+            //
+            // 上游 667「分段广告-朋友圈广告」组（key 0）三重误触缺陷的官方收敛版：
+            // ① 保留（上游原样）：①点击可见[广告]文本 / ①单击图标式结构钮 /
+            //    ②关闭 ③关闭 ④确认 菜单链 / ⑤误触右上角点[取消]；
+            // ② 收紧一：坐标规则只认「隐藏广告标记」变体——@LinearLayout 的孙节点
+            //    （>2 = 恰两层）是不可见 [text="广告"]（广告卡特征；上游变体(b) 的
+            //    「头像结构」启发式对普通好友动态同样命中 = #2302 误触主源，弃用）；
+            //    坐标 (0.9223, 0.5) 与 actionDelay 300 上游原样；
+            // ③ 收紧二：坐标规则 actionMaximum=3——每页面会话（resetMatch 默认
+            //    activity）最多 3 次尝试，①→⑤ 循环有界（上游无上限，实测 5 分钟 11 发）；
+            // ④ 收紧三：⑤误触后按[返回键]只在小程序（AppBrandUI——前缀匹配覆盖
+            //    AppBrandUI00/01/…）与内嵌网页（WebViewUI）两类广告落地页生效
+            //    （上游 activityIds:[] 任意页 + matchRoot——武装后任何页面都会被
+            //    劫持返回，聊天页/文章页误伤主诉）。
+            // 默认关（enable:false）：上游微信应用级 enable:false + 组 desc 警告的
+            // opt-in 语义原样保留——需要朋友圈广告跳过的用户在订阅页手动开启。
+            """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '分段广告-朋友圈广告',
+                desc: '官方精准版(v2.1.20 #2302)：文字/结构点击 + 隐藏广告标记坐标(限3次) + 返回键只救广告落地页；默认关闭，朋友圈规则固有误触风险仍存，谨慎开启',
+                enable: false,
+                activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[广告]',
+                    fastQuery: true,
+                    matches: '@LinearLayout[clickable=true] > [text="广告" || text="廣告" || text="Sponsored"][visibleToUser=true]',
+                  },
+                  {
+                    key: 1,
+                    name: '①坐标点击[广告]',
+                    fastQuery: true,
+                    actionDelay: 300,
+                    actionMaximum: 3,
+                    position: { left: 'width * 0.9223', top: 'height * 0.5' },
+                    matches: '@LinearLayout >2 [text="广告"][visibleToUser=false]',
+                  },
+                  {
+                    key: 2,
+                    name: '①单击[广告]',
+                    matches: '[getChild(0).desc$="的头像"] >2 [childCount=2] > LinearLayout[text=null][clickable=true][childCount=0][index=1]',
+                  },
+                  {
+                    preKeys: [0, 1, 2],
+                    key: 25,
+                    name: '②点击[关闭]',
+                    fastQuery: true,
+                    anyMatches: [
+                      '[text^="关闭" || text*="Close" || text="關閉此廣告"][clickable=true][visibleToUser=true]',
+                      '@LinearLayout[clickable=true] > [text="关闭该广告" || text*="Close"][visibleToUser=true]',
+                      '@LinearLayout[index=1][clickable=true] <2 * < * - [text*="广告"]',
+                      '@[text="关闭该广告"] -2 [text^="对这条广告不感兴趣"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    preKeys: [25],
+                    key: 50,
+                    name: '③点击[关闭]',
+                    matches: '[text="直接关闭" || text="Close" || text="关闭广告"][clickable=true]',
+                  },
+                  {
+                    preKeys: [50],
+                    key: 75,
+                    name: '④点击[确认]',
+                    fastQuery: true,
+                    matches: '@[text="确认"][visibleToUser=true] -2 [text="不感兴趣原因"]',
+                  },
+                  {
+                    key: 100,
+                    preKeys: [1],
+                    name: '⑤误触后-按[返回键]',
+                    action: 'back',
+                    fastQuery: true,
+                    matchRoot: true,
+                    actionDelay: 50,
+                    activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.webview.ui.tools.WebViewUI'],
+                    matches: '[parent=null]',
+                  },
+                  {
+                    key: 101,
+                    preKeys: [1],
+                    name: '⑤误触右上角-点击[取消]',
+                    fastQuery: true,
+                    matches: '@LinearLayout[clickable=true] > [text="取消"]',
+                  },
+                ],
+              }],
+            }
+            """.trimIndent(),
         )
 
     /** 单条应用 JSON5 → RawApp（标准校验链：选择器语法/组名/键规范化）。 */
@@ -589,4 +698,56 @@ object VendorSplashRules {
     private const val DOUBAN_UPSTREAM_SUBS_ID = 667L
     private const val DOUBAN_APP_ID = "com.douban.frodo"
     private const val DOUBAN_UPSTREAM_GROUP_KEY = -1
+
+    /**
+     * v2.1.20 批次 v6 配套动作：上游 667 订阅「微信 · 分段广告-朋友圈广告」组
+     * （key 0，内含头像启发式坐标点击 + 任意页返回链——#2302 误触源）一次性
+     * 默认停用。
+     *
+     * 与豆瓣治理的语义差异（重要）：
+     * · 豆瓣（v4）：上游组默认开（开屏广告组，误触即默认事故）→ 停用是止损；
+     * · 微信（v6）：上游应用级 enable:false（全部 45+ 组 opt-in）——本停用只对
+     *   「已手动开启朋友圈组」的设备产生实际效果（#2302 投诉人群），未开启设备
+     *   组配置惰性（应用级关已挡住评估）。官方精准版组（本地订阅，默认关）
+     *   已就位——想用的用户在订阅页开启官方组即可。
+     *
+     * 写入 AppGroupConfig(subsId=667, appId=com.tencent.mm, groupKey=0,
+     * enable=false)——组配置键独立于订阅内容，667 每日同步更新后依然生效
+     * （上游改组键/删组时配置被 SubscriptionPersistence 判 obsolete 自动清理，
+     * 届时上游若已自治误触则无需我们再拦）。用户可在「订阅页 → 按应用搜索 →
+     * 微信」随时重开（组覆写开压过本默认）。
+     *
+     * 幂等：组配置已是 off 时 setGroupJson 原样覆写同值；App.kt 批次守卫
+     * （merged_v6）保证整个动作只跑一次——批次 v7+ 绝不重写（用户可能已手动
+     * 重开，重写即覆盖用户选择——豆瓣 v5 已立此规）。失败（667 被用户删除/
+     * 订阅库未就绪）由调用方 runCatching 兜住——不影响批次标记。
+     *
+     * @return true = 停用成功；false/SyntaxException = 未生效（调用方只记日志）
+     */
+    suspend fun disableUpstreamWechatMomentsGroup(): Boolean {
+        val json =
+            SubsCategoryControls.setGroupJson(
+                subsId = WECHAT_UPSTREAM_SUBS_ID,
+                appId = WECHAT_APP_ID,
+                groupKey = WECHAT_UPSTREAM_GROUP_KEY,
+                action = "off",
+            )
+        val ok = json.contains("\"ok\":true")
+        if (ok) {
+            EngineEventLogWriter.log(
+                kind = "wechat_moments_governed",
+                message =
+                    "🛡️ 微信朋友圈误触治理（#2302）：上游订阅朋友圈规则组已默认停用" +
+                        "（头像启发式坐标 + 任意页返回键 = 误触源），官方精准版已合入本地订阅" +
+                        "（默认关：文字/结构点击 + 隐藏广告标记坐标限 3 次 + 返回键只救广告落地页）" +
+                        "——需要朋友圈广告跳过的请在订阅页开启官方组",
+            )
+        }
+        return ok
+    }
+
+    /** 微信上游治理常量（667 = 唯一内嵌远端订阅 id；朋友圈组 key 0 = 微信应用首组）。 */
+    private const val WECHAT_UPSTREAM_SUBS_ID = 667L
+    private const val WECHAT_APP_ID = "com.tencent.mm"
+    private const val WECHAT_UPSTREAM_GROUP_KEY = 0
 }

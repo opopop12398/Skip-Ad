@@ -31,6 +31,8 @@ class VendorSplashRulesTest {
             "com.zhaopin.social", // 智联招聘（原奥怪 #86 唯一不被 667 覆盖的应用，作者默认关语义原样保留）
             // v4 批次（v2.1.18 · RULES_VERSION=4，误触治理——安全规则替换坐标点击）
             "com.douban.frodo", // 豆瓣（#2237：上游 667 坐标点击①-④ 误触，官方安全规则接管）
+            // v6 批次（v2.1.20 · RULES_VERSION=6，朋友圈误触治理——准确优先）
+            "com.tencent.mm", // 微信（#2302：上游 667 朋友圈组头像启发式坐标 + 任意页返回链误触，官方精准版接管）
         )
 
     /** 开屏惯例六款（v1 四款 + v2 两款）——v3 智联招聘为移植批次，形态独立断言。 */
@@ -127,7 +129,7 @@ class VendorSplashRulesTest {
      * 分档互斥单点——无 667 坐标①→④盲探级联）。 */
     @Test
     fun v5BatchDoubanThreeLayerRulesWithMutuallyExclusiveWidthClasses() {
-        assertEquals(5, VendorSplashRules.RULES_VERSION, "批次版本 = v5（App.kt 守卫键联动）")
+        assertEquals(6, VendorSplashRules.RULES_VERSION, "批次版本 = v6（App.kt 守卫键联动；v5 断言迁至批次常量史）")
         val doubanSource =
             VendorSplashRules.APPS_JSON5.single { it.contains("com.douban.frodo") }
         val app = assertNotNull(VendorSplashRules.parseApp(doubanSource))
@@ -308,6 +310,73 @@ class VendorSplashRulesTest {
         // ⑤ 全新安装路径：空本地订阅 mergeIntoLocalSubscription 直入 v5 内容
         //   （upgradeDoubanGroupIn 对空订阅 = AppAbsent，由 merge 路径覆盖——
         //    mergeIntoEmptyLocalSubscriptionAddsAllApps 已断言）
+    }
+
+    /** v6 批次（微信 · #2302 朋友圈误触治理——准确优先）：
+     *  上游三重缺陷（头像启发式坐标对普通动态同样命中 / ⑤返回键任意页劫持 /
+     *  无 actionMaximum 循环无界）的官方收敛契约。 */
+    @Test
+    fun v6BatchWechatMomentsAccuracyFirstContract() {
+        val wechatSource =
+            VendorSplashRules.APPS_JSON5.single { it.contains("com.tencent.mm") }
+        val app = assertNotNull(VendorSplashRules.parseApp(wechatSource))
+        assertEquals("微信", app.name)
+        assertEquals(1, app.groups.size, "一组（分段广告-朋友圈广告）")
+        val group = app.groups.single()
+        assertEquals(0, group.key, "组键 0（与上游同名同键——订阅页可对照）")
+        assertEquals("分段广告-朋友圈广告", group.name)
+        assertEquals(false, group.enable, "默认关（上游应用级 enable:false + 警告 opt-in 语义原样保留）")
+        assertEquals(
+            listOf(".plugin.sns.ui.SnsTimeLineUI", ".plugin.sns.ui.improve.ImproveSnsTimelineUI", ".plugin.profile.ui.ContactInfoUI"),
+            group.activityIds,
+            "组级 activityIds 上游原样（朋友圈三页）",
+        )
+        val rules = group.rules.associateBy { it.key!! }
+        assertEquals(
+            setOf(0, 1, 2, 25, 50, 75, 100, 101),
+            rules.keys,
+            "八规则：文字面 + 收紧坐标 + 结构面 + ②③④菜单链 + ⑤返回 + ⑤取消",
+        )
+        // 收紧一：坐标规则只认「隐藏广告标记」变体——头像启发式（变体 b）彻底出局
+        val coordinate = rules.getValue(1)
+        assertEquals(3, coordinate.actionMaximum, "坐标规则限 3 次/页面会话（①→⑤ 循环有界——上游无上限实测 5 分钟 11 发）")
+        assertEquals(300L, coordinate.actionDelay, "actionDelay 300 上游原样")
+        val coordinateSelector = coordinate.matches!!.single()
+        assertTrue(
+            coordinateSelector.contains("[text=\"广告\"][visibleToUser=false]"),
+            "坐标触发器 = 隐藏广告标记（不可见 广告 文本是广告卡特征）",
+        )
+        assertTrue(
+            !coordinateSelector.contains("的头像"),
+            "头像启发式（上游变体 b）必须出局——[getChild(0).desc$=\"的头像\"] 是每张卡片的共性，非广告特征（#2302 误触主源）",
+        )
+        val position = assertNotNull(coordinate.position, "坐标规则必须携带 position")
+        assertEquals("width * 0.9223", position.left, "left 上游原样")
+        assertEquals("height * 0.5", position.top, "top 上游原样")
+        // 收紧二：⑤返回键白名单（广告落地页两类）——上游 activityIds:[] 任意页劫持出局
+        val backRule = rules.getValue(100)
+        assertEquals("back", backRule.action)
+        assertEquals(setOf(1), backRule.preKeys!!.toSet(), "仅坐标规则武装返回键（上游原样）")
+        assertEquals(true, backRule.matchRoot, "matchRoot 上游原样（匹配根节点）")
+        assertEquals(
+            listOf(".plugin.appbrand.ui.AppBrandUI", ".plugin.webview.ui.tools.WebViewUI"),
+            backRule.activityIds,
+            "返回键只在小程序/内嵌网页两类广告落地页生效（前缀匹配覆盖 AppBrandUI00/01/…）",
+        )
+        // 保留面：文字面（0）结构面（2）菜单链（25/50/75）取消（101）上游原样在场
+        assertEquals(
+            "@LinearLayout[clickable=true] > [text=\"广告\" || text=\"廣告\" || text=\"Sponsored\"][visibleToUser=true]",
+            rules.getValue(0).matches!!.single(),
+            "文字面选择器上游字节级原样",
+        )
+        assertTrue(
+            rules.getValue(2).matches!!.single().contains("getChild(0).desc\$=\"的头像\""),
+            "结构面（①单击图标式）上游原样保留",
+        )
+        assertEquals(setOf(0, 1, 2), rules.getValue(25).preKeys!!.toSet(), "②关闭菜单链三入口（上游原样）")
+        assertEquals(setOf(25), rules.getValue(50).preKeys!!.toSet())
+        assertEquals(setOf(50), rules.getValue(75).preKeys!!.toSet())
+        assertEquals(setOf(1), rules.getValue(101).preKeys!!.toSet(), "⑤取消仅坐标规则武装（上游原样）")
     }
 
     @Test
