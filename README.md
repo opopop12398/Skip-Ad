@@ -169,7 +169,7 @@ https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.
 |---|---|
 | ghfast.top | `https://ghfast.top/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
 | gh-proxy.com | `https://gh-proxy.com/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
-| ghproxy.vip | `https://ghproxy.vip/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
+| ghproxy.net | `https://ghproxy.net/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
 
 用法：把 `https://ghfast.top/` 拼在原 GitHub 链接前面即可。下载后用任意文件管理器打开安装。
 
