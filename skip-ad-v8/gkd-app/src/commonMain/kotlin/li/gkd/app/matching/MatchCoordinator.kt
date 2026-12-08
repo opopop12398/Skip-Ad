@@ -286,7 +286,14 @@ class MatchCoordinator(
             Unit
         }
 
-    fun scheduleFollowUp(key: Any, block: suspend MatchWork.() -> Unit) =
+    /** v2.1.20 功耗治理：稳态页 follow-up 自定义节拍（delayMillis>0 时优先生效
+     * ——checkFutureStartJob 用它把 forced 规则轮询从 followUpMillis(300ms)
+     * 压到 settledContentFloorMillis(500ms)，与内容地板同一「稳态 ≤2/s」语义）。 */
+    fun scheduleFollowUp(
+        key: Any,
+        delayMillis: Long = 0,
+        block: suspend MatchWork.() -> Unit,
+    ) =
         synchronized(lock) {
             if (!owner.isActive) return@synchronized
             dispatch(
@@ -294,6 +301,7 @@ class MatchCoordinator(
                     MatchScheduleCommandType.FollowUp,
                     service = serviceIdentity(key),
                     task = task(block),
+                    delayMillis = delayMillis,
                 ),
             )
             Unit

@@ -77,6 +77,51 @@ class MatchDeadlinesTest {
         assertEquals(0, tasks.size)
     }
 
+    /** v2.1.20 功耗治理：稳态页 follow-up 自定义节拍（delayMillis>0 优先于
+     * 策略默认 followUpMillis；0 = 沿用默认——checkFutureStartJob 稳态判定
+     * 把 forced 轮询从 300ms 压到 settledContentFloorMillis）。 */
+    @Test
+    fun followUpDelayOverrideTakesPrecedenceOverPolicyDefault() = runTest {
+        val coordinator =
+            MatchCoordinator(
+                this,
+                StandardTestDispatcher(testScheduler),
+                nowMillis = { testScheduler.currentTime },
+                onFailure = { throw it },
+            )
+        val service = Any()
+        var runs = 0
+        try {
+            coordinator.attach(service)
+            // 稳态页：delayMillis=500（settledContentFloor）——策略默认 300ms 不得提前触发
+            coordinator.scheduleFollowUp(service, 500) { runs++ }
+            advanceTimeBy(300)
+            runCurrent()
+            assertEquals("自定义节拍 500ms 内不得触发（策略默认 300 已过）", 0, runs)
+            advanceTimeBy(199)
+            runCurrent()
+            assertEquals(0, runs)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals("恰在 500ms 触发", 1, runs)
+            // 默认路径（delayMillis=0）不受影响——300ms 照常
+            coordinator.scheduleFollowUp(service) { runs++ }
+            advanceTimeBy(299)
+            runCurrent()
+            assertEquals(1, runs)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals("默认节拍仍为策略 followUpMillis=300", 2, runs)
+            // 追加调度替换语义保持：同 kind 的旧 follow-up deadline 被移除
+            coordinator.scheduleFollowUp(service, 400) { runs++ }
+            coordinator.scheduleFollowUp(service, 200) { runs++ }
+            advanceUntilIdle()
+            assertEquals("后到调度替换先前 follow-up（不双跑）", 3, runs)
+        } finally {
+            coordinator.close()
+        }
+    }
+
     @Test
     fun policyUpdateRebasesFollowUpButPreservesRuleDeadlines() = runTest {
         val coordinator =

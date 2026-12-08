@@ -42,6 +42,7 @@ import li.gkd.app.crash.FileCrashStorage
 import li.gkd.app.data.AndroidLogMetadata
 import li.gkd.app.data.appinfo.PackageAppCatalog
 import li.gkd.app.logging.LogUtils
+import li.gkd.app.record.EngineEventLogWriter
 import li.gkd.app.matching.input.initMatchingRuleObservers
 import li.gkd.app.matching.input.initScreenEvents
 import li.gkd.app.notif.NotificationChannels
@@ -365,6 +366,12 @@ class App : Application() {
      * 合入本地订阅外，同批次执行豆瓣上游坐标组一次性默认停用
      * （disableUpstreamDoubanCoordinateGroup——#2237 误触治理；失败只记
      * 日志不回滚批次标记：667 不在场 = 用户本就没有坐标规则，无需停用）。
+     *
+     * v2.1.20 批次 v5 增第三动作 upgradeDoubanGroupToV5（#2283 修复）：
+     * mergeApp 对同名组一概拒绝，存量 v4 豆瓣组必须走精确替换；上游停用
+     * 仅对从未跑过 v4 批次的设备执行（merged_v4 缺失 = 跳版升级/新装），
+     * v4 已执行过的设备绝不重写——用户可能已在订阅页手动重开上游组
+     * （v2.1.18 日志明确告知可重开），重写即覆盖用户选择。
      */
     private suspend fun mergeVendorSplashRulesOnce() {
         val prefs = getSharedPreferences("vendor_rules", Context.MODE_PRIVATE)
@@ -374,9 +381,29 @@ class App : Application() {
             val outcome = VendorSplashRules.mergeIntoLocalSubscription()
             VendorSplashRules.logOutcome(outcome)
             // v2.1.18 #2237：上游 667 豆瓣开屏坐标点击组默认停用（一次性治理，
-            // 与合入同批次守卫；失败不影响批次标记——见函数头注释）
-            runCatching { VendorSplashRules.disableUpstreamDoubanCoordinateGroup() }
-                .onFailure { LogUtils.e("Douban upstream coordinate group disable failed", it) }
+            // 与合入同批次守卫；失败不影响批次标记——见函数头注释）。
+            // v2.1.20：仅 v4 批次从未执行过的设备需要（merged_v4 缺失）——
+            // v2.1.19 设备已在 v4 执行过，重写会覆盖用户「订阅页手动重开」的选择。
+            if (!prefs.getBoolean("merged_v4", false)) {
+                runCatching { VendorSplashRules.disableUpstreamDoubanCoordinateGroup() }
+                    .onFailure { LogUtils.e("Douban upstream coordinate group disable failed", it) }
+            }
+            // v2.1.20 #2283：存量 v4 豆瓣组精确升级 v5（宽度分档坐标 + 互动
+            // 广告标记 + 安全面原样）——用户删除/编辑/停用一概尊重，失败只记
+            // 日志不回滚批次标记（用户改动过的设备本就不该自动升级）。
+            runCatching { VendorSplashRules.upgradeDoubanGroupToV5() }
+                .onSuccess { result ->
+                    if (result == VendorSplashRules.DoubanUpgradeOutcome.Upgraded) {
+                        EngineEventLogWriter.log(
+                            kind = "douban_v5_upgraded",
+                            message =
+                                "📦 豆瓣开屏规则已升级至 v5（#2283 跳不过修复）：新增宽度分档" +
+                                    "坐标点击（图标式跳过钮变体，AIsouler 快照校准）与互动广告标记，" +
+                                    "安全文本/控件面原样保留——可在订阅页查看或停用",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("Douban v5 group upgrade failed", it) }
             // 空结果（订阅库异常态全拒）不落标记——下次启动重试
             if (outcome.rejectedApps.size < VendorSplashRules.APPS_JSON5.size) {
                 prefs.edit().putBoolean(guardKey, true).apply()

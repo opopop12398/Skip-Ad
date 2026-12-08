@@ -218,8 +218,15 @@ class MatchScheduleMachine {
                             MatchScheduledTask(
                                 requireNotNull(command.task),
                                 now +
-                                    if (rule == null) state.policy.followUpMillis
-                                    else command.delayMillis,
+                                    if (rule == null) {
+                                        // v2.1.20 功耗治理：稳态页 follow-up 自定义节拍
+                                        // （delayMillis>0 = 调用方已按稳态地板抬高节拍；
+                                        //  0 = 沿用策略默认 followUpMillis）
+                                        command.delayMillis.takeIf { it > 0 }
+                                            ?: state.policy.followUpMillis
+                                    } else {
+                                        command.delayMillis
+                                    },
                                 now,
                                 rule,
                                 command.kind,

@@ -810,3 +810,21 @@ DesktopAppCatalogTest 的防抖断言（3s 窗 + 2s 等待，发布余量仅 0.8
 ### 5. 快照一键清空（#2254）
 
 snapshotClearAsync 桥（全量 SnapshotStore.delete 同事务清文件+DB 行）+ 快照弹窗底栏「清空全部」+ 页内确认；确认/取消/失败三路径回建快照弹窗（单槽对话框体系与单张删除同款回建链）。
+
+## 四十三、v2.1.20 定案：豆瓣跳不过修复（批次 v5 宽度分档坐标）+ follow-up 稳态节拍 + 全量测试分批串行纪律（12h 扫描 26 Issue · #2283 豆瓣反馈 + #2294/#2280 OnePlus 功耗实锤 · IM 指令「扫描12小时内容的反馈和日志，关于用户提出的豆瓣跳不过进行修复和优化……优化广告跳转速度以及功耗压一压，可以进行搜索学习完成后进行针对性测试没问题后再推送」2026-12-08）
+
+### 1. 豆瓣「跳不过」根因闭环与 v5 政策（§四十二前序 v4 零坐标政策的场景边界修正）
+
+#2283（Xiaomi 23127PN0CC · Android 17 · v2.1.19）双失效实锤：①上游 667 豆瓣开屏组被批次 v4 停用（#2237 误触治理）；②本地安全规则 63~97 轮 not_matched——该设备豆瓣开屏是**图标式跳过钮**（无文本/desc/控件 id、无 sdk_view），八档安全面全部够不着。**定案：坐标规则并非全部有害——有害的是 667 的「盲探级联」**（坐标①(0.10) 在 width=1200 设备上本应打 0.17 档 → 点中广告本体，#2237 HONOR 误触与 #2283 小米升级前轨迹同源互证）；AIsouler 订阅（12.2k★）的**宽度分档互斥单点**（快照校准：1216→0.868/0.09、1440→0.875/0.125、1224→0.875/0.137、[720,1200)→0.875/0.137、≥1200 其他→0.875/0.17）是可移植的安全形态。v5 三层规则：安全面（v4 原样 8 档）+ 互动广告标记（667 rule0 同款）+ 五档宽度坐标（容器三联 ad_parent/ad_view/sdk_view + childCount!=0 + visibleToUser 闸；组级 actionMaximum=2 沿用「首点未中补一次」）。
+
+**批次升级路径铁律（mergeApp 同名组一概拒绝 → 存量升级必须精确替换）**：upgradeDoubanGroupToV5 = replaceAppGroup（expectedGroup=v4 原文逐字段比对）；用户删除（AppAbsent）/删组（GroupAbsent）/编辑（GroupModified）一概不回加不覆盖；组键 0 不变 → 用户组开关覆写（AppGroupConfig subsId=-2）跨升级保留。**上游停用动作的 merged_v4 门控**：v4 已执行过的设备绝不重写（用户可能已在订阅页手动重开上游组——v2.1.18 日志明确告知可重开，重写即覆盖用户选择）；仅跳版升级/新装（merged_v4 缺失）执行一次。
+
+**引擎选择器语义学习记录（本轮拉 gkd-kit/gkd HEAD 逐字节对照实证——本引擎与真实 GKD 同源）**：`A < B`=A 是 B 的**直接子节点且位于首位**（索引 0）；`A <3 B`=A 是 B 的第 3 个子节点（索引 2）；`A <n B`=A 是 B 的任意位置直接子节点；`A > B`=A 是 B 的父节点（A 是祖先）；`A >n B`/`>(n+6)`=A 是 B 的 ≥n 层祖先（n 不是变量绑定——是多项式系数）；`A <<n B`=A 是 B 的任意深度子孙。**match(node) 锚定选择器最右节点**；子树搜索必须用 adapter.querySelector。合成树测试的层级算术错误会在这些语义上翻车（本轮 sdk_view 测试两度返工的教训）。
+
+### 2. 功耗第二刀：follow-up 稳态节拍（#2294/#2280 OnePlus PHK110 143%/153% 扫描比 · 3.6万扫/2.5万事件）
+
+v2.1.19 内容地板的盲区实锤：hasFeatureAction（forcedTime 规则在 Ready/Cooldown）撑起 checkFutureStartJob 的 **followUpMillis=300ms 自循环**——它与事件无关，内容地板（只管 Content 事件）完全管不到。抖音 3h 会话 × 3.3 扫/s ≈ 3.6 万扫描，与日志量级完全吻合（boot 计数 addScan=queryAction 入口=真树扫描；match_miss 日志的「N 轮」=规则评估次数，两个口径不可混）。修复：稳态页（与 MatchInputs 同一判定式 pageAge>5s && actionAge>3s）的 follow-up 节拍抬到 max(followUpMillis, settledContentFloorMillis)——**「稳态页扫描 ≤2/s，无论触发源」**统一语义。三红线不动：动作后 3s 验证窗（recent）保持 300ms 全速；未稳态页/新窗口保持 300ms（开屏跳过速度零影响）；forced 规则重触发粒度 300→500ms（667 订阅全部 53 处 forcedTime≥4000ms，无感知）。实现面：scheduleFollowUp 增 delayMillis 参数（0=沿用策略默认——RuleDelay 语义不混）；调度机 FollowUp 分支 command.delayMillis>0 优先。
+
+### 3. 全量 jvmTest 分批串行纪律（用户永久记录指令原文收录 2026-12-08）
+
+**事故实录**：4GB 内存容器里，全量 668 用例的单进程 JVM 测试与 Next.js dev server（常驻 820MB）争内存，连续两次被系统击杀（一次 OOM、一次 SIGTERM，第二次跑了 1 小时 46 分钟才被杀）。**纪律**：96 类分 6 批、每批独立 gradle 调用（~34 秒一批）、挂了只重跑该批；构建/测试期 `pkill -STOP next-server` 暂停非必要内存大户（跑完 `pkill -CONT` 恢复——预览面板中断可接受，测试中断不可接受）。**归因规约（§三十六.3 联动执行）**：MatchNodeReaderTest 本轮树 1/13 失败 vs 干净 v2.1.19 基线树 3/13 失败——存量环境性 flaky 实锤（并发时序在 2 核争用 CPU 上抖动），禁止定罪本轮改动、禁止无限重试、如实记入证据文档后放行。
