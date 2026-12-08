@@ -180,6 +180,26 @@ plugins {
 // （CategorySetting 三态：on/off/follow 作者默认）接进 H5 规则页
 // （SubsCategoryControls + 桥 subsCategoriesJson/subsCategorySetAsync），
 // 写入走原生 SubsCategoryConfig 表，引擎响应式刷新保存即生效。
+// v2.1.17（2026-12-06）：自定义提示多条随机 + 规则滑动删除（反馈 #2195
+// 追加 + #2213 + 用户 IM 指令）——
+// ①自定义提示一次添加多条：H5 input 改 textarea（每行一条），H5
+//   toastNormalize 与桥 normalizeActionToastText 双侧同规则归一化（每条
+//   trim + 截 20 字、滤空、最多 10 条；归一化最长 10×20+9=209 字符，
+//   saveActionToast require 上限 64→240）；触发时 ActionToastTemplate
+//   .pick 随机选一条（单行模板恒原值——存量数据完全兼容），showAction/
+//   showSystemFallback/预览三处接入；「试一试」与真实触发同源随机。
+// ②保存自定义内容后自动开启精简小气泡（用户实锤「保存了也还是跳默认
+//   内容」——自定义文字仅小气泡承载，默认大卡固定卫士品牌内容）：H5
+//   toastEnsureCompactOn 程序化置勾 + 派发 change，走 bindToggle 完整链
+//   （本地缓存合并 + setStateBool 写原生 + 提示语）；留空恢复默认不动开关。
+// ③精简小气泡背景改为与默认提示相同的五层玻璃材质（用户指令）：glassBackground
+//   参数化半径，compact 传胶囊半径 999f——v2.1.15 两层轻量版退役。
+// ④历史规则改滑动删除（#2213「还有能做滑动的动作吗 光点击有些不够用」
+//   + 指令「历史的规则不要点击删除，改为滑动删除」）：.cr-item 改裁切
+//   容器 + .cr-del 沉底红色删除位 + .cr-card 可横移（Pointer Events 方向
+//   锁 6px、touch-action:pan-y 竖向滚动不受影响、橡皮筋边界、过半吸附
+//   展开）；原 .cr-ops 删除按钮退役（编辑/启停保留），删除仍走页内确认
+//   弹窗防误触。版本记录功能条目更新两条（多条随机/左滑删除）仍 5 条。
 // v2.1.16（2026-12-06）：体验打磨四件（用户 IM 反馈）——
 // ①侧边返回手势（全面屏习惯迁移）：功能子页栈有层/任一弹窗在场时侧滑
 //   返回 = 逐层返回（setH5CanBack 旗标桥 + MainActivity 单例
@@ -228,9 +248,31 @@ plugins {
 //   条目两行制（状态徽标升主行）+ 按应用搜索独立成卡 + 大段说明折叠化。
 // ③「卫士使用报告重新构造——不用展开直接看数据，矩形一块一块显示」：
 //   磁贴网格重构（大数字+小标签两列网格常驻，五段折叠明细退役）。
-extra["gkdVersionName"] = "2.1.16"
+// v2.1.18（2026-12-07）：用户 IM 实锤四项 + 反馈 #2234/#2237——
+// ①下载通道治理（「下载 3 次才成功」）：实测 ghproxy.vip（12s 超时零
+//   字节）/github.moeyu.xyz（连接即拒）已死，镜像链剪除；首选 ghfast→
+//   gh-proxy.com（实测 256KB 首块 1.36s vs 1.62s，ghfast 高峰 429 限流
+//   频发）；清单 apkMirrors/H5 本地拼装/浏览器预览链三源同序。
+// ②自定义规则防误触（搜索学习 gkd.li 选择器文档 + 社区订阅惯例定案）：
+//   包含匹配选择器追加动态长度闸 [text.length<所填长度+6]（正文长句不
+//   误点，按钮本体与短变体在射程）；完全一致档锚定正则不动。
+// ③「自定义规则无效」自诊断（#2234 + #2238/39 日志实锤：无障碍服务
+//   未运行而页面无提示）：自定义规则页顶部琥珀警示横幅实况显示 +
+//   「去开启」（与首页同一动作链 enableServiceAction），回前台即刷新。
+// ④恢复默认对称关精简小气泡（「点击恢复默认就关闭精简小气泡，现在
+//   关不掉」）：toastEnsureCompactOff 与 On 完全镜像（程序化取消勾选 +
+//   change 派发走 bindToggle 完整链）。
+// ⑤快照列表接入左滑删除（「历史规则还是点击按钮删除」——规则列表
+//   v2.1.17 已滑删、快照列表仍按钮，同模块手势统一）：滑动手势抽共享
+//   bindSwipeDelete（规则/快照同源），v2.1.17 误复制到订阅分类容器的
+//   死绑定移除，.cr-card 追加 -webkit-touch-callout:none 真机硬化。
+// ⑥豆瓣开屏误触治理（#2237：坐标点击① left=width*0.875 布局偏移即
+//   点中广告本体）：VendorSplashRules 批次 v4——官方安全规则（六档 +
+//   sdk_view 控件面）合入本地订阅 + 上游 667 坐标组一次性默认停用
+//   （disableUpstreamDoubanCoordinateGroup，组配置跨订阅同步持久）。
+extra["gkdVersionName"] = "2.1.19" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 91102
+extra["gkdVersionCode"] = 91400
 
 object Cfg {
     val compileSdk

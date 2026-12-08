@@ -192,6 +192,9 @@ object WebUiState {
         //（留空=默认卫士玻璃大卡）；精简开关同步 H5 小气泡形态（true=单行小气泡）。
         sb.append(",\"actionToastText\":").append(jsonStr(settings.actionToast))
         sb.append(",\"actionToastCompact\":").append(settings.actionToastCompact)
+        // v2.1.19 仅名单内生效模式（反馈 #2242）：H5 白名单页开关同步用
+        //（true = 名单内应用参与匹配、名单外一律忽略；默认关 = 名单内让路）
+        sb.append(",\"matchAllowMode\":").append(settings.matchAllowMode)
         sb.append(",\"stats\":{\"auto\":").append(auto)
             .append(",\"popup\":").append(popup)
             .append(",\"feed\":").append(feed)

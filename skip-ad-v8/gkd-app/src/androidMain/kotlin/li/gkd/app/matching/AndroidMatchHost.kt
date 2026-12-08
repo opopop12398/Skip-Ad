@@ -723,10 +723,13 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
     private fun confirmBlockedSystemUiWindow(page: Any, windowId: Int) {
         AndroidForegroundState.withTopActivityLock {
             val appId = Constants.systemUiAppId
+            // v2.1.19：SystemUI 闸统一走 blocksMatch（仅名单内生效模式下语义
+            // 反转——systemUi 不在名单 = 不参与匹配，窗口确认路径照常生效；
+            // 默认模式下与旧判定等价（systemUi 在拦截名单））。
             if (
                 !effective ||
                     page !== AndroidForegroundState.currentPage ||
-                    appId !in SettingsRepository.blockMatchAppList.value
+                    !SettingsRepository.checkAppBlockMatch(appId)
             )
                 return@withTopActivityLock
             val foreground = AndroidForegroundState.foregroundSnapshot()
@@ -749,7 +752,9 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             if (rootRequest?.isCompleted == false && rootRequestPage === page)
                 return@withTopActivityLock null
             val systemUi = Constants.systemUiAppId
-            val systemUiBlocked = systemUi in SettingsRepository.blockMatchAppList.value
+            // v2.1.19：同 confirmBlockedSystemUiWindow——统一走 blocksMatch
+            //（仅名单内生效模式下语义反转；默认模式与旧判定等价）。
+            val systemUiBlocked = SettingsRepository.checkAppBlockMatch(systemUi)
             val eventAppId = event?.key?.appId
             val checkCoveredTask =
                 event?.key?.kind == MatchEventKind.Content &&

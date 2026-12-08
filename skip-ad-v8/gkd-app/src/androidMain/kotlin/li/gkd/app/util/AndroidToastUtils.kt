@@ -128,9 +128,11 @@ object AndroidToastUtils {
             val t = System.currentTimeMillis()
             if (t - triggerTime > triggerInterval + 100) { // 100ms 保证二次显示的时候上一次已经完全消失
                 triggerTime = t
+                /* v2.1.17 多条随机（#2195 追加）：自定义文案支持多行（每行一条），
+                 * 每次触发随机选一条——单行模板 pick 恒返回原值（向后兼容）。 */
                 val text =
                     ActionToastTemplate.render(
-                        settings.value.actionToast,
+                        ActionToastTemplate.pick(settings.value.actionToast),
                         rule.rule.name.toString(),
                         rule.g.group.name,
                         actionCount.value,
@@ -233,8 +235,13 @@ object AndroidToastUtils {
      * blur-engine 四项目全部为应用窗口内玻璃（Compose graphicsLayer/AGSL/Backdrop），
      * 无法采样悬浮窗背后的其他 App 内容（OS 边界）——静态多层磨砂即唯一
      * 诚实实现（不截图不 OCR 不伪造背景采样，零每帧成本）。
+     *
+     * v2.1.17 起 [radius] 参数化：大卡用固定 26dp（[glassRadius]），精简
+     * 小气泡传胶囊半径（999f，GradientDrawable 对超出半高自动钳制）——
+     * 两种形态共享同一套五层材质（用户指令「精简小气泡的背景也改为默认
+     * 提示的那个背景」，v2.1.15 的两层轻量版退役）。
      */
-    private fun glassBackground(): LayerDrawable {
+    private fun glassBackground(radius: Float = glassRadius): LayerDrawable {
         val density = app.resources.displayMetrics.density
         val highlightStroke = (1.2f * density).toInt()
         return LayerDrawable(
@@ -258,7 +265,7 @@ object AndroidToastUtils {
                                 0xD8E7F0E8.toInt(),
                             )
                     }
-                    cornerRadius = glassRadius
+                    cornerRadius = radius
                 },
                 // 层2：顶部柔光内反射（垂直渐变，上亮下透明的玻璃弧光）
                 GradientDrawable().apply {
@@ -270,7 +277,7 @@ object AndroidToastUtils {
                         } else {
                             intArrayOf(0x5EFFFFFF.toInt(), 0x08FFFFFF.toInt())
                         }
-                    cornerRadius = glassRadius
+                    cornerRadius = radius
                 },
                 // 层3：v8.1.1 斜向柔光高光带（对角微光，轻微折射感——静态零成本）
                 GradientDrawable().apply {
@@ -282,12 +289,12 @@ object AndroidToastUtils {
                             0x2CFFFFFF.toInt(),
                             0x00FFFFFF.toInt(),
                         )
-                    cornerRadius = glassRadius
+                    cornerRadius = radius
                 },
                 // 层4：边缘细腻高光描边（内侧一圈微亮线，玻璃壁厚感）
                 GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = glassRadius
+                    cornerRadius = radius
                     setStroke(
                         highlightStroke,
                         if (darkTheme) 0x30FFFFFF else 0x70FFFFFF,
@@ -299,7 +306,7 @@ object AndroidToastUtils {
                     orientation = GradientDrawable.Orientation.BL_TR
                     colors =
                         intArrayOf(0x1433502F.toInt(), 0x0033502F.toInt())
-                    cornerRadius = glassRadius
+                    cornerRadius = radius
                 },
             ),
         )
@@ -573,9 +580,11 @@ object AndroidToastUtils {
     //
     // settings.actionToastCompact=true 时的触发提示形态（H5 自定义文案入口）：
     // · 单行胶囊（无 logo 大卡）：内容 = ActionToastTemplate.render(...) 渲染结果
-    //   （${1}/${2}/${3} 变量已展开）；
+    //   （${1}/${2}/${3} 变量已展开；v2.1.17 多行模板先经 pick 随机选一条）；
     // · 字号 12.5sp、padding 横 14dp 纵 8dp、胶囊圆角（高度一半）、短阴影（4dp）、
     //   停留 1400ms（大卡 1900ms）；
+    // · v2.1.17 背景 = 与大卡完全相同的五层玻璃材质（用户指令「精简小气泡的
+    //   背景也改为默认提示的那个背景」）——glassBackground(999f) 胶囊半径；
     // · 默认（false）仍走上方 buildGlassView 大卡，行为完全不变；节流（2600ms
     //   triggerInterval）在 showAction 入口两形态共用；系统 Toast 通道
     //   （useSystemToast=true）不受 compact 影响；
@@ -603,7 +612,10 @@ object AndroidToastUtils {
         // 长文案（≤40 字 + 变量展开）不撑出屏：宽度封顶屏宽 82%，超出尾部省略
         label.maxWidth = (ScreenUtils.getSize().width * 0.82f).toInt()
         label.setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
-        label.background = compactBackground()
+        /* v2.1.17（用户指令「精简小气泡的背景也改为默认提示的那个背景」）：
+         * 背景改用与大卡完全相同的五层玻璃材质（glassBackground 参数化半径，
+         * 小气泡传胶囊半径 999f）——v2.1.15 的两层轻量版退役。 */
+        label.background = glassBackground(999f)
         label.outlineProvider =
             object : ViewOutlineProvider() {
                 override fun getOutline(view: View?, outline: Outline?) {
@@ -624,33 +636,6 @@ object AndroidToastUtils {
         return label
     }
 
-    /** 精简气泡材质：大卡五层玻璃的轻量版（磨砂底 + 边缘高光描边，静态零成本）。 */
-    private fun compactBackground(): LayerDrawable {
-        val density = app.resources.displayMetrics.density
-        val highlightStroke = (1f * density).toInt()
-        return LayerDrawable(
-            arrayOf(
-                // 层1：磨砂玻璃底（TL_BR 渐变，深浅色各自材质）
-                GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    orientation = GradientDrawable.Orientation.TL_BR
-                    colors =
-                        if (darkTheme) {
-                            intArrayOf(0xE6202822.toInt(), 0xD91C241F.toInt())
-                        } else {
-                            intArrayOf(0xF2FFFFFF.toInt(), 0xE6F4F9F1.toInt())
-                        }
-                    cornerRadius = 999f
-                },
-                // 层2：边缘高光描边（玻璃壁厚感）
-                GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 999f
-                    setStroke(highlightStroke, if (darkTheme) 0x2EFFFFFF else 0x66FFFFFF)
-                },
-            ),
-        )
-    }
 
     private fun showCompact(message: CharSequence) {
         cacheToast?.cancel()
@@ -740,7 +725,7 @@ object AndroidToastUtils {
     private fun showSystemFallback() {
         val text =
             ActionToastTemplate.render(
-                settings.value.actionToast,
+                ActionToastTemplate.pick(settings.value.actionToast),
                 "开屏卫士",
                 "正在守护",
                 actionCount.value,

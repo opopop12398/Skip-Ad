@@ -294,6 +294,11 @@ class WebUiBridge(activity: MainActivity) {
             // 大卡；与自定义文案（setActionToastText）互不联动，保存/清空文案
             // 不会自动切换该开关（样式选择与文案各自独立入口）
             "actionToastCompact" -> SettingsRepository.updateSettings { it.copy(actionToastCompact = value) }
+            // v2.1.19 仅名单内生效模式（反馈 #2242「有广告的软件很少，只想
+            // 针对特定软件跳过」）：名单语义反转——开启后名单内应用参与匹配，
+            // 名单外一律不扫描不点击（兼功耗治理）。切换即时生效（引擎
+            // 响应式读 settings）；切模式不清名单（同一 storage 两种模式共用）。
+            "matchAllowMode" -> SettingsRepository.updateSettings { it.copy(matchAllowMode = value) }
         }
         if (key != null) {
             val label =
@@ -303,6 +308,7 @@ class WebUiBridge(activity: MainActivity) {
                     "hideRecents" -> "后台隐藏"
                     "actionToast" -> "跳过触发提示"
                     "actionToastCompact" -> "触发提示小气泡"
+                    "matchAllowMode" -> "仅名单内生效"
                     else -> key
                 }
             EngineEventLogWriter.log(
@@ -372,14 +378,31 @@ class WebUiBridge(activity: MainActivity) {
     // ${1}/${2}/${3} 由 ActionToastTemplate 原生渲染（与真实触发/系统 Toast 同源）。
 
     /**
-     * 写入自定义触发提示文案（trim 后空串=恢复默认「开屏卫士」，长度截到 40）。
+     * v2.1.17 多行自定义文案归一化（#2195 追加「一次添加多个，每次随机显示」）：
+     * 按行拆分 → 每行 trim + 截到 20 字（精简气泡单行 12.5sp、宽度封顶屏宽 82%，
+     * 20 字内不触尾部省略，显示美观度上限）→ 滤空 → 取前 10 条 → 换行拼接。
+     * 全空 → 「开屏卫士」（默认文案）。归一化后最长 10×20+9=209 字符。
+     */
+    private fun normalizeActionToastText(text: String): String {
+        val lines =
+            text
+                .split('\n')
+                .map { it.trim().take(20) }
+                .filter { it.isNotEmpty() }
+                .take(10)
+        return if (lines.isEmpty()) "开屏卫士" else lines.joinToString("\n")
+    }
+
+    /**
+     * 写入自定义触发提示文案（v2.1.17 起支持多行：每行一条，每条截到 20 字、
+     * 最多 10 条，全部为空=恢复默认「开屏卫士」——触发时随机选一条显示）。
      * 只改 text：enabled/useSystemToast 读设置现值原样回写。落盘走
      * [SettingsRepository.saveActionToast]（含 awaitPersistence 的磁盘 IO）——
      * 一律丢后台协程，桥线程瞬时返回（铁律：JavaBridge 线程零磁盘 IO）。
      */
     @JavascriptInterface
     fun setActionToastText(text: String): Boolean {
-        val normalized = text.trim().ifEmpty { "开屏卫士" }.take(40)
+        val normalized = normalizeActionToastText(text)
         appScope.launch(Dispatchers.IO) {
             try {
                 // 只改 text：enabled/useSystemToast 读设置现值原样回写（保存瞬读，
@@ -413,9 +436,11 @@ class WebUiBridge(activity: MainActivity) {
          * 输入框当前值——所见即所试；留空/空白回落已保存文案（未保存/
          * 恢复默认场景），样式（精简小气泡/系统 Toast）仍按当前已存设置。 */
         val base = text?.trim().takeUnless { it.isNullOrEmpty() } ?: current.actionToast
+        /* v2.1.17 多条随机：预览与真实触发同源——多行草稿先随机选一条再渲染
+         * （连续点「试一试」能看到不同条目，即所见即所试）。 */
         val rendered =
             li.gkd.app.ui.util.ActionToastTemplate.render(
-                base,
+                li.gkd.app.ui.util.ActionToastTemplate.pick(base),
                 "示例子规则",
                 "示例规则",
                 actionCount.value,
@@ -1248,6 +1273,35 @@ class WebUiBridge(activity: MainActivity) {
         snapshotDeleteAsync(id, cb)
     }
 
+    /**
+     * v2.1.19 清空全部快照（反馈 #2254「希望能增加快照一键删除功能」——
+     * 逐张左滑删除对快照攒多的用户太累，一键清空收尾）。与
+     * [snapshotDeleteAsync] 同语义：文件 + DB 行同事务清理；正被自定义
+     * 规则引用不阻断（快照仅是建规则的原材料，规则入库时已拷贝选择器
+     * 文本）。返回 `{"ok":true,"count":N}`；失败 `{"ok":false,"error":"…"}`。
+     */
+    @JavascriptInterface
+    fun snapshotClearAsync(cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) {
+                        val snapshots = Db.snapshotDao.queryAll()
+                        var count = 0
+                        for (snapshot in snapshots) {
+                            li.gkd.app.snapshot.SnapshotStore.delete(snapshot)
+                            count++
+                        }
+                        "{\"ok\":true,\"count\":$count}"
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "清空快照失败")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
     // ───────── 应用内更新（三源清单 + SHA-256 校验 + 页内进度）─────────
 
     /** 检查更新：UpdateClient 多源清单 → 7.15.14 页面格式（含镜像通道）
@@ -1428,7 +1482,14 @@ class WebUiBridge(activity: MainActivity) {
         /** v2.1.16 开关回弹根治：影响 state JSON 的 setStateBool 键——写后
          * 强制刷新 memo 并推送新鲜 state（见 setStateBool 尾部注释）。 */
         val H5_STATE_KEYS =
-            setOf("popupShield", "learning", "hideRecents", "actionToast", "actionToastCompact")
+            setOf(
+                "popupShield",
+                "learning",
+                "hideRecents",
+                "actionToast",
+                "actionToastCompact",
+                "matchAllowMode",
+            )
     }
 }
 

@@ -355,9 +355,44 @@ object CustomRules {
     /**
      * H5 列表 JSON：{ok, localEnabled, rules:[{scope,appId,appLabel,groupKey,
      * groupName,name,remark,enabled,invalid,actionCd,actionMaximum,resetMatch,
-     * fastQuery,matchAnyApp,rules:[{key,name,action,preKeys,matches}]}]}
+     * fastQuery,matchAnyApp,rules:[{key,name,action,preKeys,matches,swipeArg?}]}]}
      * remark 兼容 v2.1.3 旧 desc 紧凑 JSON（{v:1,remark,pre,btn,exact}）。
+     * v2.1.19：规则对象携带 swipeArg（滑动规则参数——H5 表单回填判定标准上滑
+     * 与否、源码模式回显原样参数；此前缺失导致滑动规则进源码编辑即丢参数）。
      */
+    private data class RuleJson(
+        val key: Int?,
+        val name: String?,
+        val action: String?,
+        val preKeys: List<Int>?,
+        val matches: List<String>?,
+        val swipeArgJson: String?,
+    )
+
+    private fun swipeArgJson(arg: RawSubscription.SwipeArg?): String? =
+        arg?.let { a ->
+            buildString {
+                append("{\"start\":").append(positionJson(a.start))
+                append(",\"end\":")
+                    .append(a.end?.let { positionJson(it) } ?: "null")
+                append(",\"duration\":").append(a.duration)
+                append("}")
+            }
+        }
+
+    private fun positionJson(p: RawSubscription.Position): String =
+        buildString {
+            append("{")
+            var first = true
+            for ((k, v) in listOf("left" to p.left, "top" to p.top, "right" to p.right, "bottom" to p.bottom, "x" to p.x, "y" to p.y)) {
+                if (v == null) continue
+                if (!first) append(",")
+                first = false
+                append(jsonStr(k)).append(":").append(jsonStr(v))
+            }
+            append("}")
+        }
+
     suspend fun listJson(): String =
         withContext(Dispatchers.IO) {
             val current = localSnapshot()
@@ -389,7 +424,9 @@ object CustomRules {
                             resetMatch = group.resetMatch,
                             fastQuery = group.fastQuery,
                             matchAnyApp = null,
-                            rules = group.rules.map { r -> Triple(r.key, r.name, r.action) to (r.preKeys to r.matches) },
+                            rules = group.rules.map { r ->
+                                RuleJson(r.key, r.name, r.action, r.preKeys, r.matches, swipeArgJson(r.swipeArg))
+                            },
                         )
                     }
             }
@@ -410,7 +447,9 @@ object CustomRules {
                         resetMatch = group.resetMatch,
                         fastQuery = group.fastQuery,
                         matchAnyApp = group.matchAnyApp,
-                        rules = group.rules.map { r -> Triple(r.key, r.name, r.action) to (r.preKeys to r.matches) },
+                        rules = group.rules.map { r ->
+                            RuleJson(r.key, r.name, r.action, r.preKeys, r.matches, swipeArgJson(r.swipeArg))
+                        },
                     )
                 }
 
@@ -444,7 +483,7 @@ object CustomRules {
         resetMatch: String?,
         fastQuery: Boolean?,
         matchAnyApp: Boolean?,
-        rules: List<Pair<Triple<Int?, String?, String?>, Pair<List<Int>?, List<String>?>>>,
+        rules: List<RuleJson>,
     ): String {
         val apps = AppInfoRepository.snapshot?.apps ?: emptyMap()
         val remark = remarkOf(groupDesc, groupName)
@@ -467,14 +506,14 @@ object CustomRules {
             append(",\"rules\":[")
             rules.forEachIndexed { i, r ->
                 if (i > 0) append(",")
-                val (meta, sel) = r
-                append("{\"key\":").append(meta.first ?: 0)
-                append(",\"name\":").append(jsonStr(meta.second))
-                append(",\"action\":").append(jsonStr(meta.third))
+                append("{\"key\":").append(r.key ?: 0)
+                append(",\"name\":").append(jsonStr(r.name))
+                append(",\"action\":").append(jsonStr(r.action))
                 append(",\"preKeys\":")
-                append(sel.first?.joinToString(",", "[", "]") ?: "null")
+                append(r.preKeys?.joinToString(",", "[", "]") ?: "null")
+                if (r.swipeArgJson != null) append(",\"swipeArg\":").append(r.swipeArgJson)
                 append(",\"matches\":[")
-                sel.second.orEmpty().forEachIndexed { j, m ->
+                r.matches.orEmpty().forEachIndexed { j, m ->
                     if (j > 0) append(",")
                     append(jsonStr(m))
                 }

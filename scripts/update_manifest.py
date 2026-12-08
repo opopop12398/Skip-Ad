@@ -305,15 +305,22 @@ def main(argv):
     #   收编；github.moeyu.xyz（国内向公益镜像，海外测点不可达属预期形态，
     #   连接失败快失败 <0.2s 不吃停滞预算）殿后收编；@cdn 增补 cdn.jsdelivr.net
     #   三线（fastly @cdn 实测 301 异常不收）。
+    # · v2.1.18 镜像链治理（用户实锤 2026-12-07「下载 3 次才成功」）：
+    #   实测探活 ghproxy.vip（连接 12s 超时零字节）与 github.moeyu.xyz
+    #   （连接即拒）双道已死——死道在并行探测池白耗 5s 预算、在顺序单流
+    #   兜底链白耗 30s 连接看门狗，整链剪除；首选 ghfast.top → gh-proxy.com
+    #   （实测 256KB 首块 1.36s vs ghfast 1.62s，且 ghfast 高峰期限流 429
+    #   频发——用户三次下载失败的窗口正是它掉链子），ghfast 降为第二道
+    #   （大陆免 VPN 主力，恢复时记分卡自动抬回）。
     # 现行通道结构（CLAUDE.md §一同步修订；静态序零探测，记分卡照常按
     # 真实下载结果按 host 记分排序）：
-    #   ghfast.top（代理主线·固定首选）→ gh-proxy.com → ghproxy.vip →
-    #   gh.ddlc.top → github.moeyy.xyz（以上 Release 资产代理五连）→
+    #   gh-proxy.com（稳定首选）→ ghfast.top → gh.ddlc.top
+    #   （以上 Release 资产代理三连）→
     #   gcore.jsdelivr.net @cdn → testingcf.jsdelivr.net @cdn →
     #   cdn.jsdelivr.net @cdn（CDN 三线殿后）→ GitHub 官方（apkUrl 恒殿后，
     #   客户端侧拼接）。全部通道同一 SHA-256/大小闸；停滞闸/慢速换道/
-    #   断点续传（v8.1.1 引擎）全程护航——半死通道 15s 内自动换道，
-    #   记分卡（host 键）跨版本持续累积线路认知。
+    #   断点续传（v8.1.1 引擎）+ 多源并行竞速（v2.1.5）全程护航——
+    #   半死通道秒级淘汰，记分卡（host 键）跨版本持续累积线路认知。
     # 前置条件（发布流程铁律）：Release 发布【之前】必须先把当版 APK 推到
     # `cdn` 孤儿分支（scripts/push-cdn-branch.sh）——清单先上线而 CDN 通道
     # 404 会把新版本下载变成「全部通道失败」。
@@ -321,11 +328,9 @@ def main(argv):
     dl_url = apk_asset.get("browser_download_url") or ""
     if dl_url:
         manifest["apkMirrors"] = [
-            "https://ghfast.top/%s" % dl_url,
             "https://gh-proxy.com/%s" % dl_url,
-            "https://ghproxy.vip/%s" % dl_url,
+            "https://ghfast.top/%s" % dl_url,
             "https://gh.ddlc.top/%s" % dl_url,
-            "https://github.moeyu.xyz/%s" % dl_url,
             "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,
             "https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,
             "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,

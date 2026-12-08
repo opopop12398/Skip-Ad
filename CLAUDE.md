@@ -10,8 +10,8 @@
 用户指令（2026-12-05）：「优化下载问题，国内必须开vpn才可以正常下载，搜索学习怎么解决」。
 （历史：2026-11-30 曾定「下载前测速选道」，2026-12-01 按用户新指令正式废止——**任何未来会话不得按旧规则把探测加回**。）
 
-**通道定序（v2.1.9 修订，现行）：`ghfast.top`（固定首选主通道）→ gh-proxy.com → ghproxy.vip → gh.ddlc.top → github.moeyu.xyz（Release 资产代理五连）→ gcore/testingcf/cdn.jsdelivr.net `@cdn` 孤儿分支（CDN 三线）→ GitHub 官方（apkUrl 恒殿后）。**
-依据（v2.1.9 实测 2026-12-05，用户实锤 v2.1.8 三通道大陆裸连全覆没「国内必须开vpn才可以正常下载」）：大陆不可达性靠通道广度对冲——单代理（ghfast 独木）或单 CDN 线（jsDelivr 双域）一旦劣化即无路可走；四代理 512KB 正文实测健康（ghfast 252KB/s、gh-proxy 359KB/s〔v2.1.8 期半死态 12-05 复活〕、ghproxy.vip 330KB/s、gh.ddlc.top 342KB/s），github.moeyu.xyz 为国内向公益镜像（海外测点连接快失败 <0.2s 不吃停滞预算，收录风险可控）。**历史裁决继续有效部分**：主仓 git pack 91.43MiB 越 jsDelivr /gh/ 50MB 包体上限 → **主仓 @tag/@main APK 镜像永久不得加回**；@cdn 孤儿分支（树内仅当版 APK，pack ~4MB）不受此限（v2.1.8 开先例，fastly @cdn 301 异常不收）。生成处：`scripts/update_manifest.py` apkMirrors 数组（工作流回写以脚本为准——改清单必改脚本，app.js manifestToPage 浏览器预览链同步）。**不得擅动首通道（ghfast 固定首选）、不得把探测/测速加回、不得把主仓 @tag/@main APK 镜像加回。**
+**通道定序（v2.1.18 修订，现行）：`gh-proxy.com`（稳定首选）→ ghfast.top → gh.ddlc.top（Release 资产代理三连）→ gcore/testingcf/cdn.jsdelivr.net `@cdn` 孤儿分支（CDN 三线）→ GitHub 官方（apkUrl 恒殿后）。**
+依据（v2.1.18 治理 2026-12-07，用户实锤「下载 3 次才成功下载完成」）：①**ghproxy.vip 与 github.moeyu.xyz 双道已死整链剪除**（实测：vip 连接 12s 超时零字节、moeyu 连接即拒——死道在 v2.1.5 并行探测池白耗 5s 预算、在顺序单流兜底链白耗 30s 连接看门狗）；②**首选 ghfast → gh-proxy.com**（实测 256KB 首块 1.36s vs ghfast 1.62s；ghfast 高峰期限流 429 频发——用户三次下载失败的窗口正是它掉链子；ghfast 降为第二道，恢复时记分卡自动抬回）。v2.1.9 依据存档：大陆不可达性靠通道广度对冲，四代理实测健康（ghfast 252KB/s、gh-proxy 359KB/s〔v2.1.8 期半死态 12-05 复活〕、ghproxy.vip 330KB/s、gh.ddlc.top 342KB/s——前两者与 ddlc 历史健康记录延续收录，vip/moeyu 12-07 探活已死除名）。**历史裁决继续有效部分**：主仓 git pack 91.43MiB 越 jsDelivr /gh/ 50MB 包体上限 → **主仓 @tag/@main APK 镜像永久不得加回**；@cdn 孤儿分支（树内仅当版 APK，pack ~4MB）不受此限（v2.1.8 开先例，fastly @cdn 301 异常不收）。生成处：`scripts/update_manifest.py` apkMirrors 数组（工作流回写以脚本为准——改清单必改脚本，app.js manifestToPage 浏览器预览链同步）。**不得把探测/测速加回、不得把主仓 @tag/@main APK 镜像加回、除名通道复活须先探活实证（12h 内三次 206 全速）。**
 
 **规则：用户在 App 内下载新版本 APK 时，必须始终满足以下四层通道结构，任何未来改动不得回退：**
 
@@ -383,6 +383,8 @@ v8.2.4→v2.1.1 七个正式版压在约三天内（8.2.4/8.2.5/8.2.6/8.2.7/8.2.
 
 github.com:443 不可达、api.github.com 可达时用 git database API 推送（scripts/push-dbapi.py）：blob 内容**一律 base64**——`subprocess(text=True)` 的 universal newline 会把 CRLF→LF，204 文件中 61 个含回车文件字节变形（树比对不一致才暴露）。规约：dbapi 推送必带两道闸：①逐文件「远程 blob sha == 本地 blob sha」自检（变形当场拦截）；②最终「远程树 sha == 本地树 sha」逐字节核验。变形推送已发生的处置：强退远程 main 到父级重推（个人仓短窗口安全），不做「补丁修正提交」（历史里留变形字节）。
 
+**v2.1.19 追加（第三坑：可执行位）**：push-dbapi.py tree 条目 mode 硬编码 `100644`——待推提交里若有可执行文件（本地 `100755`，如 chmod +x 过的脚本），blob 全部传对但树 sha 必不齐（mode 位参与 tree sha 计算），报「树比对 ✗ 不一致」。规约：**dbapi 推送前 `git ls-tree -r HEAD | grep 100755` 预检，有则先 `git update-index --chmod=-x` 对齐 644 再推**；已发生时本地对齐 mode 位 amend（树与远程逐字节相等）→ 后续推送走同树续推分支（脚本 case ② 本就为等价分叉设计）。长期修复（mode 取本地实际值）待下版。
+
 ## 二十六、版本更新链 UI 的「根因三层」检修清单（v2.1.2 定案 · 用户实锤「2.1.0 下载一直卡在下载中，正在连接下载源」「弹窗导致首页卡顿」「还一直给我往首页跳」「来来回回改多少次了」· 用户指令「遇到经常出现且你还出错的问题你就永久记录下来」）
 
 v8.2.0→v2.1.1 六轮修补全部停留在「横幅层」（提速/防重弹/按钮收发），三轮结构根因始终无人触及——每次修补都在症状层打转，用户每升一版复现一次。本轮（v2.1.2）解剖定案：**更新/下载类 UX 改动必须同时过「线程模型 / 逃生通道 / 状态机自愈」三层检修，缺一层即禁止发布。**
@@ -718,3 +720,93 @@ assembleGkdRelease 构建配方：gradle daemon `-Xmx1150m -XX:MaxMetaspaceSize=
 ### 11. 遗留：MatchNodeReaderTest 沙箱基线
 
 `stoppedCaptureCannotDelayResultOrOccupyReaderWorkers` 为 2 核沙箱负载敏感存量 flaky（v2.1.4/v8.2.0/v8.1.3 基线同败、v2.1.15 两次复核同败、matching/ 域零改动）——沿 §三十六.3 规约归因放行；**真机/CI 多核不受影响，禁止在沙箱环境内为它改 matching 代码或无限重试**。
+
+## 四十、v2.1.16 定案：侧滑返回 + 开关回弹根治 + 全用户推送（全版本检测与下载方案永久记录 2026-12-06）
+
+### 1. 系统返回拦截协议（setH5CanBack 旗标桥 + Activity 单例 callback）
+
+H5 每次导航/弹窗状态变化推 `AndroidApp.setH5CanBack(can)`（can = featStack 有层 || .dlg-mask || #splash-tip-modal || #upload-done-modal）→ MainActivity **onCreate 单例注册** `OnBackPressedCallback(false)`（跨 WebView 重建存续，拦截时实时取当前 webView 回调 `window.__h5Back()`）。铁律：**callback 必须注册在 Activity 层而非 WebUiBridge/AndroidView factory**（factory 每 WebView 重建执行一次会叠 callback，旧实例持死 webView 引用拦截失效）。H5 侧七个导航/弹窗函数（showTab/navFeat/featBack/dlgOpen/dlgClose/closeSplashTip/closeModal）顶层函数声明**重赋值包裹**同步旗标——既有调用点晚绑定自然走包裹版；**直挂弹窗（不经 dlgOpen 的开屏提示/上传完成）必须在 appendChild 后补 h5BackSync()**。根页（四 Tab + 无弹窗）旗标 false = 系统默认退出。__h5Back 弹窗优先关最顶层（snap/cr 弹窗走各自收尾函数）。Manifest `enableOnBackInvokedCallback=false`（legacy 模式，手势/按键同源经 onBackPressed → dispatcher）。
+
+### 2. 开关回弹三层修复（「开关自动关闭」根治口径）
+
+①H5 bindToggle 切换后本地缓存即时合并（getRealState 返回 lastRealState 引用，原地写键）；②原生 setStateBool 写后 `snapshotState(force=true)` 强刷 memo + `__stateCb` 推送新鲜 state（H5_STATE_KEYS = popupShield/learning/hideRecents/actionToast/actionToastCompact）；③`__stateCb` **无条件** applyHomeState（不再仅首页 active——页面常驻 DOM 隐藏页写入无害）。诊断口径：UI 回弹（设置本体已生效）≠ 设置丢失；「用户看到自动关闭再点一次=真关」是二次伤害根源。
+
+### 3. 输入框溢出同款根因二次复发（.wl-search 必须 flex 容器）
+
+`.wl-search` 的 flex:1/min-width:0 **必须在 flex 容器内才生效**——直接放卡片（block）按固有宽度渲染，textZoom 大字号溢出。v2.1.14（.subs-cat-search-row）与 v2.1.16（#toast-custom-text 包 .wl-search-row）两次同根。**新增输入框一律包 flex 行容器**。
+
+### 4. 预览草稿契约（actionToastPreview(text)）
+
+H5 传输入框当前值（trim 空串回落已保存文案）——所见即所试；样式（compact/useSystemToast）仍按已存设置真实弹出。改桥签名安全前提：H5 与桥同 APK 打包永不跨版本。
+
+### 5. 全版本检测与下载方案（永久记录 · 用户指令固化）
+
+**检测**（四代设备全兼容）：①现行 v2.1.x=多源合流取 max versionCode（@tag 探测链 + jsDelivr 四域 @main + raw + ghfast/gh-proxy 代理 raw + releases/latest API 兜底）——任一新鲜源即发现，单一 CDN 陈旧缓存无害；②v7.15.x=jsDelivr @main/@tag + ghfast raw，下载含 jsDelivr **@main android-app/dist/** 合成通道——**新版 APK 必须提交进 dist/ 并推送 main**（本通道文件源）；③v8.0.x=kilo 历史仓 @main 兜底——**发布时 kilo/update/latest.json 需手动同步**。jsDelivr @main 边缘缓存独立过期（实测 17h+ 仍陈旧过）→ 发布后必跑 purge-update-cdn.mjs + 逐域验证；陈旧域 ≤12h 自愈不阻塞（合流架构保证）。
+
+**下载**（中国免 VPN）：latest.json 八镜像（ghfast/gh-proxy/ghproxy.vip/gh.ddlc/github.moeyu 五 Release 代理 + jsDelivr @cdn 三域）+ cdn 孤儿分支（Git Data API 孤儿 commit：blob→tree→无父 commit→强推 refs/heads/cdn，**必须 Release 发布前推**——清单先上线而 cdn 404=全部通道失败）+ dist 双落位。App 内 v2.1.14 起会话级自动重试×2+断点复用+单流兜底。沙箱内 github.com 直链 000 属出网代理限制（ghfast 代理+API 资产端点交叉验证法）。
+
+**tag 时序（§5.5.5 延伸）**：清单工作流提交后**强推重打 release tag** 指向清单提交（@tag 通道含新鲜清单）；重打前若 tag 已被 jsDelivr 解析则缓存旧值——无害（合流取 max），下版发布时新 tag 首解析即新鲜。
+
+### 6. 全用户回复推送活动（2150 设备逐人）
+
+issue 全由应用内嵌令牌以 owner 账号提交——**真实用户以设备签名区分**（安装内随机标识+机型，body 头 skip-ad-record JSON）。活动铁律：每设备一条（反馈设备答最新反馈 issue，其余答最新 issue，避免同设备多 issue 重复轰炸）；断点续跑（replied.json 检查点 50 条一存）；403/429 指数退避+抖动间隔。`<font color>` 评论区被剥则降级粗体。**v2.1.17 起用户指令：逐人回复活动不再执行**（只答当轮驱动反馈的 issue）。
+
+### 7. README 同步口径
+
+发布轮 README 必改：版本徽章/下载区九通道/订阅描述（id667 单源化）/72h 节流纠错（8h 为 v2.1.14 前旧口径）/截图重拍（UI 大改版后旧截图立即失效）/升级历史行补档/用户致谢（加粗+着色）。
+
+### 8. 构建内存争用教训
+
+沙箱 4GB：构建期间避免并行跑截图采集/VLM/多进程任务（两轮 daemon OOM 被杀实锤）；被杀后 `./gradlew --stop` 清场再启同配方即过。配方维持 1150m/440m/workers=1。jvmTest 与 E2E 并行跑会拖出负载敏感假失败（ApplicationIntegrationTest TimeoutCancellationException，v2.1.17 实锤）——**测试一律串行**。
+
+## 四十一、v2.1.17 定案：自定义提示多条随机 + 保存自动开精简气泡 + 小气泡五层玻璃 + 规则滑动删除（#2195 追加 + #2213 + IM 指令 2026-12-07）
+
+### 1. 多条自定义提示契约（H5/原生双侧同规则归一化 + pick 随机）
+
+**存储**：settings.actionToast 一串多行文本（\n 分隔，每行一条）——不加新字段（存量迁移零成本）。**归一化双侧幂等同规**：每行 trim + 截 20 字（显示美观度上限：精简气泡单行 12.5sp、maxWidth=屏宽 82%，20 字内不触尾部省略）→ 滤空行 → 取前 10 条 → \n 拼接；全空=「开屏卫士」默认。H5 `toastNormalize`（app.js）与原生 `normalizeActionToastText`（WebUiBridge）**必须同规修改**（H5 maxlength=209=10×20+9 只是第一道，原生侧是权威）。`saveActionToast` require 上限 64→240。**随机选取**：`ActionToastTemplate.pick`（commonMain）按行拆滤空随机取一，**单行/全空白模板恒原值**（v2.1.16 存量完全兼容）；接入三处：showAction / showSystemFallback / actionToastPreview（预览与真实触发同源随机——连续「试一试」看到不同条目即功能正常）。H5 input→textarea（rows=3），`.wl-search-area` 追加 resize:none/line-height:1.6。
+
+### 2. 保存自动开精简小气泡（toastEnsureCompactOn 走 bindToggle 完整链）
+
+自定义文字的展示形态**就是**精简小气泡——默认大卡固定卫士品牌内容（logo+开屏卫士+正在守护），自定义文字只有小气泡承载。保存非空 → 程序化置勾 `#toggle-toast-compact` + `dispatchEvent(change)` → 走 bindToggle 完整链（本地缓存合并 + setStateBool 写原生 + toast 提示语），与手动开启同路径（不绕开开关通道=不破 §四十.2 三层修复）。**留空恢复默认不动开关**（默认大卡本来就不显示自定义文字）。UI 文案明示（子说明「保存自定义内容后会自动开启」）。
+
+### 3. 精简小气泡背景=大卡五层玻璃（glassBackground 参数化半径）
+
+`glassBackground(radius: Float = glassRadius)`——大卡 26dp，compact 传 999f（GradientDrawable cornerRadius 超半高自动钳制成胶囊）。v2.1.15 两层轻量版（compactBackground）退役删除。**改动约束**：五层材质参数（渐变色/描边）不动，只参数化半径——深浅色双材质路径共用。
+
+### 4. 规则滑动删除（Pointer Events 方向锁 + 过半吸附 + 页内确认）
+
+**结构**：.cr-item（position:relative + overflow:hidden 裁切容器）> .cr-del（absolute 沉底右 76px 红色删除位）+ .cr-card（原卡片视觉 + transition transform .18s + touch-action:pan-y）。**手势**：pointerdown 记起点 → 方向锁 6px（|dx|>|dy| 横向锁定；竖向交还页面滚动）→ 拖动实时 translateX（clamp [-delW-24, 0] 橡皮筋）→ 松手按过半（t < -delW/2）吸附展开/收回。**同刻至多一行展开**（crSwipeOpenCard 单槽）；点已展开卡片本体（locked===null 原地点击）收回；点 .cr-del 走既有 `uiConfirm` 页内确认（v2.1.8 禁令不破）→ 确认后 customRuleRemoveAsync。**卡片上删除按钮退役**（用户指令「不要点击删除」），编辑/启停保留。E2E 用合成 PointerEvent（bubbles:true）驱动同一路径。
+
+### 5. 8 小时窗口反馈处置口径（#2230-32 得到/喜马拉雅）
+
+引擎日志实证（#2229）：得到 HomeTabActivity 380+ 轮 not_matched——667 订阅对得到**内部广告页零规则**（得到 app 无条目；上游 gkd-kit/subscription 仓库已归档仅剩 README，无法同步补规则）。按 §三十六反臆测铁律：**无快照不盲写规则**（盲写的 app 专属选择器=误点正文风险）。答复口径：如实告知覆盖缺口 + 引导「功能→规则枢纽→自定义规则→新增规则（拍屏选按钮）」一拍即建 + 说明引擎日志「上传日志可帮我们补规则」的正确用法（带快照的反馈才能转化为规则）。
+
+### 7. 伞形用例时序敏感：Checks 类禁增磁盘写周期（2026-12-07 对照实验实锤）
+
+DesktopAppCatalogTest 的防抖断言（3s 窗 + 2s 等待，发布余量仅 0.8s）对**先行 Checks 类新增的任何 saveActionToast/落盘周期**零容忍——2 核沙箱下 +1 次保存即把发布推过余量（对照实验：v2.1.16 代码绿 → +1 次单行保存也必败 → 与内容无关纯时序）。**在 SettingsRepositoryChecks 等伞形成员里加保存类断言，一律改搭既有保存周期**（换字符串不换周期数）；新增性能敏感断言去独立 @Test 类。另：assembleGkdRelease 首轮 lintVitalAnalyzeRelease 可能因内存高压 worker 卡死（gkd-aidl 零改动也中招）——清场重试即过（lint 缓存已热，1m33s）。
+
+### 6. 沙箱重置灾备（本轮实锤 2026-12-07）
+
+沙箱跨日重置：本地未提交改动全灭（v2.1.17 首轮实现+测试脚本丢失）。**恢复路径**：API tarball 拉远端 main（`api.github.com/repos/.../tarball/main`，86MB，一次到位——比 Git Data API 重放快得多）+ 令牌文件重建 + Android SDK 重装（cmdline-tools→`platforms;android-37.0`（注意是 37.0 不是 37）+ build-tools;37.0.0 + platform-tools）+ local.properties。**教训：长会话每完成一个可提交里程碑立即推送远端**——本轮 v2.1.17 首轮完成时未推（等测试全绿一起推），11 小时中断即全灭重做。
+
+## 四十二、v2.1.19 定案：功耗稳态扫描地板 + 仅名单内生效 + 滑动规则 + 源码模式作用域（5h 扫描 21 Issue · #2242/#2240/#2243/#2244/#2247/#2254 · IM 指令「优化广告跳转速度以及功耗压一压」2026-12-07）
+
+### 1. 功耗治理定案：稳态内容扫描地板（settledContentFloorMillis=500）
+
+5h 日志实证（#2250 OPPO 34454 事件/16000 扫描 · 46% 扫描比 · 19.1mWh；#2249 一加 57%）：信息流滚动的内容事件经 100ms 合并仍可达 10 扫/s，稳态期（pageAge>5s 且 actionAge>3s）规则持续不命中的扫描全程空转。**地板语义三红线**（MatchInputs.acceptEvent）：①仅稳态页内容事件设地板（500ms 窗内并入下一扫，≤2/s）；②开屏/新窗口（WindowState）/未稳态页/动作后 3s 验证窗**永不设地板**——跳过速度零影响；③被并入的事件不刷新锚（滚动洪流按固定节拍放行，不连锁延期）。专项测试六断言（洪流节流/重锚/未稳态直通/动作后直通/窗口直通/地板=0 回落旧行为）。「跳过速度」结论同时定案：引擎链路事件→动作实测 39~87ms（v8.1.1 延迟画像），**引擎无速度瓶颈——「跳过太慢」类反馈的根因几乎都在订阅规则内容**（#2247 实证：上游两段规则第二步在该设备菜单结构不命中，重试 8~13.5s 广告自然结束）。
+
+### 2. 仅名单内生效（matchAllowMode）——语义反转的五处联动铁律
+
+同一份 blockMatchAppList 两种模式：默认名单内让路；开启后名单内才匹配、名单外 consumeEvent 闸早退（零树读零评估）。**反转不是只改 blocksMatch**——本轮实锤五处必须联动：①AppScopePolicy.blocksMatch 语义反转（a11y 显式拦截最优先）；②**blockedA11y 跟随断开**（同一名单不可能既放行匹配又被无障碍暂停——跟随开启会把名单内应用暂停掉，自相矛盾实锤）；③AndroidMatchHost SystemUI 两处窗口确认/根读跳过旧判定（`systemUi in blockMatchAppList`）统一走 checkAppBlockMatch；④RuleGroupConfigService 批量开关应用闸同源统一；⑤H5 白名单页开关 + 卡片/入口/行 toast 三处文案动态切换（applyWlModeCopy 收口）。**上一轮会话的半成品实现被本轮新测试当场抓出两个缺陷**（名单外没真正拦截 + a11y 显式拦截未叠加）——「核心闸改完必须配测试再收工」入铁律。
+
+### 3. 滑动规则三连修（#2244 系）
+
+表单动作行出高级区三档（点击/上滑/仅匹配）；上滑档生成标准滑动参数（屏幕中心、高度 0.6→0.3、200ms——上游 667「上滑继续观看」系列同款惯例，拉上游 dist 实测定案）；**两处静默破坏链一并根治**：①listJson 规则对象此前不携带 swipeArg——滑动规则进源码模式编辑即丢参数，保存后变 swipe_arg_missing 必败规则；②手写裸 swipe（无 swipeArg 引擎必败）回表单保存时自动补标准参数。自定义滑动参数（左右/自定义距离）→ forceSrc 源码模式原样编辑。
+
+### 4. 源码模式作用域跟包名走（#2240/#2243）
+
+备注/包名两输入移出模式分区**两种模式常显**；源码模式保存时作用域随包名（填=仅该应用 parseAppGroup，空=全局 parseGlobalGroup）——新增不再无声落回全局（旧版 `scope = crEditing ? crEditing.scope : "global"` 正是「自动变成所有应用都有」的病灶）。编辑时改包名给明确指引（删除重增），防 replace 按 scope 定位失败的含糊报错。
+
+### 5. 快照一键清空（#2254）
+
+snapshotClearAsync 桥（全量 SnapshotStore.delete 同事务清文件+DB 行）+ 快照弹窗底栏「清空全部」+ 页内确认；确认/取消/失败三路径回建快照弹窗（单槽对话框体系与单张删除同款回建链）。

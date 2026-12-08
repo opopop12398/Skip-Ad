@@ -59,6 +59,13 @@ data class SettingsStore(
     val subsPowerWarn: Boolean = true,
     val enableBlockA11yAppList: Boolean = false,
     val blockA11yAppListFollowMatch: Boolean = true,
+    // v2.1.19 应用生效范围模式（反馈 #2242「能否支持黑名单模式？因为有广告的
+    // 软件很少，所以我想只针对特定的软件跳过广告，其他软件忽略」）：
+    // false（默认）= 名单内应用不匹配（既有「应用白名单」页语义不变）；
+    // true = 仅名单内应用参与匹配，名单外一律不扫描不点击（兼功耗治理——
+    // 少数有广告应用之外的全部事件在 consumeEvent 闸即早退，零树读零评估）。
+    // 同一 storage（blockMatchAppList）两种模式共用一份名单，切模式不清名单。
+    val matchAllowMode: Boolean = false,
     @SerialName("a11yAppSort") val serviceScopeAppSort: Int = AppSort.ByUsedTime.value,
     val appGroupType: Int = AppGroupFlags.Installed,
     @SerialName("a11yAppGroupType") val serviceScopeAppGroupType: Int = appGroupType,

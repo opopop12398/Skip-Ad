@@ -186,7 +186,7 @@
         entry.groupName = "自定义·" + group.name;
         entry.actionCd = group.actionCd || 2000;
         entry.actionMaximum = group.actionMaximum || 6;
-        entry.rules = group.rules.map((r, i) => ({ key: r.key != null ? r.key : i, name: r.name || "", action: r.action || "click", preKeys: r.preKeys || null, matches: r.matches || [] }));
+        entry.rules = group.rules.map((r, i) => ({ key: r.key != null ? r.key : i, name: r.name || "", action: r.action || "click", preKeys: r.preKeys || null, matches: r.matches || [], swipeArg: r.swipeArg || null }));
       } else {
         const key = rules.reduce((m, r) => Math.max(m, r.groupKey), 0) + 1;
         entry = {
@@ -200,7 +200,7 @@
           invalid: false,
           actionCd: group.actionCd || 2000,
           actionMaximum: group.actionMaximum || 6,
-          rules: group.rules.map((r, i) => ({ key: r.key != null ? r.key : i, name: r.name || "", action: r.action || "click", preKeys: r.preKeys || null, matches: r.matches || [] })),
+          rules: group.rules.map((r, i) => ({ key: r.key != null ? r.key : i, name: r.name || "", action: r.action || "click", preKeys: r.preKeys || null, matches: r.matches || [], swipeArg: r.swipeArg || null })),
         };
         if (scope === "global") entry.matchAnyApp = group.matchAnyApp === true;
         rules.push(entry);
@@ -234,17 +234,25 @@
     },
 
     // —— v2.1.5 快照选点（GKD 快照建规则路线）——
-    // E2E 断言面：__e2e.snapToggleCalls / lastSnapshotNodesReq
+    // E2E 断言面：__e2e.snapToggleCalls / lastSnapshotNodesReq / snapClearCalls
+    // v2.1.19：快照面 localStorage 化（stubkv_snapshots）——列表/单删/清空三 API
+    // 同源一致（单删/清空后列表实时反映，与原生 DB+文件同语义）。
     snapshotCaptureEnabled: () => localStorage.getItem("stubkv_snapCap") === "1",
     setSnapshotCaptureEnabled: (on) => {
       window.__e2e.snapToggleCalls = (window.__e2e.snapToggleCalls || 0) + 1;
       localStorage.setItem("stubkv_snapCap", on ? "1" : "0");
     },
     snapshotListAsync: (cbName) => {
-      const items = [
-        { id: Date.now() - 300000, appId: "com.demo.adapp", appLabel: "演示广告应用", activity: ".SplashAd" },
-        { id: Date.now() - 900000, appId: "com.other.app", appLabel: "其他应用", activity: ".Main" },
-      ];
+      const now = Date.now();
+      let items = [];
+      try { items = JSON.parse(localStorage.getItem("stubkv_snapshots")); } catch (e) {}
+      if (!items || !items.length) {
+        items = [
+          { id: now - 300000, appId: "com.demo.adapp", appLabel: "演示广告应用", activity: ".SplashAd" },
+          { id: now - 900000, appId: "com.other.app", appLabel: "其他应用", activity: ".Main" },
+        ];
+        localStorage.setItem("stubkv_snapshots", JSON.stringify(items));
+      }
       setTimeout(() => window.__netCb(cbName, { ok: true, items }), 0);
     },
     snapshotNodesAsync: (id, cbName) => {
@@ -256,6 +264,21 @@
         { text: "广告", desc: true, clickable: false, w: 300, h: 90 },
       ];
       setTimeout(() => window.__netCb(cbName, { ok: true, appId: "com.demo.adapp", appLabel: "演示广告应用", captureAt: id, nodes }), 0);
+    },
+    // v2.1.19 单删与一键清空（与列表同源 stubkv_snapshots）
+    snapshotDeleteAsync: (id, cbName) => {
+      let items = [];
+      try { items = JSON.parse(localStorage.getItem("stubkv_snapshots") || "[]"); } catch (e) {}
+      const next = items.filter(x => x.id !== id);
+      localStorage.setItem("stubkv_snapshots", JSON.stringify(next));
+      setTimeout(() => window.__netCb(cbName, { ok: true }), 0);
+    },
+    snapshotClearAsync: (cbName) => {
+      window.__e2e.snapClearCalls = (window.__e2e.snapClearCalls || 0) + 1;
+      let count = 0;
+      try { count = (JSON.parse(localStorage.getItem("stubkv_snapshots") || "[]") || []).length; } catch (e) {}
+      localStorage.setItem("stubkv_snapshots", "[]");
+      setTimeout(() => window.__netCb(cbName, { ok: true, count }), 0);
     },
   };
 })();

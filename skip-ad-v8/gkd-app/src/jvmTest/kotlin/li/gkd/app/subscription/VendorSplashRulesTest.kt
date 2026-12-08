@@ -29,6 +29,8 @@ class VendorSplashRulesTest {
             "com.yxl.medicinemanager", // #2155 正气（407 轮 not_matched 规则缺口）
             // v3 批次（v2.1.14 · RULES_VERSION=3，订阅单源化移植——非开屏形态）
             "com.zhaopin.social", // 智联招聘（原奥怪 #86 唯一不被 667 覆盖的应用，作者默认关语义原样保留）
+            // v4 批次（v2.1.18 · RULES_VERSION=4，误触治理——安全规则替换坐标点击）
+            "com.douban.frodo", // 豆瓣（#2237：上游 667 坐标点击①-④ 误触，官方安全规则接管）
         )
 
     /** 开屏惯例六款（v1 四款 + v2 两款）——v3 智联招聘为移植批次，形态独立断言。 */
@@ -116,6 +118,36 @@ class VendorSplashRulesTest {
             assertTrue(matches.any { it.contains("desc*=\"关闭\"") }, "desc 关闭档在场（图标关闭钮描述）")
             assertTrue(matches.any { it.contains("text=\"关闭\"") }, "text 关闭全等档在场（文字关闭钮）")
         }
+    }
+
+    /** v4 批次（豆瓣 · #2237 误触治理）：官方安全规则只含文本/控件面选择器，
+     * 坐标点击（position 字段）零容忍——上游坐标组的误触面（left=width*0.875
+     * 布局偏移即点中广告本体拉起广告页）不得随官方规则回流本地订阅。 */
+    @Test
+    fun v4BatchDoubanSafeRulesContainNoCoordinateClicks() {
+        assertEquals(4, VendorSplashRules.RULES_VERSION, "批次版本 = v4（App.kt 守卫键联动）")
+        val doubanSource =
+            VendorSplashRules.APPS_JSON5.single { it.contains("com.douban.frodo") }
+        assertTrue(!doubanSource.contains("position"), "豆瓣官方规则零坐标点击（position 字段禁入）")
+        val app = assertNotNull(VendorSplashRules.parseApp(doubanSource))
+        assertEquals("豆瓣", app.name)
+        val group = app.groups.single()
+        assertEquals("开屏广告", group.name)
+        assertEquals(10000L, group.matchTime, "matchTime 10s")
+        assertEquals(2, group.actionMaximum, "单窗两次（对齐上游组语义：首点未中允许补一次）")
+        assertEquals("app", group.resetMatch)
+        val matches = group.rules.single().matches!!
+        assertEquals(8, matches.size, "六档文字/控件面 + 两条 sdk_view 控件面")
+        assertTrue(matches.any { it.contains("vid*=\"skip\"") }, "vid skip 档在场")
+        assertTrue(matches.any { it.contains("vid*=\"close\"") }, "vid close 档在场")
+        assertTrue(
+            matches.any { it.contains("vid=\"sdk_view\"") && it.startsWith("@View[width<170") },
+            "sdk_view 小控件关闭钮档在场（上游 keys 3/4 同款——无文字开屏的控件面兜底）",
+        )
+        assertTrue(
+            matches.all { !it.contains("position") },
+            "任一选择器不得携带坐标点击",
+        )
     }
 
     @Test

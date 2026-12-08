@@ -304,7 +304,6 @@ object RuleGroupConfigService {
         val appInfos = AppInfoRepository.snapshot?.apps.orEmpty()
         val systemApps = appInfos.values.filter { it.isSystem }.mapTo(mutableSetOf()) { it.id }
         val launcher = launcherAppIdFlow.value
-        val blockedApps = SettingsRepository.blockMatchAppList.value
         var changed = 0
         var unchanged = 0
         var invalid = 0
@@ -356,7 +355,9 @@ object RuleGroupConfigService {
                         appInfos[groupTarget.pageAppId],
                         launcher,
                         systemApps,
-                        groupTarget.pageAppId in blockedApps,
+                        // v2.1.19：批量开关的应用闸统一走 blocksMatch（仅名单内
+                        // 生效模式下名单外应用才是不可启用；默认模式与旧判定等价）
+                        groupTarget.pageAppId?.let(SettingsRepository::checkAppBlockMatch) == true,
                         configIndex,
                     )
                 else null
@@ -367,7 +368,9 @@ object RuleGroupConfigService {
                     setting != RuleSetting.Disabled &&
                         (state?.restrictions?.isNotEmpty() == true ||
                             configIndex.subscriptionEnabled(target.subsId) == false ||
-                            (target is RuleSwitchTarget.App && target.appId in blockedApps))
+                            // v2.1.19：同上，统一 blocksMatch 语义
+                            (target is RuleSwitchTarget.App &&
+                                SettingsRepository.checkAppBlockMatch(target.appId)))
                 )
                     restricted++
                 if (expected == setting) {
