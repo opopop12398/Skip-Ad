@@ -43,6 +43,7 @@ private enum class SettingsDialog {
     UpstreamMode,
     CustomUpstream,
     EnhancePackage,
+    MinTtl,
 }
 
 @Composable
@@ -50,6 +51,9 @@ internal fun DnsSettingsTab() {
     val ctx = LocalContext.current
     var logEnabled by remember { mutableStateOf(Prefs.logEnabled) }
     var cacheEnabled by remember { mutableStateOf(Prefs.cacheEnabled) }
+    var cnameBlock by remember { mutableStateOf(Prefs.cnameBlock) }
+    var staleFallback by remember { mutableStateOf(Prefs.staleFallback) }
+    var minTtl by remember { mutableStateOf(Prefs.dnsMinTtl) }
     var autoUpdate by remember { mutableStateOf(Prefs.autoUpdate) }
     var enhanceEnabled by remember { mutableStateOf(Prefs.enhanceEnabled) }
     var sniBlockEnabled by remember { mutableStateOf(Prefs.sniBlockEnabled) }
@@ -81,6 +85,29 @@ internal fun DnsSettingsTab() {
                 cacheEnabled = it
                 Prefs.cacheEnabled = it
             },
+        )
+        GkTextSwitch(
+            title = "按别名链判定（CNAME 复检）",
+            subtitle = "除了查询的域名，也看应答最终指向谁。广告常把正常域名 CNAME 挂到联盟域名上，只看前者永远拦不到",
+            checked = cnameBlock,
+            onCheckedChange = {
+                cnameBlock = it
+                Prefs.cnameBlock = it
+            },
+        )
+        GkTextSwitch(
+            title = "上游不通时用旧结果兜底",
+            subtitle = "刚过期十几秒、IP 未变的缓存仍然可用，避免上游一抖就打不开网页",
+            checked = staleFallback,
+            onCheckedChange = {
+                staleFallback = it
+                Prefs.staleFallback = it
+            },
+        )
+        GkSettingItem(
+            title = "缓存 TTL 下限",
+            subtitle = minTtlLabel(minTtl),
+            onClick = { dialog = SettingsDialog.MinTtl },
         )
         GkSettingItem(
             title = "拦截响应方式",
@@ -278,6 +305,20 @@ internal fun DnsSettingsTab() {
                 },
                 onDismiss = { dialog = null },
             )
+        SettingsDialog.MinTtl ->
+            ChoiceDialog(
+                title = "缓存 TTL 下限",
+                options =
+                    MIN_TTL_OPTIONS.map { (value, label) -> value.toString() to label },
+                selected = minTtl.toString(),
+                onSelect = {
+                    val v = it.toIntOrNull() ?: 10
+                    Prefs.dnsMinTtl = v
+                    minTtl = v
+                    dialog = null
+                },
+                onDismiss = { dialog = null },
+            )
         null -> Unit
     }
 }
@@ -288,6 +329,19 @@ private fun blockModeLabel(key: String): String =
         "nodata" -> "NOERROR + SOA · 返回空应答"
         else -> "NXDOMAIN · 返回域名不存在"
     }
+
+/** 缓存 TTL 下限可选项：值 → 展示文案。0 表示完全跟随上游。 */
+private val MIN_TTL_OPTIONS =
+    listOf(
+        0 to "0 秒 · 完全跟随上游",
+        5 to "5 秒",
+        10 to "10 秒 · 推荐",
+        30 to "30 秒 · 旧版默认",
+        60 to "60 秒",
+    )
+
+private fun minTtlLabel(value: Int): String =
+    MIN_TTL_OPTIONS.firstOrNull { it.first == value }?.second ?: "$value 秒"
 
 @Composable
 private fun SectionTitle(text: String) {

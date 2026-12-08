@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import li.gkd.app.dns.DnsColors
 import li.gkd.app.dns.DnsVpnService
+import li.gkd.app.dns.Prefs
 import li.gkd.app.dns.Stats
 import li.gkd.app.ui.component.GkIcons
 import li.gkd.app.ui.component.GkSettingItem
@@ -161,6 +162,30 @@ internal fun DnsOverviewTab() {
             GkSettingItem(
                 title = "已生效规则",
                 subtitle = "${Stats.rules} 条",
+                imageVector = null,
+                onClick = null,
+            )
+            // 这两项只在开关打开时才有意义，关掉时直接说明「已关闭」，
+            // 免得用户对着恒为 0 的数字怀疑功能坏了。
+            GkSettingItem(
+                title = "别名链拦截",
+                subtitle =
+                    if (Prefs.cnameBlock) {
+                        "${Stats.cnameBlocked.get()} 次"
+                    } else {
+                        "已关闭"
+                    },
+                imageVector = null,
+                onClick = null,
+            )
+            GkSettingItem(
+                title = "过期缓存兜底",
+                subtitle =
+                    if (Prefs.staleFallback) {
+                        "${Stats.staleServed.get()} 次"
+                    } else {
+                        "已关闭"
+                    },
                 imageVector = null,
                 onClick = null,
             )
