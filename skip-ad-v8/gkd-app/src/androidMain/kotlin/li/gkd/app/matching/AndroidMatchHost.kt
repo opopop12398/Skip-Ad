@@ -1004,7 +1004,24 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             t - lastTriggerTime < timing.followUpWindowMillis ||
                 t - appChangeTime < timing.followUpWindowMillis
         if (recent || foregroundRulesFlow.value.hasFeatureAction) {
-            coordinator.scheduleFollowUp(service) {
+            // v2.1.20 功耗治理（#2294/#2280 OnePlus PHK110 143%/153% 扫描比
+            // 3.6万扫/2.5万事件 实锤）：forced 规则轮询（hasFeatureAction 撑起
+            // 的 followUpMillis=300ms 自循环）此前完全不受稳态地板约束——v2.1.19
+            // 内容地板只管内容事件，follow-up 在「页面稳态浏览」场景仍以
+            // ~3.3 扫/s 空转（3h 抖音会话 ≈3.6 万扫描，与日志量级吻合）。
+            // 修复：稳态页（与 MatchInputs.settledContentFloor 同一判定式：
+            // pageAge>pageSettleMillis 且距上次动作>followUpWindowMillis）的
+            // follow-up 节拍抬到 settledContentFloorMillis——与内容地板统一
+            // 为「稳态页扫描 ≤2/s，无论触发源」。三红线不动：动作后 3s 验证
+            // 窗（recent）保持 300ms 全速；未稳态页/新窗口保持 300ms（开屏
+            // 跳过速度零影响）；forced 规则重触发粒度 300→500ms（667 订阅
+            // 全部 53 处 forcedTime≥4000ms，无感知）。
+            val settled =
+                t - appChangeTime > timing.pageSettleMillis &&
+                    t - lastTriggerTime > timing.followUpWindowMillis
+            val cadenceMillis =
+                if (settled) maxOf(timing.followUpMillis, timing.settledContentFloorMillis) else 0L
+            coordinator.scheduleFollowUp(service, cadenceMillis) {
                 try {
                     queryAction(this, byForced = !recent)
                 } finally {

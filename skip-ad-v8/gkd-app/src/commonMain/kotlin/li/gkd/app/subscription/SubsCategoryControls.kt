@@ -184,12 +184,17 @@ object SubsCategoryControls {
      * 底层走 GKD 原生 [RuleGroupConfigService.setSetting]（AppGroup 目标，
      * 事务 + 快照校验 + 引擎响应式刷新全复用）。组级覆写优先级最高——
      * 分类默认关 + 组覆写开 = 生效开（RuleGroupPolicy.getGroupConfiguredEnabled）。
+     *
+     * v2.1.20（#2309）：新增 [groupType] 分流（2=App 组默认 / 3=Global 组）——
+     * 日志「禁用」误报条目时，全局组（如开屏广告-全局）在无 appId 维度的
+     * GlobalGroup 目标上覆写；App 组链路原样不变（既有调用方不传 = 2）。
      */
     suspend fun setGroupJson(
         subsId: Long,
         appId: String,
         groupKey: Int,
         action: String,
+        groupType: Int = li.gkd.db.RuleGroupType.App,
     ): String =
         withContext(Dispatchers.IO) {
             if (action !in setOf(ACTION_ON, ACTION_OFF, ACTION_FOLLOW)) {
@@ -201,16 +206,27 @@ object SubsCategoryControls {
                     ACTION_OFF -> li.gkd.app.rule.RuleSetting.Disabled
                     else -> li.gkd.app.rule.RuleSetting.FollowDefault
                 }
+            val isGlobal = groupType == li.gkd.db.RuleGroupType.Global
             try {
                 RuleGroupConfigService.setSetting(
-                    li.gkd.app.rule.RuleSwitchTarget.AppGroup(subsId, appId, groupKey),
+                    if (isGlobal) {
+                        li.gkd.app.rule.RuleSwitchTarget.GlobalGroup(subsId, groupKey)
+                    } else {
+                        li.gkd.app.rule.RuleSwitchTarget.AppGroup(subsId, appId, groupKey)
+                    },
                     setting,
                 )
-                val config =
-                    SubscriptionConfigStore.capture().appGroupConfigs
-                        .find { it.subsId == subsId && it.appId == appId && it.groupKey == groupKey }
+                val configs = SubscriptionConfigStore.capture()
+                val override =
+                    if (isGlobal) {
+                        configs.globalGroupConfigs
+                            .find { it.subsId == subsId && it.groupKey == groupKey }?.enable
+                    } else {
+                        configs.appGroupConfigs
+                            .find { it.subsId == subsId && it.appId == appId && it.groupKey == groupKey }?.enable
+                    }
                 "{\"ok\":true,\"override\":" +
-                    (config?.enable?.toString() ?: "null") +
+                    (override?.toString() ?: "null") +
                     ",\"action\":" + jsonStr(action) + "}"
             } catch (e: SubscriptionException) {
                 "{\"ok\":false,\"error\":" + jsonStr(e.reason.h5Message()) + "}"

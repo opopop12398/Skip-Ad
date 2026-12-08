@@ -247,6 +247,9 @@ object UpdateClient {
             AppLinks.StableUpdateTestingcf,
             AppLinks.StableUpdateGhfast,
             AppLinks.StableUpdateGhProxy,
+            // v2.1.21：Gitee 官方镜像仓清单源（大陆直连类——jsDelivr 全域
+            // 污染 + 双代理劣化的极端窗口第三类源；相内并行全等语义不变）。
+            AppLinks.StableUpdateGitee,
             AppLinks.StableUpdateLegacy,
             AppLinks.StableUpdateRaw,
             AppLinks.StableUpdateLegacyRaw,

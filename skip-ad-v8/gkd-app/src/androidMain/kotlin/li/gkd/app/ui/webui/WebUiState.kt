@@ -212,6 +212,9 @@ object WebUiState {
         }
         sb.append("}},\"log\":[")
         // 日志条目 msg：应用名 + 组名（应用名走 AppInfoRepository 缓存）
+        // v2.1.20（#2309）：每行随发规则身份（app/subs/gt/gk/g）——H5 最新页
+        // 误报条目一键「禁用」（subsGroupSetAsync off）所需目标四元组 +
+        // 组名（toast 文案用）。字段为追加键：旧 H5 忽略之，互兼容。
         var firstLog = true
         for (log in logs) {
             if (!firstLog) sb.append(",")
@@ -219,7 +222,14 @@ object WebUiState {
             val appName = li.gkd.app.app.AppInfoRepository.snapshot?.apps?.get(log.appId)?.name ?: log.appId
             val groupName = groupNames[Triple(log.subsId, log.groupType, log.groupKey)].orEmpty()
             val msg = if (groupName.isNotEmpty()) "「$appName」触发「$groupName」规则" else "「$appName」触发拦截规则"
-            sb.append("{\"t\":").append(log.ctime).append(",\"msg\":").append(jsonStr(msg)).append("}")
+            sb.append("{\"t\":").append(log.ctime)
+                .append(",\"msg\":").append(jsonStr(msg))
+                .append(",\"app\":").append(jsonStr(log.appId))
+                .append(",\"subs\":").append(log.subsId)
+                .append(",\"gt\":").append(log.groupType)
+                .append(",\"gk\":").append(log.groupKey)
+                .append(",\"g\":").append(jsonStr(groupName))
+                .append("}")
         }
         sb.append("],\"statsBySub\":{")
         var firstSub = true

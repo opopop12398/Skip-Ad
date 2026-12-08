@@ -42,6 +42,17 @@ object AppLinks {
     const val StableUpdateGhProxy =
         "https://gh-proxy.com/https://raw.githubusercontent.com/xiaobaiba999/Skip-Ad/main/update/latest.json"
 
+    // v2.1.21：Gitee 官方镜像仓清单源（用户指令 2026-12-08「下载一直很慢然后
+    // 失败，不断循环失败重试，能不能把下载放到我的gitee上」——镜像仓
+    // gitee.com/zhao-zhao-lu123/skid-ad 与 GitHub 主仓逐提交同步，main 分支
+    // update/latest.json 同文件）。Gitee raw 大陆直连（302 → raw.giteeusercontent
+    // .com 签名链，Ktor/OkHttp 自动跟随；2026-12-08 实测 200 · 0.41s · 新鲜），
+    // 与 jsDelivr/代理通道互为冗余——@main 相内 jsDelivr 全域污染 + 双代理
+    // 劣化的极端窗口有了第三类源（境内直连类）。相内并行全等语义不变
+    // （v2.1.13：谁 versionCode 高听谁的，完成顺序不影响裁决）。
+    const val StableUpdateGitee =
+        "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/main/update/latest.json"
+
     // @tag 不可变键清单（7.15.x 传承的「发布即新鲜」通道）：tag 指向固定 commit，
     // jsDelivr 对 @tag 无源站分支缓存——发布流程保证清单先于打 tag 提交（tag 树自含
     // 本版清单），探测链即发布后第一时间可用。

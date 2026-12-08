@@ -180,6 +180,7 @@ purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引�
 6. **推送**：main → tag `vX.Y.Z`（tag 树自含本版清单）→ GitHub Release（正文与 latest.json releaseNotes 同源，含 versionCode: N 行首元数据行）→ 上传**验签过的** APK → CDN 全源新鲜验证（jsDelivr 多域 + ghfast + gh-proxy，发现陈旧即手动 purge；@main 解析层 12h 内可能不愈，见 §5.4）。
 7. **同步**：README 更新说明段 + `docs/CHANGELOG.md` 新版本节 + `docs/release-evidence-v8XY.md` 发布证据归档。
 8. **时间戳核验**（用户强调）：Release publishedAt / latest.json publishedAt / CHANGELOG 日期 / app.js CURRENT_RELEASE.date 四处必须对应同一版本同一天，防混版。
+9. **反馈答复纪律**（v2.1.20 定案 · 用户指令 2026-12-08「给对应用户反馈和日志进行回复啊，永久记录这个步骤，实现之后就要进行对应回复」）：**每轮按用户反馈实现修复/优化后，必须在对应反馈 Issue 下答复**（根因 + 修复说明 + 获取方式）——答复脚本随实现同批就绪（`scripts/release-tmp/reply-issues-vXXX.mjs`，与实现同一提交）；凭据缺失时执行 BLOCKED 如实记录（不谎称已答复），token 恢复后**立即补答**再继续后续发布动作。多轮合并发版时（如 v2.1.20「等下次修复更多反馈的时候再一起发」）：答复措辞用「已修复，将随下个版本发布」，不带下载链接；发版后按需补链。诊断类/建议类反馈（无代码修复）也要答复定位结论与引导（如 #2247 拍快照引导、#2293 厂商保活路径）。
 
 ## 七、用户偏好（跨会话稳定）
 
@@ -810,3 +811,136 @@ DesktopAppCatalogTest 的防抖断言（3s 窗 + 2s 等待，发布余量仅 0.8
 ### 5. 快照一键清空（#2254）
 
 snapshotClearAsync 桥（全量 SnapshotStore.delete 同事务清文件+DB 行）+ 快照弹窗底栏「清空全部」+ 页内确认；确认/取消/失败三路径回建快照弹窗（单槽对话框体系与单张删除同款回建链）。
+
+## 四十三、v2.1.20 定案：豆瓣跳不过修复（批次 v5 宽度分档坐标）+ follow-up 稳态节拍 + 全量测试分批串行纪律（12h 扫描 26 Issue · #2283 豆瓣反馈 + #2294/#2280 OnePlus 功耗实锤 · IM 指令「扫描12小时内容的反馈和日志，关于用户提出的豆瓣跳不过进行修复和优化……优化广告跳转速度以及功耗压一压，可以进行搜索学习完成后进行针对性测试没问题后再推送」2026-12-08）
+
+### 1. 豆瓣「跳不过」根因闭环与 v5 政策（§四十二前序 v4 零坐标政策的场景边界修正）
+
+#2283（Xiaomi 23127PN0CC · Android 17 · v2.1.19）双失效实锤：①上游 667 豆瓣开屏组被批次 v4 停用（#2237 误触治理）；②本地安全规则 63~97 轮 not_matched——该设备豆瓣开屏是**图标式跳过钮**（无文本/desc/控件 id、无 sdk_view），八档安全面全部够不着。**定案：坐标规则并非全部有害——有害的是 667 的「盲探级联」**（坐标①(0.10) 在 width=1200 设备上本应打 0.17 档 → 点中广告本体，#2237 HONOR 误触与 #2283 小米升级前轨迹同源互证）；AIsouler 订阅（12.2k★）的**宽度分档互斥单点**（快照校准：1216→0.868/0.09、1440→0.875/0.125、1224→0.875/0.137、[720,1200)→0.875/0.137、≥1200 其他→0.875/0.17）是可移植的安全形态。v5 三层规则：安全面（v4 原样 8 档）+ 互动广告标记（667 rule0 同款）+ 五档宽度坐标（容器三联 ad_parent/ad_view/sdk_view + childCount!=0 + visibleToUser 闸；组级 actionMaximum=2 沿用「首点未中补一次」）。
+
+**批次升级路径铁律（mergeApp 同名组一概拒绝 → 存量升级必须精确替换）**：upgradeDoubanGroupToV5 = replaceAppGroup（expectedGroup=v4 原文逐字段比对）；用户删除（AppAbsent）/删组（GroupAbsent）/编辑（GroupModified）一概不回加不覆盖；组键 0 不变 → 用户组开关覆写（AppGroupConfig subsId=-2）跨升级保留。**上游停用动作的 merged_v4 门控**：v4 已执行过的设备绝不重写（用户可能已在订阅页手动重开上游组——v2.1.18 日志明确告知可重开，重写即覆盖用户选择）；仅跳版升级/新装（merged_v4 缺失）执行一次。
+
+**引擎选择器语义学习记录（本轮拉 gkd-kit/gkd HEAD 逐字节对照实证——本引擎与真实 GKD 同源）**：`A < B`=A 是 B 的**直接子节点且位于首位**（索引 0）；`A <3 B`=A 是 B 的第 3 个子节点（索引 2）；`A <n B`=A 是 B 的任意位置直接子节点；`A > B`=A 是 B 的父节点（A 是祖先）；`A >n B`/`>(n+6)`=A 是 B 的 ≥n 层祖先（n 不是变量绑定——是多项式系数）；`A <<n B`=A 是 B 的任意深度子孙。**match(node) 锚定选择器最右节点**；子树搜索必须用 adapter.querySelector。合成树测试的层级算术错误会在这些语义上翻车（本轮 sdk_view 测试两度返工的教训）。
+
+### 2. 功耗第二刀：follow-up 稳态节拍（#2294/#2280 OnePlus PHK110 143%/153% 扫描比 · 3.6万扫/2.5万事件）
+
+v2.1.19 内容地板的盲区实锤：hasFeatureAction（forcedTime 规则在 Ready/Cooldown）撑起 checkFutureStartJob 的 **followUpMillis=300ms 自循环**——它与事件无关，内容地板（只管 Content 事件）完全管不到。抖音 3h 会话 × 3.3 扫/s ≈ 3.6 万扫描，与日志量级完全吻合（boot 计数 addScan=queryAction 入口=真树扫描；match_miss 日志的「N 轮」=规则评估次数，两个口径不可混）。修复：稳态页（与 MatchInputs 同一判定式 pageAge>5s && actionAge>3s）的 follow-up 节拍抬到 max(followUpMillis, settledContentFloorMillis)——**「稳态页扫描 ≤2/s，无论触发源」**统一语义。三红线不动：动作后 3s 验证窗（recent）保持 300ms 全速；未稳态页/新窗口保持 300ms（开屏跳过速度零影响）；forced 规则重触发粒度 300→500ms（667 订阅全部 53 处 forcedTime≥4000ms，无感知）。实现面：scheduleFollowUp 增 delayMillis 参数（0=沿用策略默认——RuleDelay 语义不混）；调度机 FollowUp 分支 command.delayMillis>0 优先。
+
+### 3. 全量 jvmTest 分批串行纪律（用户永久记录指令原文收录 2026-12-08）
+
+**事故实录**：4GB 内存容器里，全量 668 用例的单进程 JVM 测试与 Next.js dev server（常驻 820MB）争内存，连续两次被系统击杀（一次 OOM、一次 SIGTERM，第二次跑了 1 小时 46 分钟才被杀）。**纪律**：96 类分 6 批、每批独立 gradle 调用（~34 秒一批）、挂了只重跑该批；构建/测试期 `pkill -STOP next-server` 暂停非必要内存大户（跑完 `pkill -CONT` 恢复——预览面板中断可接受，测试中断不可接受）。**归因规约（§三十六.3 联动执行）**：MatchNodeReaderTest 本轮树 1/13 失败 vs 干净 v2.1.19 基线树 3/13 失败——存量环境性 flaky 实锤（并发时序在 2 核争用 CPU 上抖动），禁止定罪本轮改动、禁止无限重试、如实记入证据文档后放行。
+
+## 四十四、v2.1.20 追加定案：微信朋友圈误触治理（批次 v6 准确优先）+ 反馈答复纪律永久化 + 合并发版模式（#2302 朋友圈反馈 · IM 指令「给对应用户反馈和日志进行回复啊，永久记录这个步骤，实现之后就要进行对应回复，扫描那个最新的朋友圈反馈，优化那个问题，优化完成后暂时不发布，等下次修复更多反馈的时候再一起发」2026-12-08）
+
+### 1. 朋友圈误触根因闭环与 v6 政策（#2302 · Xiaomi 2410DPN6CC · Android 17 · v2.1.19）
+
+用户原话「开始微信朋友圈规则经常误触，能不能优化准确一点，虽然你那个开始前提示了可能会误触」——日志 5 分钟窗口实锤：①坐标点击[广告]（上游 667 朋友圈组 rule key1）11 发、⑤误触后-按[返回键] 6 发、①→⑤ 循环 4 轮、coordinate_calculation_failed ×2、②③菜单链仅 3 次成功。**上游组三重缺陷定案**：① anyMatches 变体(b)「头像结构」启发式（`[getChild(0).desc$="的头像"] >2 LinearLayout[childCount=2]...`）是**每张朋友圈卡片的共性而非广告特征**——普通好友动态同样命中，0.9223 盲坐标点中点赞/评论区拉起小程序（日志 activityId=AppBrandUI00 实证）；② ⑤返回键 `activityIds:[]`（任意页）+ matchRoot + preKeys:[1]——①触发后**任何页面**（含用户自然切到的聊天页 LauncherUI）都会被劫持返回（引擎语义实证：preKeys 资格=①是 lastTriggerRule，窗口极窄但任意页生效）；③ 无 actionMaximum——「点开→返回→再点」循环无上限（actionCd 默认 1000ms 只限频不限量）。
+
+**v6 政策 = 准确优先三收紧（VendorSplashRules 批次 v6，与豆瓣 v4/v5 同构的官方接管模式）**：
+- **收紧一（误触主源根除）**：坐标规则只认「隐藏广告标记」变体(a)——`@LinearLayout >2 [text="广告"][visibleToUser=false]`（`>2`=恰两层=孙节点；不可见「广告」文本是广告卡特征，普通动态不带）；头像启发式变体(b) 整体弃用。坐标 (0.9223, 0.5)/actionDelay 300 上游原样（真广告覆盖保留——②③菜单链 3 次成功证明该坐标对真广告卡有效）。
+- **收紧二（循环有界）**：坐标规则 actionMaximum=3（每页面会话最多 3 次尝试；resetMatch 默认 activity 切页重置——RuleExecutionParameters 默认值实证）。
+- **收紧三（返回键白名单）**：⑤返回键 activityIds 收敛为小程序/内嵌网页两类广告落地页（`.plugin.appbrand.ui.AppBrandUI`/`.plugin.webview.ui.tools.WebViewUI`——AppRule.matchActivity 前缀匹配，AppBrandUI00/01 序号克隆全覆盖）；聊天页/文章页永不被劫持。文字面（①可见「广告」三语文本）/结构面（①单击图标式钮 getChild 链）/②③④关闭菜单链/⑤取消规则**上游字节级原样保留**。
+- **上游治理**：667 朋友圈组（key 0——微信应用首组）一次性默认停用（disableUpstreamWechatMomentsGroup，merged_v6 守卫，批次 v7+ 绝不重写）；官方组默认关（enable:false——上游微信应用级 enable:false + 组 desc 警告的 opt-in 语义原样保留）。**与豆瓣 v4 的语义差异**：豆瓣上游组默认开（停用=止损全员）；微信上游应用级默认关（停用只影响已手动开启的投诉人群，未开启设备组配置惰性）。
+- **针对性测试六项**（VendorSplashRulesWechatMomentsMatchTest）：误触树复现（上游变体(b) 命中普通动态树**且** v6 不命中——同树双断言钉死修复）+ 真广告隐藏标记树命中与坐标数学 + 三语文字面回归 + 活动门控三态（含**上游聊天页劫持对照实验**）+ 图标式结构钮回归 + 关闭菜单链回归。测试基建坑：合成节点 Adapter 必须实现 getInvoke("getChild")（上游规则用 getChild(n) 属性函数，ValueEvaluator 落到 adapter.getInvoke——TestNodeAdapter 同款），豆瓣轮的 Adapter 没这个也没翻车是因为豆瓣选择器不用 getChild。
+
+### 2. 反馈答复纪律永久化（用户指令原文收录）
+
+「给对应用户反馈和日志进行回复啊，**永久记录这个步骤，实现之后就要进行对应回复**」——已固化为 §六.9（发布纪律第 9 条）：修复实现后必须在对应反馈 Issue 答复（根因+修复说明+获取方式），答复脚本与实现同批提交；凭据缺失 BLOCKED 如实记录、恢复后立即补答；诊断类反馈也要答复定位结论。本轮执行实录：答复脚本（#2283 修订口径 + #2293 + #2302 新增）已就绪并真实执行——**三条全 401 Bad credentials**（~/.config/skip-ad/gh-token 存在但已失效；push 通道同亡：extraheader 401 + URL 注入超时）——BLOCKED 如实记录，解锁条件=有效 token 写入后 `bun scripts/release-tmp/reply-issues-v2120.mjs`。
+
+### 3. 合并发版模式（用户指令「优化完成后暂时不发布，等下次修复更多反馈的时候再一起发」）
+
+v2.1.20 保持未发布态累积：豆瓣 v5（12-08 晨）+ 功耗第二刀 + 朋友圈 v6（本轮）同版本合并，**等下批反馈修复一起发版**——发版时 §六全流程执行（本轮无 tag/无 Release/无 latest.json 轮换，check-version-record 的「发布中」警告为预期态）。配套修订：#2283 答复措辞改「已修复，将随下个版本发布」（不带下载链接——原稿按已发布写，已修订）；app.js CURRENT_RELEASE/appVer/appCode 补齐 v2.1.20（v2.1.20 首轮提交漏更——本轮 check-version-record 硬闸全绿修正）；CHANGELOG v2.1.20 节扩朋友圈条目并标注「未发布——与下批反馈修复合并发版」。
+
+## 四十五、v2.1.20 追加定案二：#2305 界面顺手修（删除键命中 + 白名单免刷新）+ 答复解锁补答 + 代码推送不发版（IM 指令「修复[意见反馈][v2.1.19] 界面问题·activity（vivo V2307A）#2305问题，并且之前修复的反馈也没有回复，可以进行搜索学习完成后进行针对性测试没问题后再推送，然后再和之前那个朋友圈问题一起推送」2026-12-08）
+
+### 1. 删除键「要点好多次才点得到」根因：pointerdown 收回动画吃掉 click（E2E 盲区实锤）
+
+用户原话「自定义规则删除键，要点好多次才点得到」。根因在 `bindSwipeDelete` 的 box 级 pointerdown 委托：点到 `.cr-del`（删除位）时 `closest(".cr-card")` 为 null 走「!card」分支**立即收回展开行**——收回动画（.18s）在手指还按着时就把卡片滑回盖住删除位，`pointerup` 命中已盖回的 `.cr-card`，click 按 UI Events 规范落在两者**共同祖先 `.cr-item`** 上，`[data-cr-del]` 委托永不命中。只有点到删除位右边缘且抬手早于动画盖回时才碰巧成功——与「要点好多次」完全吻合。**为什么 v2.1.17/v2.1.18 的 E2E 没抓到**：合成 PointerEvent 测试 pointerdown/pointerup 都派发在同一目标上（.cr-del），click 直落删除位全绿——真机的「down 后 DOM 变动 → up 落点漂移 → click 重定向」路径在合成事件里不复现（v2.1.5「stub 全绿 vs 真机全灭」教训的 click-target 维度重演）。**修复**：pointerdown 对 `.cr-del` 早退零动作（click 自然落删除位冒泡给既有 uiConfirm 委托；收回交给确认后整表重渲染/用户点卡片本体/点空白）+ 硬化 `.cr-del` 补 `touch-action:pan-y`（横向抖动不被 WebView 解读成平移手势吞 tap-click）+ keydown 委托补 Enter/Space 激活（role=button 的 div 原生不响应键盘）。规则列表与快照列表（共享手势）同批受益。**规约：手势类修复的 E2E 必须断言「pointerdown 后目标元素的中间态」（本例=卡仍展开），不能只断言最终弹窗——只断言终态会在合成事件下全绿而真机翻车。**
+
+### 2. 白名单开关「每个要刷新一次」：就地更新替代整表重建
+
+用户原话「白名单开关打开或关闭每个要刷新一次，好麻烦呀」。根因：开关 change 尾部 `renderWhitelist(true)`——强制 loadWhitelist + 签名必然变化（list 变了）→ innerHTML 整表重建：行序按「名单优先」重排跳动 + 图标全部回退首字母占位再 120ms/批重取闪一遍 + 展开态几百行时整页刷新。**修复=就地更新三件套**：`wlCache.list` 本地同步（镜像 whitelistAdd/Remove 的原生真实态）+ `#wl-count` 计数 chip 就地改 + `lastWlSignature` 同步为「当前 DOM 已呈现」的新签名（后续无关 `renderWhitelist(false)`——如 `__wlCb` 后台推送——不会误判变化再重建；签名公式与 renderWhitelist 内部逐字对齐：known 全量长度|有序 list|展开态|搜索词）。行序保持原地（下次整表渲染自然归位）；桥调用抛错回落旧整表路径自愈（勾选回弹=如实反馈失败，不静默漂移）。**规约：签名守卫类「跳过重渲染」优化的就地更新路径，必须同步更新签名缓存，否则守卫反噬成「永不重建」或「误重建」**（E2E 双向断言：同数据推送不重建 + 真实变化推送必重建——只测单向会漏「守卫过宽」）。
+
+### 3. 答复解锁补答 + 推送不发版（本轮执行实录）
+
+- **token 恢复**：用户重交付凭据（~/.config/skip-ad/gh-token 0600 落位，/user 200 实测）——上轮 BLOCKED 的三条答复（#2283/#2293/#2302）+ 本轮新增 #2305 一并执行，**四条全 201 OK**（答复脚本 reply-issues-v2120.mjs 扩 #2305 文案，口径统一「已修复，将随下个版本发布」——v2.1.20 仍未发版，不带下载链接）。
+- **推送不发版**：用户指令「针对性测试没问题后再推送，然后再和之前那个朋友圈问题一起推送」——本轮把 #2305 修复提交后与本地积压的三个 v2.1.20 提交（豆瓣 v5 + 功耗二刀 + 朋友圈 v6）**一并推送 main**；**不做** tag/Release/latest.json 轮换（v2.1.20 继续保持未发布态——发版仍等下批反馈修复，§四十四.3 合并发版模式不变）。答复措辞与「已推送未发版」状态自洽（代码在 main 可查、APK 未出）。
+- **推送通道实况（本轮第四坑）**：git 协议（extraheader/URL 注入）对本仓再次超时封锁——四提交全走 push-dbapi.py（Git Data API）。**模式保真坑**：脚本原硬编码 mode:100644，首推把 run-jt-batches-v2120.sh 的 100755 可执行位抹掉→树 SHA 不一致且会沿 base_tree 链永久传播；修复=mode 从本地 `git ls-tree -z` 实读（-z 避开非 ASCII 路径引号转义）。**错推修复法**：以远程错树为 base 只补该 entry 的正确 mode → 得到与本地完全一致的树 SHA → 复刻本地提交元数据造新 commit → force PATCH ref 替换错推提交。**提交 SHA 分叉为常态**：API 复刻（消息尾换行/日期规范化等）不保证同 SHA——本轮四提交远程 SHA 全部与本地不同但树逐字节一致；本地 origin/main 追踪 ref 不再可靠，**后续会话以「树比对」为推送闸（脚本既有设计）+ push 前先 GET 远程 head 核对**，不要 git fetch（协议封锁）。远程终态：main=121ec04c（四提交链 10ed6059→4058b40f→12c5a706→121ec04c，树=本地 a630a7e→80ff273→25e74dd→ff4eccb 各自逐字节一致）。
+- **E2E 实录**（agent-browser + test-mock.html mock 桥，§六.6 惯例，验证后删除）：删除链路六断言全绿（左滑展开→点删除位卡仍展开【核心】→click 落删除位→确认弹窗→确认后 3→2 条→取消/点卡片本体/点空白收回语义原样→Enter 键激活）+ 旧缺陷模式对照（.cr-item 级 click 确实不触发弹窗，根因坐实）+ 白名单四断言全绿（开关同节点零重建/计数就地 1→2→1/勾选保留/同数据 __wlCb 推送不重建/真实变化必重建）；check-appjs 语义闸全绿；截图留证 reports/e2e-v2120-2305-delete-dialog.png。
+
+## 四十六、v2.1.20 追加定案三：误报日志一键禁用（#2309）+ 反馈层级回复卫士内可见（IM 指令「继续修复 #2309 用户的这个问题在一起推送吧，可以进行搜索学习完成后进行针对性测试没问题后再推送，还有就是对每个用户反馈的回复能不能让其在反馈模块中显示，且反馈模块新增一层：反馈：关于上次反馈的回复、意见反馈。这样做个层级让用户在卫士内就能看见我们对其的回复，【关于上次反馈的回复】这个模块名你可以优化成言简意赅的，这次完成实现优化测试后就推送吧」2026-12-08）
+
+- **#2309 根因与模式定案**：订阅#667「知乎·局部广告-信息流广告」头像结构启发式对普通信息流连点（同机日志 #2308：16 秒 15 次 clickNode，全 `❔结果未确认`）。**搜索学习实证（GKD 官方教程原文）：「到首页→ 触发记录，找到误触，点『查看规则』，关闭对应规则组」是社区成熟模式**——本实现更短一步：引擎日志最新页每条带规则身份（`buildStateJson` 日志行追加 `app/subs/gt/gk/g` 五字段，追加键互兼容），误报行右侧「禁用」键一步 `subsGroupSetAsync off` 覆写。**桥校验坑**：原 `subsId<0` 拒绝误伤本地订阅 LOCAL=-2——改 `==0` 拒绝（非法目标由 `RuleGroupConfigService` 给可读错误）；`setGroupJson` 增 `groupType` 参数（3=Global → `RuleSwitchTarget.GlobalGroup`，覆写读 `globalGroupConfigs`——与 App 组同表不同行）。
+- **反馈回复拉取架构**（`network/FeedbackReplies.kt`）：归并键=上传设备号（8 位十六进制，Issue 机器区同键）；GitHub Search `设备号 in:body is:issue`；**过滤三态：type=feedback 全收 / engine-log 仅 comments>0（自动日志每设备 72h 一条，全收会淹没反馈）/ 白名单外丢弃**；官方答复判定=`author_association ∈ OWNER/COLLABORATOR/MEMBER`（社区用户评论不算——NONE 必须过滤）；每条最近 2 条 + per_page=5；进程内 5 分钟 memo + 手动刷新 force；令牌 401 匿名重试兜底（Search 匿名 10/min 按 IP）。fbType 从机器区提取为展示类型（缺失回落「意见反馈」）。
+- **搜索索引延迟兜底（三源时间键归一）**：GitHub Search 新 Issue 索引 ≤1 分钟——H5 侧本地台账 `fb_sent_log_v1`（提交成功即记，上限 10）在回复页合并补缺（服务器为准、按 Issue 号去重），刚提交的反馈立即显示「已收到，暂无回复」。**排序键坑（永久记录）**：原生下发 ISO 字符串 + epoch 毫秒（atMs）双字段，H5 排序必须先归一（atMs > 本地 number > ISO `Date.parse`）——直接对 ISO 字符串做减法 = NaN，列表乱序零报错。
+- **E2E 桩桥契约坑（永久记录）**：原生 `netCb` 经 `evaluateJavascript("window.__netCb(cb, <json字面量>)")` 注入——**JS 侧收到的是对象**（字面量被引擎解析），桩桥直接 `window.__netCb(cb, JSON字符串)` 会把字符串原样透传，`r.ok` 落 undefined 走错分支且表象为「网络异常」。桩桥 dispatch 必须传对象（或 JSON 字面量形态字符串再由分发器求值）。另：桩 `kvGet("state")` 必须特判返回实时聚合（对齐 WebUiBridge.kvGet 的 "state" 分支），否则 `store.get("state")` 永远 null、日志页/开关全空。
+- **本轮全量测试口径**：jvmTest 115 类（含新增 FeedbackRepliesTest）8 批串行；MatchNodeReaderTest 失败以 **git stash 干净基线树同参复跑**实证（干净树同样失败且多一用例）→ 预存环境性基线、零新增（§六.5 允许包络内）。
+- **答复执行**：#2309（主反馈）/#2308（同机日志对）/#2307（服务未运行保活引导）三全 201 OK；#2306/#2310 分诊为例行记录（§二十二.3）。**engine-log 类答复会经 FeedbackReplies 在卫士内显示**（engine-log 仅 comments>0 收录规则即为「我们回复过的日志才对用户有信息量」）。
+- **发布**：用户指令「这次完成实现优化测试后就推送吧」——v2.1.20 攒批发版（六合一：豆瓣 v5 + 功耗二刀 + 朋友圈 v6 + 界面 #2305 + 误报 #2309 + 反馈层级）。SDK 重装按 §2117 三件套（platforms;android-37.0 + build-tools;37.0.0 + platform-tools）。
+- **发布执行实录（v2.1.20 全用户正式推送）**：tag `v2.1.20-build`→0c0c557（构建输入）+ `v2.1.20`→dist 提交（树自含清单，§5.2.3 归位——v2.1.19 两 tag 同指 56b8e4f 的旧形态不再沿用）；APK 3,684,780 字节 SHA-256 `08a04a88…`；证书==官方历史；README/CHANGELOG/清单/副本四处时间戳同日 2026-12-08。**构建内存三杀教训（永久）**：①1500m/11550m 两配方均死于 R8+打包期（daemon RSS 2.3GB 触发 OOM-kill）；②根因=next-server 常驻 810MB——**SIGSTOP 不回收 RSS（Tl 态进程收不到 SIGTERM，须 SIGKILL）**，kill 腾 810MB 后 1150m/440m/SerialGC + kotlin daemon 700m 一次通过（1m24s）；③构建完 dev server 立即重启（3000 端口 200 实测）。**「暂停 next-server 腾内存」的正确语义是 kill+重建，不是 STOP**。dist expect 表=在场全量规则本轮修复（v2.1.11~19 六轮未同步的预存病灶）。
+- **发布链路三坑（永久记录 · §四十六续）**：①dist 提交预置清单与工作流「同码不同内容」守卫冲突（exit 4 两轮）——**清单生成入参必须用 releases/tags API 原始响应，不得手工裁剪字段集**（缺 assets.browser_download_url → 生成清单 apkUrl 空串/apkMirrors null；守卫幂等比对恰好拦住，若上线即事故）；②修复后与工作流输出逐字节一致 → dispatch 走幂等 SKIP（exit 3）成功，main 无需工作流提交；③tag 移动（→Release 自动 draft→PATCH 复发布）会把 published_at 刷成复发布时刻——publishedAt 只取「日」级一致性（§六.8），秒级漂移由守卫幂等比对（关键字段集）天然容忍。**v2.1.20 起 vX.Y.Z tag 树自含本版清单**（§5.2.3 归位，v2.1.19 两 tag 同指无清单提交的旧形态废止）。gh.ddlc.top 429 限流（v2.1.19 资产同 17B 错误页）= 通道侧问题，除名仍按 §一 12h 三次 206 探活规约，不因单次抽检失败动清单。
+
+## 四十七、v2.1.20 后置基础设施：Gitee 官方镜像仓下载根治（IM 指令「还有就是下载一直很慢然后失败，不断循环失败重试，能不能把下载放到我的gitee上，这样应该就可以完美修复这个问题了」2026-12-08）
+
+- **用户报告定性**：GitHub 六通道（gh-proxy/ghfast/gh.ddlc 代理三连 + jsDelivr @cdn 三线）全部境外中转，高峰期集体劣化——应用内下载循环失败重试。同轮邮件截图为 update-manifest 历史失败通知（run 47998652465 · commit 212dc9c · 06:00Z workflow_dispatch）——**终态已成功**（Release tag 上 run 47998894954 success 06:02Z），非待修问题；真问题是下载通道本体。
+- **Gitee 镜像仓落地**（gitee.com/zhao-zhao-lu123/skid-ad · 公开）：本地浅克隆 `fetch --unshallow`（origin main+cdn，HTTP/1.1+PAT 认证通道——匿名 fetch HTTP2 framing 封锁）后 push main（461 提交全史）+ cdn（孤儿分支·树内仅当版 APK）。**实测通道画像**：raw URL 302 → raw.giteeusercontent.com 签名链；匿名全量下载 2.19MB/s · SHA-256 与 Release 资产逐字节全等；**Range 经签名 URL 直连 206**（curl -L 跨域重定向不重发 Range 是 curl 行为，OkHttp/Ktor 重定向保留 Range 头——下载器探测 bytes=0-0→206 进并行分段池）；ETag=W/"git blob SHA"（同源续传一致性证据在位）。**Gitee push 凭据规约**：私人令牌只经 `GITEE_TOKEN` 环境变量或 `~/.gitee-token`（仓库外单行文件）注入 `credential.helper=store --file=`，绝不入库/入远程 URL/入 .git 配置（与 GitHub PAT 同规约）。
+- **发布流程铁律扩展（Gitee 侧）**：清单 apkMirrors 上线 Gitee 首道【之前】当版 APK 必须已在 Gitee `cdn` 分支——`scripts/push-gitee-mirror.sh`（--apk 现场重建孤儿分支 / 缺省从 origin/cdn 同步 + 匿名 raw 探活收尾）。与 push-cdn-branch.sh（GitHub @cdn）同源同序：**push-cdn-branch.sh → push-gitee-mirror.sh → Release 发布 → 工作流生成清单**。
+- **清单侧（服务端可控·全量在用客户端即刻受益）**：`scripts/update_manifest.py` apkMirrors 首位插入 Gitee raw @cdn 直链（七通道结构：Gitee → 三代理 → jsDelivr 三线；官方 apkUrl 恒殿后客户端拼接）；v2.1.20 latest.json 以 releases/tags API 原始响应（PATCH 后刷新）+ 真实 APK 再生（**不带 --repo-manifest 绕过同码幂等 SKIP**——守卫 same 判定只比 sha/vn/apkUrl，apkMirrors 变更不复用该路径），双副本 update/ + skip-ad-v8/update/ 逐字节同步。**Release 正文下载表同步补 Gitee 行**（PATCH releases/{id}——published_at 不变 06:02:03Z，正文编辑不触发 published 事件）→ 清单 releaseNotes 再生自动携带（版本页/Release 页/应用内同源）。**旧客户端零影响实证**：v7.15.x Java 侧 UpdateManifest.pageJson 与 H5 manifestToPage 均本地拼装镜像链（不读清单 apkMirrors）；v8.1.1+ 清单声明优先且下载侧仅 https 前置闸无 host 白名单——SHA-256/大小双闸对全部通道恒有效。
+- **客户端侧（随下版生效）**：AppLinks 增 `StableUpdateGitee`（main 清单源）进 UpdateClient.manifestSources（@main 相内并行全等语义不变——@tag 相不可变键优先序不动）；app.js manifestToPage + GitHub API 兜底两处本地拼装同步 Gitee 首道（浏览器预览路径）。
+- **测试口径**：test_update_manifest 新增 TestMirrorChain 五项（Gitee 首道/七通道逐项一致/全 https+官方不进镜像链/资产 URL 缺失不产出/文件名纯度）——57/57 全绿；jvmTest network 包 101 测试 0 失败先行；全量 110 @Test 类 8 批串行（**批跑器两坑钉死**：①`*Checks.kt` 与 runAll() 形态类（无 @Test）会让 `--tests` 过滤器"No tests found"整批失败——批类清单必须以 @Test 注解实筛；②shell 拼参 `--tests "cls"` 经变量展开后引号成字面字符——必须用数组 `ARGS+=(--tests "$c")` 传参，sed 拼 `--tests "` 字符串展开后引号字面进 pattern 全批 No tests found）。check-appjs/check-version-record/secret-scan 全绿。
+- **README 下载区同批修订**：下载表 Gitee 行置顶 + 应用内通道描述 6→7 条 + v2.1.20 SHA-256 行修正（上轮漏更——仍为 v2.1.19 的 46355ea9/3,671,048）+ versionCode 91400→91500 两处陈旧值修正。
+- **新反馈分诊（12h 窗尾）**：#2313（v2.1.20 · vivo V2505A）零错误零失败——发现新版本横幅两连（11:57 v2.1.19 → 14:33 v2.1.20，与发布时刻吻合的步进更新，v2.1.13 一步直达语义无异常）；#2314（v2.1.19 · vivo V2118A）❌⚠️🚫 全零——抖音 not_matched ℹ️ 信息级（无广告窗口正常评估）。两例例行，无待修问题。下载慢无用户 Issue（报告直来自维护者），修复经 Release 正文/README/清单三面直达用户。
+
+## 四十八、v2.1.21 定案：液态玻璃 + 显示模块（材质/深色/字体）+ 反馈回复三级链与红点（IM 指令「学习 AndroidLiquidGlass/liquid-glass-react/free-fonts 在卫士上实现液态玻璃……功能新增一个显示列表」+ 用户建议 #2317 黑暗模式 2026-12-08）
+
+### 1. 液态玻璃与显示模块架构定案
+
+- **视觉配方**（学习两仓库后的 WebView 形态）：卡面 `backdrop-filter: blur(16px) saturate(1.6)` + 低透明渐变底 + 渐变高光描边环（`mask-composite` 挖环——必须 @supports 守卫，不支持环境整环不渲染）+ 45° 顶部镜面层（::after 半透白渐变，pointer-events:none）+ 浮起投影。**液态玻璃默认开**（html[data-glass]，材质风格页可关——关=纯色卡+零模糊+光斑层隐藏，省电）；与深色模式叠加为暗色玻璃（[data-theme=dark] 重定义卡面色）；老机 @supports 回退实底卡。
+- **深色模式三开关互斥**（sun/custom/on，空=始终浅色）：日出日落=**USNO 天文算法 + 时区锚点城市映射**（Asia/Shanghai→北京 39.9N/116.4E 等八锚点；其余按时区偏移折算经度、纬度 35°N）——**无定位权限的估算口径必须如实标注**（页内显示今日日出日落+说明文字写明估算）；60s 节拍 + visibilitychange 回前台即算。自定义时段跨夜（f<=t 与 f>t 两分支）。只影响卫士自身界面。
+- **字体体系**：字族 @font-face `AppFont_<id>` src=`localfont/<file>`（原生 shouldInterceptRequest 映射 filesDir/fonts，**文件名安全闸 safeFontName 强制——H5 URL 输入绝不直接拼路径**）；大小 85%~130% 走 `#main zoom` + 顶底栏 calc 同步（**zoom 不上 fixed 元素**——避免 WebView 坐标系怪癖）；粗细 300~700 走 body 基准字重（无显式字重的正文继承——标题层级保留）。**引导期字体清单一次同步短查**（仅当选中自定义字体时）——否则重启后 @font-face 缺失字族回退默认。
+- **字体选型铁律**：仅收录**允许再分发**的开源授权（OFL 1.1/CC0）；厂商「免费商用未授予再分发权」（MiSans/HarmonyOS Sans/OPPO Sans/阿里普惠/站酷）一律不内置。SHA-256 目录钉死 + 下载校验 + extras 分支 blob 字节级复核三层一致。
+- **显示设置持久化走 kv 桥**（uiGlass/uiDark/uiDarkFrom/uiDarkTo/uiFontId/uiFontScale/uiFontWeight——KEY_SHAPE 白名单全过）；**显示模块位置铁律**：必须在启动 IIFE 之前定义并早期应用（§二十七.3 TDZ 口径——本模块只用 function/var）。
+
+### 2. 反馈回复三级链与红点
+
+- **数据源三级**：Gitee extras 分支按设备号分文件（`replies/<device>.json`，每设备仅自己的几 KB——国内直连秒级；**404=该设备无记录（正常态）直接给空清单结论，不再打后续源；网络异常才落级**）→ GitHub raw 同文件 → GitHub Search（v2.1.20 原链路末级兜底）。清单形态 `{"v":1,"items":[{n,t,ty,at,url,r:[{b,a}]}]}`——**畸形输入返回 null 落 Search 兜底，绝不把半截数据当结论**。
+- **H5 秒开**：fbrCache 本地缓存先行渲染（进页零网络等待）+ 后台刷新覆盖；缓存路径同样计已读（用户已看到内容即消红点）。
+- **红点水位语义**：fbrSeenAtMs=已看过的最新回复时间戳；任何回复 atMs>水位 → 功能页反馈行+枢纽回复行亮红点；进回复页抬水位消点；启动 2.5s 后台检查（native 5min memo 防高频）。
+- **发布铁律（§六.9 联动）**：每轮答复 Issue 后必须 `gen-replies-json.mjs` + `push-extras-branch.sh`——否则卫士内回复数据停留在上一轮。
+
+### 3. 本轮新增坑（永久记录）
+
+- **netCall 参数签名契约**：H5 `netCall(method, payload, cb)` 对**只收 cb 的原生方法**（fontImportAsync）多传 payload → 回调名错位（cb 收到 payload 字符串）→ 永不回调、按钮永久 pending。E2E 桩桥按原生签名建模时当场暴露。**规约：新增桥方法时 H5 调用参数个数必须与原生签名逐一对齐；E2E 桩签名必须照抄原生而非想当然。**
+- **批跑器坑三（§四十七两坑的对称面）**：run_batch 内对「已含 --tests 的参数对」再循环前置 `--tests` → 参数三连翻倍整批配置失败。调用侧带 flag 对时函数内零加工（"$@" 直接透传）。
+- **Gitee cdn 静默回落险情**：push-gitee-mirror.sh 无 --apk 路径 `git fetch origin cdn` 失败被 `2>/dev/null || true` 吞掉 → 陈旧 origin/cdn 覆盖推到 Gitee cdn → 清单首道 404。**规约：Gitee cdn 同步后必须核对 raw 探活的 APK 文件名含当版版本号；fetch 失败一律改走 --apk 重建。**
+- **Gitee raw force-push 传播延迟 ~60s**：分支树 API 已确认无误但 raw 404（session 错误页 47B）——非通道故障，等待后复探即恢复；**发布核验的 raw 探活失败要先查分支树再定性**。
+- **GitHub PAT git 直推通道（本会话实证）**：`git -c credential.helper=store --file=<临时文件> -c http.version=HTTP/1.1 push origin` 可用（同会话内抖动——失败重试/分引用推送，勿轻信单次失败）；extra 分支大 blob 走 Git Data API 会被连接重置（>20MB 单 blob），git 通道反而不受限。
+- **工作流与 dist 预置清单的时序**：Release 创建即触发 update-manifest（先于本地 dist 推送落地）——工作流在远端 main 提交的清单若与我方预置**字节级全等**（同 API 原始响应生成）则无冲突合流即可；**不一致时以工作流输出为准本地再生成**（守卫幂等比对口径）。
+
+## 四十九、v2.1.22 定案：液态玻璃可调（关闭回经典毛玻璃）+ AutoUpdateProject 式版本通知 + 未读徽标升格（IM 指令 2026-12-08「关闭的话还是保留之前那个风格而不是纯色实底卡片样式……根据 you-want/liquid-glass 和 Apple Liquid Glass 文档优化实现……自己调节通透度磨砂感，底栏同步进行优化，根据 MZCretin/AutoUpdateProject 实现版本通知提醒，字体调节按钮优化 + 一键还原默认，反馈小红点改为未读」）
+
+### 1. 液态玻璃可调体系定案
+
+- **玻璃参数一律 CSS 变量 + JS 派生字面量 rgba**（`--lg-blur`/`--lg-a` + 卡面浅暗三停 + 顶底栏弹窗底色）：**禁止 color-mix**（老 WebView 兼容面）；T=55/16px 恒为 v2.1.21 观感基准（升级用户零观感跳变）。
+- **关闭态语义（用户明令）**：v2.1.20 经典毛玻璃（.62 + blur14 + 光斑透出）——**纯色实底「省电」档位永久退役**；文案不得再写「关闭换纯色卡片省电」（§十六.4 全文检索：材质子页/枢纽行/说明卡三面同批）。
+- **@supports 实底兜底必须文件尾重申**（本轮坑 2）：主题态选择器在级联中晚于中部兜底块会盖掉它——玻璃态/关闭态/深色 × 任意组合的实底兜底统一收口在 style.css 文件尾。
+- **丝滑动效约束**：只允许 transform/opacity 合成器动画（弹簧曲线 cubic-bezier(.34,1.56,.64,1) 家族）+ prefers-reduced-motion 全量守卫；布局属性（height/width/margin）绝不参与过渡（v2.1.2 教训延续）。
+
+### 2. 版本通知（AutoUpdateProject 式）双面定案
+
+- **H5 弹窗面**：发现新版本 = 居中弹窗（版本徽标 + 大小 + 更新内容 ≤5 条带序号 + [立即更新][以后再说]）；**[立即更新] 直达下载已获用户明令解锁**（§十七「新增直达下载类按钮前必须有用户明令」本条即明令）——但下载执行仍复用版本页状态机（进度/取消/续传/安装引导零新代码路径）；四闸/处置钉/缓存 0ms/迟到不重弹语义一字不动。
+- **原生通知面**：`UpdateDownloadNotifier` 挂 UpdateDownload 状态机四钩（progress/done/两 catch）；**节流 ≥900ms 或整 5% 台阶**（64KB 块高频回调直发通知 = 通知栏闪烁 + NotificationManager 压力）；完成通知点击 = ACTION_VIEW FileProvider 直装（与页内 installUpdate 同一授权链）；新任务 start() 必清旧完成通知（陈旧安装入口混入新任务）。
+- **横幅（#upd-banner-wrap/.upd-banner/.ub-*）全链退役**；E2E 断言迁移至 #upd-dialog 体系。
+
+### 3. 未读徽标与滑杆组件
+
+- **未读语义**：N = 有回复 atMs > 水位的**条数**（非回复数）；呈现两级动线（行内「未读 N」脉冲胶囊 + 底栏功能 Tab 角标）；消点唯一入口 = 进回复页抬水位（fbrSeenAtMs 语义不变）。
+- **dfBindStepSlider 通用滑杆组件**（字体/玻璃共用）：± 步进按钮 pointerdown 380ms 后 110ms 连发 + 边界 disabled + `--fill` 轨道填充 + 22px 触点弹性放大；新滑杆需求一律复用，不再裸写 input[type=range]。
+
+### 4. 本轮新增坑（永久记录）
+
+- **Res.string 扩展属性**：仅 import Res 类不带扩展属性——必须 `import li.gkd.app.resources.*`；FQN 访问扩展属性不可行（编译错 Unresolved reference）。
+- **push-cdn-branch.sh 残留态**：上轮 mktemp worktree 未清 + 本地 cdn 系分支残留 → orphan checkout 失败；发布前 `git worktree prune` + 删本地 cdn 分支。
+- **GITEE_TOKEN 形态**：必须裸 token（~/.gitee-token 单行/环境变量）；整条凭据 URL 传入 = credential store 文件畸形 → 匿名推送 fatal。
+- **R8 daemon OOM 处置定型**（v2.1.20 同款复发）：SIGKILL next-server + `-Xmx1150m -XX:+UseSerialGC` 单 worker 重跑 + 构建完即重启 dev server（本轮实测一次过）。
+- **test_update_manifest expect 表**：dist 轮换**每轮必须加当版行**——v2.1.21 已漏一次（本轮补）；发布清单含「夹具已同步」自证。

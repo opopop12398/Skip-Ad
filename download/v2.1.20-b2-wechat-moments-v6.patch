@@ -1,0 +1,1433 @@
+From e3bf6206a64ead72f317702439690c33f83988dd Mon Sep 17 00:00:00 2001
+From: Z User <z@container>
+Date: Tue, 8 Dec 2026 03:47:21 +0000
+Subject: [PATCH] =?UTF-8?q?v2.1.20=20=E8=BF=BD=E5=8A=A0=EF=BC=9A=E5=BE=AE?=
+ =?UTF-8?q?=E4=BF=A1=E6=9C=8B=E5=8F=8B=E5=9C=88=E8=AF=AF=E8=A7=A6=E6=B2=BB?=
+ =?UTF-8?q?=E7=90=86(=E6=89=B9=E6=AC=A1v6=E5=87=86=E7=A1=AE=E4=BC=98?=
+ =?UTF-8?q?=E5=85=88=C2=B7#2302=E2=80=94=E2=80=94=E4=B8=8A=E6=B8=B8667?=
+ =?UTF-8?q?=E6=9C=8B=E5=8F=8B=E5=9C=88=E7=BB=84=E4=B8=89=E9=87=8D=E7=BC=BA?=
+ =?UTF-8?q?=E9=99=B7=E5=AE=9E=E9=94=A4:=E5=A4=B4=E5=83=8F=E5=90=AF?=
+ =?UTF-8?q?=E5=8F=91=E5=BC=8F=E5=9D=90=E6=A0=87=E5=AF=B9=E6=99=AE=E9=80=9A?=
+ =?UTF-8?q?=E5=8A=A8=E6=80=81=E5=90=8C=E6=A0=B7=E5=91=BD=E4=B8=AD[5?=
+ =?UTF-8?q?=E5=88=86=E9=92=9F=E2=91=A0=E5=9D=90=E6=A0=8711=E5=8F=91?=
+ =?UTF-8?q?=E2=91=A4=E8=BF=94=E5=9B=9E6=E5=8F=91=E2=91=A0=E2=86=92?=
+ =?UTF-8?q?=E2=91=A4=E5=BE=AA=E7=8E=AF4=E8=BD=AE=C2=B7AppBrandUI00?=
+ =?UTF-8?q?=E8=90=BD=E5=9C=B0=E9=A1=B5=E5=AE=9E=E8=AF=81]+=E2=91=A4?=
+ =?UTF-8?q?=E8=BF=94=E5=9B=9EactivityIds:*=E4=BB=BB=E6=84=8F=E9=A1=B5?=
+ =?UTF-8?q?=E5=8A=AB=E6=8C=81+=E6=97=A0actionMaximum=E5=BE=AA=E7=8E=AF?=
+ =?UTF-8?q?=E6=97=A0=E7=95=8C=EF=BC=9B=E5=AE=98=E6=96=B9=E6=94=B6=E6=95=9B?=
+ =?UTF-8?q?=E4=B8=89=E5=88=80:=E5=9D=90=E6=A0=87=E5=8F=AA=E8=AE=A4?=
+ =?UTF-8?q?=E9=9A=90=E8=97=8F=E5=B9=BF=E5=91=8A=E6=A0=87=E8=AE=B0=E5=8F=98?=
+ =?UTF-8?q?=E4=BD=93(a)+actionMaximum=3D3/=E9=A1=B5=E9=9D=A2+=E2=91=A4?=
+ =?UTF-8?q?=E8=BF=94=E5=9B=9E=E7=99=BD=E5=90=8D=E5=8D=95=E5=B0=8F=E7=A8=8B?=
+ =?UTF-8?q?=E5=BA=8F/=E5=86=85=E5=B5=8C=E7=BD=91=E9=A1=B5=E8=90=BD?=
+ =?UTF-8?q?=E5=9C=B0=E9=A1=B5,=E6=96=87=E5=AD=97=E9=9D=A2/=E7=BB=93?=
+ =?UTF-8?q?=E6=9E=84=E9=9D=A2/=E2=91=A1=E2=91=A2=E2=91=A3=E8=8F=9C?=
+ =?UTF-8?q?=E5=8D=95=E9=93=BE=E4=B8=8A=E6=B8=B8=E5=AD=97=E8=8A=82=E7=BA=A7?=
+ =?UTF-8?q?=E5=8E=9F=E6=A0=B7,=E4=B8=8A=E6=B8=B8=E7=BB=84=E4=B8=80?=
+ =?UTF-8?q?=E6=AC=A1=E6=80=A7=E9=BB=98=E8=AE=A4=E5=81=9C=E7=94=A8[merged?=
+ =?UTF-8?q?=5Fv6=E5=AE=88=E5=8D=AB]+=E5=AE=98=E6=96=B9=E7=BB=84=E9=BB=98?=
+ =?UTF-8?q?=E8=AE=A4=E5=85=B3[opt-in=E8=AF=AD=E4=B9=89=E4=BF=9D=E7=95=99])?=
+ =?UTF-8?q?=20+=20=E5=8F=8D=E9=A6=88=E7=AD=94=E5=A4=8D=E7=BA=AA=E5=BE=8B?=
+ =?UTF-8?q?=E6=B0=B8=E4=B9=85=E5=8C=96(=C2=A7=E5=85=AD.9=C2=B7=E7=94=A8?=
+ =?UTF-8?q?=E6=88=B7=E6=8C=87=E4=BB=A4=E3=80=8C=E5=AE=9E=E7=8E=B0=E4=B9=8B?=
+ =?UTF-8?q?=E5=90=8E=E5=B0=B1=E8=A6=81=E8=BF=9B=E8=A1=8C=E5=AF=B9=E5=BA=94?=
+ =?UTF-8?q?=E5=9B=9E=E5=A4=8D=E3=80=8D=E2=80=94=E2=80=94=E7=AD=94=E5=A4=8D?=
+ =?UTF-8?q?=E8=84=9A=E6=9C=AC=E4=B8=89=E6=96=87=E6=A1=88=E5=B0=B1=E7=BB=AA?=
+ =?UTF-8?q?=E5=B9=B6=E7=9C=9F=E5=AE=9E=E6=89=A7=E8=A1=8C:401=E5=A6=82?=
+ =?UTF-8?q?=E5=AE=9E=E5=BD=95BLOCKED)=20+=20=E5=90=88=E5=B9=B6=E5=8F=91?=
+ =?UTF-8?q?=E7=89=88=E6=A8=A1=E5=BC=8F(=E7=94=A8=E6=88=B7=E6=8C=87?=
+ =?UTF-8?q?=E4=BB=A4=E3=80=8C=E6=9A=82=E6=97=B6=E4=B8=8D=E5=8F=91=E5=B8=83?=
+ =?UTF-8?q?=E7=AD=89=E4=B8=8B=E6=AC=A1=E4=B8=80=E8=B5=B7=E5=8F=91=E3=80=8D?=
+ =?UTF-8?q?=E2=80=94=E2=80=94=E6=97=A0tag/Release/latest.json=C2=B7#2283?=
+ =?UTF-8?q?=E7=AD=94=E5=A4=8D=E6=94=B9=E3=80=8C=E9=9A=8F=E4=B8=8B=E7=89=88?=
+ =?UTF-8?q?=E5=8F=91=E5=B8=83=E3=80=8D=E5=8F=A3=E5=BE=84)=20+=20app.js=20C?=
+ =?UTF-8?q?URRENT=5FRELEASE=E8=A1=A5=E9=BD=90v2.1.20(=E9=A6=96=E8=BD=AE?=
+ =?UTF-8?q?=E6=BC=8F=E6=9B=B4=C2=B7check-version-record=E5=85=A8=E7=BB=BF)?=
+ =?UTF-8?q?=20+=20=E5=AE=9A=E5=90=91=E6=B5=8B=E8=AF=95(WechatMomentsMatchT?=
+ =?UTF-8?q?est=E5=85=AD=E6=B5=8B=E8=AF=95:=E8=AF=AF=E8=A7=A6=E6=A0=91?=
+ =?UTF-8?q?=E5=A4=8D=E7=8E=B0=E5=90=8C=E6=A0=91=E5=8F=8C=E6=96=AD=E8=A8=80?=
+ =?UTF-8?q?+=E7=9C=9F=E5=B9=BF=E5=91=8A=E5=9D=90=E6=A0=87=E6=95=B0?=
+ =?UTF-8?q?=E5=AD=A6+=E4=B8=89=E8=AF=AD=E6=96=87=E5=AD=97=E9=9D=A2+?=
+ =?UTF-8?q?=E6=B4=BB=E5=8A=A8=E9=97=A8=E6=8E=A7=E4=B8=89=E6=80=81=E5=90=AB?=
+ =?UTF-8?q?=E4=B8=8A=E6=B8=B8=E5=8A=AB=E6=8C=81=E5=AF=B9=E7=85=A7+?=
+ =?UTF-8?q?=E7=BB=93=E6=9E=84=E9=92=AE/=E8=8F=9C=E5=8D=95=E9=93=BE?=
+ =?UTF-8?q?=E5=9B=9E=E5=BD=92)=20+=20=E5=85=A8=E9=87=8F694=E7=94=A8?=
+ =?UTF-8?q?=E4=BE=8B=E5=88=86=E6=89=B9=E4=B8=B2=E8=A1=8C(3=E5=A4=B1?=
+ =?UTF-8?q?=E8=B4=A5=E5=85=A8MatchNodeReader=E5=B9=B6=E5=8F=91=E6=97=B6?=
+ =?UTF-8?q?=E5=BA=8Fflaky=C2=B7=E5=90=8C=E6=A0=911=E2=86=921=E2=86=922?=
+ =?UTF-8?q?=E6=B3=A2=E5=8A=A8=E8=87=AA=E8=AF=81+=E4=B8=8A=E8=BD=AE?=
+ =?UTF-8?q?=E5=B9=B2=E5=87=80=E5=9F=BA=E7=BA=BF3/13=E5=8C=85=E7=BB=9C)=20+?=
+ =?UTF-8?q?=20CLAUDE.md=20=C2=A7=E5=9B=9B=E5=8D=81=E5=9B=9B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ CLAUDE.md                                     |  22 +
+ docs/CHANGELOG.md                             |   6 +-
+ docs/release-evidence-v2120.md                |  39 ++
+ .../bodies/2299.json                          |  87 ++++
+ .../bodies/2300.json                          |  87 ++++
+ .../bodies/2301.json                          |  87 ++++
+ .../bodies/2302.json                          |  87 ++++
+ scripts/release-tmp/reply-issues-v2120.mjs    |  35 +-
+ .../gkd-android/src/main/assets/www/app.js    |  31 +-
+ .../src/androidMain/kotlin/li/gkd/app/App.kt  |  11 +
+ .../gkd/app/subscription/VendorSplashRules.kt | 165 ++++++-
+ .../app/subscription/VendorSplashRulesTest.kt |  71 ++-
+ ...VendorSplashRulesWechatMomentsMatchTest.kt | 439 ++++++++++++++++++
+ 13 files changed, 1141 insertions(+), 26 deletions(-)
+ create mode 100644 reports/issue-parse-moments-v2120/bodies/2299.json
+ create mode 100644 reports/issue-parse-moments-v2120/bodies/2300.json
+ create mode 100644 reports/issue-parse-moments-v2120/bodies/2301.json
+ create mode 100644 reports/issue-parse-moments-v2120/bodies/2302.json
+ create mode 100644 skip-ad-v8/gkd-app/src/jvmTest/kotlin/li/gkd/app/subscription/VendorSplashRulesWechatMomentsMatchTest.kt
+
+diff --git a/CLAUDE.md b/CLAUDE.md
+index adf8ad9..2f316d3 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -180,6 +180,7 @@ purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引
+ 6. **推送**：main → tag `vX.Y.Z`（tag 树自含本版清单）→ GitHub Release（正文与 latest.json releaseNotes 同源，含 versionCode: N 行首元数据行）→ 上传**验签过的** APK → CDN 全源新鲜验证（jsDelivr 多域 + ghfast + gh-proxy，发现陈旧即手动 purge；@main 解析层 12h 内可能不愈，见 §5.4）。
+ 7. **同步**：README 更新说明段 + `docs/CHANGELOG.md` 新版本节 + `docs/release-evidence-v8XY.md` 发布证据归档。
+ 8. **时间戳核验**（用户强调）：Release publishedAt / latest.json publishedAt / CHANGELOG 日期 / app.js CURRENT_RELEASE.date 四处必须对应同一版本同一天，防混版。
++9. **反馈答复纪律**（v2.1.20 定案 · 用户指令 2026-12-08「给对应用户反馈和日志进行回复啊，永久记录这个步骤，实现之后就要进行对应回复」）：**每轮按用户反馈实现修复/优化后，必须在对应反馈 Issue 下答复**（根因 + 修复说明 + 获取方式）——答复脚本随实现同批就绪（`scripts/release-tmp/reply-issues-vXXX.mjs`，与实现同一提交）；凭据缺失时执行 BLOCKED 如实记录（不谎称已答复），token 恢复后**立即补答**再继续后续发布动作。多轮合并发版时（如 v2.1.20「等下次修复更多反馈的时候再一起发」）：答复措辞用「已修复，将随下个版本发布」，不带下载链接；发版后按需补链。诊断类/建议类反馈（无代码修复）也要答复定位结论与引导（如 #2247 拍快照引导、#2293 厂商保活路径）。
+ 
+ ## 七、用户偏好（跨会话稳定）
+ 
+@@ -828,3 +829,24 @@ v2.1.19 内容地板的盲区实锤：hasFeatureAction（forcedTime 规则在 Re
+ ### 3. 全量 jvmTest 分批串行纪律（用户永久记录指令原文收录 2026-12-08）
+ 
+ **事故实录**：4GB 内存容器里，全量 668 用例的单进程 JVM 测试与 Next.js dev server（常驻 820MB）争内存，连续两次被系统击杀（一次 OOM、一次 SIGTERM，第二次跑了 1 小时 46 分钟才被杀）。**纪律**：96 类分 6 批、每批独立 gradle 调用（~34 秒一批）、挂了只重跑该批；构建/测试期 `pkill -STOP next-server` 暂停非必要内存大户（跑完 `pkill -CONT` 恢复——预览面板中断可接受，测试中断不可接受）。**归因规约（§三十六.3 联动执行）**：MatchNodeReaderTest 本轮树 1/13 失败 vs 干净 v2.1.19 基线树 3/13 失败——存量环境性 flaky 实锤（并发时序在 2 核争用 CPU 上抖动），禁止定罪本轮改动、禁止无限重试、如实记入证据文档后放行。
++
++## 四十四、v2.1.20 追加定案：微信朋友圈误触治理（批次 v6 准确优先）+ 反馈答复纪律永久化 + 合并发版模式（#2302 朋友圈反馈 · IM 指令「给对应用户反馈和日志进行回复啊，永久记录这个步骤，实现之后就要进行对应回复，扫描那个最新的朋友圈反馈，优化那个问题，优化完成后暂时不发布，等下次修复更多反馈的时候再一起发」2026-12-08）
++
++### 1. 朋友圈误触根因闭环与 v6 政策（#2302 · Xiaomi 2410DPN6CC · Android 17 · v2.1.19）
++
++用户原话「开始微信朋友圈规则经常误触，能不能优化准确一点，虽然你那个开始前提示了可能会误触」——日志 5 分钟窗口实锤：①坐标点击[广告]（上游 667 朋友圈组 rule key1）11 发、⑤误触后-按[返回键] 6 发、①→⑤ 循环 4 轮、coordinate_calculation_failed ×2、②③菜单链仅 3 次成功。**上游组三重缺陷定案**：① anyMatches 变体(b)「头像结构」启发式（`[getChild(0).desc$="的头像"] >2 LinearLayout[childCount=2]...`）是**每张朋友圈卡片的共性而非广告特征**——普通好友动态同样命中，0.9223 盲坐标点中点赞/评论区拉起小程序（日志 activityId=AppBrandUI00 实证）；② ⑤返回键 `activityIds:[]`（任意页）+ matchRoot + preKeys:[1]——①触发后**任何页面**（含用户自然切到的聊天页 LauncherUI）都会被劫持返回（引擎语义实证：preKeys 资格=①是 lastTriggerRule，窗口极窄但任意页生效）；③ 无 actionMaximum——「点开→返回→再点」循环无上限（actionCd 默认 1000ms 只限频不限量）。
++
++**v6 政策 = 准确优先三收紧（VendorSplashRules 批次 v6，与豆瓣 v4/v5 同构的官方接管模式）**：
++- **收紧一（误触主源根除）**：坐标规则只认「隐藏广告标记」变体(a)——`@LinearLayout >2 [text="广告"][visibleToUser=false]`（`>2`=恰两层=孙节点；不可见「广告」文本是广告卡特征，普通动态不带）；头像启发式变体(b) 整体弃用。坐标 (0.9223, 0.5)/actionDelay 300 上游原样（真广告覆盖保留——②③菜单链 3 次成功证明该坐标对真广告卡有效）。
++- **收紧二（循环有界）**：坐标规则 actionMaximum=3（每页面会话最多 3 次尝试；resetMatch 默认 activity 切页重置——RuleExecutionParameters 默认值实证）。
++- **收紧三（返回键白名单）**：⑤返回键 activityIds 收敛为小程序/内嵌网页两类广告落地页（`.plugin.appbrand.ui.AppBrandUI`/`.plugin.webview.ui.tools.WebViewUI`——AppRule.matchActivity 前缀匹配，AppBrandUI00/01 序号克隆全覆盖）；聊天页/文章页永不被劫持。文字面（①可见「广告」三语文本）/结构面（①单击图标式钮 getChild 链）/②③④关闭菜单链/⑤取消规则**上游字节级原样保留**。
++- **上游治理**：667 朋友圈组（key 0——微信应用首组）一次性默认停用（disableUpstreamWechatMomentsGroup，merged_v6 守卫，批次 v7+ 绝不重写）；官方组默认关（enable:false——上游微信应用级 enable:false + 组 desc 警告的 opt-in 语义原样保留）。**与豆瓣 v4 的语义差异**：豆瓣上游组默认开（停用=止损全员）；微信上游应用级默认关（停用只影响已手动开启的投诉人群，未开启设备组配置惰性）。
++- **针对性测试六项**（VendorSplashRulesWechatMomentsMatchTest）：误触树复现（上游变体(b) 命中普通动态树**且** v6 不命中——同树双断言钉死修复）+ 真广告隐藏标记树命中与坐标数学 + 三语文字面回归 + 活动门控三态（含**上游聊天页劫持对照实验**）+ 图标式结构钮回归 + 关闭菜单链回归。测试基建坑：合成节点 Adapter 必须实现 getInvoke("getChild")（上游规则用 getChild(n) 属性函数，ValueEvaluator 落到 adapter.getInvoke——TestNodeAdapter 同款），豆瓣轮的 Adapter 没这个也没翻车是因为豆瓣选择器不用 getChild。
++
++### 2. 反馈答复纪律永久化（用户指令原文收录）
++
++「给对应用户反馈和日志进行回复啊，**永久记录这个步骤，实现之后就要进行对应回复**」——已固化为 §六.9（发布纪律第 9 条）：修复实现后必须在对应反馈 Issue 答复（根因+修复说明+获取方式），答复脚本与实现同批提交；凭据缺失 BLOCKED 如实记录、恢复后立即补答；诊断类反馈也要答复定位结论。本轮执行实录：答复脚本（#2283 修订口径 + #2293 + #2302 新增）已就绪并真实执行——**三条全 401 Bad credentials**（~/.config/skip-ad/gh-token 存在但已失效；push 通道同亡：extraheader 401 + URL 注入超时）——BLOCKED 如实记录，解锁条件=有效 token 写入后 `bun scripts/release-tmp/reply-issues-v2120.mjs`。
++
++### 3. 合并发版模式（用户指令「优化完成后暂时不发布，等下次修复更多反馈的时候再一起发」）
++
++v2.1.20 保持未发布态累积：豆瓣 v5（12-08 晨）+ 功耗第二刀 + 朋友圈 v6（本轮）同版本合并，**等下批反馈修复一起发版**——发版时 §六全流程执行（本轮无 tag/无 Release/无 latest.json 轮换，check-version-record 的「发布中」警告为预期态）。配套修订：#2283 答复措辞改「已修复，将随下个版本发布」（不带下载链接——原稿按已发布写，已修订）；app.js CURRENT_RELEASE/appVer/appCode 补齐 v2.1.20（v2.1.20 首轮提交漏更——本轮 check-version-record 硬闸全绿修正）；CHANGELOG v2.1.20 节扩朋友圈条目并标注「未发布——与下批反馈修复合并发版」。
+diff --git a/docs/CHANGELOG.md b/docs/CHANGELOG.md
+index a96d467..ef69a03 100644
+--- a/docs/CHANGELOG.md
++++ b/docs/CHANGELOG.md
+@@ -1,12 +1,14 @@
+ # 变更记录
++
+ # 变更记录
+ 
+-## v2.1.20 · 2026-12-08 · 豆瓣跳不过修复（宽度分档坐标）+ 功耗第二刀：稳态页全触发源 ≤2 扫/秒（versionCode 91500）
++## v2.1.20 · 2026-12-08 · 豆瓣跳不过修复（宽度分档坐标）+ 功耗第二刀：稳态页全触发源 ≤2 扫/秒 + 微信朋友圈误触治理（versionCode 91500 · 未发布——与下批反馈修复合并发版）
+ 
+-> 12h 扫描（26 Issue：反馈 2 + 自动日志 24，2026-12-07T13:54Z 起）+ 用户 IM 指令「扫描12小时内容的反馈和日志，关于用户提出的豆瓣跳不过进行修复和优化……优化广告跳转速度以及功耗压一压，可以进行搜索学习完成后进行针对性测试没问题后再推送」。反馈驱动：#2283（豆瓣开屏跳不过——小米 23127PN0CC · Android 17）/ #2293（后台权限自掉——功能建议，待答复）。功耗实锤：#2294/#2280（OnePlus PHK110 扫描比 143%/153%）。详细证据见 CLAUDE.md §四十三。
++> 12h 扫描（26 Issue：反馈 2 + 自动日志 24，2026-12-07T13:54Z 起）+ 用户 IM 指令「扫描12小时内容的反馈和日志，关于用户提出的豆瓣跳不过进行修复和优化……优化广告跳转速度以及功耗压一压，可以进行搜索学习完成后进行针对性测试没问题后再推送」；后续追加用户 IM 指令「扫描那个最新的朋友圈反馈，优化那个问题，优化完成后暂时不发布，等下次修复更多反馈的时候再一起发」。反馈驱动：#2283（豆瓣开屏跳过）/ #2302（微信朋友圈误触）/ #2293（后台权限自掉——功能建议，答复脚本就绪）。功耗实锤：#2294/#2280（OnePlus PHK110 扫描比 143%/153%）。详细证据见 CLAUDE.md §四十三/§四十四。
+ 
+ ### 更新内容
+ 
++- **微信朋友圈误触治理（#2302「开始微信朋友圈规则经常误触，能不能优化准确一点，虽然你那个开始前提示了可能会误触」· 小米 2410DPN6CC · Android 17）**：上游 667 订阅「分段广告-朋友圈广告」组三重缺陷实锤（5 分钟日志窗口：①坐标点击 11 发 / ⑤误触返回键 6 发 / ①→⑤ 循环 4 轮 + coordinate_calculation_failed×2）：①坐标规则 anyMatches 变体(b)「头像结构」启发式（`[getChild(0).desc$="的头像"]`）是每张朋友圈卡片的共性而非广告特征——普通好友动态同样命中，0.9223 盲坐标点中点赞/评论区拉起页面；②⑤误触后-按返回键 `activityIds:[]`（任意页）+ matchRoot——①武装后任何页面（含聊天页）都被劫持返回；③无 actionMaximum——同卡「点开→返回→再点」循环无上限。**官方批次 v6 准确优先三收紧**：坐标规则只认「隐藏广告标记」变体(a)（`@LinearLayout >2 [text="广告"][visibleToUser=false]`——不可见广告文本是广告卡特征，普通动态不带）+ actionMaximum=3（每页面会话最多 3 次尝试，resetMatch 默认 activity 切页重置）+ ⑤返回键白名单小程序/内嵌网页两类广告落地页（AppBrandUI/WebViewUI 前缀匹配覆盖 00/01 序号克隆——聊天页/文章页永不被劫持，对照实验钉死）；文字面（①可见「广告」三语文本）/结构面（①单击图标式钮）/②③④关闭菜单链/⑤取消规则上游字节级原样保留。上游组一次性默认停用（批次 v6 守卫，订阅页可重开）；官方组默认关（enable:false——上游应用级 enable:false + 警告 opt-in 语义原样保留，需要朋友圈广告跳过的在订阅页开启）。针对性测试六项：误触树复现（上游变体(b) 命中普通动态树 + v6 不命中）+ 真广告隐藏标记树命中与坐标数学 + 三语文字面回归 + 活动门控三态（含上游聊天页劫持对照实验）+ 图标式结构钮回归 + 关闭菜单链回归。
+ - **豆瓣开屏跳不过修复（#2283「豆瓣开屏广告无法跳过，更新v2.1.19版本之后，每次都跳不过」）**：根因双失效——升级 v2.1.19 后上游 667 豆瓣组被批次 v4 误触治理停用（#2237），而官方安全规则对该设备「图标式跳过钮」（无文本/desc/控件 id）的豆瓣开屏 63~97 轮全部不命中，两面都够不着 = 每次都跳不过。搜索学习定案（AIsouler 订阅 12.2k★ 快照校准数据 + 667 与 AIsouler 规则对照 + gkd-kit 引擎语义逐字节核实）：**有害的是 667 的「盲探级联」（坐标①0.10 档在 width=1200 设备本应打 0.17 档——#2237 误触与 #2283 升级前轨迹同源互证），安全的是「宽度分档互斥单点」**。官方规则升级批次 v5 三层：①安全面（v4 原样八档）；②互动广告标记（扭动手机/点击或上滑等——精准结构点击）；③五档宽度坐标（1216→0.868/0.09 · 1440→0.875/0.125 · 1224→0.875/0.137 · [720,1200)→0.875/0.137 · ≥1200 其他→0.875/0.17——每宽度恰一档、无级联、容器 ad_parent/ad_view/sdk_view 三联 + 空容器/可见性双闸）。v2.1.19 存量设备自动精确升级（用户改过/删过官方豆瓣组的不覆盖——组键不变保留开关设置）；上游停用不重写（用户手动重开的尊重）。
+ - **功耗第二刀：稳态页 follow-up 轮询并入地板（#2294/#2280 OnePlus PHK110 扫描比 143%/153% · 3.6万扫/2.5万事件 · 能耗估算 31.7mWh）**：v2.1.19 内容地板的盲区——含 forcedTime 规则的应用（抖音等）由 300ms 跟进自循环持续扫描（hasFeatureAction 撑起，与事件无关，内容地板管不到），3 小时抖音会话 ≈3.6 万次扫描全程空转。修复：稳态页（页面静置 >5s 且 3s 无动作）的跟进轮询节拍与内容地板统一为 **≤2 扫/秒·无论触发源**。三条速度红线不动：动作后 3s 验证窗保持 300ms 全速；未稳态页/新窗口保持 300ms（开屏跳过速度零影响）；forced 规则重触发粒度 300→500ms（订阅全部 forcedTime≥4s，无感知）。该设备类预估稳态期扫描量 -40%。
+ - **v2.1.19 功耗地板真机回访（12h 日志代理指标）**：24 批 v2.1.19 日志中 18 批扫描比 ≤35%（地板生效面）；残留高扫描比集中在 OnePlus PHK110（本轮第二刀修复）与红米 M098FE（47%——非 forced 应用，待下轮观察）。
+diff --git a/docs/release-evidence-v2120.md b/docs/release-evidence-v2120.md
+index b6b4f5b..2840c65 100644
+--- a/docs/release-evidence-v2120.md
++++ b/docs/release-evidence-v2120.md
+@@ -70,3 +70,42 @@
+ - 红米 M098FE（47% 扫描比 · 非 forced）与 HONOR WKL-AN20（70%）：下轮 12h 扫描观察是否需要第三刀。
+ - #2283 设备实机验证：v5 推送后回访 douban_v5_upgraded 日志与命中记录；若该设备容器 vid 不在 ad_parent/ad_view/sdk_view 三联内，引导音量下键拍快照补精准规则（对齐 #2247 处置模式）。
+ - 上游 667 观察位：若上游自治坐标误触（改组键或删坐标规则），批次 v4 的组配置将被 SubscriptionPersistence 判 obsolete 自动清理——届时可评估回开上游组。
++
++## 七、追加轮：微信朋友圈误触治理（批次 v6 · #2302 · 2026-12-08 下午 · 用户指令「扫描那个最新的朋友圈反馈，优化那个问题，优化完成后暂时不发布，等下次修复更多反馈的时候再一起发」）
++
++### 1. 驱动源与根因（全部带实证）
++
++- **#2302**（[意见反馈][v2.1.19] 广告没跳过 · 微信朋友圈 · Xiaomi 2410DPN6CC · Android 17 · 上传设备号 221dc300）：用户原话「开始微信朋友圈规则经常误触，能不能优化准确一点，虽然你那个开始前提示了可能会误触」。日志 5 分钟窗口（09:33:51–09:38:32）：①坐标点击[广告] 11 发（其中 coordinate_calculation_failed ×2、🔁点击后广告疑似仍在 ×3）、⑤误触后-按[返回键] 6 发、①→⑤ 循环 4 轮、②③菜单链成功 3 次（✅广告消失）、⑤事件 activityId=com.tencent.mm.plugin.appbrand.ui.AppBrandUI00（小程序=广告落地页实证）。窗口内另 3 条自动日志（#2299 vivo V2505A / #2300 Xiaomi 2211133C / #2301 Redmi M098FE）为常规记录（微信小程序开屏/规则超时限次——无朋友圈信号）。
++- **上游 667 v655「分段广告-朋友圈广告」组三重缺陷**（最新 dist 拉取比对=与内嵌 v655 字节一致，上游未自治）：① anyMatches 变体(b) 头像启发式对普通动态同样命中；② ⑤返回键 activityIds:[]（任意页）+ matchRoot + preKeys:[1]（引擎语义实证：preKeys 资格=①是 lastTriggerRule）；③ 坐标规则无 actionMaximum。
++- **上游上下文核实**：667 全局配置区微信应用级 enable:false（45+ 组全部 opt-in）——用户是手动开启朋友圈组后遭遇误触；组 desc 自带「警告⚠️：该规则有可能会误触，请谨慎开启」（用户提到的"开始前提示"）。
++
++### 2. 修复实现（VendorSplashRules 批次 v6 = RULES_VERSION 5→6）
++
++- 官方微信组（com.tencent.mm · key 0 · enable:false）八规则：文字面 0 / 收紧坐标 1（只认隐藏广告标记 + actionMaximum=3 + (0.9223,0.5) 原样）/ 结构面 2 / 菜单链 25/50/75 / ⑤返回 100（白名单 AppBrandUI/WebViewUI）/ ⑤取消 101——上游原样部分字节级保留。
++- App.kt 批次 v6 增第四动作 disableUpstreamWechatMomentsGroup（667/com.tencent.mm/groupKey=0 一次性 off，merged_v6 守卫）+ 引擎日志 wechat_moments_governed。
++- 配套：app.js CURRENT_RELEASE/appVer/appCode 补齐 v2.1.20（首轮提交漏更，check-version-record 硬闸全绿）；CHANGELOG v2.1.20 扩朋友圈条目并标注「未发布——与下批反馈修复合并发版」；CLAUDE.md §六.9 反馈答复纪律 + §四十四 本轮定案。
++
++### 3. 验证记录（全部实测）
++
++| 项 | 测试 | 结果 |
++| --- | --- | --- |
++| 朋友圈 v6 契约 | `VendorSplashRulesTest.v6BatchWechatMomentsAccuracyFirstContract`（八规则键集/enable:false/组 activityIds/坐标 actionMaximum=3+actionDelay 300+position 原样+头像启发式出局断言/⑤返回白名单/保留面上游原样）+ expectedApps 扩 com.tencent.mm + RULES_VERSION=6 | ✓ 10/10 |
++| 朋友圈选择器实配 | `VendorSplashRulesWechatMomentsMatchTest`（新增 6 测试）：误触树复现（上游变体(b) 命中普通动态树**且** v6 坐标/文字面/结构面全不命中——同树双断言）/ 真广告隐藏标记树命中 + 坐标数学 996.08/100px / 三语文字面（广告/廣告/Sponsored）/ 活动门控三态（AppBrandUI00+基名+WebViewUI 放行；LauncherUI/两朋友圈页/他应用拒绝；**上游 activityIds:[] 在 LauncherUI 放行的对照实验**=劫持实锤）/ 图标式结构钮 getChild 链 / ②关闭菜单链 anyMatches | ✓ 6/6 |
++| 豆瓣回归 | `VendorSplashRulesDoubanMatchTest` 6 测试 | ✓ 6/6 |
++| 测试基建 | 合成节点 Adapter 补 getInvoke("getChild")（上游规则 getChild(n) 属性函数——ValueEvaluator 落 adapter.getInvoke，TestNodeAdapter 同款） | ✓（首轮两测试失败的根因与修复） |
++| 版本记录硬闸 | `scripts/check-version-record.py` | ✓（发布中状态警告=预期——v2.1.20 未发版） |
++| 全量分批串行 | 96 类 6 批（本轮树复跑；next-server STOP/CONT 纪律；首轮日志归档 /tmp/jt-v2120-evidence/round1-logs/） | **694 tests / 3 failures——全部 MatchNodeReaderTest 并发时序**（批1 218/2 + 批2-5 全绿 463/0 + 批6 13/1；批1 首跑末尾 daemon 消亡[80% 堆积累后崩溃]但测试已完成并归档，重跑 196/1）；flaky 波动实证：stoppedCaptureCannotDelayResultOrOccupyReaderWorkers 四跑四现、pressure* 两用例名轮换出现，同树数分钟内 1→1→2/13 三跑三不同 |
++
++注（验证边界）：合成树证明选择器/门控语义，证明不了真机微信节点形态——#2302 设备实机验证依赖 v6 推送后回访（代理指标：wechat_moments_governed 日志 + 官方朋友圈组开启后的命中/误触记录；若该设备真广告卡既无隐藏「广告」文本又无结构钮命中，引导音量下键拍快照补精准规则）。
++
++### 4. 本轮 BLOCKED 项（如实记录）
++
++- **反馈答复执行**：reply-issues-v2120.mjs 真实执行 → #2283/#2293/#2302 **全 401 Bad credentials**（~/.config/skip-ad/gh-token 41 字节 ghp_ 形态正确但已吊销）。解锁条件：有效 token 写入后重跑脚本（三答复文案就绪：#2283 已改「随下版发布」口径）。
++- **git push**：同 token，extraheader 401 + URL 注入超时（github.com 网络抖动叠加）。本地提交 + patch 归档沿用 v2.1.20 首轮模式。
++- **发版**：按用户指令本轮不发布（无 tag/Release/latest.json）——v2.1.20 与下批反馈修复合并发版。
++
++### 5. 朋友圈遗留与跟进
++
++- #2302 设备实机验证：v6 推送后回访（误触消失=主诉闭环；若真广告卡漏跳=按快照补精准变体——隐藏广告标记之外的第三形态）。
++- 上游 667 观察位：若上游自治朋友圈误触（改组键/删坐标规则），merged_v6 组配置自动 obsolete——届时评估回开上游组。
++- 朋友圈组开启率观察：官方组默认关（opt-in），下轮 12h 扫描看 wechat_moments_governed 后的开启与命中记录。
+diff --git a/reports/issue-parse-moments-v2120/bodies/2299.json b/reports/issue-parse-moments-v2120/bodies/2299.json
+new file mode 100644
+index 0000000..5d3d587
+--- /dev/null
++++ b/reports/issue-parse-moments-v2120/bodies/2299.json
+@@ -0,0 +1,87 @@
++{
++  "url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2299",
++  "repository_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad",
++  "labels_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2299/labels{/name}",
++  "comments_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2299/comments",
++  "events_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2299/events",
++  "html_url": "https://github.com/xiaobaiba999/Skip-Ad/issues/2299",
++  "id": 6860775361,
++  "node_id": "I_kwDOVvOD9s8AAAABmO8fwQ",
++  "number": 2299,
++  "title": "[引擎日志][v2.1.19] vivo V2505A（手动上传）",
++  "user": {
++    "login": "xiaobaiba999",
++    "id": 101786261,
++    "node_id": "U_kgDOBhEilQ",
++    "avatar_url": "https://avatars.githubusercontent.com/u/101786261?v=4",
++    "gravatar_id": "",
++    "url": "https://api.github.com/users/xiaobaiba999",
++    "html_url": "https://github.com/xiaobaiba999",
++    "followers_url": "https://api.github.com/users/xiaobaiba999/followers",
++    "following_url": "https://api.github.com/users/xiaobaiba999/following{/other_user}",
++    "gists_url": "https://api.github.com/users/xiaobaiba999/gists{/gist_id}",
++    "starred_url": "https://api.github.com/users/xiaobaiba999/starred{/owner}{/repo}",
++    "subscriptions_url": "https://api.github.com/users/xiaobaiba999/subscriptions",
++    "organizations_url": "https://api.github.com/users/xiaobaiba999/orgs",
++    "repos_url": "https://api.github.com/users/xiaobaiba999/repos",
++    "events_url": "https://api.github.com/users/xiaobaiba999/events{/privacy}",
++    "received_events_url": "https://api.github.com/users/xiaobaiba999/received_events",
++    "type": "User",
++    "user_view_type": "public",
++    "site_admin": false
++  },
++  "labels": [
++
++  ],
++  "state": "open",
++  "locked": false,
++  "assignees": [
++
++  ],
++  "milestone": null,
++  "comments": 0,
++  "created_at": "2026-12-08T02:13:07Z",
++  "updated_at": "2026-12-08T02:13:07Z",
++  "closed_at": null,
++  "assignee": null,
++  "author_association": "OWNER",
++  "issue_field_values": [
++
++  ],
++  "type": null,
++  "status": {
++    "id": 2,
++    "name": "Backlog",
++    "category": "backlog"
++  },
++  "active_lock_reason": null,
++  "sub_issues_summary": {
++    "total": 0,
++    "completed": 0,
++    "percent_completed": 0
++  },
++  "issue_dependencies_summary": {
++    "blocked_by": 0,
++    "total_blocked_by": 0,
++    "blocking": 0,
++    "total_blocking": 0
++  },
++  "body": "<!-- skip-ad-record:{\"schema\":2,\"type\":\"engine-log\",\"device\":\"67c46605\",\"model\":\"vivo V2505A\",\"android\":\"17\",\"sdk\":37,\"ver\":\"2.1.19\",\"code\":91400,\"ch\":\"手动上传\",\"at\":\"2026-12-08T02:13:07Z\"} -->\n\n## 1. 基本环境\n- 应用: 开屏卫士 v2.1.19 (91400) · 通道 gkd\n- 设备: vivo V2505A (PD2505), Android 17 (SDK 37)\n- 上传设备号: 67c46605（安装内稳定随机标识，用于日志归并关联，非硬件标识）\n- 引擎状态: 无障碍服务运行中\n- 上传时前台应用: \n- 进程本次启动: 无障碍事件 13451 · 规则扫描 4205 · 拦截总数(累计) 34\n- 上传通道: 手动上传\n- 能耗估算: 5986 µWh（事件 13451×0.22 + 扫描 4205×0.72，系数估算非实测）\n\n## 2. 最新触发记录（最多 30 条）\n- [12-08 10:12:44] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":1,\"subsId\":667,\"subsVersi… · ✅已确认广告消失\n- [12-08 10:12:44] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":11,\"subsId\":667,\"subsVers… · ✅已确认广告消失\n- [12-08 10:12:44] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":7,\"subsId\":667,\"subsVersi… · ❔结果未确认\n- [12-08 10:12:40] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":1,\"subsId\":667,\"subsVersi… · ❔结果未确认\n- [12-08 10:12:39] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":9,\"subsId\":667,\"subsVersi… · ❔结果未确认\n- [12-08 10:12:39] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":12,\"subsId\":667,\"subsVers… · ❔结果未确认\n- [12-08 10:12:31] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":1,\"subsId\":667,\"subsVersi… · ✅已确认广告消失\n- [12-08 10:12:31] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":18,\"subsId\":667,\"subsVers… · ✅已确认广告消失\n- [12-08 10:12:31] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":3,\"subsId\":667,\"subsVersi… · ❔结果未确认\n- [12-08 10:12:24] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":1,\"subsId\":667,\"subsVersi… · 🔁点击后广告疑似仍在\n- [12-08 10:12:24] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":10,\"subsId\":667,\"subsVers… · ❔结果未确认\n- [12-08 10:12:24] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":8,\"subsId\":667,\"subsVersi… · ❔结果未确认\n- [12-08 10:12:17] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":10,\"subsId\":667,\"subsVers… · ❔结果未确认\n- [12-08 10:12:17] ⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 分段广告-信息流广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":7,\"subsId\":667,\"subsVersi… · ❔结果未确认\n- [12-08 10:11:53] ⚡ 执行动作（虎扑 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（虎扑 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":6,\"subsId\":667,\"subsVersion\"… · 🔁点击后广告疑似仍在\n- [12-08 10:11:31] ⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":22,\"subsId\":667,\"subsVer… · ✅已确认广告消失\n- [12-08 10:11:31] ⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":1,\"subsId\":667,\"subsVers… · ✅已确认广告消失\n- [12-08 10:11:30] ⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":22,\"subsId\":667,\"subsVer… · ✅已确认广告消失\n- [12-08 10:11:29] ⚡ 执行动作（腾讯视频 · 开屏广告 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（腾讯视频 · 开屏广告 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":161,\"subsId\":667,\"subsVer… · 🔁点击后广告疑似仍在\n- [12-08 10:10:54] ⚡ 执行动作（微信 · 开屏广告-微信小程序 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 开屏广告-微信小程序 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":104,\"subsId\":667,\"sub… · 🔁点击后广告疑似仍在\n- [12-08 09:11:55] ⚡ 执行动作（同花顺 · 局部广告-底部产品广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（同花顺 · 局部广告-底部产品广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":12,\"subsId\":667,\"subsVe… · 🔁点击后广告疑似仍在\n- [12-08 08:44:24] ⚡ 执行动作（钉钉 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（钉钉 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":8,\"subsId\":667,\"subsVersion\"… · 🔁点击后广告疑似仍在\n- [12-08 08:43:41] 钉钉(com.alibaba.android.rimet) · 订阅#667 · 组[通知提示-公告弹窗] · 规则0 · 结果未记录(旧版数据)\n- [12-08 07:48:40] 抖音(com.ss.android.ugc.aweme) · 订阅#667 · 组[开屏广告] · 规则0 · 结果未记录(旧版数据)\n- [12-08 06:31:02] 微信(com.tencent.mm) · 订阅#667 · 组[功能类-[保存]图片帖子] · 规则0 · 结果未记录(旧版数据)\n- [12-08 00:29:34] 腾讯视频(com.tencent.qqlive) · 订阅#667 · 组[开屏广告] · 规则0 · 结果未记录(旧版数据)\n- [12-08 00:29:07] 虎牙直播(com.duowan.kiwi) · 订阅#667 · 组[通知提示-公告弹窗] · 规则1 · 结果未记录(旧版数据)\n- [12-08 00:28:46] 微博(com.sina.weibo) · 订阅#667 · 组[开屏广告-全局] · 规则0 · 结果未记录(旧版数据)\n- [12-08 00:28:02] 喜马拉雅(com.ximalaya.ting.android) · 订阅#667 · 组[功能类-网络错误自动重试] · 规则0 · 结果未记录(旧版数据)\n- [12-08 00:27:33] 喜马拉雅(com.ximalaya.ting.android) · 订阅#667 · 组[开屏广告-全局] · 规则0 · 结果未记录(旧版数据)\n\n## 3. 详细执行记录（引擎日志最近 120 条，时间正序；表内保留最近 1200 条）\n- [12-08 08:44:04]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.alibaba.android.rimet）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:44:24]ℹ️ ⚡ 执行动作（钉钉 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（钉钉 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":8,\"subsId\":667,\"subsVersion\"…\n- [12-08 08:44:24]⚠️ 🔁 点击后广告疑似仍在（com.alibaba.android.rimet · 开屏广告-全局 · 规则）：成功点击后 0s 内规则仍持续命中评估 3 轮 · E9-1351b ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 08:44:41]ℹ️ 🧱 规则未参与评估（com.phoenix.read）：已停用组[功能类-[上滑]继续看短剧/权限提示-通知权限] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-[上滑]继续看短剧\",\"权限提示-通知权限\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 08:44:41]ℹ️ ❓ 规则未命中（com.phoenix.read）：15 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×10 · MatchTimeout×5 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.dragon.read.component.shortvideo.impl.fullscreen.ShortSeriesLandActivity\",\"windowStartMs\":1796687754383,\"scans\":15,\"statuses\":{\"not_matched\":…\n- [12-08 08:44:41]ℹ️ ✅ 跳过结果确认（com.alibaba.android.rimet · 开屏广告-全局 · 规则）：目标消失+页面切换 · 16609ms 内取得证据 · E9-1351b {\"eventId\":\"E9-1351b\",\"appId\":\"com.alibaba.android.rimet\",\"activityId\":\"com.alibaba.android.rimet.biz.NewAdSplashActivity\",\"groupName\":\"开屏广告-全局\",\"ruleName\":\"\",\"…\n- [12-08 08:44:49]ℹ️ ❓ 规则未命中（com.phoenix.read）：340 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×340 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.dragon.read.component.shortvideo.impl.ShortSeriesActivity\",\"windowStartMs\":1796690681375,\"scans\":340,\"statuses\":{\"not_matched\":340},\"groups\":…\n- [12-08 08:44:51]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:45:53]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:46:58]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:47:58]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:49:03]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:49:24]ℹ️ 🧭 应用暂无规则（com.vivo.hiboard）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 08:50:02]ℹ️ 🧭 应用暂无规则（com.vivo.systemuiplugin）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 08:50:09]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:51:12]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:52:12]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:53:13]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:54:14]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:55:18]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:56:21]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:57:22]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:58:23]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:59:25]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:00:26]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:01:39]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:01:42]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 09:01:44]ℹ️ 🧱 规则未参与评估（com.phoenix.read）：已停用组[功能类-[上滑]继续看短剧/权限提示-通知权限] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-[上滑]继续看短剧\",\"权限提示-通知权限\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 09:01:44]ℹ️ ❓ 规则未命中（com.phoenix.read）：49 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×44 · MatchTimeout×5 · 样本[规则1] ——上传日志可帮我们补规则 {\"activityId\":\"com.dragon.read.component.shortvideo.impl.ShortSeriesActivity\",\"windowStartMs\":1796690973652,\"scans\":49,\"statuses\":{\"not_matched\":44,\"MatchTimeou…\n- [12-08 09:01:52]ℹ️ ❓ 规则未命中（com.phoenix.read）：273 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×273 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.dragon.read.component.shortvideo.impl.ShortSeriesActivity\",\"windowStartMs\":1796691704376,\"scans\":273,\"statuses\":{\"not_matched\":273},\"groups\":…\n- [12-08 09:02:40]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:03:46]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:04:49]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:05:49]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:06:49]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:07:50]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:08:53]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.phoenix.read）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:09:33]ℹ️ 🧱 规则未参与评估（com.ss.android.ugc.aweme）：已停用组[更新提示-关闭更新弹窗/功能类-自动[查看原图]/权限提示-通知权限 等22组] · 当前页面(ChatRoomActivity)不适用规则 14 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"更新提示-关闭更新弹窗\",\"功能类-自动[查看原图]\",\"权限提示-通知权限\",\"功能类-自动勾选原图\",\"其他-休息提醒\",\"权限提示-录音权限\",\"权限提示-通讯录权限\",\"青少年模式\",\"权限提示-定位权限\",\"其他-个性化推…\n- [12-08 09:09:41]ℹ️ ❓ 规则未命中（com.ss.android.ugc.aweme）：214 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·局部广告 / 订阅667·局部广告-评论区-评论氛围满意度 / 订阅667·全屏广告-视频流-是广告认可不?[上滑]] · not_matched×214 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.ss.android.ugc.aweme.im.business.chat.root.ChatRoomActivity\",\"windowStartMs\":1796692173353,\"scans\":214,\"statuses\":{\"not_matched\":214},\"groups…\n- [12-08 09:09:43]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.ss.android.ugc.aweme）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:09:48]ℹ️ 🧭 应用暂无规则（com.vivo.upslide）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:09:49]ℹ️ ❓ 规则未命中（com.ss.android.ugc.aweme）：123 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·局部广告 / 订阅667·局部广告-评论区-评论氛围满意度 / 订阅667·全屏广告-视频流-是广告认可不?[上滑] / 订阅667·全屏广告-小组件弹窗 / 订阅667·全屏广告 / 订阅667·局部广告-直播-关闭推荐直播间 / 订阅667·局部广告-视频流- {\"activityId\":\"com.ss.android.ugc.aweme.detail.ui.DetailActivity\",\"windowStartMs\":1796692181424,\"scans\":123,\"statuses\":{\"not_matched\":112,\"MatchTimeout\":11},\"gr…\n- [12-08 09:09:57]ℹ️ ❓ 规则未命中（com.ss.android.ugc.aweme）：223 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·局部广告 / 订阅667·全屏广告-小组件弹窗 / 订阅667·全屏广告 / 订阅667·局部广告-直播-关闭推荐直播间 / 订阅667·局部广告-评论区-评论氛围满意度 / 订阅667·局部广告-视频流-当前直播满意?] · MatchTimeout×30 ·  {\"activityId\":\"com.ss.android.ugc.aweme.main.MainActivity\",\"windowStartMs\":1796692189654,\"scans\":223,\"statuses\":{\"MatchTimeout\":30,\"not_matched\":193},\"groups\":[…\n- [12-08 09:10:00]ℹ️ 🧭 应用暂无规则（com.vivo.timerwidget）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:10:04]ℹ️ 🧱 规则未参与评估（com.ximalaya.ting.android）：已停用组[青少年模式/权限提示-通知权限] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"青少年模式\",\"权限提示-通知权限\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 09:10:12]ℹ️ ❓ 规则未命中（com.ximalaya.ting.android）：469 轮评估未命中（节流汇总：1 窗口同款 · 自 1796692204208） · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·局部广告-播放页广告 / 订阅667·分段广告-信息流广告 / 订阅667·全屏广告-弹窗广告 / 订阅667·全屏广告-免流提示 / 订阅667·全屏广告-签到 {\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"windowStartMs\":1796692204208,\"scans\":469,\"statuses\":{\"not_matched\":374,\"PrerequisitePendin…\n- [12-08 09:10:25]ℹ️ ❓ 规则未命中（com.ximalaya.ting.android）：82 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·局部广告-播放页广告 / 订阅667·分段广告-信息流广告 / 订阅667·全屏广告-弹窗广告 / 订阅667·全屏广告-免流提示 / 订阅667·全屏广告-签到弹窗] · not_matched×40 · Prerequis {\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"windowStartMs\":1796692212288,\"scans\":82,\"statuses\":{\"not_matched\":40,\"PrerequisitePending\"…\n- [12-08 09:10:34]ℹ️ ❓ 规则未命中（com.ximalaya.ting.android）：130 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·局部广告-播放页广告 / 订阅667·分段广告-信息流广告 / 订阅667·全屏广告-弹窗广告 / 订阅667·全屏广告-免流提示 / 订阅667·全屏广告-签到弹窗] · not_matched×72 · MatchTim {\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"windowStartMs\":1796692225985,\"scans\":130,\"statuses\":{\"not_matched\":72,\"MatchTimeout\":38,\"P…\n- [12-08 09:10:42]ℹ️ ❓ 规则未命中（com.ximalaya.ting.android）：221 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·局部广告-播放页广告 / 订阅667·分段广告-信息流广告 / 订阅667·全屏广告-弹窗广告 / 订阅667·全屏广告-免流提示 / 订阅667·全屏广告-签到弹窗] · MatchTimeout×68 · not_mat {\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"windowStartMs\":1796692234725,\"scans\":221,\"statuses\":{\"MatchTimeout\":68,\"not_matched\":119,\"…\n- [12-08 09:11:29]ℹ️ ❓ 规则未命中（com.ximalaya.ting.android）：71 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·局部广告-播放页广告 / 订阅667·分段广告-信息流广告 / 订阅667·全屏广告-弹窗广告 / 订阅667·全屏广告-免流提示 / 订阅667·全屏广告-签到弹窗] · MatchTimeout×24 · not_matc {\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"windowStartMs\":1796692242871,\"scans\":71,\"statuses\":{\"MatchTimeout\":24,\"not_matched\":37,\"Pr…\n- [12-08 09:11:34]ℹ️ 🧭 应用暂无规则（com.vivo.systemuiplugin）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:11:43]ℹ️ 🧭 应用暂无规则（com.vivo.globalsearch）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:11:43]ℹ️ 🧭 应用暂无规则（com.vivo.hiboard）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:11:53]ℹ️ ❓ 规则未命中（com.hexin.plat.android）：303 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局 / 订阅667·分段广告-信息流广告 / 订阅667·局部广告-底部产品广告] · query_root_unavailable×3 · not_matched×263 · PrerequisitePending×35 {\"activityId\":\"com.hexin.plat.android.Hexin\",\"windowStartMs\":1796692305292,\"scans\":303,\"statuses\":{\"query_root_unavailable\":3,\"not_matched\":263,\"PrerequisitePen…\n- [12-08 09:11:55]ℹ️ ⚡ 执行动作（同花顺 · 局部广告-底部产品广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（同花顺 · 局部广告-底部产品广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":12,\"subsId\":667,\"subsVe…\n- [12-08 09:11:55]⚠️ 🔁 点击后广告疑似仍在（com.hexin.plat.android · 局部广告-底部产品广告 · 规则）：成功点击后 0s 内规则仍持续命中评估 3 轮 · Ea-22ifu ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 09:11:57]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 09:46:02]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 09:46:02]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理\n- [12-08 10:09:35]ℹ️ 🧭 应用暂无规则（com.vivo.upslide）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:09:35]ℹ️ 🧭 应用暂无规则（com.vivo.systemuiplugin）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:09:37]ℹ️ ❓ 规则未命中（yangjibao.app）：191 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×154 · query_child_unavailable×32 · node_unavailable×5 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.yangjibao.app.MainActivity\",\"windowStartMs\":1796692296061,\"scans\":191,\"statuses\":{\"not_matched\":154,\"query_child_unavailable\":32,\"node_unavai…\n- [12-08 10:09:37]ℹ️ ❔ 跳过结果未确认（com.hexin.plat.android · 局部广告-底部产品广告 · 规则）：观察窗内无后续评估证据（页面可能已切换但无规则活动）· Ea-22ifu {\"eventId\":\"Ea-22ifu\",\"appId\":\"com.hexin.plat.android\",\"activityId\":\"com.hexin.plat.android.Hexin\",\"groupName\":\"局部广告-底部产品广告\",\"ruleName\":\"\",\"evidence\":\"none\",\"su…\n- [12-08 10:09:45]ℹ️ ❓ 规则未命中（yangjibao.app）：221 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×179 · query_child_unavailable×32 · node_unavailable×10 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.yangjibao.app.MainActivity\",\"windowStartMs\":1796695777272,\"scans\":221,\"statuses\":{\"not_matched\":179,\"query_child_unavailable\":32,\"node_unavai…\n- [12-08 10:09:50]ℹ️ ⏸️ 扫描未执行（rules_not_alive · yangjibao.app）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:10:05]ℹ️ 🧭 应用暂无规则（com.vivo.globalsearch）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:10:05]ℹ️ 🧭 应用暂无规则（com.vivo.hiboard）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:10:15]ℹ️ ❓ 规则未命中（com.hexin.plat.android）：488 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局 / 订阅667·分段广告-信息流广告 / 订阅667·局部广告-底部产品广告] · not_matched×431 · PrerequisitePending×55 · query_child_unavailable× {\"activityId\":\"com.hexin.plat.android.Hexin\",\"windowStartMs\":1796695806449,\"scans\":488,\"statuses\":{\"not_matched\":431,\"PrerequisitePending\":55,\"query_child_unava…\n- [12-08 10:10:23]ℹ️ ❓ 规则未命中（com.hexin.plat.android）：128 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局 / 订阅667·分段广告-信息流广告 / 订阅667·局部广告-底部产品广告] · query_child_unavailable×6 · not_matched×31 · PrerequisitePending×16 {\"activityId\":\"com.hexin.plat.android.Hexin\",\"windowStartMs\":1796695815022,\"scans\":128,\"statuses\":{\"query_child_unavailable\":6,\"not_matched\":31,\"PrerequisitePen…\n- [12-08 10:10:31]ℹ️ ❓ 规则未命中（com.hexin.plat.android）：181 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局 / 订阅667·分段广告-信息流广告 / 订阅667·局部广告-底部产品广告] · MatchTimeout×115 · not_matched×28 · PrerequisitePending×22 · query_ {\"activityId\":\"com.hexin.plat.android.Hexin\",\"windowStartMs\":1796695823124,\"scans\":181,\"statuses\":{\"MatchTimeout\":115,\"not_matched\":28,\"PrerequisitePending\":22,…\n- [12-08 10:10:33]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 10:10:39]ℹ️ ❓ 规则未命中（com.hexin.plat.android）：433 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局 / 订阅667·分段广告-信息流广告 / 订阅667·局部广告-底部产品广告] · MatchTimeout×60 · query_child_unavailable×2 · PrerequisitePending×5 {\"activityId\":\"com.hexin.plat.android.Hexin\",\"windowStartMs\":1796695831365,\"scans\":433,\"statuses\":{\"MatchTimeout\":60,\"query_child_unavailable\":2,\"PrerequisitePe…\n- [12-08 10:10:48]ℹ️ ❓ 规则未命中（yangjibao.app）：40 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×20 · query_child_unavailable×10 · node_unavailable×5 · MatchTimeout×5 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.yangjibao.app.MainActivity\",\"windowStartMs\":1796695785565,\"scans\":40,\"statuses\":{\"not_matched\":20,\"query_child_unavailable\":10,\"node_unavaila…\n- [12-08 10:10:51]ℹ️ 🧱 规则未参与评估（com.tencent.mm）：已停用组[功能类-微信设备快捷登录/功能类-自动授权登录/功能类-微信读书网页版扫码登录自动授权 等38组] · 当前页面(LauncherUI)不适用规则 22 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-微信设备快捷登录\",\"功能类-自动授权登录\",\"功能类-微信读书网页版扫码登录自动授权\",\"功能类-自动领取红包\",\"功能类-自动[关闭]已抢完的红包\",\"功能类-自动[选中]发送原图\",\"功能类-自动查看原图\",\"功能类-…\n- [12-08 10:10:51]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.tencent.mm）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:10:54]ℹ️ ⚡ 执行动作（微信 · 开屏广告-微信小程序 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 开屏广告-微信小程序 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":104,\"subsId\":667,\"sub…\n- [12-08 10:10:55]⚠️ 🔁 点击后广告疑似仍在（com.tencent.mm · 开屏广告-微信小程序 · 规则）：成功点击后 0s 内规则仍持续命中评估 3 轮 · Eb-46du0 ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 10:11:29]ℹ️ 🧱 规则未参与评估（com.tencent.qqlive）：已停用组[更新提示/权限提示-通知权限/评价提示-视频播放界面的评价悬浮窗] · 当前页面(SplashHomeActivity)不适用规则 13 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"更新提示\",\"权限提示-通知权限\",\"评价提示-视频播放界面的评价悬浮窗\"],\"versionFilteredRules\":0,\"activityFilteredRules\":13}\n- [12-08 10:11:29]ℹ️ ✅ 跳过结果确认（com.tencent.mm · 开屏广告-微信小程序 · 规则）：目标消失(同页规则不再命中) · 34322ms 内取得证据 · Eb-46du0 {\"eventId\":\"Eb-46du0\",\"appId\":\"com.tencent.mm\",\"activityId\":\"com.tencent.mm.plugin.appbrand.ui.AppBrandUI00\",\"groupName\":\"开屏广告-微信小程序\",\"ruleName\":\"\",\"evidence\":\"…\n- [12-08 10:11:29]ℹ️ ⚡ 执行动作（腾讯视频 · 开屏广告 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（腾讯视频 · 开屏广告 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":161,\"subsId\":667,\"subsVer…\n- [12-08 10:11:30]ℹ️ ⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":22,\"subsId\":667,\"subsVer…\n- [12-08 10:11:31]ℹ️ ⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":1,\"subsId\":667,\"subsVers…\n- [12-08 10:11:31]ℹ️ ⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（腾讯视频 · 分段广告-卡片广告 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":22,\"subsId\":667,\"subsVer…\n- [12-08 10:11:32]⚠️ 🔁 点击后广告疑似仍在（com.tencent.qqlive · 开屏广告 · 规则）：成功点击后 2s 内规则仍持续命中评估 3 轮 · Ec-474rl ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 10:11:38]ℹ️ ✅ 跳过结果确认（com.tencent.qqlive · 开屏广告 · 规则）：页面切换 · 8282ms 内取得证据 · Ec-474rl {\"eventId\":\"Ec-474rl\",\"appId\":\"com.tencent.qqlive\",\"activityId\":\"com.tencent.qqlive.ona.activity.SplashHomeActivity\",\"groupName\":\"开屏广告\",\"ruleName\":\"\",\"evidence\"…\n- [12-08 10:11:38]ℹ️ ✅ 跳过结果确认（com.tencent.qqlive · 分段广告-卡片广告 · 规则）：目标消失+页面切换 · 8033ms 内取得证据 · Ed-47591 {\"eventId\":\"Ed-47591\",\"appId\":\"com.tencent.qqlive\",\"activityId\":\"com.tencent.qqlive.ona.activity.SplashHomeActivity\",\"groupName\":\"分段广告-卡片广告\",\"ruleName\":\"\",\"evid…\n- [12-08 10:11:39]ℹ️ ✅ 跳过结果确认（com.tencent.qqlive · 分段广告-卡片广告 · 规则）：页面切换 · 8005ms 内取得证据 · Ee-475s2 {\"eventId\":\"Ee-475s2\",\"appId\":\"com.",
++  "closed_by": null,
++  "reactions": {
++    "url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2299/reactions",
++    "total_count": 0,
++    "+1": 0,
++    "-1": 0,
++    "laugh": 0,
++    "hooray": 0,
++    "confused": 0,
++    "heart": 0,
++    "rocket": 0,
++    "eyes": 0
++  },
++  "timeline_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2299/timeline",
++  "performed_via_github_app": null,
++  "state_reason": null,
++  "pinned_comment": null
++}
+diff --git a/reports/issue-parse-moments-v2120/bodies/2300.json b/reports/issue-parse-moments-v2120/bodies/2300.json
+new file mode 100644
+index 0000000..725aa9e
+--- /dev/null
++++ b/reports/issue-parse-moments-v2120/bodies/2300.json
+@@ -0,0 +1,87 @@
++{
++  "url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300",
++  "repository_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad",
++  "labels_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300/labels{/name}",
++  "comments_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300/comments",
++  "events_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300/events",
++  "html_url": "https://github.com/xiaobaiba999/Skip-Ad/issues/2300",
++  "id": 6860813657,
++  "node_id": "I_kwDOVvOD9s8AAAABmO-1WQ",
++  "number": 2300,
++  "title": "[引擎日志][v2.1.19] Xiaomi 2211133C（手动上传）",
++  "user": {
++    "login": "xiaobaiba999",
++    "id": 101786261,
++    "node_id": "U_kgDOBhEilQ",
++    "avatar_url": "https://avatars.githubusercontent.com/u/101786261?v=4",
++    "gravatar_id": "",
++    "url": "https://api.github.com/users/xiaobaiba999",
++    "html_url": "https://github.com/xiaobaiba999",
++    "followers_url": "https://api.github.com/users/xiaobaiba999/followers",
++    "following_url": "https://api.github.com/users/xiaobaiba999/following{/other_user}",
++    "gists_url": "https://api.github.com/users/xiaobaiba999/gists{/gist_id}",
++    "starred_url": "https://api.github.com/users/xiaobaiba999/starred{/owner}{/repo}",
++    "subscriptions_url": "https://api.github.com/users/xiaobaiba999/subscriptions",
++    "organizations_url": "https://api.github.com/users/xiaobaiba999/orgs",
++    "repos_url": "https://api.github.com/users/xiaobaiba999/repos",
++    "events_url": "https://api.github.com/users/xiaobaiba999/events{/privacy}",
++    "received_events_url": "https://api.github.com/users/xiaobaiba999/received_events",
++    "type": "User",
++    "user_view_type": "public",
++    "site_admin": false
++  },
++  "labels": [
++
++  ],
++  "state": "open",
++  "locked": false,
++  "assignees": [
++
++  ],
++  "milestone": null,
++  "comments": 0,
++  "created_at": "2026-12-08T02:15:54Z",
++  "updated_at": "2026-12-08T02:15:54Z",
++  "closed_at": null,
++  "assignee": null,
++  "author_association": "OWNER",
++  "issue_field_values": [
++
++  ],
++  "type": null,
++  "status": {
++    "id": 2,
++    "name": "Backlog",
++    "category": "backlog"
++  },
++  "active_lock_reason": null,
++  "sub_issues_summary": {
++    "total": 0,
++    "completed": 0,
++    "percent_completed": 0
++  },
++  "issue_dependencies_summary": {
++    "blocked_by": 0,
++    "total_blocked_by": 0,
++    "blocking": 0,
++    "total_blocking": 0
++  },
++  "body": "<!-- skip-ad-record:{\"schema\":2,\"type\":\"engine-log\",\"device\":\"bc053727\",\"model\":\"Xiaomi 2211133C\",\"android\":\"16\",\"sdk\":36,\"ver\":\"2.1.19\",\"code\":91400,\"ch\":\"手动上传\",\"at\":\"2026-12-08T02:15:52Z\"} -->\n\n## 1. 基本环境\n- 应用: 开屏卫士 v2.1.19 (91400) · 通道 gkd\n- 设备: Xiaomi 2211133C (fuxi), Android 16 (SDK 36)\n- 上传设备号: bc053727（安装内稳定随机标识，用于日志归并关联，非硬件标识）\n- 引擎状态: 无障碍服务运行中\n- 上传时前台应用: \n- 进程本次启动: 无障碍事件 37 · 规则扫描 0 · 拦截总数(累计) 0\n- 上传通道: 手动上传\n- 能耗估算: 8 µWh（事件 37×0.22 + 扫描 0×0.72，系数估算非实测）\n\n## 2. 最新触发记录（最多 30 条）\n（暂无触发记录：引擎尚未成功执行任何规则——结合第 3 节匹配未命中汇总可定位原因）\n\n## 3. 详细执行记录（引擎日志最近 120 条，时间正序；表内保留最近 1200 条）\n- [12-08 10:02:35]ℹ️ 🧩 内嵌订阅已启用：id667的GKD订阅🚀（id=667 · 1014 款应用）\n- [12-08 10:02:35]ℹ️ 🧩 内嵌订阅已启用：奥怪的GKD订阅（id=86 · 72 款应用）\n- [12-08 10:02:35]ℹ️ 🧩 规则源就绪：2 个内嵌订阅已启用，规则引擎进入监听\n- [12-08 10:02:35]ℹ️ 📦 厂商预装应用补充规则已合入本地订阅（批次 v1）：新增 4 款：com.hihonor.cloudmusic、com.hihonor.youku.video、com.hihonor.health、cn.longniu.pages——可在订阅页查看或删除\n- [12-08 10:02:36]ℹ️ 🔔 发现新版本 v2.1.4（顶部横幅已提示，下载见「版本」页）\n- [12-08 10:02:37]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 10:10:04]ℹ️ 🔌 无障碍服务已连接（SelectToSpeakService）· 引擎开始监听 \n- [12-08 10:10:04]ℹ️ 🧱 规则未参与评估（com.android.settings）：已停用组[功能类-选默认USB连接方式] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-选默认USB连接方式\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 10:10:19]ℹ️ 🧭 应用暂无规则（com.miui.securitycenter）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:10:19]ℹ️ 🧱 规则未参与评估（com.miui.securitycenter）：已停用组[功能类-USB安装应用,自动点击[继续安装]/功能类-禁止获取定位/功能类-使用返回退出时直接点击[退出] 等14组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-USB安装应用,自动点击[继续安装]\",\"功能类-禁止获取定位\",\"功能类-使用返回退出时直接点击[退出]\",\"功能类-电量已低于20%\",\"功能类-高敏感权限自动确定\",\"功能类-应用信息页-自启动提示\",\"功能类-自动允…\n- [12-08 10:10:43]ℹ️ 🧭 应用暂无规则（com.android.quicksearchbox）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:10:48]ℹ️ ⚙️ 后台隐藏 → 开\n- [12-08 10:10:50]ℹ️ 🧭 应用暂无规则（com.miui.personalassistant）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:11:27]ℹ️ 🧭 应用暂无规则（com.miui.packageinstaller）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:11:27]ℹ️ 🧱 规则未参与评估（com.miui.packageinstaller）：已停用组[功能类-放弃开启安全守护/功能类-自动安装/更新应用/功能类-自动允许应用安装软件 等15组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-放弃开启安全守护\",\"功能类-自动安装/更新应用\",\"功能类-自动允许应用安装软件\",\"功能类-安装来源不可信\",\"功能类-关闭备案信息弹窗\",\"功能类-无视风险继续安装\",\"功能类-自动勾选[已了解此应用存在风险]\",\"功…\n- [12-08 10:11:37]ℹ️ 🧩 规则源就绪：2 个内嵌订阅已启用，规则引擎进入监听\n- [12-08 10:11:37]ℹ️ 🔌 无障碍服务已连接（SelectToSpeakService）· 引擎开始监听 \n- [12-08 10:11:38]ℹ️ 🧱 规则未参与评估（com.miui.packageinstaller）：已停用组[功能类-放弃开启安全守护/功能类-自动安装/更新应用/功能类-自动允许应用安装软件 等15组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-放弃开启安全守护\",\"功能类-自动安装/更新应用\",\"功能类-自动允许应用安装软件\",\"功能类-安装来源不可信\",\"功能类-关闭备案信息弹窗\",\"功能类-无视风险继续安装\",\"功能类-自动勾选[已了解此应用存在风险]\",\"功…\n- [12-08 10:11:52]ℹ️ 🔔 发现新版本 v2.1.5（顶部横幅已提示，下载见「版本」页）\n- [12-08 10:12:55]ℹ️ 🧭 应用暂无规则（com.miui.packageinstaller）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:13:02]ℹ️ 🔌 无障碍服务已连接（SelectToSpeakService）· 引擎开始监听 \n- [12-08 10:13:02]ℹ️ 🧩 规则源就绪：2 个内嵌订阅已启用，规则引擎进入监听\n- [12-08 10:13:11]ℹ️ 🔔 发现新版本 v2.1.17（顶部横幅已提示，下载见「版本」页）\n- [12-08 10:13:44]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 10:13:55]ℹ️ 🧭 应用暂无规则（com.miui.packageinstaller）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:13:55]ℹ️ 🧱 规则未参与评估（com.miui.packageinstaller）：已停用组[功能类-放弃开启安全守护/功能类-自动安装/更新应用/功能类-自动允许应用安装软件 等15组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-放弃开启安全守护\",\"功能类-自动安装/更新应用\",\"功能类-自动允许应用安装软件\",\"功能类-安装来源不可信\",\"功能类-关闭备案信息弹窗\",\"功能类-无视风险继续安装\",\"功能类-自动勾选[已了解此应用存在风险]\",\"功…\n- [12-08 10:14:03]ℹ️ 🔌 无障碍服务已连接（SelectToSpeakService）· 引擎开始监听 \n- [12-08 10:14:03]ℹ️ 🧹 已自动移除内嵌订阅 #86（订阅择优收敛：该源约两个月未更新且日志实证评估负载最高、跳过产出最低，v8.1.8 起卫士最多保留两个订阅源。如仍需要可在订阅页手动重新添加）\n- [12-08 10:14:03]ℹ️ 🧩 规则源就绪：1 个内嵌订阅已启用，规则引擎进入监听\n- [12-08 10:14:03]ℹ️ 📦 厂商预装应用补充规则已合入本地订阅（批次 v3）：新增 3 款：com.chuange.youjia、com.yxl.medicinemanager、com.zhaopin.social；跳过 4 款（已有同名规则组，不覆盖）——可在订阅页查看或删除\n- [12-08 10:14:04]ℹ️ 🧱 规则未参与评估（com.miui.packageinstaller）：已停用组[功能类-放弃开启安全守护/功能类-自动安装/更新应用/功能类-自动允许应用安装软件 等9组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-放弃开启安全守护\",\"功能类-自动安装/更新应用\",\"功能类-自动允许应用安装软件\",\"功能类-安装来源不可信\",\"功能类-关闭备案信息弹窗\",\"功能类-无视风险继续安装\",\"功能类-自动勾选[已了解此应用存在风险]\",\"功…\n- [12-08 10:14:19]ℹ️ 🔔 发现新版本 v2.1.19（顶部横幅已提示，下载见「版本」页）\n- [12-08 10:14:48]ℹ️ 🧭 应用暂无规则（com.miui.packageinstaller）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:15:04]ℹ️ 🔌 无障碍服务已连接（SelectToSpeakService）· 引擎开始监听 \n- [12-08 10:15:05]ℹ️ 🧩 规则源就绪：1 个内嵌订阅已启用，规则引擎进入监听\n- [12-08 10:15:05]ℹ️ 📦 厂商预装应用补充规则已合入本地订阅（批次 v4）：新增 1 款：com.douban.frodo；跳过 7 款（已有同名规则组，不覆盖）——可在订阅页查看或删除\n- [12-08 10:15:05]ℹ️ 🛡️ 豆瓣开屏误触治理（#2237）：上游订阅坐标点击组已默认停用，官方安全规则（文本/控件面，无坐标）已合入本地订阅——需要坐标兜底可在订阅页按应用重开\n- [12-08 10:15:06]ℹ️ 🧱 规则未参与评估（com.miui.packageinstaller）：已停用组[功能类-放弃开启安全守护/功能类-自动安装/更新应用/功能类-自动允许应用安装软件 等9组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-放弃开启安全守护\",\"功能类-自动安装/更新应用\",\"功能类-自动允许应用安装软件\",\"功能类-安装来源不可信\",\"功能类-关闭备案信息弹窗\",\"功能类-无视风险继续安装\",\"功能类-自动勾选[已了解此应用存在风险]\",\"功…\n\n## 4. 异常与失败\n（窗口内无警告/错误级记录）\n- 上次崩溃堆栈: 无\n\n## 5. 统计摘要\n- 详细窗口(120 条内): 执行动作 0 · 动作失败 0 · 匹配未命中汇总 0 · 记录共 38 条\n- 失败原因链: 规则未参与评估 9 · 点击后广告疑似仍在 0 · 引擎闸门拦截 0\n- 应用触发榜: 暂无触发\n\n## 6. 日志说明\n- 采集范围: 详细引擎日志表(上限 1200 条,本次取最近 120 条) + 触发记录表(上限 500 条,本次取 30 条) + 崩溃存档(≤20 份,非删除式读取)\n- 统计口径: 「进程本次启动」计数为本次进程生命周期累计;「窗口」指本次上传所取日志条数范围;能耗口径与 7.15.14 一致(系数估算,非实测)\n- 失败诊断链: 规则未参与评估(停用/不兼容/版本门槛/页面不适用) · 规则未命中(含首个未命中样本) · 动作失败(细分节点不可见/拒绝点击/手势缺失) · 点击后广告疑似仍在(代理信号) · 引擎闸门拦截\n- 跳过结果状态机(v8.1.1): 动作成功后 8s 观察窗内——同规则不再命中或页面切换 → splash_dismissed；无后续证据 → result_unknown；同规则再次命中 → action_no_effect 链。同一 eventId 贯穿动作行与结果行\n- 性能口径: p50/p95 为最近 64 个样本的分布，事件→动作为「事件到达→动作完成」粗口径（含排队），扫描→命中为单轮扫描内首个命中耗时\n- 口径说明(v8.1.8): 「执行动作/触发/累计触发」= 动作执行成功，不等于广告确认消失；只有「已确认广告消失」才是确认口径（动作行与结果行经 eventId 关联）\n- 脱敏说明: 手机号/身份证/邮箱/IPv4 在提交前后双层脱敏;屏幕内容不会上传;订阅与规则数据仅含包名/类名/选择器文本\n",
++  "closed_by": null,
++  "reactions": {
++    "url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300/reactions",
++    "total_count": 0,
++    "+1": 0,
++    "-1": 0,
++    "laugh": 0,
++    "hooray": 0,
++    "confused": 0,
++    "heart": 0,
++    "rocket": 0,
++    "eyes": 0
++  },
++  "timeline_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300/timeline",
++  "performed_via_github_app": null,
++  "state_reason": null,
++  "pinned_comment": null
++}
+diff --git a/reports/issue-parse-moments-v2120/bodies/2301.json b/reports/issue-parse-moments-v2120/bodies/2301.json
+new file mode 100644
+index 0000000..e35ae08
+--- /dev/null
++++ b/reports/issue-parse-moments-v2120/bodies/2301.json
+@@ -0,0 +1,87 @@
++{
++  "url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2301",
++  "repository_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad",
++  "labels_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2301/labels{/name}",
++  "comments_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2301/comments",
++  "events_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2301/events",
++  "html_url": "https://github.com/xiaobaiba999/Skip-Ad/issues/2301",
++  "id": 6860995687,
++  "node_id": "I_kwDOVvOD9s8AAAABmPJ8Zw",
++  "number": 2301,
++  "title": "[引擎日志][v2.1.19] Redmi M098FE（手动上传）",
++  "user": {
++    "login": "xiaobaiba999",
++    "id": 101786261,
++    "node_id": "U_kgDOBhEilQ",
++    "avatar_url": "https://avatars.githubusercontent.com/u/101786261?v=4",
++    "gravatar_id": "",
++    "url": "https://api.github.com/users/xiaobaiba999",
++    "html_url": "https://github.com/xiaobaiba999",
++    "followers_url": "https://api.github.com/users/xiaobaiba999/followers",
++    "following_url": "https://api.github.com/users/xiaobaiba999/following{/other_user}",
++    "gists_url": "https://api.github.com/users/xiaobaiba999/gists{/gist_id}",
++    "starred_url": "https://api.github.com/users/xiaobaiba999/starred{/owner}{/repo}",
++    "subscriptions_url": "https://api.github.com/users/xiaobaiba999/subscriptions",
++    "organizations_url": "https://api.github.com/users/xiaobaiba999/orgs",
++    "repos_url": "https://api.github.com/users/xiaobaiba999/repos",
++    "events_url": "https://api.github.com/users/xiaobaiba999/events{/privacy}",
++    "received_events_url": "https://api.github.com/users/xiaobaiba999/received_events",
++    "type": "User",
++    "user_view_type": "public",
++    "site_admin": false
++  },
++  "labels": [
++
++  ],
++  "state": "open",
++  "locked": false,
++  "assignees": [
++
++  ],
++  "milestone": null,
++  "comments": 0,
++  "created_at": "2026-12-08T02:28:59Z",
++  "updated_at": "2026-12-08T02:28:59Z",
++  "closed_at": null,
++  "assignee": null,
++  "author_association": "OWNER",
++  "issue_field_values": [
++
++  ],
++  "type": null,
++  "status": {
++    "id": 2,
++    "name": "Backlog",
++    "category": "backlog"
++  },
++  "active_lock_reason": null,
++  "sub_issues_summary": {
++    "total": 0,
++    "completed": 0,
++    "percent_completed": 0
++  },
++  "issue_dependencies_summary": {
++    "blocked_by": 0,
++    "total_blocked_by": 0,
++    "blocking": 0,
++    "total_blocking": 0
++  },
++  "body": "<!-- skip-ad-record:{\"schema\":2,\"type\":\"engine-log\",\"device\":\"4f83a306\",\"model\":\"Redmi M098FE\",\"android\":\"17\",\"sdk\":37,\"ver\":\"2.1.19\",\"code\":91400,\"ch\":\"手动上传\",\"at\":\"2026-12-08T02:28:58Z\"} -->\n\n## 1. 基本环境\n- 应用: 开屏卫士 v2.1.19 (91400) · 通道 gkd\n- 设备: Redmi M098FE (songyuan), Android 17 (SDK 37)\n- 上传设备号: 4f83a306（安装内稳定随机标识，用于日志归并关联，非硬件标识）\n- 引擎状态: 无障碍服务运行中\n- 上传时前台应用: \n- 进程本次启动: 无障碍事件 24 · 规则扫描 0 · 拦截总数(累计) 23\n- 上传通道: 手动上传\n- 能耗估算: 5 µWh（事件 24×0.22 + 扫描 0×0.72，系数估算非实测）\n\n## 2. 最新触发记录（最多 30 条）\n- [12-08 10:24:12] ⚡ 执行动作（3A云游 · 开屏广告-全局 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（3A云游 · 开屏广告-全局 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":106,\"subsId\":667,\"subs… · 🔁点击后广告疑似仍在\n- [12-08 10:22:27] ⚡ 执行动作（葫芦侠 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（葫芦侠 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":10,\"subsId\":667,\"subsVersio… · ✅已确认广告消失\n- [12-08 09:01:11] ⚡ 执行动作（葫芦侠 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（葫芦侠 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":12,\"subsId\":667,\"subsVersio… · ✅已确认广告消失\n- [12-08 08:57:54] ⚡ 执行动作（中国移动 · 开屏广告 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（中国移动 · 开屏广告 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":102,\"subsId\":667,\"subsVer… · 🔁点击后广告疑似仍在\n- [12-07 20:13:49] 汽水音乐(com.luna.music) · 订阅#667 · 组[开屏广告] · 规则1 · 结果未记录(旧版数据)\n- [12-07 17:07:19] 葫芦侠(com.huluxia.gametools) · 订阅#667 · 组[开屏广告-全局] · 规则1 · 结果未记录(旧版数据)\n- [12-07 17:01:53] 萤石云视频(com.videogo) · 订阅#667 · 组[开屏广告-全局] · 规则0 · 结果未记录(旧版数据)\n- [12-07 16:59:13] 百度网盘(com.baidu.netdisk) · 订阅#667 · 组[开屏广告-全局] · 规则0 · 结果未记录(旧版数据)\n- [12-07 16:33:37] 智能服务(com.miui.systemAdSolution) · 订阅#667 · 组[开屏广告-全局] · 规则0 · 结果未记录(旧版数据)\n- [12-07 14:35:17] 葫芦侠(com.huluxia.gametools) · 订阅#667 · 组[开屏广告-全局] · 规则1 · 结果未记录(旧版数据)\n- [12-07 14:06:35] 汽水音乐(com.luna.music) · 订阅#667 · 组[开屏广告] · 规则1 · 结果未记录(旧版数据)\n- [12-07 14:03:18] 葫芦侠(com.huluxia.gametools) · 订阅#667 · 组[开屏广告-全局] · 规则1 · 结果未记录(旧版数据)\n- [12-07 13:58:50] qipao(ansheng.qipao) · 订阅#667 · 组[更新提示-全局] · 规则0 · 结果未记录(旧版数据)\n- [12-07 13:56:23] 葫芦侠(com.huluxia.gametools) · 订阅#667 · 组[开屏广告-全局] · 规则1 · 结果未记录(旧版数据)\n- [12-07 13:44:10] 抖音(com.ss.android.ugc.aweme) · 订阅#667 · 组[功能类-自动授权登录] · 规则0 · 结果未记录(旧版数据)\n- [12-07 13:44:09] 抖音(com.ss.android.ugc.aweme) · 订阅#667 · 组[功能类-自动授权登录] · 规则0 · 结果未记录(旧版数据)\n- [12-07 13:44:07] 抖音(com.ss.android.ugc.aweme) · 订阅#667 · 组[功能类-刷到游戏视频时[上滑]] · 规则0 · 结果未记录(旧版数据)\n- [12-07 13:44:04] 抖音(com.ss.android.ugc.aweme) · 订阅#667 · 组[功能类-刷到游戏视频时[上滑]] · 规则0 · 结果未记录(旧版数据)\n- [12-07 13:44:01] 抖音(com.ss.android.ugc.aweme) · 订阅#667 · 组[功能类-点击语音条菜单里的转文字] · 规则0 · 结果未记录(旧版数据)\n- [12-07 13:44:00] 抖音(com.ss.android.ugc.aweme) · 订阅#667 · 组[功能类-刷到游戏视频时[上滑]] · 规则0 · 结果未记录(旧版数据)\n- [12-07 13:43:59] 抖音(com.ss.android.ugc.aweme) · 订阅#667 · 组[功能类-点击语音条菜单里的转文字] · 规则0 · 结果未记录(旧版数据)\n- [12-07 13:35:55] 小蚕惠生活(com.realtech.xiaocan) · 订阅#667 · 组[开屏广告-全局] · 规则0 · 结果未记录(旧版数据)\n- [12-07 13:35:28] 葫芦侠(com.huluxia.gametools) · 订阅#667 · 组[开屏广告-全局] · 规则1 · 结果未记录(旧版数据)\n- [12-07 13:34:50] 葫芦侠(com.huluxia.gametools) · 订阅#667 · 组[开屏广告-全局] · 规则1 · 结果未记录(旧版数据)\n- [12-07 13:33:38] 萤石云视频(com.videogo) · 订阅#667 · 组[开屏广告-全局] · 规则0 · 结果未记录(旧版数据)\n\n## 3. 详细执行记录（引擎日志最近 120 条，时间正序；表内保留最近 1200 条）\n- [12-08 07:16:44]ℹ️ 🧭 应用暂无规则（com.miui.personalassistant）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 07:16:48]ℹ️ 🧱 规则未参与评估（com.taobao.idlefish）：已停用组[权限提示-通知权限/权限提示-手机信息权限/全屏广告 等10组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"权限提示-通知权限\",\"权限提示-手机信息权限\",\"全屏广告\",\"分段广告-信息流广告\",\"功能类-自动点击[查看原图]\",\"功能类-关闭小额免密支付\",\"功能类-Web登录自动授权\",\"局部广告\",\"局部广告-悬浮广告\",\"功能类…\n- [12-08 07:16:52]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 07:16:57]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理\n- [12-08 08:12:55]ℹ️ 🧱 规则未参与评估（android）：已停用组[功能类-app无响应-关闭/功能类-VIVO-继续使用VPN] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-app无响应-关闭\",\"功能类-VIVO-继续使用VPN\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 08:12:57]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 08:25:22]ℹ️ 🧱 规则未参与评估（android）：已停用组[功能类-app无响应-关闭/功能类-VIVO-继续使用VPN] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-app无响应-关闭\",\"功能类-VIVO-继续使用VPN\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 08:26:35]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 08:55:14]ℹ️ 🧱 规则未参与评估（com.tencent.mobileqq）：已停用组[局部广告/分段广告/功能类-设备登录授权 等19组] · 当前页面(NewFriendActivity)不适用规则 4 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"局部广告\",\"分段广告\",\"功能类-设备登录授权\",\"功能类-自动[勾选]同意协议\",\"功能类-自动[勾选]原图\",\"功能类-自动点击查看原图\",\"局部广告-聊天页面广告\",\"局部广告-可能想认识的人\",\"功能类-自动领取群聊红包\"…\n- [12-08 08:55:18]ℹ️ 🧭 应用暂无规则（com.android.quicksearchbox）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 08:55:18]ℹ️ 🧭 应用暂无规则（com.miui.personalassistant）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 08:55:22]ℹ️ 🧭 应用暂无规则（com.miui.contentextension）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 08:55:22]ℹ️ ❓ 规则未命中（com.tencent.mobileqq）：161 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·更新提示 / 订阅667·更新提示-消息页面-顶部] · not_matched×158 · node_unavailable×3 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.tencent.mobileqq.newfriend.ui.activity.NewFriendActivity\",\"windowStartMs\":1796691314675,\"scans\":161,\"statuses\":{\"not_matched\":158,\"node_unava…\n- [12-08 08:55:31]ℹ️ ❓ 规则未命中（com.tencent.mobileqq）：147 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·更新提示 / 订阅667·更新提示-消息页面-顶部] · not_matched×139 · MatchTimeout×8 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.tencent.mobileqq.activity.SplashActivity\",\"windowStartMs\":1796691322680,\"scans\":147,\"statuses\":{\"not_matched\":139,\"MatchTimeout\":8},\"groups\":…\n- [12-08 08:55:34]ℹ️ 🧱 规则未参与评估（com.taobao.idlefish）：已停用组[权限提示-通知权限/权限提示-手机信息权限/全屏广告 等10组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"权限提示-通知权限\",\"权限提示-手机信息权限\",\"全屏广告\",\"分段广告-信息流广告\",\"功能类-自动点击[查看原图]\",\"功能类-关闭小额免密支付\",\"功能类-Web登录自动授权\",\"局部广告\",\"局部广告-悬浮广告\",\"功能类…\n- [12-08 08:55:34]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：95 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示] · not_matched×85 · node_unavailable×10 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.taobao.idlefish.maincontainer.activity.MainActivity\",\"windowStartMs\":1796685408868,\"scans\":95,\"statuses\":{\"not_matched\":85,\"node_unavailable\"…\n- [12-08 08:55:42]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：178 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示] · not_matched×171 · node_unavailable×5 · query_child_unavailable×2 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.taobao.idlefish.maincontainer.activity.MainActivity\",\"windowStartMs\":1796691334777,\"scans\":178,\"statuses\":{\"not_matched\":171,\"node_unavailabl…\n- [12-08 08:55:49]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.taobao.idlefish）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:55:58]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：66 轮评估未命中 · 组[订阅667·开屏广告-全局] · not_matched×54 · node_unavailable×9 · MatchTimeout×3 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.idlefish.flutterbridge.flutterboost.boost.FishFlutterBoostActivity\",\"windowStartMs\":1796691342997,\"scans\":66,\"statuses\":{\"not_matched\":54,\"no…\n- [12-08 08:55:58]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 08:56:06]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：137 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示] · not_matched×137 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.taobao.idlefish.maincontainer.activity.MainActivity\",\"windowStartMs\":1796691358360,\"scans\":137,\"statuses\":{\"not_matched\":137},\"groups\":[\"订阅66…\n- [12-08 08:56:15]ℹ️ 🧱 规则未参与评估（com.tencent.mm）：已停用组[分段广告-朋友圈广告/功能类-微信设备快捷登录/功能类-自动授权登录 等44组] · 当前页面(LauncherUI)不适用规则 2 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"分段广告-朋友圈广告\",\"功能类-微信设备快捷登录\",\"功能类-自动授权登录\",\"功能类-微信读书网页版扫码登录自动授权\",\"功能类-自动领取红包\",\"功能类-自动[关闭]已抢完的红包\",\"功能类-自动[选中]发送原图\",\"功能类-…\n- [12-08 08:56:21]ℹ️ 🧱 规则未参与评估（com.greenpoint.android.mc10086.activity）：已停用组[全屏广告-首页弹窗广告/权限提示-通知权限/权限提示-请求获取剪贴板权限弹窗 等7组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"全屏广告-首页弹窗广告\",\"权限提示-通知权限\",\"权限提示-请求获取剪贴板权限弹窗\",\"局部广告-右侧悬浮小图标\",\"评价提示-请求好评弹窗\",\"权限提示-通讯录权限申请弹窗\",\"权限提示-定位权限\"],\"versionFilte…\n- [12-08 08:56:30]ℹ️ ❓ 规则未命中（com.tencent.mm）：69 轮评估未命中 · 组[订阅667·青少年模式] · not_matched×69 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.tencent.mm.ui.LauncherUI\",\"windowStartMs\":1796691375797,\"scans\":69,\"statuses\":{\"not_matched\":69},\"groups\":[\"订阅667·青少年模式\"],\"sampleRule\":\"规则0\",…\n- [12-08 08:56:32]ℹ️ ❓ 规则未命中（com.greenpoint.android.mc10086.activity）：323 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·青少年模式-全局 / 订阅667·更新提示] · not_matched×319 · node_unavailable×4 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.mc10086.cmcc.view.tabs.AppTabFragment\",\"windowStartMs\":1796691381570,\"scans\":323,\"statuses\":{\"not_matched\":319,\"node_unavailable\":4},\"groups\"…\n- [12-08 08:56:38]ℹ️ ❓ 规则未命中（com.tencent.mm）：100 轮评估未命中 · 组[订阅667·青少年模式] · not_matched×100 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.tencent.mm.ui.LauncherUI\",\"windowStartMs\":1796691390005,\"scans\":100,\"statuses\":{\"not_matched\":100},\"groups\":[\"订阅667·青少年模式\"],\"sampleRule\":\"规则0…\n- [12-08 08:56:40]ℹ️ ❓ 规则未命中（com.greenpoint.android.mc10086.activity）：327 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·青少年模式-全局 / 订阅667·更新提示] · not_matched×327 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.mc10086.cmcc.view.tabs.AppTabFragment\",\"windowStartMs\":1796691392145,\"scans\":327,\"statuses\":{\"not_matched\":327},\"groups\":[\"订阅667·开屏广告\",\"订阅667…\n- [12-08 08:56:48]ℹ️ ❓ 规则未命中（com.greenpoint.android.mc10086.activity）：261 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·青少年模式-全局 / 订阅667·更新提示] · not_matched×261 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.mc10086.cmcc.view.tabs.AppTabFragment\",\"windowStartMs\":1796691400178,\"scans\":261,\"statuses\":{\"not_matched\":261},\"groups\":[\"订阅667·开屏广告\",\"订阅667…\n- [12-08 08:56:50]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.greenpoint.android.mc10086.activity）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 08:57:10]ℹ️ ❓ 规则未命中（com.greenpoint.android.mc10086.activity）：5 轮评估未命中 · 组[订阅667·青少年模式-全局 / 订阅667·开屏广告] · not_matched×2 · MatchTimeout×3 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.cmccit.digitalperson.DigitalPersionActivityNew\",\"windowStartMs\":1796691408329,\"scans\":5,\"statuses\":{\"not_matched\":2,\"MatchTimeout\":3},\"groups…\n- [12-08 08:57:12]ℹ️ ❓ 规则未命中（com.tencent.mm）：14 轮评估未命中 · 组[订阅667·青少年模式] · not_matched×14 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.tencent.mm.ui.LauncherUI\",\"windowStartMs\":1796691398028,\"scans\":14,\"statuses\":{\"not_matched\":14},\"groups\":[\"订阅667·青少年模式\"],\"sampleRule\":\"规则0\",…\n- [12-08 08:57:18]ℹ️ ❓ 规则未命中（com.greenpoint.android.mc10086.activity）：283 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·青少年模式-全局 / 订阅667·更新提示] · not_matched×283 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.mc10086.cmcc.view.tabs.AppTabFragment\",\"windowStartMs\":1796691430627,\"scans\":283,\"statuses\":{\"not_matched\":283},\"groups\":[\"订阅667·开屏广告\",\"订阅667…\n- [12-08 08:57:24]ℹ️ ❓ 规则未命中（com.tencent.mobileqq）：54 轮评估未命中 · 组[订阅667·开屏广告 / 订阅667·更新提示 / 订阅667·更新提示-消息页面-顶部] · MatchTimeout×36 · not_matched×18 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.tencent.mobileqq.activity.SplashActivity\",\"windowStartMs\":1796691331192,\"scans\":54,\"statuses\":{\"MatchTimeout\":36,\"not_matched\":18},\"groups\":[…\n- [12-08 08:57:54]ℹ️ ⚡ 执行动作（中国移动 · 开屏广告 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（中国移动 · 开屏广告 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":102,\"subsId\":667,\"subsVer…\n- [12-08 08:57:55]⚠️ 🔁 点击后广告疑似仍在（com.greenpoint.android.mc10086.activity · 开屏广告 · 规则）：成功点击后 0s 内规则仍持续命中评估 3 轮 · E1-1khxd ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 08:57:57]ℹ️ 🧭 应用暂无规则（com.android.permissioncontroller）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 08:57:57]ℹ️ 🧱 规则未参与评估（com.android.permissioncontroller）：已停用组[权限提示-定位权限/权限提示-vivo-指定媒体内容] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"权限提示-定位权限\",\"权限提示-vivo-指定媒体内容\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 08:58:02]ℹ️ ✅ 跳过结果确认（com.greenpoint.android.mc10086.activity · 开屏广告 · 规则）：目标消失+页面切换 · 8033ms 内取得证据 · E1-1khxd {\"eventId\":\"E1-1khxd\",\"appId\":\"com.greenpoint.android.mc10086.activity\",\"activityId\":\"com.mc10086.cmcc.view.tabs.AppTabFragment\",\"groupName\":\"开屏广告\",\"ruleName\":\"…\n- [12-08 09:00:50]ℹ️ 🧱 规则未参与评估（com.android.settings）：已停用组[功能类-选默认USB连接方式] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-选默认USB连接方式\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 09:00:53]ℹ️ 🧭 应用暂无规则（com.miui.securitycenter）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:00:53]ℹ️ 🧱 规则未参与评估（com.miui.securitycenter）：已停用组[功能类-USB安装应用,自动点击[继续安装]/功能类-禁止获取定位/功能类-使用返回退出时直接点击[退出] 等10组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-USB安装应用,自动点击[继续安装]\",\"功能类-禁止获取定位\",\"功能类-使用返回退出时直接点击[退出]\",\"功能类-电量已低于20%\",\"功能类-高敏感权限自动确定\",\"功能类-应用信息页-自启动提示\",\"功能类-自动允…\n- [12-08 09:01:11]ℹ️ ⚡ 执行动作（葫芦侠 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（葫芦侠 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":12,\"subsId\":667,\"subsVersio…\n- [12-08 09:01:19]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.huluxia.gametools）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:01:37]ℹ️ ✅ 跳过结果确认（com.huluxia.gametools · 开屏广告-全局 · 规则）：目标消失+页面切换 · 25948ms 内取得证据 · E2-1opic {\"eventId\":\"E2-1opic\",\"appId\":\"com.huluxia.gametools\",\"activityId\":\"com.huluxia.gametools.ui.ToolSplashActivity\",\"groupName\":\"开屏广告-全局\",\"ruleName\":\"\",\"evidence\":…\n- [12-08 09:01:45]ℹ️ ❓ 规则未命中（com.huluxia.gametools）：347 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×338 · node_unavailable×5 · query_child_unavailable×4 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.huluxia.ui.bbs.SoftwareCategoryActivity\",\"windowStartMs\":1796691697024,\"scans\":347,\"statuses\":{\"not_matched\":338,\"node_unavailable\":5,\"query_…\n- [12-08 09:01:46]ℹ️ 🧭 应用暂无规则（miui.systemui.plugin）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:01:52]ℹ️ 🧱 规则未参与评估（com.xunmeng.pinduoduo）：已停用组[全屏广告-弹窗广告/局部广告-悬浮广告/局部广告-商品详情页视频讲解窗口 等24组] · 当前页面(MainFrameActivity)不适用规则 1 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"全屏广告-弹窗广告\",\"局部广告-悬浮广告\",\"局部广告-商品详情页视频讲解窗口\",\"功能类-多多视频每日自动签到\",\"功能类-[上滑]继续看视频\",\"功能类-发送图片时自动勾选原图\",\"全屏广告-下单后出现的弹窗\",\"权限提示-通…\n- [12-08 09:30:20]ℹ️ 🧱 规则未参与评估（com.miui.gallery）：已停用组[功能类-删除时勾选[同时从云端删除]/功能类-流量同步自动点击[继续同步]/其他-图片保存成功弹窗] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-删除时勾选[同时从云端删除]\",\"功能类-流量同步自动点击[继续同步]\",\"其他-图片保存成功弹窗\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 09:30:23]ℹ️ 🧭 应用暂无规则（com.android.quicksearchbox）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:30:23]ℹ️ 🧭 应用暂无规则（com.miui.personalassistant）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:30:25]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 10:01:09]ℹ️ 🧱 规则未参与评估（com.taobao.idlefish）：已停用组[权限提示-通知权限/权限提示-手机信息权限/全屏广告 等10组] · 当前页面(XiaoMiSystemMessageActivity)不适用规则 2 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"权限提示-通知权限\",\"权限提示-手机信息权限\",\"全屏广告\",\"分段广告-信息流广告\",\"功能类-自动点击[查看原图]\",\"功能类-关闭小额免密支付\",\"功能类-Web登录自动授权\",\"局部广告\",\"局部广告-悬浮广告\",\"功能类…\n- [12-08 10:01:09]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：126 轮评估未命中 · 组[订阅667·开屏广告-全局] · not_matched×116 · node_unavailable×3 · MatchTimeout×7 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.idlefish.flutterbridge.flutterboost.boost.FishFlutterBoostActivity\",\"windowStartMs\":1796691366403,\"scans\":126,\"statuses\":{\"not_matched\":116,\"…\n- [12-08 10:01:17]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：108 轮评估未命中 · 组[订阅667·开屏广告-全局] · query_child_unavailable×1 · node_unavailable×16 · not_matched×91 ——上传日志可帮我们补规则 {\"activityId\":\"com.taobao.fleamarket.XiaoMiSystemMessageActivity\",\"windowStartMs\":1796695269381,\"scans\":108,\"statuses\":{\"query_child_unavailable\":1,\"node_unavai…\n- [12-08 10:01:17]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 10:01:17]ℹ️ 🧭 应用暂无规则（miui.systemui.plugin）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:01:25]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：105 轮评估未命中 · 组[订阅667·开屏广告-全局] · not_matched×101 · node_unavailable×4 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.idlefish.flutterbridge.flutterboost.boost.FishFlutterBoostActivity\",\"windowStartMs\":1796695277384,\"scans\":105,\"statuses\":{\"not_matched\":101,\"…\n- [12-08 10:01:29]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.taobao.idlefish）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:01:45]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：45 轮评估未命中 · 组[订阅667·开屏广告-全局] · not_matched×36 · node_unavailable×6 · MatchTimeout×3 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.idlefish.flutterbridge.flutterboost.boost.FishFlutterBoostActivity\",\"windowStartMs\":1796695285501,\"scans\":45,\"statuses\":{\"not_matched\":36,\"no…\n- [12-08 10:01:49]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理\n- [12-08 10:02:18]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：57 轮评估未命中 · 组[订阅667·开屏广告-全局] · not_matched×51 · node_unavailable×6 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.idlefish.flutterbridge.flutterboost.boost.FishFlutterBoostActivity\",\"windowStartMs\":1796695305778,\"scans\":57,\"statuses\":{\"not_matched\":51,\"no…\n- [12-08 10:08:36]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：159 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示] · not_matched×153 · node_unavailable×6 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.idlefish.flutterbridge.flutterboost.boost.FishFlutterBoostActivity\",\"windowStartMs\":1796695708092,\"scans\":159,\"statuses\":{\"not_matched\":153,\"…\n- [12-08 10:08:38]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.taobao.idlefish）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:08:46]ℹ️ ❓ 规则未命中（com.taobao.idlefish）：30 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示] · not_matched×19 · node_unavailable×3 · MatchTimeout×8 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.taobao.idlefish.maincontainer.activity.MainActivity\",\"windowStartMs\":1796695716320,\"scans\":30,\"statuses\":{\"not_matched\":19,\"node_unavailable\"…\n- [12-08 10:08:47]ℹ️ 🧭 应用暂无规则（com.android.quicksearchbox）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:09:01]ℹ️ ❓ 规则未命中（com.ss.android.ugc.livelite）：88 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×84 · query_child_unavailable×4 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.ss.android.ugc.aweme.main.MainActivity\",\"windowStartMs\":1796695733417,\"scans\":88,\"statuses\":{\"not_matched\":84,\"query_child_unavailable\":4},\"g…\n- [12-08 10:09:06]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.ss.android.ugc.livelite）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:09:35]ℹ️ 🧭 应用暂无规则（com.miui.screenshot）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:09:35]ℹ️ ❓ 规则未命中（com.ss.android.ugc.livelite）：180 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×167 · node_unavailable×3 · query_child_unavailable×2 · MatchTimeout×8 · 样本[规则0] ——上传日志 {\"activityId\":\"com.ss.android.ugc.aweme.main.MainActivity\",\"windowStartMs\":1796695741464,\"scans\":180,\"statuses\":{\"not_matched\":167,\"node_unavailable\":3,\"query_c…\n- [12-08 10:09:43]ℹ️ ❓ 规则未命中（com.ss.android.ugc.livelite）：255 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×240 · node_unavailable×9 · query_child_unavailable×6 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.ss.android.ugc.aweme.live.LiveDummyActivity\",\"windowStartMs\":1796695775927,\"scans\":255,\"statuses\":{\"not_matched\":240,\"node_unavailable\":9,\"qu…\n- [12-08 10:10:07]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.ss.android.ugc.livelite）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:11:10]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.ss.android.ugc.livelite）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:11:45]ℹ️ 🧭 应用暂无规则（miui.systemui.plugin）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:12:15]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.ss.android.ugc.livelite）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:12:32]ℹ️ 🧭 应用暂无规则（com.miui.contentextension）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:12:34]ℹ️ 🧱 规则未参与评估（com.tencent.mm）：已停用组[分段广告-朋友圈广告/功能类-微信设备快捷登录/功能类-自动授权登录 等44组] · 当前页面(LauncherUI)不适用规则 2 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"分段广告-朋友圈广告\",\"功能类-微信设备快捷登录\",\"功能类-自动授权登录\",\"功能类-微信读书网页版扫码登录自动授权\",\"功能类-自动领取红包\",\"功能类-自动[关闭]已抢完的红包\",\"功能类-自动[选中]发送原图\",\"功能类-…\n- [12-08 10:12:42]ℹ️ ❓ 规则未命中（com.tencent.mm）：172 轮评估未命中（节流汇总：2 窗口同款 · 自 1796691432603） · 组[订阅667·青少年模式] · not_matched×172 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.tencent.mm.ui.LauncherUI\",\"windowStartMs\":1796691432603,\"scans\":172,\"statuses\":{\"not_matched\":172},\"groups\":[\"订阅667·青少年模式\"],\"sampleRule\":\"规则0…\n- [12-08 10:12:51]ℹ️ 🧭 应用暂无规则（com.miui.personalassistant）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:13:25]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.tencent.mm）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:14:00]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.ss.android.ugc.livelite）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:14:31]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 10:14:51]ℹ️ 🧭 应用暂无规则（com.xiaomi.aicr）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:15:02]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.ss.android.ugc.livelite）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 10:15:11]ℹ️ ❓ 规则未命中（com.ss.android.ugc.livelite）：201 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · query_child_unavailable×8 · not_matched×193 · 样本[规则2] ——上传日志可帮我们补规则 {\"activityId\":\"com.bytedance.android.shopping.buynow.container.BuyNowFullscreenActivity\",\"windowStartMs\":1796696103533,\"scans\":201,\"statuses\":{\"query_child_unav…\n- [12-08 10:15:32]ℹ️ ❓ 规则未命中（com.ss.android.ugc.livelite）：67 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×51 · query_child_unavailable×7 · MatchTimeout×9 · 样本[规则1] ——上传日志可帮我们补规则 {\"activityId\":\"com.bytedance.android.shopping.buynow.container.BuyNowFullscreenActivity\",\"windowStartMs\":1796696111535,\"scans\":67,\"statuses\":{\"not_matched\":51,\"…\n- [12-08 10:15:40]ℹ️ ❓ 规则未命中（com.ss.android.ugc.livelite）：271 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×265 · query_child_unavailable×6 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.ss.android.ugc.aweme.main.MainActivity\",\"windowStartMs\":1796696132271,\"scans\":271,\"statuses\":{\"not_matched\":265,\"query_child_unavailable\":6},…\n- [12-08 10:15:49]ℹ️ 🧱 规则未参与评估（android）：已停用组[功能类-app无响应-关闭/功能类-VIVO-继续使用VPN] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-app无响应-关闭\",\"功能类-VIVO-继续使用VPN\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 10:17:19]ℹ️ ❓ 规则未命中（com.ss.android.ugc.livelite）：40 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×31 · MatchTimeout×9 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.bytedance.android.shopping.buynow.container.BuyNowFullscreenActivity\",\"windowStartMs\":1796696140284,\"scans\":40,\"statuses\":{\"not_matched\":31",
++  "closed_by": null,
++  "reactions": {
++    "url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2301/reactions",
++    "total_count": 0,
++    "+1": 0,
++    "-1": 0,
++    "laugh": 0,
++    "hooray": 0,
++    "confused": 0,
++    "heart": 0,
++    "rocket": 0,
++    "eyes": 0
++  },
++  "timeline_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2301/timeline",
++  "performed_via_github_app": null,
++  "state_reason": null,
++  "pinned_comment": null
++}
+diff --git a/reports/issue-parse-moments-v2120/bodies/2302.json b/reports/issue-parse-moments-v2120/bodies/2302.json
+new file mode 100644
+index 0000000..42e4fb4
+--- /dev/null
++++ b/reports/issue-parse-moments-v2120/bodies/2302.json
+@@ -0,0 +1,87 @@
++{
++  "url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2302",
++  "repository_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad",
++  "labels_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2302/labels{/name}",
++  "comments_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2302/comments",
++  "events_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2302/events",
++  "html_url": "https://github.com/xiaobaiba999/Skip-Ad/issues/2302",
++  "id": 6861085416,
++  "node_id": "I_kwDOVvOD9s8AAAABmPPa6A",
++  "number": 2302,
++  "title": "[意见反馈][v2.1.19] 广告没跳过 · 微信朋友圈（Xiaomi 2410DPN6CC）",
++  "user": {
++    "login": "xiaobaiba999",
++    "id": 101786261,
++    "node_id": "U_kgDOBhEilQ",
++    "avatar_url": "https://avatars.githubusercontent.com/u/101786261?v=4",
++    "gravatar_id": "",
++    "url": "https://api.github.com/users/xiaobaiba999",
++    "html_url": "https://github.com/xiaobaiba999",
++    "followers_url": "https://api.github.com/users/xiaobaiba999/followers",
++    "following_url": "https://api.github.com/users/xiaobaiba999/following{/other_user}",
++    "gists_url": "https://api.github.com/users/xiaobaiba999/gists{/gist_id}",
++    "starred_url": "https://api.github.com/users/xiaobaiba999/starred{/owner}{/repo}",
++    "subscriptions_url": "https://api.github.com/users/xiaobaiba999/subscriptions",
++    "organizations_url": "https://api.github.com/users/xiaobaiba999/orgs",
++    "repos_url": "https://api.github.com/users/xiaobaiba999/repos",
++    "events_url": "https://api.github.com/users/xiaobaiba999/events{/privacy}",
++    "received_events_url": "https://api.github.com/users/xiaobaiba999/received_events",
++    "type": "User",
++    "user_view_type": "public",
++    "site_admin": false
++  },
++  "labels": [
++
++  ],
++  "state": "open",
++  "locked": false,
++  "assignees": [
++
++  ],
++  "milestone": null,
++  "comments": 0,
++  "created_at": "2026-12-08T02:35:39Z",
++  "updated_at": "2026-12-08T02:35:39Z",
++  "closed_at": null,
++  "assignee": null,
++  "author_association": "OWNER",
++  "issue_field_values": [
++
++  ],
++  "type": null,
++  "status": {
++    "id": 2,
++    "name": "Backlog",
++    "category": "backlog"
++  },
++  "active_lock_reason": null,
++  "sub_issues_summary": {
++    "total": 0,
++    "completed": 0,
++    "percent_completed": 0
++  },
++  "issue_dependencies_summary": {
++    "blocked_by": 0,
++    "total_blocked_by": 0,
++    "blocking": 0,
++    "total_blocking": 0
++  },
++  "body": "<!-- skip-ad-record:{\"schema\":2,\"type\":\"feedback\",\"device\":\"221dc300\",\"model\":\"Xiaomi 2410DPN6CC\",\"android\":\"17\",\"sdk\":37,\"ver\":\"2.1.19\",\"code\":91400,\"ch\":\"意见反馈\",\"fbType\":\"广告没跳过\",\"app\":\"com.tencent.mm\",\"at\":\"2026-12-08T02:35:37Z\"} -->\n\n## 用户反馈\n- 类型：广告没跳过\n- 标题：微信朋友圈\n\n## 问题描述\n开始微信朋友圈规则经常误触，能不能优化准确一点，虽然你那个开始前提示了可能会误触\n\n## 环境上下文（自动附加）\n- 相关应用：com.tencent.mm\n- 开屏卫士版本：v2.1.19 (91400)\n- 上传设备号：221dc300（安装内稳定随机标识，用于日志归并关联，非硬件标识）\n- 订阅来源与版本：本地#-2 本地订阅 v11 · 订阅#667 id667的GKD订阅🚀 v655\n- 最近跳过结果：com.ss.android.ugc.aweme · 2346s前 · 动作已执行\n- 设备：Xiaomi 2410DPN6CC，Android 17 (SDK 37)\n\n## 诊断日志（已自动附带）\n## 1. 基本环境\n- 应用: 开屏卫士 v2.1.19 (91400) · 通道 gkd\n- 设备: Xiaomi 2410DPN6CC (haotian), Android 17 (SDK 37)\n- 上传设备号: 221dc300（安装内稳定随机标识，用于日志归并关联，非硬件标识）\n- 引擎状态: 无障碍服务运行中\n- 上传时前台应用: \n- 进程本次启动: 无障碍事件 11103 · 规则扫描 3721 · 拦截总数(累计) 448\n- 上传通道: 意见反馈\n- 能耗估算: 5121 µWh（事件 11103×0.22 + 扫描 3721×0.72，系数估算非实测）\n\n## 2. 最新触发记录（最多 30 条）\n- [12-08 09:56:31] ⚡ 执行动作（抖音 · 开屏广告 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（抖音 · 开屏广告 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":103,\"subsId\":667,\"subsVersi… · ❔结果未确认\n- [12-08 09:38:32] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ③点击[关闭]）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ③点击[关闭]）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":23,\"subsId\":667,\"sub… · ❔结果未确认\n- [12-08 09:38:32] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ②点击[关闭]）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ②点击[关闭]）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":8,\"subsId\":667,\"subs… · ❔结果未确认\n- [12-08 09:38:32] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":103,\"subsId\":6… · ✅已确认广告消失\n- [12-08 09:38:30] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":104,\"subsId\":6… · ❔结果未确认\n- [12-08 09:38:29] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":102,\"subsId\":6… · ❔结果未确认\n- [12-08 09:38:21] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ③点击[关闭]）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ③点击[关闭]）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":25,\"subsId\":667,\"sub… · ❔结果未确认\n- [12-08 09:38:21] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ②点击[关闭]）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ②点击[关闭]）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":8,\"subsId\":667,\"subs… · ✅已确认广告消失\n- [12-08 09:38:21] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":103,\"subsId\":6… · ❔结果未确认\n- [12-08 09:38:20] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":101,\"subsId\":6… · ❔结果未确认\n- [12-08 09:38:03] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ③点击[关闭]）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ③点击[关闭]）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":20,\"subsId\":667,\"sub… · ❔结果未确认\n- [12-08 09:38:03] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ②点击[关闭]）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ②点击[关闭]）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":5,\"subsId\":667,\"subs… · ❔结果未确认\n- [12-08 09:38:03] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":101,\"subsId\":6… · 🔁点击后广告疑似仍在\n- [12-08 09:38:00] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功\",\"actionType\":\"back\",\"result\":true,\"durationMs\":0,\"subsId\":667,\"subsVersio… · ✅已确认广告消失\n- [12-08 09:38:00] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":101,\"subsId\":6… · ❔结果未确认\n- [12-08 09:34:03] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功\",\"actionType\":\"back\",\"result\":true,\"durationMs\":0,\"subsId\":667,\"subsVersio… · ❔结果未确认\n- [12-08 09:34:01] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":103,\"subsId\":6… · ✅已确认广告消失\n- [12-08 09:33:58] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功\",\"actionType\":\"back\",\"result\":true,\"durationMs\":0,\"subsId\":667,\"subsVersio… · ❔结果未确认\n- [12-08 09:33:58] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":103,\"subsId\":6… · ❔结果未确认\n- [12-08 09:33:54] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功\",\"actionType\":\"back\",\"result\":true,\"durationMs\":1,\"subsId\":667,\"subsVersio… · ❔结果未确认\n- [12-08 09:33:53] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":102,\"subsId\":6… · 🔁点击后广告疑似仍在\n- [12-08 09:33:51] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功\",\"actionType\":\"back\",\"result\":true,\"durationMs\":23,\"subsId\":667,\"subsVersi… · ❔结果未确认\n- [12-08 09:33:51] ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":103,\"subsId\":6… · ❔结果未确认\n- [12-08 08:27:18] ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":7,\"subsId\":667,\"subsVersio… · 🔁点击后广告疑似仍在\n- [12-08 08:21:30] ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":7,\"subsId\":667,\"subsVersio… · ✅已确认广告消失\n- [12-08 06:53:51] ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":101,\"subsId\":667,\"subs… · 🔁点击后广告疑似仍在\n- [12-08 06:28:45] ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":101,\"subsId\":667,\"subs… · 🔁点击后广告疑似仍在\n- [12-08 03:19:23] ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":102,\"subsId\":667,\"subs… · 🔁点击后广告疑似仍在\n- [12-08 00:14:42] ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":16,\"subsId\":667,\"subsVersi… · 🔁点击后广告疑似仍在\n- [12-08 00:09:20] 喜马拉雅(com.ximalaya.ting.android) · 订阅#667 · 组[开屏广告-全局] · 规则0 · 结果未记录(旧版数据)\n\n## 3. 详细执行记录（引擎日志最近 120 条，时间正序；表内保留最近 1200 条）\n- [12-08 00:14:41]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理\n- [12-08 00:14:41]ℹ️ ❓ 规则未命中（com.ximalaya.ting.android）：63 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·分段广告-信息流广告] · MatchTimeout×36 · not_matched×9 · PrerequisitePending×18 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"windowStartMs\":1796659780693,\"scans\":63,\"statuses\":{\"MatchTimeout\":36,\"not_matched\":9,\"Pre…\n- [12-08 00:14:42]ℹ️ ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":16,\"subsId\":667,\"subsVersi…\n- [12-08 00:14:42]⚠️ 🔁 点击后广告疑似仍在（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：成功点击后 0s 内规则仍持续命中评估 3 轮 · E8-2uuct ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 00:14:50]ℹ️ ✅ 跳过结果确认（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：目标消失(同页规则不再命中) · 8121ms 内取得证据 · E8-2uuct {\"eventId\":\"E8-2uuct\",\"appId\":\"com.ximalaya.ting.android\",\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"groupName\":\"开屏广告-全局\",\"ruleName\":\"…\n- [12-08 00:15:03]ℹ️ ❓ 规则未命中（com.ximalaya.ting.android）：119 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·分段广告-信息流广告] · MatchTimeout×68 · not_matched×17 · PrerequisitePending×34 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"windowStartMs\":1796660094891,\"scans\":119,\"statuses\":{\"MatchTimeout\":68,\"not_matched\":17,\"P…\n- [12-08 00:15:11]ℹ️ ❓ 规则未命中（com.ximalaya.ting.android）：126 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·分段广告-信息流广告] · MatchTimeout×72 · not_matched×18 · PrerequisitePending×36 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"windowStartMs\":1796660103302,\"scans\":126,\"statuses\":{\"MatchTimeout\":72,\"not_matched\":18,\"P…\n- [12-08 00:15:20]ℹ️ ❓ 规则未命中（com.ximalaya.ting.android）：126 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·分段广告-信息流广告] · MatchTimeout×72 · not_matched×18 · PrerequisitePending×36 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"windowStartMs\":1796660111947,\"scans\":126,\"statuses\":{\"MatchTimeout\":72,\"not_matched\":18,\"P…\n- [12-08 01:08:45]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 01:08:45]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理\n- [12-08 03:19:21]ℹ️ 🧱 规则未参与评估（com.ximalaya.ting.android）：已停用组[局部广告-播放页广告/青少年模式/全屏广告-弹窗广告 等6组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"局部广告-播放页广告\",\"青少年模式\",\"全屏广告-弹窗广告\",\"权限提示-通知权限\",\"全屏广告-免流提示\",\"全屏广告-签到弹窗\"],\"versionFilteredRules\":0,\"activityFilteredRules…\n- [12-08 03:19:21]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 03:19:23]ℹ️ ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":102,\"subsId\":667,\"subs…\n- [12-08 03:19:23]⚠️ 🔁 点击后广告疑似仍在（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：成功点击后 0s 内规则仍持续命中评估 3 轮 · E9-9gcs3 ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 06:28:44]ℹ️ 🧱 规则未参与评估（com.ximalaya.ting.android）：已停用组[局部广告-播放页广告/青少年模式/全屏广告-弹窗广告 等6组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"局部广告-播放页广告\",\"青少年模式\",\"全屏广告-弹窗广告\",\"权限提示-通知权限\",\"全屏广告-免流提示\",\"全屏广告-签到弹窗\"],\"versionFilteredRules\":0,\"activityFilteredRules…\n- [12-08 06:28:44]ℹ️ ✅ 跳过结果确认（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：目标消失(同页规则不再命中) · 11361076ms 内取得证据 · E9-9gcs3 {\"eventId\":\"E9-9gcs3\",\"appId\":\"com.ximalaya.ting.android\",\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"groupName\":\"开屏广告-全局\",\"ruleName\":\"…\n- [12-08 06:28:45]ℹ️ ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":101,\"subsId\":667,\"subs…\n- [12-08 06:28:46]⚠️ 🔁 点击后广告疑似仍在（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：成功点击后 0s 内规则仍持续命中评估 3 轮 · Ea-68afv ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 06:28:53]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 06:29:00]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理\n- [12-08 06:53:49]ℹ️ 🧱 规则未参与评估（com.ximalaya.ting.android）：已停用组[局部广告-播放页广告/青少年模式/全屏广告-弹窗广告 等6组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"局部广告-播放页广告\",\"青少年模式\",\"全屏广告-弹窗广告\",\"权限提示-通知权限\",\"全屏广告-免流提示\",\"全屏广告-签到弹窗\"],\"versionFilteredRules\":0,\"activityFilteredRules…\n- [12-08 06:53:50]ℹ️ ✅ 跳过结果确认（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：目标消失+页面切换 · 1504212ms 内取得证据 · Ea-68afv {\"eventId\":\"Ea-68afv\",\"appId\":\"com.ximalaya.ting.android\",\"activityId\":\"com.ximalaya.ting.android.host.activity.SplashAdActivity\",\"groupName\":\"开屏广告-全局\",\"ruleNam…\n- [12-08 06:53:51]ℹ️ ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":101,\"subsId\":667,\"subs…\n- [12-08 06:53:51]⚠️ 🔁 点击后广告疑似仍在（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：成功点击后 0s 内规则仍持续命中评估 3 轮 · Eb-74jtt ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 06:53:57]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 08:21:29]ℹ️ 🧱 规则未参与评估（com.ximalaya.ting.android）：已停用组[局部广告-播放页广告/青少年模式/全屏广告-弹窗广告 等6组] · 当前页面(SplashAdActivity)不适用规则 3 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"局部广告-播放页广告\",\"青少年模式\",\"全屏广告-弹窗广告\",\"权限提示-通知权限\",\"全屏广告-免流提示\",\"全屏广告-签到弹窗\"],\"versionFilteredRules\":0,\"activityFilteredRules…\n- [12-08 08:21:29]ℹ️ ✅ 跳过结果确认（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：目标消失(同页规则不再命中) · 5258539ms 内取得证据 · Eb-74jtt {\"eventId\":\"Eb-74jtt\",\"appId\":\"com.ximalaya.ting.android\",\"activityId\":\"com.ximalaya.ting.android.host.activity.MainActivity\",\"groupName\":\"开屏广告-全局\",\"ruleName\":\"…\n- [12-08 08:21:30]ℹ️ ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":7,\"subsId\":667,\"subsVersio…\n- [12-08 08:21:37]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 08:27:16]ℹ️ ✅ 跳过结果确认（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：目标消失+页面切换 · 346409ms 内取得证据 · Ec-9omq {\"eventId\":\"Ec-9omq\",\"appId\":\"com.ximalaya.ting.android\",\"activityId\":\"com.ximalaya.ting.android.host.activity.SplashAdActivity\",\"groupName\":\"开屏广告-全局\",\"ruleName…\n- [12-08 08:27:18]ℹ️ ⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（喜马拉雅 · 开屏广告-全局 · 规则）：clickNode · 成功\",\"actionType\":\"clickNode\",\"result\":true,\"durationMs\":7,\"subsId\":667,\"subsVersio…\n- [12-08 08:27:18]⚠️ 🔁 点击后广告疑似仍在（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：成功点击后 0s 内规则仍持续命中评估 3 轮 · Ed-h4wx ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 08:27:27]ℹ️ 🧭 应用暂无规则（miui.systemui.plugin）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 08:27:27]ℹ️ 🧱 规则未参与评估（com.tencent.androidqqmail）：已停用组[分段广告-列表卡片广告/权限提示-通知权限] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"分段广告-列表卡片广告\",\"权限提示-通知权限\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 08:27:27]ℹ️ ❓ 规则未命中（com.tencent.androidqqmail）：45 轮评估未命中 · 组[订阅667·更新提示-全局 / 订阅667·青少年模式-全局 / 订阅667·开屏广告] · not_matched×38 · MatchTimeout×7 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.tencent.qqmail.activity.readmail.ReadMailActivity\",\"windowStartMs\":1796646872082,\"scans\":45,\"statuses\":{\"not_matched\":38,\"MatchTimeout\":7},\"g…\n- [12-08 08:27:27]ℹ️ ✅ 跳过结果确认（com.ximalaya.ting.android · 开屏广告-全局 · 规则）：目标消失+页面切换 · 9639ms 内取得证据 · Ed-h4wx {\"eventId\":\"Ed-h4wx\",\"appId\":\"com.ximalaya.ting.android\",\"activityId\":\"com.ximalaya.ting.android.host.activity.SplashAdActivity\",\"groupName\":\"开屏广告-全局\",\"ruleName…\n- [12-08 08:27:33]ℹ️ 🧭 应用暂无规则（com.miui.personalassistant）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:22:32]ℹ️ 🧭 应用暂无规则（com.miui.personalassistant）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:22:35]ℹ️ 🧭 应用暂无规则（com.miui.securitycenter）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:22:36]ℹ️ ❓ 规则未命中（com.tencent.tmgp.supercell.clashofclans）：50 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · node_unavailable×10 · not_matched×35 · MatchTimeout×5 ——上传日志可帮我们补规则 {\"activityId\":\"com.supercell.titan.tencent.GameAppTencent\",\"windowStartMs\":1796656002228,\"scans\":50,\"statuses\":{\"node_unavailable\":10,\"not_matched\":35,\"MatchTim…\n- [12-08 09:22:44]ℹ️ ❓ 规则未命中（com.tencent.tmgp.supercell.clashofclans）：201 轮评估未命中 · 组[订阅667·开屏广告-全局 / 订阅667·更新提示-全局 / 订阅667·青少年模式-全局] · not_matched×191 · node_unavailable×10 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.supercell.titan.tencent.GameAppTencent\",\"windowStartMs\":1796692956101,\"scans\":201,\"statuses\":{\"not_matched\":191,\"node_unavailable\":10},\"group…\n- [12-08 09:22:49]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.tencent.tmgp.supercell.clashofclans）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:23:28]ℹ️ 🧱 规则未参与评估（com.tencent.mm）：已停用组[分段广告-朋友圈广告/功能类-微信设备快捷登录/功能类-自动授权登录 等45组] · 当前页面(LauncherUI)不适用规则 2 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"分段广告-朋友圈广告\",\"功能类-微信设备快捷登录\",\"功能类-自动授权登录\",\"功能类-微信读书网页版扫码登录自动授权\",\"功能类-自动领取红包\",\"功能类-自动[关闭]已抢完的红包\",\"功能类-自动[选中]发送原图\",\"功能类-…\n- [12-08 09:23:35]ℹ️ 🧱 规则未参与评估（com.xingin.xhs）：已停用组[权限提示-通知权限/更新提示/分段广告-信息流广告 等20组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"权限提示-通知权限\",\"更新提示\",\"分段广告-信息流广告\",\"全屏广告-优惠券弹窗\",\"评价提示-评分弹窗\",\"功能类-评论区-自动展开回复\",\"局部广告-你可能感兴趣的人\",\"局部广告-首页信息流中推荐博主\",\"局部广告-直播间…\n- [12-08 09:23:43]ℹ️ ❓ 规则未命中（com.xingin.xhs）：194 轮评估未命中 · 组[订阅667·开屏广告] · not_matched×192 · node_unavailable×2 · 样本[规则0] ——上传日志可帮我们补规则 {\"activityId\":\"com.xingin.xhs.index.v2.IndexActivityV2\",\"windowStartMs\":1796693015721,\"scans\":194,\"statuses\":{\"not_matched\":192,\"node_unavailable\":2},\"groups\":[…\n- [12-08 09:23:46]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.xingin.xhs）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:24:04]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 09:27:10]ℹ️ 🧱 规则未参与评估（com.eg.android.AlipayGphone）：已停用组[全屏广告-关闭花呗升级弹窗/权限提示-定位权限/权限提示-通知权限 等25组] · 当前页面(NfcCodeRouterActivity)不适用规则 2 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"全屏广告-关闭花呗升级弹窗\",\"权限提示-定位权限\",\"权限提示-通知权限\",\"更新提示-版本更新弹窗\",\"全屏广告-小组件弹窗\",\"全屏广告-借呗消费信贷协议\",\"功能类-支付后自动点击完成\",\"全屏广告-弹窗广告\",\"全屏广告-…\n- [12-08 09:33:17]ℹ️ ⏸️ 扫描未执行（screen_not_interactive）——引擎闸门拦截，广告不会被处理\n- [12-08 09:33:30]ℹ️ 🧭 应用暂无规则（com.miui.personalassistant）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:33:31]ℹ️ 🧭 应用暂无规则（com.miui.securitycenter）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 09:33:31]ℹ️ 🧱 规则未参与评估（com.miui.securitycenter）：已停用组[功能类-USB安装应用,自动点击[继续安装]/功能类-禁止获取定位/功能类-使用返回退出时直接点击[退出] 等10组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-USB安装应用,自动点击[继续安装]\",\"功能类-禁止获取定位\",\"功能类-使用返回退出时直接点击[退出]\",\"功能类-电量已低于20%\",\"功能类-高敏感权限自动确定\",\"功能类-应用信息页-自启动提示\",\"功能类-自动允…\n- [12-08 09:33:50]ℹ️ 🧱 规则未参与评估（com.tencent.mm）：已停用组[功能类-微信设备快捷登录/功能类-自动授权登录/功能类-微信读书网页版扫码登录自动授权 等44组] · 当前页面(ImproveSnsTimelineUI)不适用规则 3 条 ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-微信设备快捷登录\",\"功能类-自动授权登录\",\"功能类-微信读书网页版扫码登录自动授权\",\"功能类-自动领取红包\",\"功能类-自动[关闭]已抢完的红包\",\"功能类-自动[选中]发送原图\",\"功能类-自动查看原图\",\"功能类-…\n- [12-08 09:33:51]ℹ️ ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":103,\"subsId\":6…\n- [12-08 09:33:51]ℹ️ ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功\",\"actionType\":\"back\",\"result\":true,\"durationMs\":23,\"subsId\":667,\"subsVersi…\n- [12-08 09:33:52]❌ ❌ 动作失败（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · coordinate_calculation_failed {\"kind\":\"action_failed\",\"level\":2,\"message\":\"❌ 动作失败（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · coordinate_calculation_failed\",\"actionType\":\"clickCenter\",\"result…\n- [12-08 09:33:53]ℹ️ ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":102,\"subsId\":6…\n- [12-08 09:33:53]⚠️ 🔁 点击后广告疑似仍在（com.tencent.mm · 分段广告-朋友圈广告 · ①坐标点击[广告]）：成功点击后 0s 内规则仍持续命中评估 3 轮 · En-2urq8 ——可能点击未生效或广告未关闭，上传日志可帮我们修正规则\n- [12-08 09:33:54]ℹ️ ⏸️ 扫描未执行（rules_not_alive · com.tencent.mm）——全部规则已超时/限次，广告不会被处理（页面切换后自动恢复）\n- [12-08 09:33:54]ℹ️ ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功\",\"actionType\":\"back\",\"result\":true,\"durationMs\":1,\"subsId\":667,\"subsVersio…\n- [12-08 09:33:58]ℹ️ ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":103,\"subsId\":6…\n- [12-08 09:33:58]ℹ️ ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功\",\"actionType\":\"back\",\"result\":true,\"durationMs\":0,\"subsId\":667,\"subsVersio…\n- [12-08 09:34:01]ℹ️ ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":103,\"subsId\":6…\n- [12-08 09:34:03]ℹ️ ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功\",\"actionType\":\"back\",\"result\":true,\"durationMs\":0,\"subsId\":667,\"subsVersio…\n- [12-08 09:38:00]ℹ️ ✅ 跳过结果确认（com.tencent.mm · 分段广告-朋友圈广告 · ①坐标点击[广告]）：页面切换 · 239054ms 内取得证据 · E11-2uxrx {\"eventId\":\"E11-2uxrx\",\"appId\":\"com.tencent.mm\",\"activityId\":\"com.tencent.mm.plugin.sns.ui.improve.ImproveSnsTimelineUI\",\"groupName\":\"分段广告-朋友圈广告\",\"ruleName\":\"①坐…\n- [12-08 09:38:00]ℹ️ ❔ 跳过结果未确认（com.tencent.mm · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：观察窗内无后续评估证据（页面可能已切换但无规则活动）· E12-2uz8h {\"eventId\":\"E12-2uz8h\",\"appId\":\"com.tencent.mm\",\"activityId\":\"com.tencent.mm.plugin.appbrand.ui.AppBrandUI00\",\"groupName\":\"分段广告-朋友圈广告\",\"ruleName\":\"⑤误触后-按[返回键]\",…\n- [12-08 09:38:00]ℹ️ ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · 成功\",\"actionType\":\"clickCenter\",\"result\":true,\"durationMs\":101,\"subsId\":6…\n- [12-08 09:38:00]ℹ️ ⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功 {\"kind\":\"action_performed\",\"message\":\"⚡ 执行动作（微信 · 分段广告-朋友圈广告 · ⑤误触后-按[返回键]）：back · 成功\",\"actionType\":\"back\",\"result\":true,\"durationMs\":0,\"subsId\":667,\"subsVersio…\n- [12-08 09:38:01]❌ ❌ 动作失败（微信 · 分段广告-朋友圈广告 · ①坐标点击[广告]）：clickCenter · coordinate_calculation_failed {\"kind\":\"action_failed\",\"level\":2,\"message\":\"❌ 动作失败（微信 · 分段广告-朋友",
++  "closed_by": null,
++  "reactions": {
++    "url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2302/reactions",
++    "total_count": 0,
++    "+1": 0,
++    "-1": 0,
++    "laugh": 0,
++    "hooray": 0,
++    "confused": 0,
++    "heart": 0,
++    "rocket": 0,
++    "eyes": 0
++  },
++  "timeline_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2302/timeline",
++  "performed_via_github_app": null,
++  "state_reason": null,
++  "pinned_comment": null
++}
+diff --git a/scripts/release-tmp/reply-issues-v2120.mjs b/scripts/release-tmp/reply-issues-v2120.mjs
+index 551305c..ab2bb00 100644
+--- a/scripts/release-tmp/reply-issues-v2120.mjs
++++ b/scripts/release-tmp/reply-issues-v2120.mjs
+@@ -1,6 +1,14 @@
+-// v2.1.20 反馈回复（12h 扫描窗口驱动 issue：#2283 豆瓣跳不过 / #2293 后台权限自掉）
+-// 口径：只答当轮驱动反馈；回复在 Release 发布后执行（正文带版本链接）。
+-// ⚠️ 本轮状态：凭据缺失 BLOCKED——脚本已就绪，token 恢复后随发布执行。
++// v2.1.20 反馈回复（12h 扫描窗口驱动 issue：#2283 豆瓣跳不过 / #2293 后台权限自掉
++// + 追加 #2302 微信朋友圈误触——用户指令「扫描那个最新的朋友圈反馈，优化那个问题」）。
++// 口径修订（2026-12-08 用户指令）：本轮「优化完成后暂时不发布，等下次修复更多反馈
++// 的时候再一起发」——v2.1.20 未发版，答复措辞改为「已修复，将随下个版本发布」，
++// 不带版本下载链接（发布后如需可补链）。
++// ⚠️ 永久纪律（CLAUDE.md §总纪律）：按反馈实现修复后，必须在对应反馈 Issue 下答复
++// （根因 + 修复说明 + 获取方式）——答复脚本随实现同批就绪；凭据缺失时 BLOCKED 如实
++// 记录，恢复后立即补答。本脚本 = 该纪律的执行载体。
++// ⚠️ 执行状态（2026-12-08 本轮）：BLOCKED——~/.config/skip-ad/gh-token 存在但 401
++// Bad credentials（已吊销/轮换），push 通道同亡（extraheader/URL 注入均失败）。
++// 解锁条件：有效 token 写入 ~/.config/skip-ad/gh-token（0600）后执行本脚本。
+ import { readFileSync } from "fs";
+ import { homedir } from "os";
+ import { join } from "path";
+@@ -30,9 +38,9 @@ const replies = [
+ 1. 你这台设备的豆瓣开屏是「图标式跳过按钮」——按钮上没有任何文字和控件标识，此前版本的文字/按钮类安全规则完全够不着（日志里 63~97 轮扫描全部未命中）；
+ 2. v2.1.19 的误触治理把规则库里旧的「连点式坐标规则」停用了（那种规则在部分荣耀设备上会点错位置打开广告页）——停掉是对的，但停掉后你的设备就没有任何规则能跳过豆瓣了。
+ 
+-**修复（v2.1.20）**：我们对比了两家社区规则库的快照数据，找到了安全的坐标方案——**按屏幕宽度分档、每档只点一个校准位置**（你的设备是 1200 宽档），不再像旧规则那样连点四个位置乱试。既恢复跳过能力，又不会误触打开广告页。同时保留了全部文字/按钮类安全规则和互动广告（扭一摇类）的关闭规则。
++**修复（已完成，将随下个版本发布）**：我们对比了两家社区规则库的快照数据，找到了安全的坐标方案——**按屏幕宽度分档、每档只点一个校准位置**（你的设备是 1200 宽档），不再像旧规则那样连点四个位置乱试。既恢复跳过能力，又不会误触打开广告页。同时保留了全部文字/按钮类安全规则和互动广告（扭一摇类）的关闭规则。
+ 
+-升级方式：版本页检查更新，或直接[下载 v2.1.20](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.20/adshield-v2.1.20.apk) 覆盖安装（签名一致，数据保留）。升级后打开豆瓣会看到「豆瓣开屏规则已升级至 v5」的日志记录。如果仍有跳不过的情况，请再上传一次日志——如按钮位置仍有偏差，按【音量下键】拍一张开屏快照一起上传，我们按你的实际屏幕精准校准。`,
++修复已进入待发布版本 v2.1.20（与本轮其他反馈修复合并发布）。发布后可在版本页检查更新获取。升级后打开豆瓣会看到「豆瓣开屏规则已升级至 v5」的日志记录。如果仍有跳不过的情况，请再上传一次日志——如按钮位置仍有偏差，按【音量下键】拍一张开屏快照一起上传，我们按你的实际屏幕精准校准。`,
+   },
+   {
+     n: 2293,
+@@ -47,6 +55,23 @@ const replies = [
+ 
+ 设置后如果仍出现服务掉线，请上传一次日志（掉线时间点附近），我们会分析是否还有卫士侧可以补偿的恢复机制（例如服务掉线检测提醒，已在规划中）。`,
+   },
++  {
++    n: 2302,
++    body: `感谢反馈「微信朋友圈规则经常误触，能不能优化准确一点」+ 完整诊断日志！你的日志把问题拍得非常清楚（5 分钟内坐标点击 11 次、误触返回键 6 次、还形成了「点开→返回→再点」的循环）——根因已定位并修复：
++
++**根因（上游规则三重缺陷）**：
++1. **坐标规则认错了卡片**：它用「有头像的卡片结构」来猜哪条是广告——但朋友圈里每张卡片都有头像，所以普通好友动态也会被当成广告，然后在卡片右侧盲点一记（常点中点赞/评论区）；
++2. **误触后的返回键太宽**：一旦坐标点错打开页面，规则会在**任何页面**自动按返回键——你正常切到聊天页也可能被「弹」回来；
++3. **没有次数上限**：同一张卡点不中会反复点（你日志里 4 轮循环就是这么来的）。
++
++**修复（已完成，将随下个版本发布，准确优先）**：
++1. 坐标点击**只认「隐藏广告标记」**——广告卡片带有一个不可见的「广告」标记文字（普通动态没有），认它才点，普通动态永远不会再被误点；
++2. 坐标尝试**每页面最多 3 次**——循环有界，不会再连环误触；
++3. 误触返回键**只在小程序/网页广告落地页生效**——聊天页、文章页永不被劫持；
++4. 可见「广告」文字点击、图标按钮点击、关闭菜单链等精准规则全部保留。
++
++**调整说明**：上游这条规则组将默认停用（误触源头），官方精准版默认关闭放在本地订阅里——需要朋友圈广告跳过的话，升级后在「订阅页 → 按应用搜索 → 微信」开启「分段广告-朋友圈广告（官方精准版）」即可。开启前仍请注意：朋友圈规则有固有误触风险（这点没变），但误触面已大幅收敛。如果开启后仍有误触或漏跳，请再上传一次日志，最好按【音量下键】拍一张朋友圈广告卡的快照一起上传——我们按你的实际界面精准校准。`,
++  },
+ ];
+ 
+ for (const r of replies) {
+diff --git a/skip-ad-v8/gkd-android/src/main/assets/www/app.js b/skip-ad-v8/gkd-android/src/main/assets/www/app.js
+index d975b3c..b698720 100644
+--- a/skip-ad-v8/gkd-android/src/main/assets/www/app.js
++++ b/skip-ad-v8/gkd-android/src/main/assets/www/app.js
+@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
+ var fbInited = false;
+ var fbSubmitting = false;
+ var fbAppListDone = false;
+-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.19"; }
+-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91400"; }
++function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.20"; }
++function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91500"; }
+ 
+ /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
+  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
+@@ -64,22 +64,21 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
+  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
+  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
+ const CURRENT_RELEASE = {
+-  version: "2.1.19",
+-  versionCode: 91400,
+-  date: "2026-12-07",
+-  title: "功耗优化 + 仅名单内生效 + 滑动规则",
+-  /* v2.1.19（5h 扫描 21 Issue · #2242/#2240/#2243/#2244/#2254 反馈驱动 +
+-   * 用户指令「优化广告跳转速度以及功耗压一压」）：功能条目保持 5 条
+-   * 一句话短条目（v8.1.6 简约化规约）。 */
++  version: "2.1.20",
++  versionCode: 91500,
++  date: "2026-12-08",
++  title: "豆瓣跳不过修复 + 功耗二刀 + 朋友圈误触治理",
++  /* v2.1.20（12h 扫描 26 Issue · #2283/#2293/#2302 反馈驱动 + 用户指令
++   * 「豆瓣跳不过修复 + 优化跳转速度与功耗」与「朋友圈误触优化」）：
++   * 功能条目保持一句话短条目（v8.1.6 简约化规约）。 */
+   features: [
+-    "功耗治理：稳态页扫描地板（省电）",
+-    "仅名单内生效模式（#2242）",
+-    "自定义规则支持上滑动作（#2244）",
+-    "源码模式作用域跟包名走（#2240）",
+-    "快照一键清空（#2254）",
++    "豆瓣开屏跳不过修复：宽度分档坐标",
++    "功耗二刀：稳态页全触发源 ≤2 扫/秒",
++    "朋友圈广告误触治理：准确优先（#2302）",
++    "官方朋友圈精准规则（默认关，按需开）",
+   ],
+-  summary: "v2.1.19：功耗与自定义规则三连（反馈驱动）。①功耗治理：信息流滚动时稳态页扫描降到≤2次/秒（开屏/新窗口/动作后验证窗零影响，跳过速度不变），#2250/#2249 实证 46%~57% 扫描比空转归零；②仅名单内生效模式（#2242）：开启后只有名单内应用参与跳过，名单外一律忽略——有广告的软件少时更省电；③自定义规则表单新增上滑动作（#2244，「上滑继续观看短剧」场景一键建规则），滑动规则参数不再丢失；④源码模式作用域跟着包名走（#2240/#2243），自写规则不再「自动变成所有应用都有」；⑤快照一键清空（#2254）。建议全量升级",
+-  notes: "v2.1.19 由 2026-12-07 5h 扫描（21 Issue：反馈 8 + 日志 13）驱动 + 用户 IM 指令「优化广告跳转速度以及功耗压一压」：①功耗治理（引擎实测事件→动作 39~87ms 无瓶颈——速度优化落点在规则内容而非引擎；扫描比 #2250 OPPO 34454 事件/16000 扫描 46%、#2249 一加 57%，信息流滚动内容事件经 100ms 合并仍可达 10 扫/s 全程空转）——MatchTimingPolicy 新增 settledContentFloorMillis=500：稳态页（静置>5s 且 3s 内无动作）内容扫描压到≤2/s，开屏/新窗口（WindowState）/动作后验证窗永不设地板（跳过速度红线不动，专项测试覆盖）；②仅名单内生效（#2242 原话「有广告的软件很少，只想针对特定的软件跳过广告」）——SettingsStore.matchAllowMode + AppScopePolicy 语义反转（名单内放行/名单外 consumeEvent 闸早退零树读零评估）+ SystemUI/批量开关/a11y 跟随三处旧判定统一 + H5 白名单页开关与动态文案；③上滑动作（#2244 原话「表单只能点击 导致只能做成全局又误报」）——动作行出高级区三档可选（点击/上滑/仅匹配），标准滑动参数（屏幕中心 0.6→0.3·200ms，上游 667 同款惯例）；listJson 携带 swipeArg（此前滑动规则进源码编辑即丢参数变必败规则）；手写裸 swipe（无 swipeArg 引擎必败）回表单保存自动补参；④源码模式作用域（#2240「自己做的规则会自动变成所有应用都有」/「源码模式默认就是所有 app 都生效」）——备注/包名两输入移出模式分区常显，源码模式保存时作用域随包名（填=仅该应用，空=全局），新增不再无声落回全局，编辑改包名给明确指引；⑤快照一键清空（#2254）——snapshotClearAsync 桥 + 底栏「清空全部」+ 页内确认；⑥#2247 头条跳过慢已定位：引擎 39~87ms 无瓶颈，根因是上游竖屏视频广告「更多→不感兴趣」两段规则的第二步在该设备菜单结构不命中（已回复引导音量下键拍菜单快照，按快照补精准规则）。v2.1.18 要点存档：下载通道治理/包含匹配长度闸/服务未运行警示/恢复默认关小气泡/快照左滑删/豆瓣误触治理",
++  summary: "v2.1.20：三件事（反馈驱动）。①豆瓣开屏跳不过修复（#2283）：图标式跳过钮变体新增宽度分档坐标点击（按屏宽分档校准，无级联误触），文字/按钮安全规则原样保留；②功耗第二刀：含 forcedTime 规则的应用（如抖音）稳态页跟进轮询并入 500ms 地板——稳态页全触发源≤2扫/秒（OnePlus 143%/153% 扫描比实证），三条跳过速度红线不动；③微信朋友圈误触治理（#2302）：上游规则组头像启发式坐标对普通动态同样命中+返回键任意页劫持+无重试上限——官方精准版收敛三刀（坐标只认隐藏广告标记、限3次/页面、返回键只救广告落地页），上游组默认停用，官方组默认关（订阅页可开）。建议全量升级",
++  notes: "v2.1.20 由 2026-12-07T13:54Z→12-08 12h 扫描（26 Issue：反馈 2 + 自动日志 24）+ 后续 #2302 朋友圈反馈驱动 + 用户 IM 指令「豆瓣跳不过进行修复和优化……优化广告跳转速度以及功耗压一压」「扫描那个最新的朋友圈反馈，优化那个问题」：①豆瓣批次 v5（#2283 双失效闭环：上游组 v4 停用 + 本地安全面对图标式跳过钮 63~97 轮不命中）——宽度分档互斥单点坐标（1216/1440/1224/[720,1200)/≥1200 其他，AIsouler 快照校准）+ 互动广告标记 + v4 安全面原样，upgradeDoubanGroupToV5 精确替换尊重用户改动；②功耗第二刀（#2294/#2280 OnePlus 143%/153% 扫描比）——hasFeatureAction 撑起的 300ms 跟进自循环不受 v2.1.19 内容地板约束，稳态页 follow-up 节拍并入 settledContentFloor=500ms，稳态≤2扫/s无论触发源，三红线不动；③微信朋友圈批次 v6（#2302 小米 2410DPN6CC 5分钟①坐标 11 发/⑤返回 6 发/①→⑤循环）——上游组三重缺陷（头像启发式坐标对普通动态同样命中/⑤返回 activityIds:[] 任意页劫持/无 actionMaximum）官方收敛：坐标只认隐藏广告标记变体+actionMaximum=3+⑤返回白名单小程序/内嵌网页两类广告落地页，文字面/结构面/②③④菜单链上游原样，上游组一次性默认停用（可重开）+官方组默认关（enable:false，opt-in 语义保留）。v2.1.19 要点存档：稳态页内容扫描地板/仅名单内生效/上滑动作/源码模式作用域/快照一键清空",
+ };
+ 
+ /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
+diff --git a/skip-ad-v8/gkd-app/src/androidMain/kotlin/li/gkd/app/App.kt b/skip-ad-v8/gkd-app/src/androidMain/kotlin/li/gkd/app/App.kt
+index 5e51be7..24163d8 100644
+--- a/skip-ad-v8/gkd-app/src/androidMain/kotlin/li/gkd/app/App.kt
++++ b/skip-ad-v8/gkd-app/src/androidMain/kotlin/li/gkd/app/App.kt
+@@ -372,6 +372,12 @@ class App : Application() {
+      * 仅对从未跑过 v4 批次的设备执行（merged_v4 缺失 = 跳版升级/新装），
+      * v4 已执行过的设备绝不重写——用户可能已在订阅页手动重开上游组
+      * （v2.1.18 日志明确告知可重开），重写即覆盖用户选择。
++     *
++     * v2.1.20 批次 v6 增第四动作 disableUpstreamWechatMomentsGroup
++     * （#2302 误触治理）：上游 667 微信朋友圈组（头像启发式坐标 +
++     * 任意页返回链）一次性默认停用 + 官方精准版组（本地订阅，默认关）
++     * 同批合入。与豆瓣 v4 同构：失败只记日志不回滚批次标记（667 不在场
++     * = 用户本就没有该组，无需停用）；批次 v7+ 绝不重写（尊重订阅页手动重开）。
+      */
+     private suspend fun mergeVendorSplashRulesOnce() {
+         val prefs = getSharedPreferences("vendor_rules", Context.MODE_PRIVATE)
+@@ -404,6 +410,11 @@ class App : Application() {
+                     }
+                 }
+                 .onFailure { LogUtils.e("Douban v5 group upgrade failed", it) }
++            // v2.1.20 #2302：上游 667 微信朋友圈组一次性默认停用（头像启发式
++            // 坐标 + 任意页返回链 = 误触源）；官方精准版组已随本批次合入本地
++            // 订阅（默认关）。失败不影响批次标记（见函数头注释）。
++            runCatching { VendorSplashRules.disableUpstreamWechatMomentsGroup() }
++                .onFailure { LogUtils.e("WeChat Moments upstream group disable failed", it) }
+             // 空结果（订阅库异常态全拒）不落标记——下次启动重试
+             if (outcome.rejectedApps.size < VendorSplashRules.APPS_JSON5.size) {
+                 prefs.edit().putBoolean(guardKey, true).apply()
+diff --git a/skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/subscription/VendorSplashRules.kt b/skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/subscription/VendorSplashRules.kt
+index 201c53c..6ae5905 100644
+--- a/skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/subscription/VendorSplashRules.kt
++++ b/skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/subscription/VendorSplashRules.kt
+@@ -49,8 +49,22 @@ object VendorSplashRules {
+      *  （12.2k★）已按屏宽分档校准：1216→0.09/1224→0.137/1440→0.125/
+      *  ≥1200→0.17/<1200→0.137。v5 政策 = 宽度分档互斥单点（无级联）+
+      *  互动广告标记 + v4 安全面原样保留；v4→v5 存量设备经
+-     *  upgradeDoubanGroupToV5 精确替换（用户改动/删除不覆盖）。 */
+-    const val RULES_VERSION = 5
++     *  upgradeDoubanGroupToV5 精确替换（用户改动/删除不覆盖）。
++     *  v6（v2.1.20）：微信朋友圈误触治理（#2302「微信朋友圈规则经常误触，
++     *  能不能优化准确一点」——小米 2410DPN6CC · Android 17 · 5 分钟日志窗口
++     *  ①坐标点击 11 发 / ⑤返回键 6 发 / ①→⑤ 循环。上游组三重缺陷：
++     *  ① 坐标规则 anyMatches 变体(b)「头像结构」对普通好友动态同样命中
++     *  （[getChild(0).desc$="的头像"] 是每张卡片的共性，非广告特征）；
++     *  ② ⑤误触后-按返回键 activityIds:[]（任意页）——武装后聊天页也被劫持返回；
++     *  ③ 无 actionMaximum——同卡 ①失手开小程序→⑤返回→①再发的循环无上限）。
++     *  v6 政策 = 准确优先三收紧：坐标仅保留「隐藏广告标记」变体(a)（不可见
++     *  [text="广告"] 是广告卡特征，普通动态不带）+ actionMaximum=3（每页面
++     *  会话最多 3 次坐标尝试，resetMatch 默认 activity 切页重置）+ ⑤返回白名单
++     *  小程序/网页两类广告落地页（AppBrandUI/WebViewUI 前缀匹配覆盖 00/01 序号）；
++     *  文字面（①可见「广告」文本）与结构面（①单击图标式）及 ②③④菜单链上游原样；
++     *  官方组默认关（enable:false，上游应用级 enable:false + 组警告 opt-in 语义
++     *  原样保留），上游组一次性默认停用（用户可在订阅页重开）。 */
++    const val RULES_VERSION = 6
+ 
+     /**
+      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
+@@ -330,6 +344,101 @@ object VendorSplashRules {
+               }],
+             }
+             """.trimIndent(),
++            // 微信（v6 · v2.1.20 · #2302 朋友圈误触治理——准确优先）。
++            //
++            // 上游 667「分段广告-朋友圈广告」组（key 0）三重误触缺陷的官方收敛版：
++            // ① 保留（上游原样）：①点击可见[广告]文本 / ①单击图标式结构钮 /
++            //    ②关闭 ③关闭 ④确认 菜单链 / ⑤误触右上角点[取消]；
++            // ② 收紧一：坐标规则只认「隐藏广告标记」变体——@LinearLayout 的孙节点
++            //    （>2 = 恰两层）是不可见 [text="广告"]（广告卡特征；上游变体(b) 的
++            //    「头像结构」启发式对普通好友动态同样命中 = #2302 误触主源，弃用）；
++            //    坐标 (0.9223, 0.5) 与 actionDelay 300 上游原样；
++            // ③ 收紧二：坐标规则 actionMaximum=3——每页面会话（resetMatch 默认
++            //    activity）最多 3 次尝试，①→⑤ 循环有界（上游无上限，实测 5 分钟 11 发）；
++            // ④ 收紧三：⑤误触后按[返回键]只在小程序（AppBrandUI——前缀匹配覆盖
++            //    AppBrandUI00/01/…）与内嵌网页（WebViewUI）两类广告落地页生效
++            //    （上游 activityIds:[] 任意页 + matchRoot——武装后任何页面都会被
++            //    劫持返回，聊天页/文章页误伤主诉）。
++            // 默认关（enable:false）：上游微信应用级 enable:false + 组 desc 警告的
++            // opt-in 语义原样保留——需要朋友圈广告跳过的用户在订阅页手动开启。
++            """
++            {
++              id: 'com.tencent.mm',
++              name: '微信',
++              groups: [{
++                key: 0,
++                name: '分段广告-朋友圈广告',
++                desc: '官方精准版(v2.1.20 #2302)：文字/结构点击 + 隐藏广告标记坐标(限3次) + 返回键只救广告落地页；默认关闭，朋友圈规则固有误触风险仍存，谨慎开启',
++                enable: false,
++                activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
++                rules: [
++                  {
++                    key: 0,
++                    name: '①点击[广告]',
++                    fastQuery: true,
++                    matches: '@LinearLayout[clickable=true] > [text="广告" || text="廣告" || text="Sponsored"][visibleToUser=true]',
++                  },
++                  {
++                    key: 1,
++                    name: '①坐标点击[广告]',
++                    fastQuery: true,
++                    actionDelay: 300,
++                    actionMaximum: 3,
++                    position: { left: 'width * 0.9223', top: 'height * 0.5' },
++                    matches: '@LinearLayout >2 [text="广告"][visibleToUser=false]',
++                  },
++                  {
++                    key: 2,
++                    name: '①单击[广告]',
++                    matches: '[getChild(0).desc$="的头像"] >2 [childCount=2] > LinearLayout[text=null][clickable=true][childCount=0][index=1]',
++                  },
++                  {
++                    preKeys: [0, 1, 2],
++                    key: 25,
++                    name: '②点击[关闭]',
++                    fastQuery: true,
++                    anyMatches: [
++                      '[text^="关闭" || text*="Close" || text="關閉此廣告"][clickable=true][visibleToUser=true]',
++                      '@LinearLayout[clickable=true] > [text="关闭该广告" || text*="Close"][visibleToUser=true]',
++                      '@LinearLayout[index=1][clickable=true] <2 * < * - [text*="广告"]',
++                      '@[text="关闭该广告"] -2 [text^="对这条广告不感兴趣"][visibleToUser=true]',
++                    ],
++                  },
++                  {
++                    preKeys: [25],
++                    key: 50,
++                    name: '③点击[关闭]',
++                    matches: '[text="直接关闭" || text="Close" || text="关闭广告"][clickable=true]',
++                  },
++                  {
++                    preKeys: [50],
++                    key: 75,
++                    name: '④点击[确认]',
++                    fastQuery: true,
++                    matches: '@[text="确认"][visibleToUser=true] -2 [text="不感兴趣原因"]',
++                  },
++                  {
++                    key: 100,
++                    preKeys: [1],
++                    name: '⑤误触后-按[返回键]',
++                    action: 'back',
++                    fastQuery: true,
++                    matchRoot: true,
++                    actionDelay: 50,
++                    activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.webview.ui.tools.WebViewUI'],
++                    matches: '[parent=null]',
++                  },
++                  {
++                    key: 101,
++                    preKeys: [1],
++                    name: '⑤误触右上角-点击[取消]',
++                    fastQuery: true,
++                    matches: '@LinearLayout[clickable=true] > [text="取消"]',
++                  },
++                ],
++              }],
++            }
++            """.trimIndent(),
+         )
+ 
+     /** 单条应用 JSON5 → RawApp（标准校验链：选择器语法/组名/键规范化）。 */
+@@ -589,4 +698,56 @@ object VendorSplashRules {
+     private const val DOUBAN_UPSTREAM_SUBS_ID = 667L
+     private const val DOUBAN_APP_ID = "com.douban.frodo"
+     private const val DOUBAN_UPSTREAM_GROUP_KEY = -1
++
++    /**
++     * v2.1.20 批次 v6 配套动作：上游 667 订阅「微信 · 分段广告-朋友圈广告」组
++     * （key 0，内含头像启发式坐标点击 + 任意页返回链——#2302 误触源）一次性
++     * 默认停用。
++     *
++     * 与豆瓣治理的语义差异（重要）：
++     * · 豆瓣（v4）：上游组默认开（开屏广告组，误触即默认事故）→ 停用是止损；
++     * · 微信（v6）：上游应用级 enable:false（全部 45+ 组 opt-in）——本停用只对
++     *   「已手动开启朋友圈组」的设备产生实际效果（#2302 投诉人群），未开启设备
++     *   组配置惰性（应用级关已挡住评估）。官方精准版组（本地订阅，默认关）
++     *   已就位——想用的用户在订阅页开启官方组即可。
++     *
++     * 写入 AppGroupConfig(subsId=667, appId=com.tencent.mm, groupKey=0,
++     * enable=false)——组配置键独立于订阅内容，667 每日同步更新后依然生效
++     * （上游改组键/删组时配置被 SubscriptionPersistence 判 obsolete 自动清理，
++     * 届时上游若已自治误触则无需我们再拦）。用户可在「订阅页 → 按应用搜索 →
++     * 微信」随时重开（组覆写开压过本默认）。
++     *
++     * 幂等：组配置已是 off 时 setGroupJson 原样覆写同值；App.kt 批次守卫
++     * （merged_v6）保证整个动作只跑一次——批次 v7+ 绝不重写（用户可能已手动
++     * 重开，重写即覆盖用户选择——豆瓣 v5 已立此规）。失败（667 被用户删除/
++     * 订阅库未就绪）由调用方 runCatching 兜住——不影响批次标记。
++     *
++     * @return true = 停用成功；false/SyntaxException = 未生效（调用方只记日志）
++     */
++    suspend fun disableUpstreamWechatMomentsGroup(): Boolean {
++        val json =
++            SubsCategoryControls.setGroupJson(
++                subsId = WECHAT_UPSTREAM_SUBS_ID,
++                appId = WECHAT_APP_ID,
++                groupKey = WECHAT_UPSTREAM_GROUP_KEY,
++                action = "off",
++            )
++        val ok = json.contains("\"ok\":true")
++        if (ok) {
++            EngineEventLogWriter.log(
++                kind = "wechat_moments_governed",
++                message =
++                    "🛡️ 微信朋友圈误触治理（#2302）：上游订阅朋友圈规则组已默认停用" +
++                        "（头像启发式坐标 + 任意页返回键 = 误触源），官方精准版已合入本地订阅" +
++                        "（默认关：文字/结构点击 + 隐藏广告标记坐标限 3 次 + 返回键只救广告落地页）" +
++                        "——需要朋友圈广告跳过的请在订阅页开启官方组",
++            )
++        }
++        return ok
++    }
++
++    /** 微信上游治理常量（667 = 唯一内嵌远端订阅 id；朋友圈组 key 0 = 微信应用首组）。 */
++    private const val WECHAT_UPSTREAM_SUBS_ID = 667L
++    private const val WECHAT_APP_ID = "com.tencent.mm"
++    private const val WECHAT_UPSTREAM_GROUP_KEY = 0
+ }
+diff --git a/skip-ad-v8/gkd-app/src/jvmTest/kotlin/li/gkd/app/subscription/VendorSplashRulesTest.kt b/skip-ad-v8/gkd-app/src/jvmTest/kotlin/li/gkd/app/subscription/VendorSplashRulesTest.kt
+index 98d9f33..d8e1ac5 100644
+--- a/skip-ad-v8/gkd-app/src/jvmTest/kotlin/li/gkd/app/subscription/VendorSplashRulesTest.kt
++++ b/skip-ad-v8/gkd-app/src/jvmTest/kotlin/li/gkd/app/subscription/VendorSplashRulesTest.kt
+@@ -31,6 +31,8 @@ class VendorSplashRulesTest {
+             "com.zhaopin.social", // 智联招聘（原奥怪 #86 唯一不被 667 覆盖的应用，作者默认关语义原样保留）
+             // v4 批次（v2.1.18 · RULES_VERSION=4，误触治理——安全规则替换坐标点击）
+             "com.douban.frodo", // 豆瓣（#2237：上游 667 坐标点击①-④ 误触，官方安全规则接管）
++            // v6 批次（v2.1.20 · RULES_VERSION=6，朋友圈误触治理——准确优先）
++            "com.tencent.mm", // 微信（#2302：上游 667 朋友圈组头像启发式坐标 + 任意页返回链误触，官方精准版接管）
+         )
+ 
+     /** 开屏惯例六款（v1 四款 + v2 两款）——v3 智联招聘为移植批次，形态独立断言。 */
+@@ -127,7 +129,7 @@ class VendorSplashRulesTest {
+      * 分档互斥单点——无 667 坐标①→④盲探级联）。 */
+     @Test
+     fun v5BatchDoubanThreeLayerRulesWithMutuallyExclusiveWidthClasses() {
+-        assertEquals(5, VendorSplashRules.RULES_VERSION, "批次版本 = v5（App.kt 守卫键联动）")
++        assertEquals(6, VendorSplashRules.RULES_VERSION, "批次版本 = v6（App.kt 守卫键联动；v5 断言迁至批次常量史）")
+         val doubanSource =
+             VendorSplashRules.APPS_JSON5.single { it.contains("com.douban.frodo") }
+         val app = assertNotNull(VendorSplashRules.parseApp(doubanSource))
+@@ -310,6 +312,73 @@ class VendorSplashRulesTest {
+         //    mergeIntoEmptyLocalSubscriptionAddsAllApps 已断言）
+     }
+ 
++    /** v6 批次（微信 · #2302 朋友圈误触治理——准确优先）：
++     *  上游三重缺陷（头像启发式坐标对普通动态同样命中 / ⑤返回键任意页劫持 /
++     *  无 actionMaximum 循环无界）的官方收敛契约。 */
++    @Test
++    fun v6BatchWechatMomentsAccuracyFirstContract() {
++        val wechatSource =
++            VendorSplashRules.APPS_JSON5.single { it.contains("com.tencent.mm") }
++        val app = assertNotNull(VendorSplashRules.parseApp(wechatSource))
++        assertEquals("微信", app.name)
++        assertEquals(1, app.groups.size, "一组（分段广告-朋友圈广告）")
++        val group = app.groups.single()
++        assertEquals(0, group.key, "组键 0（与上游同名同键——订阅页可对照）")
++        assertEquals("分段广告-朋友圈广告", group.name)
++        assertEquals(false, group.enable, "默认关（上游应用级 enable:false + 警告 opt-in 语义原样保留）")
++        assertEquals(
++            listOf(".plugin.sns.ui.SnsTimeLineUI", ".plugin.sns.ui.improve.ImproveSnsTimelineUI", ".plugin.profile.ui.ContactInfoUI"),
++            group.activityIds,
++            "组级 activityIds 上游原样（朋友圈三页）",
++        )
++        val rules = group.rules.associateBy { it.key!! }
++        assertEquals(
++            setOf(0, 1, 2, 25, 50, 75, 100, 101),
++            rules.keys,
++            "八规则：文字面 + 收紧坐标 + 结构面 + ②③④菜单链 + ⑤返回 + ⑤取消",
++        )
++        // 收紧一：坐标规则只认「隐藏广告标记」变体——头像启发式（变体 b）彻底出局
++        val coordinate = rules.getValue(1)
++        assertEquals(3, coordinate.actionMaximum, "坐标规则限 3 次/页面会话（①→⑤ 循环有界——上游无上限实测 5 分钟 11 发）")
++        assertEquals(300L, coordinate.actionDelay, "actionDelay 300 上游原样")
++        val coordinateSelector = coordinate.matches!!.single()
++        assertTrue(
++            coordinateSelector.contains("[text=\"广告\"][visibleToUser=false]"),
++            "坐标触发器 = 隐藏广告标记（不可见 广告 文本是广告卡特征）",
++        )
++        assertTrue(
++            !coordinateSelector.contains("的头像"),
++            "头像启发式（上游变体 b）必须出局——[getChild(0).desc$=\"的头像\"] 是每张卡片的共性，非广告特征（#2302 误触主源）",
++        )
++        val position = assertNotNull(coordinate.position, "坐标规则必须携带 position")
++        assertEquals("width * 0.9223", position.left, "left 上游原样")
++        assertEquals("height * 0.5", position.top, "top 上游原样")
++        // 收紧二：⑤返回键白名单（广告落地页两类）——上游 activityIds:[] 任意页劫持出局
++        val backRule = rules.getValue(100)
++        assertEquals("back", backRule.action)
++        assertEquals(setOf(1), backRule.preKeys!!.toSet(), "仅坐标规则武装返回键（上游原样）")
++        assertEquals(true, backRule.matchRoot, "matchRoot 上游原样（匹配根节点）")
++        assertEquals(
++            listOf(".plugin.appbrand.ui.AppBrandUI", ".plugin.webview.ui.tools.WebViewUI"),
++            backRule.activityIds,
++            "返回键只在小程序/内嵌网页两类广告落地页生效（前缀匹配覆盖 AppBrandUI00/01/…）",
++        )
++        // 保留面：文字面（0）结构面（2）菜单链（25/50/75）取消（101）上游原样在场
++        assertEquals(
++            "@LinearLayout[clickable=true] > [text=\"广告\" || text=\"廣告\" || text=\"Sponsored\"][visibleToUser=true]",
++            rules.getValue(0).matches!!.single(),
++            "文字面选择器上游字节级原样",
++        )
++        assertTrue(
++            rules.getValue(2).matches!!.single().contains("getChild(0).desc\$=\"的头像\""),
++            "结构面（①单击图标式）上游原样保留",
++        )
++        assertEquals(setOf(0, 1, 2), rules.getValue(25).preKeys!!.toSet(), "②关闭菜单链三入口（上游原样）")
++        assertEquals(setOf(25), rules.getValue(50).preKeys!!.toSet())
++        assertEquals(setOf(50), rules.getValue(75).preKeys!!.toSet())
++        assertEquals(setOf(1), rules.getValue(101).preKeys!!.toSet(), "⑤取消仅坐标规则武装（上游原样）")
++    }
++
+     @Test
+     fun mergeIntoEmptyLocalSubscriptionAddsAllApps() {
+         var current = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+diff --git a/skip-ad-v8/gkd-app/src/jvmTest/kotlin/li/gkd/app/subscription/VendorSplashRulesWechatMomentsMatchTest.kt b/skip-ad-v8/gkd-app/src/jvmTest/kotlin/li/gkd/app/subscription/VendorSplashRulesWechatMomentsMatchTest.kt
+new file mode 100644
+index 0000000..4eaee69
+--- /dev/null
++++ b/skip-ad-v8/gkd-app/src/jvmTest/kotlin/li/gkd/app/subscription/VendorSplashRulesWechatMomentsMatchTest.kt
+@@ -0,0 +1,439 @@
++package li.gkd.app.subscription
++
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertNotNull
++import kotlin.test.assertNull
++import kotlin.test.assertTrue
++import kotlin.test.assertFalse
++import li.gkd.app.model.ScreenSize
++import li.gkd.app.rule.AppRule
++import li.gkd.app.rule.ResolvedAppGroup
++import li.gkd.app.rule.RuleRuntime
++import li.gkd.db.SubsItem
++import li.gkd.db.SubscriptionIds
++import li.gkd.selector.NodeAdapter
++import li.gkd.selector.Selector
++import li.gkd.selector.SelectorCompileResult
++
++/**
++ * v6 微信朋友圈规则定向匹配测试（#2302 误触治理的「针对性测试」——
++ * 用户指令「扫描那个最新的朋友圈反馈，优化那个问题」）。
++ *
++ * 用合成节点树 + 真实选择器编译链（Selector.compile → querySelector）+
++ * 真实活动门控链（AppRule.matchActivity）逐缺陷验证：
++ * · #2302 误触主源复现：上游 anyMatches 变体(b)「头像结构」树（普通好友
++ *   动态同构）——上游选择器命中（误触实锤复现）而 v6 坐标规则不命中
++ *   （收紧一：只认隐藏广告标记）；
++ * · 真广告卡（图标式标签 = 不可见 [text="广告"] 孙节点）v6 坐标规则仍命中
++ *   （覆盖保留）+ 坐标数学（0.9223×width / 0.5×height）；
++ * · 可见「广告」文本卡走文字面（上游原样回归）；
++ * · ⑤返回键活动门控三态：小程序 AppBrandUI00/内嵌网页 WebViewUI 放行
++ *   （真广告落地页），聊天页 LauncherUI 拒绝（上游 activityIds:[] 会劫持
++ *   ——对照实验钉死），朋友圈页拒绝（上游 excludeActivityIds 语义保留）；
++ * · 图标式结构钮（①单击）规则 2 上游原样回归；
++ * · ②关闭菜单链 anyMatches 回归。
++ *
++ * 验证边界（§三十二.3）：合成树证明选择器匹配/坐标数学/活动门控语义，
++ * 证明不了真机微信的实际节点形态——#2302 设备（Xiaomi 2410DPN6CC）的
++ * 实机验证依赖 v6 推送后的用户回访（代理指标：wechat_moments_governed
++ * 日志 + 朋友圈组命中/误触记录）。
++ */
++class VendorSplashRulesWechatMomentsMatchTest {
++    /** 合成节点（属性表驱动——与豆瓣匹配测试同构）。 */
++    private class N(
++        val name: String = "View",
++        val attrs: Map<String, Any?> = emptyMap(),
++        children: List<N> = emptyList(),
++    ) {
++        var parent: N? = null
++        val children: List<N> =
++            children.onEach { it.parent = this }
++
++        fun attr(name: String): Any? =
++            when (name) {
++                "parent" -> parent
++                "childCount" -> children.size
++                "index" -> parent?.children?.indexOf(this) ?: 0
++                else -> attrs[name]
++            }
++    }
++
++    private class Adapter(private val root: N) : NodeAdapter<N>() {
++        override fun getAttr(target: Any, name: String): Any? = (target as N).attr(name)
++
++        /** 上游 667 规则使用 getChild(n) 属性函数（规则 1/2 的结构链）——
++         *  与引擎真实语义同构：TestNodeAdapter/MatchQueryRecordingTest 同款。 */
++        override fun getInvoke(target: Any, name: String, args: List<Any>): Any? =
++            when (name) {
++                "getChild" -> (target as N).children.getOrNull(args.first() as Int)
++                else -> null
++            }
++
++        override fun getName(node: N): String? = node.name
++
++        override fun getChildCount(node: N): Int = node.children.size
++
++        override fun getChild(node: N, index: Int): N? = node.children.getOrNull(index)
++
++        override fun getParent(node: N): N? = node.parent
++
++        override fun getNodeKey(node: N): Any = node
++
++        override fun getDescendants(node: N): Sequence<N> {
++            val visited = mutableSetOf<N>(node)
++            val stack = node.children.toMutableList().asReversed()
++            return sequence {
++                while (stack.isNotEmpty()) {
++                    val top = stack.removeAt(stack.lastIndex)
++                    if (!visited.add(top)) continue
++                    yield(top)
++                    top.children.asReversed().forEach { stack.add(it) }
++                }
++            }
++        }
++    }
++
++    private fun compile(selector: String): Selector =
++        when (val result = Selector.compile(selector)) {
++            is SelectorCompileResult.Success -> result.value
++            is SelectorCompileResult.Failure ->
++                error("选择器编译失败: $selector\n${result.error.message}")
++        }
++
++    /** 子树搜索语义（引擎同款）：querySelector 遍历后代逐个作为锚点尝试完整选择器。 */
++    private fun match(selector: String, root: N): N? = Adapter(root).querySelector(root, compile(selector))
++
++    /** 从 APPS_JSON5 取微信组（经标准校验链——与设备同构）。 */
++    private val wechatApp: RawSubscription.RawApp =
++        VendorSplashRules.parseApp(VendorSplashRules.APPS_JSON5.single { it.contains("com.tencent.mm") })!!
++
++    private val momentsGroup: RawSubscription.RawAppGroup = wechatApp.groups.single()
++
++    private fun rule(key: Int): RawSubscription.RawAppRule = momentsGroup.rules.single { it.key == key }
++
++    private fun ruleSelector(key: Int): String = rule(key).matches!!.single()
++
++    /** #2302 误触主源复现树：上游 anyMatches 变体(b)「头像结构」——普通好友
++     *  动态同构（头像 desc + 名字文本 + 隐藏子节点），**不含**任何「广告」文本。
++     *  上游坐标规则在此树上命中（= 盲坐标点击普通动态 = 误触实锤），
++     *  v6 收紧后必须不命中。结构链（上游选择器逐段）：
++     *  card > [header(0), T(1=末子)] ；T >5 A；A 子0 desc="张三的头像"；
++     *  A >2 L；L(childCount=2)[L0 孙0 text="张三"][L1 不可见]。 */
++    private fun normalPostAvatarStructureTree(): N {
++        val l00 = N(name = "TextView", attrs = mapOf("text" to "张三", "visibleToUser" to true))
++        val l0 =
++            N(
++                name = "LinearLayout",
++                attrs = mapOf("visibleToUser" to true),
++                children = listOf(l00),
++            )
++        val l1 =
++            N(
++                name = "View",
++                attrs = mapOf("visibleToUser" to false, "text" to null, "clickable" to false),
++            )
++        val l =
++            N(
++                name = "LinearLayout",
++                attrs = mapOf("visibleToUser" to true),
++                children = listOf(l0, l1),
++            )
++        val b = N(attrs = mapOf("visibleToUser" to true), children = listOf(l))
++        val avatar = N(name = "ImageView", attrs = mapOf("desc" to "张三的头像", "visibleToUser" to true))
++        val a =
++            N(
++                name = "LinearLayout",
++                attrs = mapOf("visibleToUser" to true),
++                children = listOf(avatar, b),
++            )
++        // T >5 A：T → x1 → x2 → x3 → x4 → A（恰 5 层）
++        var chain = a
++        repeat(4) { chain = N(attrs = mapOf("visibleToUser" to true), children = listOf(chain)) }
++        val t = N(name = "LinearLayout", attrs = mapOf("visibleToUser" to true), children = listOf(chain))
++        val header =
++            N(
++                name = "LinearLayout",
++                attrs = mapOf("visibleToUser" to true),
++                children = listOf(N(name = "TextView", attrs = mapOf("text" to "今天天气不错", "visibleToUser" to true))),
++            )
++        val card =
++            N(
++                name = "LinearLayout",
++                attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 400),
++                children = listOf(header, t),
++            )
++        return N(name = "FrameLayout", attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2400), children = listOf(card))
++    }
++
++    /** 上游 667 v655 坐标规则 anyMatches 变体(b) 原文（误触复现对照用）。 */
++    private val upstreamVariantB =
++        "[index=parent.childCount.minus(1)] >5 [getChild(0).desc\$=\"的头像\"] >2 " +
++            "LinearLayout[childCount=2][getChild(0).getChild(0).text!=null][getChild(1).visibleToUser=false]"
++
++    /** ① 误触主源闭环：普通好友动态树——上游变体(b) 命中（误触实锤复现）、
++     *  v6 坐标规则不命中（收紧一生效）、文字面/结构面也不命中。 */
++    @Test
++    fun normalPostMatchesUpstreamVariantBButNeverV6CoordinateRule() {
++        val root = normalPostAvatarStructureTree()
++
++        // 对照实验：上游变体(b) 在普通动态树上命中（#2302 误触的机制实锤）
++        val upstreamHit = match(upstreamVariantB, root)
++        assertNotNull(upstreamHit, "上游变体(b) 必须命中普通动态树（误触机制复现——否则本树不构成回归证据）")
++
++        // v6 收紧一：坐标规则只认隐藏广告标记——此树无任何「广告」文本，不命中
++        assertNull(
++            match(ruleSelector(1), root),
++            "v6 坐标规则不得命中普通好友动态（#2302 修复本体——头像启发式出局）",
++        )
++        // 文字面（可见「广告」文本）不命中；结构面（可点图标钮）不命中
++        assertNull(match(ruleSelector(0), root), "无可见广告文本，文字面不命中")
++        assertNull(match(ruleSelector(2), root), "无可点图标钮，结构面不命中")
++    }
++
++    /** ② 真广告卡（图标式标签变体）：@LinearLayout 的孙节点是不可见
++     *  [text="广告"]——v6 坐标规则命中（覆盖保留）+ 坐标数学上游原样。 */
++    @Test
++    fun hiddenAdLabelCardStillMatchesV6CoordinateRuleWithUpstreamPosition() {
++        val hiddenLabel =
++            N(
++                name = "TextView",
++                attrs = mapOf("text" to "广告", "visibleToUser" to false),
++            )
++        val middle =
++            N(name = "RelativeLayout", attrs = mapOf("visibleToUser" to true), children = listOf(hiddenLabel))
++        val headerRow =
++            N(
++                name = "LinearLayout",
++                attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 200),
++                children = listOf(middle),
++            )
++        val card =
++            N(
++                name = "LinearLayout",
++                attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 400),
++                children = listOf(headerRow),
++            )
++        val root =
++            N(name = "FrameLayout", attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2400), children = listOf(card))
++
++        val hit = match(ruleSelector(1), root)
++        assertNotNull(hit, "隐藏广告标记卡必须命中 v6 坐标规则（真广告覆盖保留）")
++        assertEquals("广告", (hit.children.single().children.single() as N).attr("text"), "命中链 = @LinearLayout >2 不可见[广告]")
++
++        // 坐标数学上游原样：(0.9223, 0.5) 相对命中节点 bounds (0,0,1080,200)
++        val point =
++            rule(1).position!!.calc(
++                RuleBounds(0, 0, 1080, 200),
++                ScreenSize(1080, 2400),
++            )
++        assertEquals(996.08f, point.first, 0.01f, "left = 0.9223 × 1080 ≈ 996.08（上游校准原样）")
++        assertEquals(100.0f, point.second, 0.01f, "top = 0.5 × 200 = 100（上游校准原样）")
++    }
++
++    /** ③ 可见「广告」文本卡走文字面（上游原样回归）——简体/繁体/Sponsored 三语。 */
++    @Test
++    fun visibleAdLabelCardMatchesTextRuleForAllThreeLanguages() {
++        for (label in listOf("广告", "廣告", "Sponsored")) {
++            val root =
++                N(
++                    name = "FrameLayout",
++                    attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2400),
++                    children =
++                        listOf(
++                            N(
++                                name = "LinearLayout",
++                                attrs = mapOf("clickable" to true, "visibleToUser" to true),
++                                children =
++                                    listOf(
++                                        N(name = "TextView", attrs = mapOf("text" to label, "visibleToUser" to true)),
++                                    ),
++                            ),
++                        ),
++                )
++            val hit = match(ruleSelector(0), root)
++            assertNotNull(hit, "可见「$label」标签必须命中文字面（上游三语原样）")
++            assertEquals(true, hit.attr("clickable"), "命中目标 = 可点的标签容器")
++        }
++    }
++
++    /** ④ ⑤返回键活动门控三态（AppRule.matchActivity 真实链路）：
++     *  小程序/内嵌网页（真广告落地页）放行；聊天页拒绝（上游 activityIds:[]
++     *  会劫持——对照实验钉死）；朋友圈页拒绝（上游 exclude 语义保留）。 */
++    @Test
++    fun backRuleActivityGatingWhitelistsAdLandingPagesOnly() {
++        val subscription =
++            RawSubscription(
++                id = SubscriptionIds.LOCAL,
++                name = "本地订阅",
++                version = 0,
++                apps = listOf(wechatApp),
++            )
++        val resolved =
++            ResolvedAppGroup(
++                momentsGroup,
++                subscription,
++                SubsItem(1, enable = true, order = 0),
++                null,
++                wechatApp,
++                true,
++            )
++        val v6Back = AppRule(rule(100), resolved, null, RuleRuntime())
++
++        // 放行：小程序落地页（前缀匹配覆盖 AppBrandUI00/01/… 序号克隆）与内嵌网页
++        assertTrue(
++            v6Back.matchActivity("com.tencent.mm", "com.tencent.mm.plugin.appbrand.ui.AppBrandUI00"),
++            "小程序广告落地页（#2302 日志实锤形态）必须放行自动返回",
++        )
++        assertTrue(
++            v6Back.matchActivity("com.tencent.mm", "com.tencent.mm.plugin.appbrand.ui.AppBrandUI"),
++            "小程序基名放行",
++        )
++        assertTrue(
++            v6Back.matchActivity("com.tencent.mm", "com.tencent.mm.plugin.webview.ui.tools.WebViewUI"),
++            "内嵌网页广告落地页放行",
++        )
++        // 拒绝：聊天页（上游任意页劫持 = 误伤主诉）
++        assertFalse(
++            v6Back.matchActivity("com.tencent.mm", "com.tencent.mm.ui.LauncherUI"),
++            "聊天页不得劫持返回键（v6 收紧三）",
++        )
++        // 拒绝：朋友圈页自身（上游 exclude 语义保留）
++        assertFalse(
++            v6Back.matchActivity("com.tencent.mm", "com.tencent.mm.plugin.sns.ui.improve.ImproveSnsTimelineUI"),
++            "朋友圈页自身不得触发返回键",
++        )
++        assertFalse(
++            v6Back.matchActivity("com.tencent.mm", "com.tencent.mm.plugin.sns.ui.SnsTimeLineUI"),
++            "朋友圈页（旧版）不得触发返回键",
++        )
++        // 拒绝：其他应用（应用组闸）
++        assertFalse(
++            v6Back.matchActivity("com.other.app", "com.other.app.Main"),
++            "应用组只对微信生效",
++        )
++
++        // 对照实验：上游 ⑤ 规则（activityIds:[] 任意页）在聊天页放行 = 劫持实锤
++        val upstream =
++            RawSubscriptionParser.parse(
++                """
++                {
++                  id: 667,
++                  name: '上游667',
++                  version: 655,
++                  apps: [{
++                    id: 'com.tencent.mm',
++                    name: '微信',
++                    groups: [{
++                      key: 0,
++                      name: '分段广告-朋友圈广告',
++                      rules: [{
++                        key: 100,
++                        preKeys: [1],
++                        name: '⑤误触后-按[返回键]',
++                        action: 'back',
++                        fastQuery: true,
++                        matchRoot: true,
++                        actionDelay: 50,
++                        excludeActivityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
++                        activityIds: [],
++                        matches: '[parent=null]',
++                      }],
++                    }],
++                  }],
++                }
++                """.trimIndent(),
++            )
++        val upstreamApp = upstream.apps.single()
++        val upstreamRule = upstreamApp.groups.single().rules.single()
++        val upstreamResolved =
++            ResolvedAppGroup(
++                upstreamApp.groups.single(),
++                upstream,
++                SubsItem(667, enable = true, order = 0),
++                null,
++                upstreamApp,
++                true,
++            )
++        val upstreamBack = AppRule(upstreamRule, upstreamResolved, null, RuleRuntime())
++        assertTrue(
++            upstreamBack.matchActivity("com.tencent.mm", "com.tencent.mm.ui.LauncherUI"),
++            "上游规则在聊天页放行（activityIds:[] 任意页）——误触机制实锤（对照实验）",
++        )
++        assertFalse(
++            upstreamBack.matchActivity("com.tencent.mm", "com.tencent.mm.plugin.sns.ui.improve.ImproveSnsTimelineUI"),
++            "上游 exclude 朋友圈页语义与本树一致（排除项生效）",
++        )
++    }
++
++    /** ⑤ 图标式结构钮（①单击）规则 2 上游原样回归——头像行的第二个子节点
++     *  是可点无文本小钮（真广告关闭入口变体）。 */
++    @Test
++    fun iconOnlyAdLabelStructuralRuleStillMatchesUpstreamSelector() {
++        val iconButton =
++            N(
++                name = "LinearLayout",
++                attrs =
++                    mapOf(
++                        "text" to null,
++                        "clickable" to true,
++                        "visibleToUser" to true,
++                    ),
++            )
++        val two =
++            N(
++                name = "LinearLayout",
++                attrs = mapOf("visibleToUser" to true),
++                children =
++                    listOf(
++                        N(name = "TextView", attrs = mapOf("text" to "张三", "visibleToUser" to true)),
++                        iconButton,
++                    ),
++            )
++        val b = N(attrs = mapOf("visibleToUser" to true), children = listOf(two))
++        val avatar = N(name = "ImageView", attrs = mapOf("desc" to "张三的头像", "visibleToUser" to true))
++        val a =
++            N(
++                name = "LinearLayout",
++                attrs = mapOf("visibleToUser" to true),
++                children = listOf(avatar, b),
++            )
++        val root =
++            N(
++                name = "FrameLayout",
++                attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2400),
++                children = listOf(a),
++            )
++        val hit = match(ruleSelector(2), root)
++        assertNotNull(hit, "图标式结构钮必须命中 ①单击规则（上游原样）")
++        assertEquals(true, hit.attr("clickable"))
++        assertEquals(null, hit.attr("text"))
++    }
++
++    /** ⑥ ②关闭菜单链 anyMatches 回归——「关闭该广告」反馈菜单弹出后可点。 */
++    @Test
++    fun closeMenuChainStillMatchesUpstreamSelectors() {
++        val root =
++            N(
++                name = "FrameLayout",
++                attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2400),
++                children =
++                    listOf(
++                        N(
++                            name = "LinearLayout",
++                            attrs = mapOf("clickable" to true, "visibleToUser" to true),
++                            children =
++                                listOf(
++                                    N(name = "TextView", attrs = mapOf("text" to "关闭该广告", "visibleToUser" to true)),
++                                ),
++                        ),
++                    ),
++            )
++        val closeRule = rule(25)
++        val anyMatches = closeRule.anyMatches!!
++        assertTrue(anyMatches.size >= 4, "②关闭 anyMatches 四变体上游原样")
++        val hit = match(anyMatches[1], root)
++        assertNotNull(hit, "「关闭该广告」菜单项必须命中 ②关闭（anyMatches[1] 上游原样）")
++        assertEquals(true, hit.attr("clickable"))
++    }
++}
+-- 
+2.47.3
+

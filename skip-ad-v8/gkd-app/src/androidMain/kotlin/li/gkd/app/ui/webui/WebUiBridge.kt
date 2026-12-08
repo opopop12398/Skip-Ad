@@ -49,9 +49,11 @@ import li.gkd.app.settings.SettingsRepository.settings
 import li.gkd.app.settings.SubscriptionUpdateInterval
 import li.gkd.app.storage.appStorage
 import li.gkd.app.logging.LogUtils
+import li.gkd.app.notif.UpdateDownloadNotifier
 import li.gkd.app.subscription.CustomRules
 import li.gkd.app.subscription.CustomRuleTester
 import li.gkd.app.subscription.SnapshotRulePicks
+import li.gkd.app.ui.androidState
 import li.gkd.app.util.tryStartActivity
 import li.gkd.db.Db
 
@@ -884,6 +886,121 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
+    /**
+     * v2.1.20 反馈回复拉取（payload：{force:false}——反馈回复页数据源）。
+     * 按上传设备号归并本设备 Issue，返回维护者官方回复；进程内 5 分钟
+     * memo（force=true 强制重拉）。网络/解析失败给可读 error（H5 显示
+     * 原因 + 重试），绝不静默。
+     */
+    @JavascriptInterface
+    fun feedbackRepliesAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val force =
+            try {
+                org.json.JSONObject(payloadJson.orEmpty()).optBoolean("force", false)
+            } catch (_: Throwable) {
+                false
+            }
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.network.FeedbackReplies.fetchJson(force)
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "拉取异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    // ───────── v2.1.21 字体管理（显示模块 · 用户指令「字体管理：内置免费
+    // 字体 + 导入字体」）─────────
+    // 读同步短查（fonts/ 目录 listing + 目录合并，微秒级）；下载/导入一律
+    // 异步 netCb（网络与文件 IO 绝不占桥线程——v7.15.0 纪律）；进度走
+    // fontProgressJson 轮询（与更新下载进度同口径）。
+
+    /** 字体清单（目录 + 本机就绪态 + 下载进度合并）。 */
+    @JavascriptInterface
+    fun fontListJson(): String =
+        runBridge("{\"ok\":false,\"error\":\"字体目录读取失败\"}") {
+            li.gkd.app.font.FontStore.listJson()
+        }
+
+    /** 字体下载进度（H5 0.7s 轮询；无活动下载 = active:false）。 */
+    @JavascriptInterface
+    fun fontProgressJson(): String = li.gkd.app.font.FontStore.progressJson()
+
+    /** 启动字体下载（payload：{id}——Gitee 首道 GitHub 兜底，Range 续传 +
+     *  SHA-256 闸；同一时刻单任务串行）。 */
+    @JavascriptInterface
+    fun fontDownloadAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val id =
+            try {
+                org.json.JSONObject(payloadJson.orEmpty()).optString("id")
+            } catch (_: Throwable) {
+                ""
+            }
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.font.FontStore.downloadAsync(id)
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "下载异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /** 导入字体（系统文件选择器——MainActivity activityResults.openDocument；
+     *  魔数闸 + 导入名脱敏；仅存本机）。 */
+    @JavascriptInterface
+    fun fontImportAsync(cb: String?) {
+        val cbName = cb ?: return
+        val activity = activityRef.get()
+        if (activity == null) {
+            netCb(cbName, "{\"ok\":false,\"error\":\"界面未就绪，稍后重试\"}")
+            return
+        }
+        appScope.launch {
+            val json =
+                try {
+                    val uri = activity.mainVm.androidState.activityResults.openDocument(
+                        "font/*",
+                        "application/x-font-ttf",
+                        "application/x-font-otf",
+                        "application/octet-stream",
+                        "font/ttf",
+                        "font/otf",
+                        "font/woff",
+                        "font/woff2",
+                    )
+                    if (uri == null) {
+                        "{\"ok\":false,\"error\":\"未选择文件\"}"
+                    } else {
+                        li.gkd.app.font.FontStore.importAsync(uri, app.contentResolver)
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "导入异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /** 删除本机字体（payload：{file}——正在使用的字体 H5 先改回默认字族再删）。 */
+    @JavascriptInterface
+    fun fontDeleteAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val file =
+            try {
+                org.json.JSONObject(payloadJson.orEmpty()).optString("file")
+            } catch (_: Throwable) {
+                ""
+            }
+        appScope.launch(Dispatchers.IO) {
+            netCb(cbName, li.gkd.app.font.FontStore.delete(file))
+        }
+    }
+
     // ───────── v2.1.3/v2.1.4 自定义规则（反馈 #2148「希望增加自定义规则入口」）─────────
     // 载体 = 本地订阅 #−2（GKD 用户所有权规则面）。v2.1.4 路线定案（用户指令
     // 「按GKD源码来，不要自己独创」）：H5 提交 GKD 组 JSON5，原生侧只走
@@ -1104,27 +1221,37 @@ class WebUiBridge(activity: MainActivity) {
         }
 
     /**
-     * 设置单个规则组开关（payload：{subsId, appId, groupKey, action:"on"|"off"|"follow"}——
-     * 组级覆写优先级最高：分类默认关 + 组覆写开 = 生效开）。
+     * 设置单个规则组开关（payload：{subsId, appId, groupKey, action:"on"|"off"|"follow",
+     * groupType?:2|3}——组级覆写优先级最高：分类默认关 + 组覆写开 = 生效开）。
+     * v2.1.20（#2309）：groupType 可选分流（3=Global 组 → GlobalGroup 目标，
+     * appId 不参与）；subsId 放开负值（本地自定义订阅 LOCAL=-2 与日志「禁用」
+     * 同链路）——非法目标由配置服务给出可读错误，桥侧只拦 0/空 appId。
      */
     @JavascriptInterface
     fun subsGroupSetAsync(payloadJson: String?, cb: String?) {
         val cbName = cb ?: return
-        data class GroupTarget(val subsId: Long, val appId: String, val groupKey: Int, val action: String)
+        data class GroupTarget(
+            val subsId: Long,
+            val appId: String,
+            val groupKey: Int,
+            val action: String,
+            val groupType: Int,
+        )
 
         val parsed =
             try {
                 val obj = org.json.JSONObject(payloadJson.orEmpty())
                 GroupTarget(
-                    obj.optLong("subsId", -1L),
+                    obj.optLong("subsId", 0L),
                     obj.optString("appId"),
                     obj.optInt("groupKey", Int.MIN_VALUE),
                     obj.optString("action"),
+                    obj.optInt("groupType", 2),
                 )
             } catch (_: Throwable) {
                 null
             }
-        if (parsed == null || parsed.subsId < 0 || parsed.appId.isBlank() ||
+        if (parsed == null || parsed.subsId == 0L || parsed.appId.isBlank() ||
             parsed.groupKey == Int.MIN_VALUE
         ) {
             netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
@@ -1134,7 +1261,13 @@ class WebUiBridge(activity: MainActivity) {
         appScope.launch {
             val json =
                 try {
-                    li.gkd.app.subscription.SubsCategoryControls.setGroupJson(t.subsId, t.appId, t.groupKey, t.action)
+                    li.gkd.app.subscription.SubsCategoryControls.setGroupJson(
+                        t.subsId,
+                        t.appId,
+                        t.groupKey,
+                        t.action,
+                        t.groupType,
+                    )
                 } catch (e: Throwable) {
                     "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
                 }
@@ -1577,6 +1710,9 @@ private object UpdateDownload {
         err = ""
         cancelReason = ""
         lastAdvanceAt = System.currentTimeMillis()
+        /* v2.1.22：通知栏进度通知（AutoUpdateProject 式）——新任务开始前
+         * 清掉上一轮的进度/完成通知（防陈旧安装入口） */
+        UpdateDownloadNotifier.start()
         val sha = digest?.removePrefix("sha256:")?.takeIf { it.isNotBlank() }
         val file = targetFile()
         val scope = appScope
@@ -1605,8 +1741,12 @@ private object UpdateDownload {
                             sourceIndex = p.sourceIndex
                             sourceCount = p.sourceCount
                             switching = ""
+                            // v2.1.22：通知栏进度（连接期不确定态）
+                            UpdateDownloadNotifier.connecting(p.sourceIndex, p.sourceCount)
                         } else if (p.verifying) {
                             state = "verifying"
+                            // v2.1.22：通知栏进度（校验期）
+                            UpdateDownloadNotifier.verifying()
                         } else {
                             state = "running"
                             bytes = p.received
@@ -1621,6 +1761,9 @@ private object UpdateDownload {
                                 } else {
                                     ""
                                 }
+                            // v2.1.22：通知栏进度（百分比 + 速度；内部节流 ≥900ms/整 5% 台阶）
+                            val pct = if (total > 0) (bytes * 100 / total).toInt().coerceIn(0, 100) else 0
+                            UpdateDownloadNotifier.running(pct, p.bytesPerSecond / 1024, p.sourceLabel)
                         }
                     },
                     logFailure = { op, e -> logNetworkFailure(op, e) },
@@ -1639,10 +1782,14 @@ private object UpdateDownload {
                 )
                 state = "done"
                 bytes = total.takeIf { it > 0 } ?: file.length()
+                // v2.1.22：下载完成——通知栏进度收场 + 完成通知（点击直接安装）
+                UpdateDownloadNotifier.done(file)
             } catch (e: CancellationException) {
                 // v2.1.2：取消（用户取消 / 连接看门狗超时）——断点已由下载器
                 // preserveFrontier 保留；状态落 failed + 明确原因（UI 恢复
                 // 「重新下载」，绝不再永滞「下载中」）。
+                // v2.1.22：通知栏进度通知同步收场。
+                UpdateDownloadNotifier.clear()
                 state = "failed"
                 err = if (cancelReason == "user") {
                     "已取消下载（断点已保留，再点「重新下载」从断点继续）"
@@ -1656,6 +1803,8 @@ private object UpdateDownload {
                     )
                 }
             } catch (e: Throwable) {
+                // v2.1.22：失败——通知栏进度通知收场。
+                UpdateDownloadNotifier.clear()
                 state = "failed"
                 err = DownloadFailures.classify(e)
                 logNetworkFailure(

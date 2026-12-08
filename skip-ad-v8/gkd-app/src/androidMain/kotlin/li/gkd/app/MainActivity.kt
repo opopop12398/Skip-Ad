@@ -9,6 +9,7 @@ import android.webkit.MimeTypeMap
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -338,6 +339,28 @@ class MainActivity : ComponentActivity() {
                                 // 在此解除，防门控卡死
                                 override fun onPageFinished(view: WebView, url: String?) {
                                     if (webViewCovered.value) revealWebView(view)
+                                }
+
+                                // v2.1.21 字体服务（显示模块 · 字体管理）：
+                                // @font-face 的 src=localfont/<file> 由本拦截器
+                                // 映射 filesDir/fonts/<file>（文件名安全闸在
+                                // FontStore.serve 内强制——H5 URL 输入绝不直接
+                                // 拼路径）。仅拦截 www/localfont/* 子路径，其余
+                                // file:///android_asset 请求走默认 asset 装载。
+                                // shouldInterceptRequest 在 WebView 后台线程执行
+                                // ——文件 IO 合法。
+                                override fun shouldInterceptRequest(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                ): WebResourceResponse? {
+                                    val url = request.url
+                                    if (url.scheme == "file" && url.host == "android_asset") {
+                                        val segs = url.pathSegments
+                                        if (segs.size == 3 && segs[0] == "www" && segs[1] == "localfont") {
+                                            return li.gkd.app.font.FontStore.serve(segs[2])
+                                        }
+                                    }
+                                    return null
                                 }
 
                                 override fun shouldOverrideUrlLoading(

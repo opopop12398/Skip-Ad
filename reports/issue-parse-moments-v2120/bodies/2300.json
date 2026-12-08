@@ -1,0 +1,87 @@
+{
+  "url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300",
+  "repository_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad",
+  "labels_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300/labels{/name}",
+  "comments_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300/comments",
+  "events_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300/events",
+  "html_url": "https://github.com/xiaobaiba999/Skip-Ad/issues/2300",
+  "id": 6860813657,
+  "node_id": "I_kwDOVvOD9s8AAAABmO-1WQ",
+  "number": 2300,
+  "title": "[引擎日志][v2.1.19] Xiaomi 2211133C（手动上传）",
+  "user": {
+    "login": "xiaobaiba999",
+    "id": 101786261,
+    "node_id": "U_kgDOBhEilQ",
+    "avatar_url": "https://avatars.githubusercontent.com/u/101786261?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/xiaobaiba999",
+    "html_url": "https://github.com/xiaobaiba999",
+    "followers_url": "https://api.github.com/users/xiaobaiba999/followers",
+    "following_url": "https://api.github.com/users/xiaobaiba999/following{/other_user}",
+    "gists_url": "https://api.github.com/users/xiaobaiba999/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/xiaobaiba999/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/xiaobaiba999/subscriptions",
+    "organizations_url": "https://api.github.com/users/xiaobaiba999/orgs",
+    "repos_url": "https://api.github.com/users/xiaobaiba999/repos",
+    "events_url": "https://api.github.com/users/xiaobaiba999/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/xiaobaiba999/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "labels": [
+
+  ],
+  "state": "open",
+  "locked": false,
+  "assignees": [
+
+  ],
+  "milestone": null,
+  "comments": 0,
+  "created_at": "2026-12-08T02:15:54Z",
+  "updated_at": "2026-12-08T02:15:54Z",
+  "closed_at": null,
+  "assignee": null,
+  "author_association": "OWNER",
+  "issue_field_values": [
+
+  ],
+  "type": null,
+  "status": {
+    "id": 2,
+    "name": "Backlog",
+    "category": "backlog"
+  },
+  "active_lock_reason": null,
+  "sub_issues_summary": {
+    "total": 0,
+    "completed": 0,
+    "percent_completed": 0
+  },
+  "issue_dependencies_summary": {
+    "blocked_by": 0,
+    "total_blocked_by": 0,
+    "blocking": 0,
+    "total_blocking": 0
+  },
+  "body": "<!-- skip-ad-record:{\"schema\":2,\"type\":\"engine-log\",\"device\":\"bc053727\",\"model\":\"Xiaomi 2211133C\",\"android\":\"16\",\"sdk\":36,\"ver\":\"2.1.19\",\"code\":91400,\"ch\":\"手动上传\",\"at\":\"2026-12-08T02:15:52Z\"} -->\n\n## 1. 基本环境\n- 应用: 开屏卫士 v2.1.19 (91400) · 通道 gkd\n- 设备: Xiaomi 2211133C (fuxi), Android 16 (SDK 36)\n- 上传设备号: bc053727（安装内稳定随机标识，用于日志归并关联，非硬件标识）\n- 引擎状态: 无障碍服务运行中\n- 上传时前台应用: \n- 进程本次启动: 无障碍事件 37 · 规则扫描 0 · 拦截总数(累计) 0\n- 上传通道: 手动上传\n- 能耗估算: 8 µWh（事件 37×0.22 + 扫描 0×0.72，系数估算非实测）\n\n## 2. 最新触发记录（最多 30 条）\n（暂无触发记录：引擎尚未成功执行任何规则——结合第 3 节匹配未命中汇总可定位原因）\n\n## 3. 详细执行记录（引擎日志最近 120 条，时间正序；表内保留最近 1200 条）\n- [12-08 10:02:35]ℹ️ 🧩 内嵌订阅已启用：id667的GKD订阅🚀（id=667 · 1014 款应用）\n- [12-08 10:02:35]ℹ️ 🧩 内嵌订阅已启用：奥怪的GKD订阅（id=86 · 72 款应用）\n- [12-08 10:02:35]ℹ️ 🧩 规则源就绪：2 个内嵌订阅已启用，规则引擎进入监听\n- [12-08 10:02:35]ℹ️ 📦 厂商预装应用补充规则已合入本地订阅（批次 v1）：新增 4 款：com.hihonor.cloudmusic、com.hihonor.youku.video、com.hihonor.health、cn.longniu.pages——可在订阅页查看或删除\n- [12-08 10:02:36]ℹ️ 🔔 发现新版本 v2.1.4（顶部横幅已提示，下载见「版本」页）\n- [12-08 10:02:37]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 10:10:04]ℹ️ 🔌 无障碍服务已连接（SelectToSpeakService）· 引擎开始监听 \n- [12-08 10:10:04]ℹ️ 🧱 规则未参与评估（com.android.settings）：已停用组[功能类-选默认USB连接方式] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-选默认USB连接方式\"],\"versionFilteredRules\":0,\"activityFilteredRules\":0}\n- [12-08 10:10:19]ℹ️ 🧭 应用暂无规则（com.miui.securitycenter）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:10:19]ℹ️ 🧱 规则未参与评估（com.miui.securitycenter）：已停用组[功能类-USB安装应用,自动点击[继续安装]/功能类-禁止获取定位/功能类-使用返回退出时直接点击[退出] 等14组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-USB安装应用,自动点击[继续安装]\",\"功能类-禁止获取定位\",\"功能类-使用返回退出时直接点击[退出]\",\"功能类-电量已低于20%\",\"功能类-高敏感权限自动确定\",\"功能类-应用信息页-自启动提示\",\"功能类-自动允…\n- [12-08 10:10:43]ℹ️ 🧭 应用暂无规则（com.android.quicksearchbox）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:10:48]ℹ️ ⚙️ 后台隐藏 → 开\n- [12-08 10:10:50]ℹ️ 🧭 应用暂无规则（com.miui.personalassistant）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:11:27]ℹ️ 🧭 应用暂无规则（com.miui.packageinstaller）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:11:27]ℹ️ 🧱 规则未参与评估（com.miui.packageinstaller）：已停用组[功能类-放弃开启安全守护/功能类-自动安装/更新应用/功能类-自动允许应用安装软件 等15组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-放弃开启安全守护\",\"功能类-自动安装/更新应用\",\"功能类-自动允许应用安装软件\",\"功能类-安装来源不可信\",\"功能类-关闭备案信息弹窗\",\"功能类-无视风险继续安装\",\"功能类-自动勾选[已了解此应用存在风险]\",\"功…\n- [12-08 10:11:37]ℹ️ 🧩 规则源就绪：2 个内嵌订阅已启用，规则引擎进入监听\n- [12-08 10:11:37]ℹ️ 🔌 无障碍服务已连接（SelectToSpeakService）· 引擎开始监听 \n- [12-08 10:11:38]ℹ️ 🧱 规则未参与评估（com.miui.packageinstaller）：已停用组[功能类-放弃开启安全守护/功能类-自动安装/更新应用/功能类-自动允许应用安装软件 等15组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-放弃开启安全守护\",\"功能类-自动安装/更新应用\",\"功能类-自动允许应用安装软件\",\"功能类-安装来源不可信\",\"功能类-关闭备案信息弹窗\",\"功能类-无视风险继续安装\",\"功能类-自动勾选[已了解此应用存在风险]\",\"功…\n- [12-08 10:11:52]ℹ️ 🔔 发现新版本 v2.1.5（顶部横幅已提示，下载见「版本」页）\n- [12-08 10:12:55]ℹ️ 🧭 应用暂无规则（com.miui.packageinstaller）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:13:02]ℹ️ 🔌 无障碍服务已连接（SelectToSpeakService）· 引擎开始监听 \n- [12-08 10:13:02]ℹ️ 🧩 规则源就绪：2 个内嵌订阅已启用，规则引擎进入监听\n- [12-08 10:13:11]ℹ️ 🔔 发现新版本 v2.1.17（顶部横幅已提示，下载见「版本」页）\n- [12-08 10:13:44]ℹ️ 🧱 规则未参与评估（com.android.systemui）：已停用组[功能类-自动允许网易云音乐共享整个屏幕/功能类-自动允许白描共享整个屏幕/功能类-自动允许QQ音乐共享整个屏幕 等5组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-自动允许网易云音乐共享整个屏幕\",\"功能类-自动允许白描共享整个屏幕\",\"功能类-自动允许QQ音乐共享整个屏幕\",\"功能类-自动允许USB调试\",\"功能类-自动允许无线调试(真我📱)\"],\"versionFilteredR…\n- [12-08 10:13:55]ℹ️ 🧭 应用暂无规则（com.miui.packageinstaller）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:13:55]ℹ️ 🧱 规则未参与评估（com.miui.packageinstaller）：已停用组[功能类-放弃开启安全守护/功能类-自动安装/更新应用/功能类-自动允许应用安装软件 等15组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-放弃开启安全守护\",\"功能类-自动安装/更新应用\",\"功能类-自动允许应用安装软件\",\"功能类-安装来源不可信\",\"功能类-关闭备案信息弹窗\",\"功能类-无视风险继续安装\",\"功能类-自动勾选[已了解此应用存在风险]\",\"功…\n- [12-08 10:14:03]ℹ️ 🔌 无障碍服务已连接（SelectToSpeakService）· 引擎开始监听 \n- [12-08 10:14:03]ℹ️ 🧹 已自动移除内嵌订阅 #86（订阅择优收敛：该源约两个月未更新且日志实证评估负载最高、跳过产出最低，v8.1.8 起卫士最多保留两个订阅源。如仍需要可在订阅页手动重新添加）\n- [12-08 10:14:03]ℹ️ 🧩 规则源就绪：1 个内嵌订阅已启用，规则引擎进入监听\n- [12-08 10:14:03]ℹ️ 📦 厂商预装应用补充规则已合入本地订阅（批次 v3）：新增 3 款：com.chuange.youjia、com.yxl.medicinemanager、com.zhaopin.social；跳过 4 款（已有同名规则组，不覆盖）——可在订阅页查看或删除\n- [12-08 10:14:04]ℹ️ 🧱 规则未参与评估（com.miui.packageinstaller）：已停用组[功能类-放弃开启安全守护/功能类-自动安装/更新应用/功能类-自动允许应用安装软件 等9组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-放弃开启安全守护\",\"功能类-自动安装/更新应用\",\"功能类-自动允许应用安装软件\",\"功能类-安装来源不可信\",\"功能类-关闭备案信息弹窗\",\"功能类-无视风险继续安装\",\"功能类-自动勾选[已了解此应用存在风险]\",\"功…\n- [12-08 10:14:19]ℹ️ 🔔 发现新版本 v2.1.19（顶部横幅已提示，下载见「版本」页）\n- [12-08 10:14:48]ℹ️ 🧭 应用暂无规则（com.miui.packageinstaller）：引擎不对其执行扫描（若遇广告未跳过，请上传日志帮助补规则）\n- [12-08 10:15:04]ℹ️ 🔌 无障碍服务已连接（SelectToSpeakService）· 引擎开始监听 \n- [12-08 10:15:05]ℹ️ 🧩 规则源就绪：1 个内嵌订阅已启用，规则引擎进入监听\n- [12-08 10:15:05]ℹ️ 📦 厂商预装应用补充规则已合入本地订阅（批次 v4）：新增 1 款：com.douban.frodo；跳过 7 款（已有同名规则组，不覆盖）——可在订阅页查看或删除\n- [12-08 10:15:05]ℹ️ 🛡️ 豆瓣开屏误触治理（#2237）：上游订阅坐标点击组已默认停用，官方安全规则（文本/控件面，无坐标）已合入本地订阅——需要坐标兜底可在订阅页按应用重开\n- [12-08 10:15:06]ℹ️ 🧱 规则未参与评估（com.miui.packageinstaller）：已停用组[功能类-放弃开启安全守护/功能类-自动安装/更新应用/功能类-自动允许应用安装软件 等9组] ——该App部分广告场景可能因此未被处理，上传日志可帮我们定位 {\"incompatibleGroups\":[],\"disabledGroups\":[\"功能类-放弃开启安全守护\",\"功能类-自动安装/更新应用\",\"功能类-自动允许应用安装软件\",\"功能类-安装来源不可信\",\"功能类-关闭备案信息弹窗\",\"功能类-无视风险继续安装\",\"功能类-自动勾选[已了解此应用存在风险]\",\"功…\n\n## 4. 异常与失败\n（窗口内无警告/错误级记录）\n- 上次崩溃堆栈: 无\n\n## 5. 统计摘要\n- 详细窗口(120 条内): 执行动作 0 · 动作失败 0 · 匹配未命中汇总 0 · 记录共 38 条\n- 失败原因链: 规则未参与评估 9 · 点击后广告疑似仍在 0 · 引擎闸门拦截 0\n- 应用触发榜: 暂无触发\n\n## 6. 日志说明\n- 采集范围: 详细引擎日志表(上限 1200 条,本次取最近 120 条) + 触发记录表(上限 500 条,本次取 30 条) + 崩溃存档(≤20 份,非删除式读取)\n- 统计口径: 「进程本次启动」计数为本次进程生命周期累计;「窗口」指本次上传所取日志条数范围;能耗口径与 7.15.14 一致(系数估算,非实测)\n- 失败诊断链: 规则未参与评估(停用/不兼容/版本门槛/页面不适用) · 规则未命中(含首个未命中样本) · 动作失败(细分节点不可见/拒绝点击/手势缺失) · 点击后广告疑似仍在(代理信号) · 引擎闸门拦截\n- 跳过结果状态机(v8.1.1): 动作成功后 8s 观察窗内——同规则不再命中或页面切换 → splash_dismissed；无后续证据 → result_unknown；同规则再次命中 → action_no_effect 链。同一 eventId 贯穿动作行与结果行\n- 性能口径: p50/p95 为最近 64 个样本的分布，事件→动作为「事件到达→动作完成」粗口径（含排队），扫描→命中为单轮扫描内首个命中耗时\n- 口径说明(v8.1.8): 「执行动作/触发/累计触发」= 动作执行成功，不等于广告确认消失；只有「已确认广告消失」才是确认口径（动作行与结果行经 eventId 关联）\n- 脱敏说明: 手机号/身份证/邮箱/IPv4 在提交前后双层脱敏;屏幕内容不会上传;订阅与规则数据仅含包名/类名/选择器文本\n",
+  "closed_by": null,
+  "reactions": {
+    "url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300/reactions",
+    "total_count": 0,
+    "+1": 0,
+    "-1": 0,
+    "laugh": 0,
+    "hooray": 0,
+    "confused": 0,
+    "heart": 0,
+    "rocket": 0,
+    "eyes": 0
+  },
+  "timeline_url": "https://api.github.com/repos/xiaobaiba999/Skip-Ad/issues/2300/timeline",
+  "performed_via_github_app": null,
+  "state_reason": null,
+  "pinned_comment": null
+}

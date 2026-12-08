@@ -15,7 +15,11 @@ enum class AppNotificationChannel(
     val importance: Int = NotificationManager.IMPORTANCE_LOW,
 ) {
     Service(id = "0"),
-    Snapshot(id = "1", labelRes = Res.string.snapshot_notification_channel);
+    Snapshot(id = "1", labelRes = Res.string.snapshot_notification_channel),
+
+    /** v2.1.22 版本更新下载通道（AutoUpdateProject 式版本通知提醒：下载进度
+     * + 完成点击安装；IMPORTANCE_LOW 无声不打扰） */
+    Update(id = "2", labelRes = Res.string.update_notification_channel);
 
     val displayName: String
         get() = labelRes?.getSync() ?: META.appName
