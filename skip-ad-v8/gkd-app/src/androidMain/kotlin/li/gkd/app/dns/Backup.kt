@@ -61,6 +61,9 @@ object Backup {
             put("enhancePackage", Prefs.enhancePackage)
             put("sniBlockEnabled", Prefs.sniBlockEnabled)
             put("blockLiveCdn", Prefs.blockLiveCdn)
+            put("cnameBlock", Prefs.cnameBlock)
+            put("staleFallback", Prefs.staleFallback)
+            put("dnsMinTtl", Prefs.dnsMinTtl)
             put("logEnabled", Prefs.logEnabled)
             put("hideRecents", Prefs.hideRecents)
         })
@@ -169,6 +172,10 @@ object Backup {
                 ?.let { Prefs.enhancePackage = it }
             Prefs.sniBlockEnabled = s.optBoolean("sniBlockEnabled", Prefs.sniBlockEnabled)
             Prefs.blockLiveCdn = s.optBoolean("blockLiveCdn", Prefs.blockLiveCdn)
+            // 缺键时保持当前值：旧备份里没有这三项，恢复时不该把它们打回默认
+            Prefs.cnameBlock = s.optBoolean("cnameBlock", Prefs.cnameBlock)
+            Prefs.staleFallback = s.optBoolean("staleFallback", Prefs.staleFallback)
+            Prefs.dnsMinTtl = s.optInt("dnsMinTtl", Prefs.dnsMinTtl)
             Prefs.logEnabled = s.optBoolean("logEnabled", Prefs.logEnabled)
             Prefs.hideRecents = s.optBoolean("hideRecents", Prefs.hideRecents)
         }

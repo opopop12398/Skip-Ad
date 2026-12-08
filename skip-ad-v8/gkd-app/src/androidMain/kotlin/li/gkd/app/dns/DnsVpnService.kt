@@ -406,7 +406,10 @@ class DnsVpnService : VpnService() {
             forward = { raw, viaTcp ->
                 val resp = if (viaTcp) resolver.queryTcp(raw, upstreams, 6000)
                 else resolver.query(raw, upstreams, 4000, 53)
-                if (resp != null) forwardFailStreak.set(0)
+                // 只有「真拿到了答案」才算这次上游是好的。SERVFAIL / REFUSED 也是非 null，
+                // 原来一律清零 streak 的话，管线紧接着记的那次失败永远凑不满
+                // HEAL_AFTER_FAILS —— 上游全挂时自愈反而被这段清零卡住，一次都不会触发。
+                if (resp != null && !DnsPackets.isUpstreamFailure(resp)) forwardFailStreak.set(0)
                 resp
             },
             blockMode = { Prefs.blockMode },
@@ -433,7 +436,11 @@ class DnsVpnService : VpnService() {
                 }
             },
             deliver = { packet -> writeOut(packet) },
-            sniBlocks = { host -> if (enhanceActive) sniMatchTag(host) else null }
+            sniBlocks = { host -> if (enhanceActive) sniMatchTag(host) else null },
+            chainBlocks = { targets -> chainMatchTag(targets) },
+            minTtl = { Prefs.dnsMinTtl },
+            staleFallback = { Prefs.staleFallback },
+            onStale = { Stats.staleServed.incrementAndGet() }
         )
         tcpProxy.onMessage = { msg, respond -> pipeline.onDnsMessage(msg, true, respond) }
         relay = TcpRelay(
@@ -1161,6 +1168,31 @@ class DnsVpnService : VpnService() {
         if (!Prefs.sniBlockEnabled) return null
         val sni = sniEngine ?: return null
         return SniRules.matchTag(sni, host, Prefs.blockLiveCdn)
+    }
+
+    /**
+     * 应答别名链的判定（CNAME / DNAME / SVCB / HTTPS 的 target）。
+     *
+     * 判的是 [engine]（DNS 层规则），**不看「增强模式」**：它和「这条规则有没有把
+     * cdn.adnet.net 收进来」是同一件事，跟 SNI 拦不拦无关。用户装了订阅就是想让
+     * 它生效，不该因为没开增强模式就少拦一半。
+     *
+     * 命中归属用规则自己的层 tag，不拼域名：`Stats.ruleHits` 是按 tag 建表的，
+     * 每条新域名都塞一个新 key 进去，等于给内存开了个无底洞。
+     * 「有多少次是链拦的」单独记在 [Stats.cnameBlocked] 里。
+     */
+    private fun chainMatchTag(targets: List<String>): String? {
+        if (!Prefs.cnameBlock) return null
+        // 白名单短路不在这里做，在 DnsPipeline.chainLayer 里 —— 那边是纯逻辑代码，
+        // 能写单测钉住；这里只负责命中了以后归到哪一层、以及计数。
+        for (t in targets) {
+            val tag = engine.check(t)
+            if (tag != null) {
+                Stats.cnameBlocked.incrementAndGet()
+                return tag
+            }
+        }
+        return null
     }
 
     private fun readLoop(pfd: ParcelFileDescriptor) {

@@ -74,6 +74,47 @@ object Prefs {
         get() = sp.getBoolean("cacheEnabled", true)
         set(v) = sp.edit().putBoolean("cacheEnabled", v).apply()
 
+    /**
+     * 别名链复检：应答里的 CNAME / SVCB / HTTPS 目标也过一遍规则。
+     *
+     * 默认开。它拦的是「用户查的域名干净、但 CNAME 挂到了广告联盟」这一类，
+     * 而这类是广告平台最常用的接法 —— 关掉它等于把规则库的覆盖面砍掉一半。
+     *
+     * 只有一种情况值得关：把内网域名指到了公网 CDN（或者反过来），
+     * 别名目标正好撞在名单上，表现为「自己家的服务打不开」。
+     */
+    var cnameBlock: Boolean
+        get() = sp.getBoolean("cnameBlock", true)
+        set(v) = sp.edit().putBoolean("cnameBlock", v).apply()
+
+    /**
+     * 过期缓存兜底（stale）。
+     *
+     * 上游不通时，缓存里刚过期十几秒的应答仍然是可以用的：IP 没变、只是 TTL 走完了。
+     * 关掉的话上游一抖就是 SERVFAIL，用户看到「网页打不开」，还会怪到本应用头上。
+     *
+     * 默认开。只有一个窗口（[DnsPipeline] 的 STALE_MS，15 秒），不做无限期兜底 ——
+     * 上游把域名切到新 IP 之后还一直发旧地址，用户看到的是「连上了但一直转圈」，
+     * 比直接报错更难排查。
+     */
+    var staleFallback: Boolean
+        get() = sp.getBoolean("staleFallback", true)
+        set(v) = sp.edit().putBoolean("staleFallback", v).apply()
+
+    /**
+     * 缓存 TTL 的下限（秒）。0 表示完全尊重上游给的 TTL。
+     *
+     * 原来的实现把这个值硬编码成 30：上游给 TTL=5 的记录会被钉住 30 秒，用户改完
+     * 自己域名的解析、刷新半天不生效，第一反应是「这破软件把我的网搞坏了」。
+     *
+     * 默认 10 而不是 0，是个折中：0 会让 TTL=5 的记录 5 秒就过期，热门域名反复回源，
+     * 上游查询量明显上升，弱网下更容易超时。10 秒既能让改解析尽快生效，
+     * 又不至于把上游当软柿子捏。
+     */
+    var dnsMinTtl: Int
+        get() = sp.getInt("dnsMinTtl", 10).coerceIn(0, 3600)
+        set(v) = sp.edit().putInt("dnsMinTtl", v.coerceIn(0, 3600)).apply()
+
     var autoUpdate: Boolean
         get() = sp.getBoolean("autoUpdate", true)
         set(v) = sp.edit().putBoolean("autoUpdate", v).apply()

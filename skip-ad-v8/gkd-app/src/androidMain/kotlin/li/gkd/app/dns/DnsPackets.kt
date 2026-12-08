@@ -7,6 +7,42 @@ import java.net.InetAddress
  * 只处理标准查询（QDCOUNT=1、无 EDNS 特殊处理），这覆盖了手机系统解析器与绝大多数 App。
  */
 object DnsPackets {
+    /**
+     * 启动自检用的探测域名后缀。
+     *
+     * `.invalid` 是 RFC 2606 保留后缀，上游必定回 NXDOMAIN，不会污染真实域名；
+     * 带这个后缀的查询不进统计也不进日志（见 [Stats.onQuery]），它是链路探针，不是用户查询。
+     */
+    const val SELFTEST_SUFFIX = ".selftest.invalid"
+
+    /**
+     * 构造一条最小的标准查询：QDCOUNT=1、RD=1、QTYPE 默认 A、QCLASS=IN、无 EDNS。
+     *
+     * 只给自检和单测用。真实流量是客户端自己的报文，不存在二次构造。
+     */
+    fun buildQuery(name: String, id: Int, qtype: Int = 1): ByteArray {
+        val labels = name.trim('.').split('.').filter { it.isNotEmpty() }
+        var size = 12 + 1 + 4
+        labels.forEach { size += 1 + it.length }
+        val out = ByteArray(size)
+        out[0] = (id ushr 8).toByte()
+        out[1] = id.toByte()
+        out[2] = 0x01 // RD：递归查询
+        out[3] = 0
+        out[5] = 1 // QDCOUNT
+        var p = 12
+        labels.forEach { label ->
+            out[p++] = label.length.toByte()
+            label.forEach { out[p++] = it.code.toByte() }
+        }
+        out[p++] = 0
+        out[p++] = (qtype ushr 8).toByte()
+        out[p++] = qtype.toByte()
+        out[p++] = 0
+        out[p] = 1 // QCLASS=IN
+        return out
+    }
+
 
     /**
      * 命中规则时怎么答复客户端。
@@ -152,42 +188,6 @@ object DnsPackets {
         if (p + 4 > query.size || i + 4 > resp.size) return false
         for (k in 0 until 4) if (query[p + k] != resp[i + k]) return false
         return true
-    }
-
-    /**
-     * 启动自检用的探测域名后缀。
-     *
-     * `.invalid` 是 RFC 2606 保留后缀，上游必定回 NXDOMAIN，不会污染真实域名；
-     * 带这个后缀的查询不进统计也不进日志（见 [Stats.onQuery]），它是链路探针，不是用户查询。
-     */
-    const val SELFTEST_SUFFIX = ".selftest.invalid"
-
-    /**
-     * 构造一条最小的标准查询：QDCOUNT=1、RD=1、QTYPE 默认 A、QCLASS=IN、无 EDNS。
-     *
-     * 只给自检和单测用。真实流量是客户端自己的报文，不存在二次构造。
-     */
-    fun buildQuery(name: String, id: Int, qtype: Int = 1): ByteArray {
-        val labels = name.trim('.').split('.').filter { it.isNotEmpty() }
-        var size = 12 + 1 + 4
-        labels.forEach { size += 1 + it.length }
-        val out = ByteArray(size)
-        out[0] = (id ushr 8).toByte()
-        out[1] = id.toByte()
-        out[2] = 0x01 // RD：递归查询
-        out[3] = 0
-        out[5] = 1 // QDCOUNT
-        var p = 12
-        labels.forEach { label ->
-            out[p++] = label.length.toByte()
-            label.forEach { out[p++] = it.code.toByte() }
-        }
-        out[p++] = 0
-        out[p++] = (qtype ushr 8).toByte()
-        out[p++] = qtype.toByte()
-        out[p++] = 0
-        out[p] = 1 // QCLASS=IN
-        return out
     }
 
     private fun lowerAscii(b: Byte): Int {
@@ -516,6 +516,185 @@ object DnsPackets {
         }
         return if (ttl == Int.MAX_VALUE) 300 else ttl
     }
+
+    /**
+     * 应答 answer 段里的别名目标：CNAME / DNAME / SVCB / HTTPS 的 target，按出现顺序去重。
+     *
+     * 为什么需要它：规则库收录的是**广告联盟自己的域名**（`x.adnxs.com`、
+     * `cdn.adnet.net`），而 App 实际查的是自己的域名（`track.someapp.com`），
+     * 两者之间用一条 CNAME 接起来。只在 QNAME 上匹配的话，这条链路永远不命中 ——
+     * 这就是「订阅里明明有这条规则，广告还是加载出来了」最常见的原因。
+     *
+     * SVCB / HTTPS 也要收：它们指向的是同一个服务的另一个名字，
+     * 广告 SDK 一样可以把它当跳板。
+     *
+     * 只读 answer 段，不递归去解析别名的别名：一跳一跳查下去要额外发查询，
+     * 这里能拿到的是上游已经告诉我们的完整链（递归上游会把整条链都放在 answer 里）。
+     */
+    fun chainTargets(resp: ByteArray, max: Int = MAX_CHAIN_TARGETS): List<String> {
+        if (resp.size < 12) return emptyList()
+        val an = u16(resp, 6)
+        if (an <= 0) return emptyList()
+        var pos = 12
+        // 跳过问题段。QDCOUNT 正常是 1，但畸形报文可能更大，全程带边界检查
+        var qd = u16(resp, 4)
+        while (qd-- > 0) {
+            pos = skipName(resp, pos)
+            pos += 4
+            if (pos > resp.size) return emptyList()
+        }
+        var out: ArrayList<String>? = null
+        val seen = HashSet<String>(4)
+        var left = an
+        while (left-- > 0 && (out == null || out.size < max)) {
+            pos = skipName(resp, pos)
+            if (pos < 0 || pos + 10 > resp.size) break
+            val type = u16(resp, pos)
+            val rdlen = u16(resp, pos + 8)
+            val rdata = pos + 10
+            if (rdata + rdlen > resp.size) break
+            val nameStart = when (type) {
+                TYPE_CNAME, TYPE_DNAME -> rdata
+                // SVCB / HTTPS：priority(2) 之后才是 target name
+                TYPE_SVCB, TYPE_HTTPS -> if (rdlen > 3) rdata + 2 else -1
+                else -> -1
+            }
+            if (nameStart > 0) {
+                val parsed = readName(resp, nameStart, rdata + rdlen)
+                if (parsed != null) {
+                    val name = parsed.first
+                    // 根名（"."）没有意义，丢掉
+                    if (name.isNotEmpty() && seen.add(name)) {
+                        if (out == null) out = ArrayList(4)
+                        out.add(name)
+                    }
+                }
+            }
+            pos = rdata + rdlen
+        }
+        return out ?: emptyList()
+    }
+
+    /**
+     * 读一个域名，返回 (小写域名, 该名字之后的位置)。遇到压缩指针会跟进去，
+     * 但只跟有限次 —— 畸形报文里指针可以互相指，不设上限就是死循环。
+     */
+    private fun readName(data: ByteArray, start: Int, end: Int): Pair<String, Int>? {
+        val sb = StringBuilder(48)
+        var pos = start
+        var after = -1
+        // 标签数 + 指针跳数共用一个预算：正常域名到根最多 128 个标签
+        var budget = 128
+        while (pos in 0 until end && pos < data.size) {
+            if (budget-- <= 0) return null
+            val len = data[pos].toInt() and 0xFF
+            if (len == 0) {
+                if (after < 0) after = pos + 1
+                break
+            }
+            if (len and 0xC0 == 0xC0) {
+                if (pos + 1 >= end) return null
+                val ptr = ((len and 0x3F) shl 8) or (data[pos + 1].toInt() and 0xFF)
+                if (after < 0) after = pos + 2
+                // 指针必须指向更前面：RFC 1035 只允许「向前压缩」，指回自己或后面
+                // 要么是畸形，要么就是环。靠这一条比单纯限制跳数更早发现环
+                if (ptr >= pos || ptr >= data.size) return null
+                pos = ptr
+                continue
+            }
+            if (len > 63 || pos + 1 + len > end) return null
+            if (sb.isNotEmpty()) sb.append('.')
+            for (k in 0 until len) {
+                val b = data[pos + 1 + k].toInt() and 0xFF
+                if (b == 0) return null
+                sb.append(if (b in 65..90) (b + 32).toChar() else b.toChar())
+            }
+            pos += 1 + len
+        }
+        if (after < 0) return null
+        return sb.toString() to after
+    }
+
+    /**
+     * 把 answer 段（以及 authority 段）里每条记录的 TTL 压到不超过 [maxTtl] 秒，
+     * **原地改写**并返回同一个数组。
+     *
+     * 只用于回放缓存里的旧应答：客户端把 RR 里的 TTL 当成「这条结果还能用多久」，
+     * 条目只剩 1 秒却原样发 300，等于让一条快过期的结果在客户端再活 5 分钟。
+     * 兜底（stale）那条走的是同一个入口，只是上限换成 [DnsPipeline] 里的
+     * STALE_TTL_S —— 给 0 等于叫客户端「别存」，于是兜底窗口里同一个域名的每一次
+     * 查询都要重新进管线、再等一次上游超时，网页就是十几秒白屏。
+     *
+     * 为什么 authority 段也要压：负应答（NXDOMAIN / NODATA）的缓存时长**不在 answer**
+     * 里 —— answer 是空的，真正决定客户端缓存多久的是 authority 段那条 SOA 的 TTL
+     * 与它的 MINIMUM（RFC 2308 §5）。原来只看 `an <= 0` 就直接返回，等于对失败应答
+     * 一条都没改：兜底回放的 NXDOMAIN 会带着上游原始 TTL（常见 60~900 秒）继续钉在
+     * 客户端缓存里，用户「加了排除规则却要等十几分钟才生效」。
+     *
+     * additional 段一律不碰：里面的 OPT 伪 RR 那 4 个字节是 extended-rcode / EDNS flags，
+     * 不是 TTL，改它等于伪造应答（可能把 NOERROR 改成 SERVFAIL）。
+     *
+     * 入参必须是本次查询专属的副本（[adoptId] 已经 copyOf 过），否则会改到缓存里的原始应答。
+     */
+    fun clampAnswerTtl(resp: ByteArray, maxTtl: Long): ByteArray {
+        if (maxTtl >= Int.MAX_VALUE) return resp
+        if (resp.size < 12) return resp
+        val an = u16(resp, 6)
+        val ns = u16(resp, 8)
+        // an=0 但 ns>0 正是负应答的形态，不能因为「answer 是空的」就整条放过
+        if (an == 0 && ns == 0) return resp
+        var pos = 12
+        var qd = u16(resp, 4)
+        while (qd-- > 0) {
+            pos = skipName(resp, pos)
+            pos += 4
+            if (pos > resp.size) return resp
+        }
+        var left = an + ns
+        while (left-- > 0) {
+            pos = skipName(resp, pos)
+            if (pos < 0 || pos + 10 > resp.size) break
+            // TTL 是无符号 32 位，用 Long 比较，避免 2^31 附近的记录被当成负数
+            val ttl = ((resp[pos + 4].toLong() and 0xFF) shl 24) or
+                ((resp[pos + 5].toLong() and 0xFF) shl 16) or
+                ((resp[pos + 6].toLong() and 0xFF) shl 8) or
+                (resp[pos + 7].toLong() and 0xFF)
+            if (ttl > maxTtl) {
+                val v = maxTtl.coerceAtLeast(0).toInt()
+                resp[pos + 4] = (v shr 24).toByte()
+                resp[pos + 5] = (v shr 16).toByte()
+                resp[pos + 6] = (v shr 8).toByte()
+                resp[pos + 7] = v.toByte()
+            }
+            val rdlen = u16(resp, pos + 8)
+            pos += 10 + rdlen
+        }
+        return resp
+    }
+
+    /**
+     * 上游明确回了「这条我问不了」——SERVFAIL(2) / NOTIMP(4) / REFUSED(5)。
+     *
+     * 这三种和超时一样属于「这次没拿到答案」，只是失败发生在报文层而不是网络层。
+     * 兜底逻辑必须把它们一起认掉：被限流、线路抖动时，上游回 SERVFAIL 比直接丢包更常见。
+     * NXDOMAIN(3) 不在此列 —— 那是一个有效答案，不能拿旧记录去覆盖。
+     */
+    fun isUpstreamFailure(resp: ByteArray): Boolean {
+        if (resp.size < 12) return false
+        if (resp[2].toInt() and 0x80 == 0) return false // 不是应答
+        return when (resp[3].toInt() and 0x0F) {
+            2, 4, 5 -> true
+            else -> false
+        }
+    }
+
+    /** 应答里最多取几条别名目标。上游给的链很少超过 3 跳。 */
+    private const val MAX_CHAIN_TARGETS = 8
+
+    private const val TYPE_CNAME = 5
+    private const val TYPE_DNAME = 39
+    private const val TYPE_SVCB = 64
+    private const val TYPE_HTTPS = 65
 
     private fun skipName(data: ByteArray, start: Int): Int {
         var pos = start

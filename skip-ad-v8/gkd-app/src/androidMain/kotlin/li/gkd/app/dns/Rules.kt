@@ -269,6 +269,33 @@ class RuleEngine {
 
     fun isBlocked(host: String): Boolean = check(host) != null
 
+    /**
+     * 这个域名是否被用户**显式放行**（白名单 / `@@` 例外命中）。
+     *
+     * 和 `check(host) == null` 不是一回事，两者差在「没命中任何规则」这种情形：
+     *  - 干净域名 → check 返回 null，但没有哪条规则说要放行它；
+     *  - 白名单命中 → check 返回 null，而且是用户明确表达过「这个我信任」。
+     *
+     * 别名链复检要区分这两者：干净域名的别名指向广告联盟，仍然该拦（这正是链复检的
+     * 全部价值）；只有用户显式放行过的域名，才该让整条链一起跳过。用 check 的返回值
+     * 代替这个判断，等于把链复检整个关掉。
+     *
+     * 遍历顺序逐字对齐 [check]（同层先 allow 后 block），否则「A 层放行、B 层拦」
+     * 的域名会出现两个函数结论互相矛盾的情况。
+     */
+    fun isAllowed(host: String): Boolean {
+        if (host.isEmpty()) return false
+        val ls = layers
+        for (l in ls) {
+            if (l.allowed.isNotEmpty() && matchSuffix(l.allowed, host)) return true
+            if (l.wildAllowed.size > 0 && l.wildAllowed.matches(host)) return true
+            if (l.blocked.isNotEmpty() && matchSuffix(l.blocked, host)) return false
+            if (l.wildBlocked.size > 0 && l.wildBlocked.matches(host)) return false
+        }
+        return false
+    }
+
+
     private fun parseLayer(tag: String, text: String): Layer {
         val bl = HashSet<String>()
         val al = HashSet<String>()

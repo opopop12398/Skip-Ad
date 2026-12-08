@@ -31,6 +31,23 @@ object Stats {
 
     val total = AtomicLong(0)
     val blocked = AtomicLong(0)
+
+    /**
+     * 其中由「应答别名链」拦下的次数。
+     *
+     * 单列一个数是因为它和普通拦截的成因不同：普通拦截是用户查的域名本身在名单里，
+     * 这一类是域名本身干净、只是 CNAME 挂到了广告联盟上。数字不动就说明这条链路
+     * 没起作用（规则库没收录联盟域名，或者上游没把链放在 answer 段里）。
+     */
+    val cnameBlocked = AtomicLong(0)
+
+    /**
+     * 上游不通、改用过期缓存顶上的次数。
+     *
+     * 这个数字不是「故障数」而是「兜底次数」：它每涨一次，就意味着一次本来会变成
+     * 「网页打不开」的查询被救回来了。持续快速增长说明上游确实不稳，该换上游了。
+     */
+    val staleServed = AtomicLong(0)
     val cached = AtomicLong(0)
     val failed = AtomicLong(0)
 
@@ -195,6 +212,10 @@ object Stats {
         clearLog()
         sniHits.clear()
         sniCount.set(0)
+        // 这两个也归零。它们不参与「拦截率」之类的比值，但都是「本次运行有没有起作用」
+        // 的判据：不归零的话，清完统计还挂着一串旧数字，看起来像统计没生效。
+        cnameBlocked.set(0)
+        staleServed.set(0)
         lastError = ""
         notice = ""
     }
@@ -331,6 +352,22 @@ object Stats {
     class LogSlice(val items: List<LogEntry>, val total: Int)
 
     fun formatTime(t: Long): String = timeFmt.format(Date(t))
+
+    /**
+     * 概览页指标格用的紧凑写法（"1时23分"）。
+     *
+     * 那一格三列并排，宽度只有一百来 dp，[uptimeText] 的 "1 小时 23 分" 会换行，
+     * 同一行三个格子高度就对不齐了。诊断导出仍用 [uptimeText]，保持可读。
+     */
+    fun uptimeShort(): String {
+        if (!running || startedAt == 0L) return "—"
+        val sec = (System.currentTimeMillis() - startedAt) / 1000
+        return when {
+            sec < 60 -> "${sec}秒"
+            sec < 3600 -> "${sec / 60}分"
+            else -> "${sec / 3600}时${sec % 3600 / 60}分"
+        }
+    }
 
     fun uptimeText(): String {
         if (!running || startedAt == 0L) return "—"

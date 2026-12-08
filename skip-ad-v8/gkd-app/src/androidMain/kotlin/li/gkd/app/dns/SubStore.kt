@@ -54,6 +54,15 @@ class Resolver(
         private const val STAGGER_MAX_MS = 1000L
 
         /**
+         * 已经收到上游的 SERVFAIL、且所有上游都发出去之后，继续等正常答案的宽限。
+         *
+         * 取 600ms：比 [STAGGER_MAX_MS] 小一点，正常情况下后备上游刚发出去、应答还在
+         * 路上，这个窗口够它回来；再长就等于拿「已知的失败」换「可能不存在的答案」，
+         * 用户多等的每一百毫秒都体现在白屏上。
+         */
+        private const val FAILURE_GRACE_MS = 600L
+
+        /**
          * 最近一次「第一个上游就答上来」的往返时间（EMA，毫秒）。
          *
          * 用它把间隔撑到慢网络也够用：3G / 弱信号下 RTT 常常 300ms 以上，固定 200ms
@@ -86,9 +95,16 @@ class Resolver(
             var next = 0            // 下一个要发的上游
             var sent = 0            // 真正发出去的份数
             var lastSendAt = 0L     // 上一份发出的时刻
+            // 上游回的「问不了」（SERVFAIL / REFUSED / NOTIMP）。手里先存着：
+            // 后备上游还有没问的就继续问，实在没人给正常答案才拿它交差。
+            var lastFailure: ByteArray? = null
+            // 失败已经到手、所有上游也都发过了之后，还愿意为「别人可能正在路上」等多久。
+            // 直接 return 会白白丢掉「主上游秒回 SERVFAIL、后备 300ms 后才答上来」这个
+            // 最常见的组合；一直等到 deadline 又变成「明明有失败还要干等 4 秒」。
+            var stopAt = deadline
             while (true) {
                 val now = System.currentTimeMillis()
-                if (now >= deadline) return null
+                if (now >= stopAt) return lastFailure
 
                 val stagger = staggerMs()
                 // 第一份立刻发；之后每过 stagger 才追加一份，直到发完
@@ -108,7 +124,7 @@ class Resolver(
                 val wait = if (next < servers.size) {
                     stagger - (now - lastSendAt)
                 } else {
-                    deadline - now
+                    stopAt - now
                 }
                 socket.soTimeout = wait.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
                 try {
@@ -124,6 +140,25 @@ class Resolver(
                             // 对不上就当没收到：既不能回给客户端，更不能进缓存
                             continue
                         }
+                        // 回的是 SERVFAIL / REFUSED / NOTIMP：这**不是**这个域名的答案，
+                        // 只是这一家此刻答不了（被限流、线路抖动、上游自己在抽风）。
+                        //
+                        // 原样 return 有两个连锁后果，而且都不报错：
+                        //  1) 后备上游**永远不会被问** —— 延迟竞速恰好在这时候失效，
+                        //     用户看着 SERVFAIL，明明配了三个上游；
+                        //  2) 这份失败会被当成「主上游的正常 RTT」记进 EMA，把拦截间隔
+                        //     从 200ms 拖到 1s，之后每一次未命中都白白多等一截。
+                        // 所以失败只记账不交差：还有上游没发出去就继续等它。
+                        if (DnsPackets.isUpstreamFailure(answer)) {
+                            lastFailure = answer
+                            // 还有没发出去的上游：继续，到点自然会把它发出去
+                            if (next < servers.size) continue
+                            // 只配了一个上游：没有别人可等，立刻交差，别白等这 600ms
+                            if (servers.size <= 1) return answer
+                            // 全问完了：给其余上游一个很短的宽限再交差
+                            stopAt = minOf(deadline, System.currentTimeMillis() + FAILURE_GRACE_MS)
+                            continue
+                        }
                         // 只有「第一份就答上来」才算主上游的 RTT；切换得来的延迟不算
                         if (next == 1) {
                             val rtt = System.currentTimeMillis() - startedAt
@@ -135,7 +170,7 @@ class Resolver(
                 } catch (_: SocketTimeoutException) {
                     // 到点没回：下一轮把后备发出去，或者预算已经用完
                 } catch (_: Exception) {
-                    return null
+                    return lastFailure
                 }
             }
         } finally {
@@ -152,9 +187,11 @@ class Resolver(
     ): ByteArray? {
         if (servers.isEmpty()) return null
         val deadline = System.currentTimeMillis() + timeoutMs
+        // 与 UDP 那条路一致：SERVFAIL / REFUSED 不是答案，先记下来接着问下一家。
+        var lastFailure: ByteArray? = null
         for (i in servers.indices) {
             val left = (deadline - System.currentTimeMillis()).toInt()
-            if (left <= 0) return null
+            if (left <= 0) return lastFailure
             // 剩余预算均分：第一个上游不能把整条预算吃光
             val budget = (left / (servers.size - i)).coerceAtLeast(300)
             val socket = Socket()
@@ -180,13 +217,18 @@ class Resolver(
                 // TCP 有连接握手，投毒风险低，但同样校验一遍：
                 // 万一中途被代理替换应答，也不能把错域名塞进缓存。
                 if (!DnsPackets.answersQuery(payload, resp)) continue
+                // 这家答不了就换下一家，别把 SERVFAIL 当成「所有上游都问不到」
+                if (DnsPackets.isUpstreamFailure(resp)) {
+                    lastFailure = resp
+                    continue
+                }
                 return resp
             } catch (_: Exception) {
             } finally {
                 runCatching { socket.close() }
             }
         }
-        return null
+        return lastFailure
     }
 
     private fun readFully(input: InputStream, target: ByteArray): Boolean {
