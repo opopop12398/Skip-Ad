@@ -67,18 +67,21 @@ const CURRENT_RELEASE = {
   version: "2.1.20",
   versionCode: 91500,
   date: "2026-12-08",
-  title: "豆瓣跳不过修复 + 功耗二刀 + 朋友圈误触治理",
-  /* v2.1.20（12h 扫描 26 Issue · #2283/#2293/#2302 反馈驱动 + 用户指令
-   * 「豆瓣跳不过修复 + 优化跳转速度与功耗」与「朋友圈误触优化」）：
+  title: "豆瓣跳不过修复 + 功耗二刀 + 朋友圈误触治理 + 界面顺手修",
+  /* v2.1.20（12h 扫描 26 Issue · #2283/#2293/#2302/#2305 反馈驱动 + 用户指令
+   * 「豆瓣跳不过修复 + 优化跳转速度与功耗」与「朋友圈误触优化」与
+   * 「#2305 界面问题修复」）：
    * 功能条目保持一句话短条目（v8.1.6 简约化规约）。 */
   features: [
     "豆瓣开屏跳不过修复：宽度分档坐标",
     "功耗二刀：稳态页全触发源 ≤2 扫/秒",
     "朋友圈广告误触治理：准确优先（#2302）",
     "官方朋友圈精准规则（默认关，按需开）",
+    "删除键一次即中：不再先收回展开卡（#2305）",
+    "白名单开关即改即显：不再整表刷新（#2305）",
   ],
-  summary: "v2.1.20：三件事（反馈驱动）。①豆瓣开屏跳不过修复（#2283）：图标式跳过钮变体新增宽度分档坐标点击（按屏宽分档校准，无级联误触），文字/按钮安全规则原样保留；②功耗第二刀：含 forcedTime 规则的应用（如抖音）稳态页跟进轮询并入 500ms 地板——稳态页全触发源≤2扫/秒（OnePlus 143%/153% 扫描比实证），三条跳过速度红线不动；③微信朋友圈误触治理（#2302）：上游规则组头像启发式坐标对普通动态同样命中+返回键任意页劫持+无重试上限——官方精准版收敛三刀（坐标只认隐藏广告标记、限3次/页面、返回键只救广告落地页），上游组默认停用，官方组默认关（订阅页可开）。建议全量升级",
-  notes: "v2.1.20 由 2026-12-07T13:54Z→12-08 12h 扫描（26 Issue：反馈 2 + 自动日志 24）+ 后续 #2302 朋友圈反馈驱动 + 用户 IM 指令「豆瓣跳不过进行修复和优化……优化广告跳转速度以及功耗压一压」「扫描那个最新的朋友圈反馈，优化那个问题」：①豆瓣批次 v5（#2283 双失效闭环：上游组 v4 停用 + 本地安全面对图标式跳过钮 63~97 轮不命中）——宽度分档互斥单点坐标（1216/1440/1224/[720,1200)/≥1200 其他，AIsouler 快照校准）+ 互动广告标记 + v4 安全面原样，upgradeDoubanGroupToV5 精确替换尊重用户改动；②功耗第二刀（#2294/#2280 OnePlus 143%/153% 扫描比）——hasFeatureAction 撑起的 300ms 跟进自循环不受 v2.1.19 内容地板约束，稳态页 follow-up 节拍并入 settledContentFloor=500ms，稳态≤2扫/s无论触发源，三红线不动；③微信朋友圈批次 v6（#2302 小米 2410DPN6CC 5分钟①坐标 11 发/⑤返回 6 发/①→⑤循环）——上游组三重缺陷（头像启发式坐标对普通动态同样命中/⑤返回 activityIds:[] 任意页劫持/无 actionMaximum）官方收敛：坐标只认隐藏广告标记变体+actionMaximum=3+⑤返回白名单小程序/内嵌网页两类广告落地页，文字面/结构面/②③④菜单链上游原样，上游组一次性默认停用（可重开）+官方组默认关（enable:false，opt-in 语义保留）。v2.1.19 要点存档：稳态页内容扫描地板/仅名单内生效/上滑动作/源码模式作用域/快照一键清空",
+  summary: "v2.1.20：四件事（反馈驱动）。①豆瓣开屏跳不过修复（#2283）：图标式跳过钮变体新增宽度分档坐标点击（按屏宽分档校准，无级联误触），文字/按钮安全规则原样保留；②功耗第二刀：含 forcedTime 规则的应用（如抖音）稳态页跟进轮询并入 500ms 地板——稳态页全触发源≤2扫/秒（OnePlus 143%/153% 扫描比实证），三条跳过速度红线不动；③微信朋友圈误触治理（#2302）：上游规则组头像启发式坐标对普通动态同样命中+返回键任意页劫持+无重试上限——官方精准版收敛三刀（坐标只认隐藏广告标记、限3次/页面、返回键只救广告落地页），上游组默认停用，官方组默认关（订阅页可开）；④界面顺手修（#2305 vivo V2307A）：左滑删除键一点即中（原先点击进行中卡片被收回动画盖回、click 被重定向，要点好多次才点得到）+ 白名单开关就地生效不再整表刷新（行不跳、图标不闪）。建议全量升级",
+  notes: "v2.1.20 由 2026-12-07T13:54Z→12-08 12h 扫描（26 Issue：反馈 2 + 自动日志 24）+ 后续 #2302 朋友圈反馈驱动 + 用户 IM 指令「豆瓣跳不过进行修复和优化……优化广告跳转速度以及功耗压一压」「扫描那个最新的朋友圈反馈，优化那个问题」：①豆瓣批次 v5（#2283 双失效闭环：上游组 v4 停用 + 本地安全面对图标式跳过钮 63~97 轮不命中）——宽度分档互斥单点坐标（1216/1440/1224/[720,1200)/≥1200 其他，AIsouler 快照校准）+ 互动广告标记 + v4 安全面原样，upgradeDoubanGroupToV5 精确替换尊重用户改动；②功耗第二刀（#2294/#2280 OnePlus 143%/153% 扫描比）——hasFeatureAction 撑起的 300ms 跟进自循环不受 v2.1.19 内容地板约束，稳态页 follow-up 节拍并入 settledContentFloor=500ms，稳态≤2扫/s无论触发源，三红线不动；③微信朋友圈批次 v6（#2302 小米 2410DPN6CC 5分钟①坐标 11 发/⑤返回 6 发/①→⑤循环）——上游组三重缺陷（头像启发式坐标对普通动态同样命中/⑤返回 activityIds:[] 任意页劫持/无 actionMaximum）官方收敛：坐标只认隐藏广告标记变体+actionMaximum=3+⑤返回白名单小程序/内嵌网页两类广告落地页，文字面/结构面/②③④菜单链上游原样，上游组一次性默认停用（可重开）+官方组默认关（enable:false，opt-in 语义保留）；④界面顺手修（#2305 vivo V2307A·用户实锤「自定义规则删除键要点好多次才点得到，白名单开关每个要刷新一次」）——bindSwipeDelete 点 .cr-del 早退不收回展开卡（原收回动画在点击进行中盖回删除位，click 重定向到共同祖先，委托永不命中）+ .cr-del 补 touch-action:pan-y 与 Enter/Space 键盘激活；白名单开关改就地更新 wlCache.list/计数 chip/lastWlSignature，不再 renderWhitelist(true) 整表重建（行不跳/图标不闪/滚动不失，桥失败回落自愈）。v2.1.19 要点存档：稳态页内容扫描地板/仅名单内生效/上滑动作/源码模式作用域/快照一键清空",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -1217,15 +1220,35 @@ function renderWhitelist(force) {
   box.querySelectorAll('input[data-wl]').forEach(t => {
     t.addEventListener("change", () => {
       const pkg = t.dataset.wl;
+      let ok = true;
       try {
         if (t.checked) AndroidApp.whitelistAdd(pkg);
         else AndroidApp.whitelistRemove(pkg);
-      } catch (e) {}
+      } catch (e) { ok = false; }
       /* v2.1.19：toast 文案随模式（仅名单内生效时勾选=加入生效范围） */
       toast(t.checked
         ? (wlAllowMode() ? "已加入名单：此应用参与跳过广告" : "已加入白名单：卫士在该应用内完全让路")
         : (wlAllowMode() ? "已移出名单：此应用不再参与跳过广告" : "已移出白名单：恢复守护"));
-      renderWhitelist(true);
+      /* v2.1.21（#2305「打开或关闭每个要刷新一次，好麻烦呀」）：开关即改即显，
+       * 不再 renderWhitelist(true) 整表重渲染。原路径每次开关都强制
+       * loadWhitelist + innerHTML 整表重建：行序按「名单优先」重排跳动、
+       * 图标全部回退首字母占位再批量重取（120ms/批闪一遍）、展开态几百行
+       * 时肉眼可见的整页刷新。现在本地同步 wlCache.list 与计数 chip，
+       * DOM 一根手指都不动（行不跳、图标不闪、滚动不失）；行序保持原地
+       * （下次整表渲染自然归位）。lastWlSignature 同步为「当前 DOM 已呈现」
+       * 的新签名——后续无关 renderWhitelist(false)（如 __wlCb 推送）不会
+       * 误判数据变化再整表重建。桥调用抛错时回落旧整表路径自愈回原生
+       * 真实态（勾选回弹 = 如实反馈失败，不静默漂移）。 */
+      if (ok && wlCache && wlCache.list) {
+        if (t.checked) wlCache.list.add(pkg); else wlCache.list.delete(pkg);
+        const cnt = document.getElementById("wl-count");
+        if (cnt) cnt.textContent = String(wlCache.list.size);
+        lastWlSignature = (wlCache.known || []).length + "|"
+          + JSON.stringify(Array.from(wlCache.list).sort()) + "|"
+          + (wlExpanded ? 1 : 0) + "|" + wlQuery.trim().toLowerCase();
+      } else {
+        renderWhitelist(true);
+      }
     });
   });
   loadWlIcons(box);
@@ -1376,8 +1399,10 @@ function scBadge(c) {
  * 拖动，竖向交还页面滚动——.cr-card touch-action:pan-y 保证滚动不受影响）
  * → 拖动实时 translate（橡皮筋：不超出 -删除位宽-24px）→ 松手按过半吸附
  * 展开/收回（.18s 过渡）。同刻至多一条展开；点已展开卡片本体收回；点红色
- * 删除位的 click 照常冒泡给既有委托（页内确认弹窗 uiConfirm）——确认后才
- * 真正删除。真机硬化：.cr-card user-select:none + -webkit-touch-callout:none
+ * 删除位零动作放行 click 冒泡给既有委托（页内确认弹窗 uiConfirm）——确认后才
+ * 真正删除（v2.1.21 #2305：删除位不再先收回展开行——收回动画会在点击进行中
+ * 把卡片盖回删除位，click 被重定向到共同祖先，删除键要点好多次才点得到）。
+ * 真机硬化：.cr-card user-select:none + -webkit-touch-callout:none
  * 防长按选字/呼出菜单吃掉手势（style.css）。E2E 用合成 PointerEvent
  * （bubbles:true）驱动同一路径。绑定幂等由调用方 dataset.bound 守卫或
  * 弹窗级一次性 DOM（快照弹窗每次重建）保证。 */
@@ -1395,9 +1420,17 @@ function bindSwipeDelete(box) {
     if (swipeOpenCard === card) swipeOpenCard = null;
   };
   box.addEventListener("pointerdown", ev => {
+    /* v2.1.21（#2305 删除键难点根因）：点删除位（.cr-del）时完全不动展开态。
+     * 原实现走到 !card 分支先收回展开行——收回动画（.18s）在手指还按着时
+     * 就把卡片滑回盖住删除位，pointerup 命中已盖回的 .cr-card，click 按规范
+     * 落在两者的共同祖先 .cr-item 上——data-cr-del 委托永不命中，删除键
+     * 「要点好多次才点得到」（只有快速点到删除位右边缘、抬手早于动画盖回
+     * 时才碰巧成功）。现在点删除位零动作，click 自然落在 .cr-del 上照常
+     * 冒泡给既有确认委托；收回交给确认后的整表重渲染或用户点卡片本体。 */
+    if (ev.target.closest && ev.target.closest(".cr-del")) return;
     const card = ev.target.closest ? ev.target.closest(".cr-card") : null;
     if (!card) {
-      /* 点在删除位/空白处：先收回当前展开行（删除位的 click 仍会正常触发） */
+      /* 点在空白处：收回当前展开行 */
       if (swipeOpenCard) swipeClose(swipeOpenCard);
       return;
     }
@@ -1442,6 +1475,17 @@ function bindSwipeDelete(box) {
     document.addEventListener("pointermove", onMove);
     document.addEventListener("pointerup", onEnd);
     document.addEventListener("pointercancel", onEnd);
+  });
+  /* v2.1.21（#2305 附带）：.cr-del 是 role=button 的 div——div 不像 button
+   * 那样原生响应 Enter/Space，键盘/遥控聚焦后按键无反应。此处补齐激活语义：
+   * Enter/Space 合成 click（bubbles），既有委托（data-cr-del / data-snap-del）
+   * 照常接住，与触屏路径同一链路。 */
+  box.addEventListener("keydown", ev => {
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    const del = ev.target.closest ? ev.target.closest(".cr-del") : null;
+    if (!del) return;
+    ev.preventDefault();
+    del.click();
   });
 }
 function renderSubsCategories() {

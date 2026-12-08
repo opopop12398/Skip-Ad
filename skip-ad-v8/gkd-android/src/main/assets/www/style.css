@@ -875,6 +875,10 @@ body {
   background: #E5484D; color: #fff; font-size: 13.5px; font-weight: 700;
   display: flex; align-items: center; justify-content: center;
   border: none; cursor: pointer; user-select: none; -webkit-user-select: none;
+  /* v2.1.21（#2305 硬化）：与 .cr-card 同款 touch-action:pan-y——只认竖向
+   * 滚动。手指点删除位时带轻微横向抖动（真机常态），WebView 不会把这一下
+   * 解读成横向平移手势而吞掉 tap-click 合成；竖向滑动仍正常交还列表滚动。 */
+  touch-action: pan-y;
 }
 .cr-del:active { background: #D63C41; }
 .cr-card {
