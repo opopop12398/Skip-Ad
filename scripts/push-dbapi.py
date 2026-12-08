@@ -102,7 +102,23 @@ def main():
 
     # 2) 逐文件 blob（一律 base64 字节传输——text 模式的 CRLF→LF 翻译
     #    曾致 61 文件字节变形，git blob sha 对原始字节敏感）
+    #    v2.1.20 #2305 轮修复：mode 从本地 ls-tree 实读（原硬编码 100644
+    #    把 100755 可执行位抹掉——run-jt-batches-v2120.sh 实锤树 SHA 不一致，
+    #    且差异会沿 base_tree 链永久传播）
     import base64 as _b64
+    def _mode(path):
+        out = subprocess.run(["git", "ls-tree", local_sha, "--", path],
+                             capture_output=True, text=True).stdout.strip()
+        # ls-tree 对非 ASCII 路径带引号转义——用 -z 模式按 NUL 分割取真实路径
+        outz = subprocess.run(["git", "ls-tree", "-z", local_sha, "--", path],
+                              capture_output=True).stdout
+        for rec in outz.split(b"\0"):
+            if not rec:
+                continue
+            meta, _, p = rec.partition(b"\t")
+            if p.decode("utf-8", "surrogateescape") == path:
+                return meta.split()[0].decode()
+        return out.split()[0] if out else "100644"
     entries = []
     n_add = 0
     for status, path in files:
@@ -118,7 +134,7 @@ def main():
         local_blob = subprocess.run(["git", "rev-parse", f"{local_sha}:{path}"],
                                     capture_output=True, text=True).stdout.strip()
         assert b["sha"] == local_blob, f"blob sha 不一致 {path}：远程 {b['sha'][:12]} ≠ 本地 {local_blob[:12]}（内容传输变形）"
-        entries.append({"path": path, "mode": "100644", "type": "blob", "sha": b["sha"]})
+        entries.append({"path": path, "mode": _mode(path), "type": "blob", "sha": b["sha"]})
         n_add += 1
         if n_add % 40 == 0:
             print(f"  已上传 {n_add} blob…")
