@@ -405,6 +405,16 @@ class TestRealApkMetadata(unittest.TestCase):
             "adshield-v2.1.8.apk": ("2.1.8", 90300),
             "adshield-v2.1.9.apk": ("2.1.9", 90400),
             "adshield-v2.1.10.apk": ("2.1.10", 90500),
+            # v2.1.20 表同步（2026-12-08）：表=在场全量修复——v2.1.11~2.1.19
+            # 六轮 dist 轮换未同步本表（预存失同步病灶，apk_cert/apk_meta 实测
+            # 全过，本轮按 §六.5「dist 轮换必须同步测试夹具」修正）+ 本版 2.1.20。
+            "adshield-v2.1.11.apk": ("2.1.11", 90600),
+            "adshield-v2.1.12.apk": ("2.1.12", 90700),
+            "adshield-v2.1.15.apk": ("2.1.15", 91000),
+            "adshield-v2.1.16.apk": ("2.1.16", 91100),
+            "adshield-v2.1.17.apk": ("2.1.17", 91200),
+            "adshield-v2.1.19.apk": ("2.1.19", 91400),
+            "adshield-v2.1.20.apk": ("2.1.20", 91500),
         }
         for name, (vn, vc) in expect.items():
             p = apk_path(name)

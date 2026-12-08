@@ -145,3 +145,14 @@
 #### 5. 发布（本轮执行）
 
 - 用户指令「这次完成实现优化测试后就推送吧」——v2.1.20 攒批发版（豆瓣 + 功耗 + 朋友圈 + 界面 + 误报 + 反馈层级六合一），发布流水：SDK 重装（§2117 三件套）→ assembleGkdRelease（GKD_* 签名 + 内存纪律）→ 验签/验版本 → cdn 孤儿分支 → tag -build/Release/latest.json → 六通道抽检。发布执行记录见本节追加（dist 提交时回填）。
+
+### 7. 发布执行（v2.1.20 全用户正式推送 · 2026-12-08 · 用户指令「这次完成实现优化测试后就推送吧」）
+
+#### 构建与验签（实测记录）
+
+- **SDK 重装**（§2117 三件套，沙箱重置后复原）：cmdline-tools 11076708 + `platforms;android-37.0` + `build-tools;37.0.0` + platform-tools（485MB，dl.google.com 可达实测）；`local.properties` sdk.dir 落位（.gitignore 管辖）。
+- **构建时序**：tag `v2.1.20-build` → 0c0c557（构建输入提交，git describe --exact-match 命中）→ GKD_* 四签名属性 + workers=1。**三次 daemon OOM 实录**：①1500m 配方 RSS 2.3GB 被内核击杀；②1150m 配方同亡（R8+打包期）；③**根因=next-server 常驻 810MB 与 4GB 容器争内存——SIGSTOP 不回收 RSS（STAT Tl 进程收不到 TERM，须 SIGKILL）**，腾出 810MB 后 1150m/440m/SerialGC + kotlin daemon 700m 配方**1m24s 一次通过**（v2.1.19「暂停 next-server」教训的完整版：不是 STOP 是 KILL+构建完重启）。构建完 dev server 立即重启恢复（3000 端口 200 实测）。
+- **验签五查全过**：证书 SHA-256 `05ada6e3…` == 官方历史 ✓ · versionName `2.1.20` 无 git 后缀 ✓ · versionCode `91500` ✓ · APK 3,684,780 字节 · SHA-256 `08a04a8894044bc415a09f27539142c2589ab0d5fa6b5827c38181438d90192a` ✓。
+- **反编译面**：APK 内 `assets/www/app.js` 含 v2.1.20 新符号 12 处（page-feedback-replies/fbrMergeItems/log-off/feedbackRepliesAsync）+ `index.html` 3 处（page-feat-feedback/fbr-refresh）+ dex strings 4 处（FeedbackReplies/groupType/feedbackRepliesAsync）✓。
+- **dist 轮换**：`adshield-v2.1.20.apk` 落位（dist 全量 20 枚 APK 逐枚 apk_cert/apk_meta 实测全过）；`test_update_manifest.py` 52/52（**表=在场全量修复**：v2.1.11~2.1.19 六轮轮换未同步 expect 表的预存失同步病灶本轮修正 + 2.1.20 行）。
+- **清单**：§5.3 本地预检（rel.json 含 versionCode: 91500 行首元数据行 + 资产 digest）→ exit 0；`update/latest.json` + `skip-ad-v8/update/` 副本同步（publishedAt 2026-12-08T06:00:00Z · 六镜像 @tag/@cdn 锁定）；`check-version-record.py --expect-version 2.1.20` 三方一致（发布中状态警告消解）。

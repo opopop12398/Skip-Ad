@@ -8,9 +8,9 @@
 
 在开源项目 [GKD](https://github.com/gkd-kit/gkd)（GPL-3.0，本项目基线为上游 1.13.2）核心技术基础上重构、融合与产品化开发：开屏 · 弹窗 · 信息流 · 反馈面板，无障碍事件驱动匹配，只点应用自带的「跳过 / 关闭」键。
 
-[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v2.1.19-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
+[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v2.1.20-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![最新发布](https://img.shields.io/github/v/release/xiaobaiba999/Skip-Ad?style=flat-square&label=%E6%9C%80%E6%96%B0%E5%8F%91%E5%B8%83)](https://github.com/xiaobaiba999/Skip-Ad/releases/latest)
-[![APK](https://img.shields.io/badge/APK-3.5MB-orange?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
+[![APK](https://img.shields.io/badge/APK-3.6MB-orange?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![系统](https://img.shields.io/badge/Android-8.0%2B-green?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green?style=flat-square)](#-%E5%BC%80%E6%BA%90%E5%8D%8F%E8%AE%AE%E5%8F%8A%E8%87%B4%E8%B0%A2)
 
@@ -207,19 +207,19 @@
 
 ## ⬇️ 下载与安装
 
-**当前版本 [v2.1.19](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v2.1.19)（2026-12-07）** · versionName 2.1.19 · versionCode 91400 · APK `adshield-v2.1.19.apk` · 功耗与自定义规则升级版：稳态页扫描地板省电 + 仅名单内生效模式（#2242）+ 自定义规则上滑动作与源码模式作用域根治（#2240/#2243/#2244）+ 快照一键清空（#2254）——含 v2.1.18 下载通道治理与误触防护全量继承（2.1.3-2.1.7 已召回勿装；v2.1.8+ 有效可直接覆盖）
+**当前版本 [v2.1.20](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v2.1.20)（2026-12-08）** · versionName 2.1.20 · versionCode 91500 · APK `adshield-v2.1.20.apk` · 反馈驱动六合一：豆瓣开屏跳不过修复（#2283 宽度分档坐标）+ 功耗二刀（稳态页全触发源 ≤2 扫/秒）+ 朋友圈误触治理（#2302 准确优先）+ 界面顺手修（#2305 删除键即中/白名单免刷新）+ 误报日志一键禁用（#2309 日志带规则身份，不知道哪条规则也能精准止损）+ 反馈层级（我们的回复在卫士内可见）——任何在用版本（v2.1.8+）直接覆盖安装即升级（2.1.3-2.1.7 已召回勿装）
 
 > **📌 版本号已重启（v2 系列，自本版起）**：8.x 版本号太高，自 v2.1.0 起压档重启（v1.0.0-v1.3.0 / v2.0.0 为项目首批历史 tag，新系列自 v2.1.0 起步）——**不是降级**：安装包 versionCode 持续递增（89400 → 89500），Android 只认码；v7.x / v8.x 任意旧版**直接覆盖安装即升级**，无障碍授权与数据保留；更新链已全面 versionCode 优先比较（v8.3.0 桥接就绪），不断链。
 
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
-| **GitHub Releases** | 官方主源（Release 资产，恒殿后兑底） | [下载 adshield-v2.1.19.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.19/adshield-v2.1.19.apk) |
-| **gh-proxy.com 镜像** | Release 资产加速（v2.1.18 起首选稳定源） | [下载 adshield-v2.1.19.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.19/adshield-v2.1.19.apk) |
-| **ghfast.top 镜像** | GitHub Release 资产加速（大陆免 VPN · 恒新鲜） | [下载 adshield-v2.1.19.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.19/adshield-v2.1.19.apk) |
-| **gh.ddlc.top 镜像** | Release 资产加速（备线） | [下载 adshield-v2.1.19.apk](https://gh.ddlc.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.19/adshield-v2.1.19.apk) |
-| **jsDelivr CDN（gcore）** | 仓库 `cdn` 孤儿分支直链（支持断点分段） | [下载 adshield-v2.1.19.apk](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.19.apk) |
-| **jsDelivr CDN（testingcf）** | CDN 备线 | [下载 adshield-v2.1.19.apk](https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.19.apk) |
-| **jsDelivr CDN（cdn）** | CDN 三线 | [下载 adshield-v2.1.19.apk](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.19.apk) |
+| **GitHub Releases** | 官方主源（Release 资产，恒殿后兑底） | [下载 adshield-v2.1.20.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.20/adshield-v2.1.20.apk) |
+| **gh-proxy.com 镜像** | Release 资产加速（v2.1.18 起首选稳定源） | [下载 adshield-v2.1.20.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.20/adshield-v2.1.20.apk) |
+| **ghfast.top 镜像** | GitHub Release 资产加速（大陆免 VPN · 恒新鲜） | [下载 adshield-v2.1.20.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.20/adshield-v2.1.20.apk) |
+| **gh.ddlc.top 镜像** | Release 资产加速（备线） | [下载 adshield-v2.1.20.apk](https://gh.ddlc.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.20/adshield-v2.1.20.apk) |
+| **jsDelivr CDN（gcore）** | 仓库 `cdn` 孤儿分支直链（支持断点分段） | [下载 adshield-v2.1.20.apk](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.20.apk) |
+| **jsDelivr CDN（testingcf）** | CDN 备线 | [下载 adshield-v2.1.20.apk](https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.20.apk) |
+| **jsDelivr CDN（cdn）** | CDN 三线 | [下载 adshield-v2.1.20.apk](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.20.apk) |
 
 > 注：v2.1.18 起下载通道剪除已死镜像（ghproxy.vip 12s 超时零字节 / github.moeyu.xyz 连接即拒——实测探活），gh-proxy.com 升首选稳定源（256KB 首块 1.36s 实测）；主仓 jsDelivr APK 直链仍停用（仓库体积越限，v8.2.7 裁决），`@cdn` 孤儿分支不受限；任一通道下载的 APK 与 Release 资产同字节同 SHA-256。
 
