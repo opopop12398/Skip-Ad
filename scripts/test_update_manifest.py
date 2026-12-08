@@ -498,6 +498,10 @@ class TestRealApkMetadata(unittest.TestCase):
             "adshield-v2.1.17.apk": ("2.1.17", 91200),
             "adshield-v2.1.19.apk": ("2.1.19", 91400),
             "adshield-v2.1.20.apk": ("2.1.20", 91500),
+            # v2.1.22 表同步（2026-12-08）：补 v2.1.21 行（上轮 dist 轮换漏同步
+            # 本表——预存失同步病灶同款，apk_cert/apk_meta 实测过）+ 本版 2.1.22。
+            "adshield-v2.1.21.apk": ("2.1.21", 91600),
+            "adshield-v2.1.22.apk": ("2.1.22", 91700),
         }
         for name, (vn, vc) in expect.items():
             p = apk_path(name)

@@ -1,3 +1,16 @@
+## v2.1.22（2026-12-08）· 液态玻璃可调（通透度/磨砂感）+ 版本通知提醒（更新弹窗/通知栏进度）+ 字体滑杆升级与一键还原 + 「未读 N」徽标
+
+> IM 指令驱动（「关闭的话还是保留之前那个风格而不是纯色实底卡片样式……根据 you-want/liquid-glass 和 Apple Liquid Glass 文档优化实现，尽量模拟 APPLE 的丝滑效果还可以自己调节通透度磨砂感，底栏同步进行优化，并且根据 MZCretin/AutoUpdateProject 实现我们开屏卫士的版本通知提醒，字体大小和字体粗细的调节按钮要优化一下，然后还增加一键还原默认按钮，把反馈通知的小红点改为未读」）· versionCode 91700 · 全用户正式推送
+
+- **液态玻璃可调**：CSS 变量化（--lg-blur 磨砂 4~30px / --lg-a 通透基数 .20~.85，卡面渐变三停与顶栏/底栏/弹窗底色全 JS 派生字面量 rgba——零 color-mix 依赖老 WebView 全兼容）；材质风格页「玻璃质感调节」双滑杆拖动即时生效 + kv 持久化；默认 55/16px 与 v2.1.21 观感逐值一致；**关闭态回退 v2.1.20 经典毛玻璃**（.62 半透白 + blur(14px) saturate(1.35) + 光斑层照常透出——纯色实底退役），深色叠加为经典暗色毛玻璃；老机 @supports 实底兜底文件尾级联收口
+- **Apple 丝滑四件**（you-want/liquid-glass + Apple Liquid Glass 文档四要素：材质/镜面/描边/手感）：卡片与 Tab 按压弹簧回弹（cubic-bezier(.34,1.56,.64,1)）、弹窗弹入过冲（translateY+scale）、Tab 激活图标弹跳、滑杆触点弹性放大——全部 transform/opacity 合成器动画 + prefers-reduced-motion 守卫
+- **底栏悬浮胶囊**：离底 10px+安全区、26px 圆角、玻璃参数随双滑杆联动（#main padding 96px 同步）
+- **版本通知提醒（AutoUpdateProject 式）**：发现新版本由顶部横幅改**居中弹窗**（版本徽标 + 大小 + 更新内容 ≤5 条带序号 + [立即更新][以后再说]）；立即更新 = 处置钉 → 版本页就地渲染 → 直达下载（复用版本页全链状态机——用户明令解锁直达下载按钮）；四闸/处置钉/缓存 0ms 直弹/迟到不重弹语义全沿用；**原生通知栏**：Update 通道（IMPORTANCE_LOW）+ UpdateDownloadNotifier 节流进度（≥900ms/5% 台阶，百分比+速度+通道来源；connecting 不确定态；verifying 校验文案）+ **下载完成通知点击直接安装**（FileProvider 同页内授权链）；取消/失败/重下收场完备
+- **字体滑杆升级 + 一键还原默认**：dfBindStepSlider 通用组件（± 步进按钮 380ms 长按连发 + 边界置灰 + 轨道填充 --fill + 22px 大触点弹性反馈）；字体页「还原默认」一键复位字族/大小/粗细三件（零确认）
+- **反馈未读升格**：红点改「未读 N」计数脉冲徽标（N=有未读回复的反馈条数）+ 底栏功能 Tab 脉冲角标——两级通知动线，进回复页抬水位消点（水位语义与 v2.1.21 一致）
+- 显示枢纽行文案同步（§十六.4 全文检索）；v2.1.21 发布后首份日志 #2332（meizu 20 Pro · Android 16）零错误零失败——例行分诊
+- 测试：E2E agent-browser 13 断言全绿（弹窗内容/钉住不重弹/立即更新全链到安装按钮/玻璃默认与双滑杆派生/关闭回经典/深色玻璃/步进即时生效/一键还原/未读徽标亮消/底栏浮仓 computed/枢纽文案/规则直删回归/零页面错误）；全量 jvmTest 6 批（MatchNodeReaderTest 两名失败为 §四十六/四十七预存环境性 flaky——干净基线 v2.1.21 同参复跑同样失败实证，零新增）；check-version-record/check-version-sync/check-appjs/secret-scan 全绿；:gkd-app:compileAndroidMain 编译过
+
 ## v2.1.21（2026-12-08）· 液态玻璃 + 显示设置（材质/深色模式/字体）+ 反馈回复提速与红点
 
 > 用户建议 #2317（黑暗模式）+ IM 指令驱动（学习 AndroidLiquidGlass / liquid-glass-react / dengcao/free-fonts）· versionCode 91600 · 全用户正式推送
