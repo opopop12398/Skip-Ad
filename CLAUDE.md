@@ -890,3 +890,29 @@ v2.1.20 保持未发布态累积：豆瓣 v5（12-08 晨）+ 功耗第二刀 + �
 - **测试口径**：test_update_manifest 新增 TestMirrorChain 五项（Gitee 首道/七通道逐项一致/全 https+官方不进镜像链/资产 URL 缺失不产出/文件名纯度）——57/57 全绿；jvmTest network 包 101 测试 0 失败先行；全量 110 @Test 类 8 批串行（**批跑器两坑钉死**：①`*Checks.kt` 与 runAll() 形态类（无 @Test）会让 `--tests` 过滤器"No tests found"整批失败——批类清单必须以 @Test 注解实筛；②shell 拼参 `--tests "cls"` 经变量展开后引号成字面字符——必须用数组 `ARGS+=(--tests "$c")` 传参，sed 拼 `--tests "` 字符串展开后引号字面进 pattern 全批 No tests found）。check-appjs/check-version-record/secret-scan 全绿。
 - **README 下载区同批修订**：下载表 Gitee 行置顶 + 应用内通道描述 6→7 条 + v2.1.20 SHA-256 行修正（上轮漏更——仍为 v2.1.19 的 46355ea9/3,671,048）+ versionCode 91400→91500 两处陈旧值修正。
 - **新反馈分诊（12h 窗尾）**：#2313（v2.1.20 · vivo V2505A）零错误零失败——发现新版本横幅两连（11:57 v2.1.19 → 14:33 v2.1.20，与发布时刻吻合的步进更新，v2.1.13 一步直达语义无异常）；#2314（v2.1.19 · vivo V2118A）❌⚠️🚫 全零——抖音 not_matched ℹ️ 信息级（无广告窗口正常评估）。两例例行，无待修问题。下载慢无用户 Issue（报告直来自维护者），修复经 Release 正文/README/清单三面直达用户。
+
+## 四十八、v2.1.21 定案：液态玻璃 + 显示模块（材质/深色/字体）+ 反馈回复三级链与红点（IM 指令「学习 AndroidLiquidGlass/liquid-glass-react/free-fonts 在卫士上实现液态玻璃……功能新增一个显示列表」+ 用户建议 #2317 黑暗模式 2026-12-08）
+
+### 1. 液态玻璃与显示模块架构定案
+
+- **视觉配方**（学习两仓库后的 WebView 形态）：卡面 `backdrop-filter: blur(16px) saturate(1.6)` + 低透明渐变底 + 渐变高光描边环（`mask-composite` 挖环——必须 @supports 守卫，不支持环境整环不渲染）+ 45° 顶部镜面层（::after 半透白渐变，pointer-events:none）+ 浮起投影。**液态玻璃默认开**（html[data-glass]，材质风格页可关——关=纯色卡+零模糊+光斑层隐藏，省电）；与深色模式叠加为暗色玻璃（[data-theme=dark] 重定义卡面色）；老机 @supports 回退实底卡。
+- **深色模式三开关互斥**（sun/custom/on，空=始终浅色）：日出日落=**USNO 天文算法 + 时区锚点城市映射**（Asia/Shanghai→北京 39.9N/116.4E 等八锚点；其余按时区偏移折算经度、纬度 35°N）——**无定位权限的估算口径必须如实标注**（页内显示今日日出日落+说明文字写明估算）；60s 节拍 + visibilitychange 回前台即算。自定义时段跨夜（f<=t 与 f>t 两分支）。只影响卫士自身界面。
+- **字体体系**：字族 @font-face `AppFont_<id>` src=`localfont/<file>`（原生 shouldInterceptRequest 映射 filesDir/fonts，**文件名安全闸 safeFontName 强制——H5 URL 输入绝不直接拼路径**）；大小 85%~130% 走 `#main zoom` + 顶底栏 calc 同步（**zoom 不上 fixed 元素**——避免 WebView 坐标系怪癖）；粗细 300~700 走 body 基准字重（无显式字重的正文继承——标题层级保留）。**引导期字体清单一次同步短查**（仅当选中自定义字体时）——否则重启后 @font-face 缺失字族回退默认。
+- **字体选型铁律**：仅收录**允许再分发**的开源授权（OFL 1.1/CC0）；厂商「免费商用未授予再分发权」（MiSans/HarmonyOS Sans/OPPO Sans/阿里普惠/站酷）一律不内置。SHA-256 目录钉死 + 下载校验 + extras 分支 blob 字节级复核三层一致。
+- **显示设置持久化走 kv 桥**（uiGlass/uiDark/uiDarkFrom/uiDarkTo/uiFontId/uiFontScale/uiFontWeight——KEY_SHAPE 白名单全过）；**显示模块位置铁律**：必须在启动 IIFE 之前定义并早期应用（§二十七.3 TDZ 口径——本模块只用 function/var）。
+
+### 2. 反馈回复三级链与红点
+
+- **数据源三级**：Gitee extras 分支按设备号分文件（`replies/<device>.json`，每设备仅自己的几 KB——国内直连秒级；**404=该设备无记录（正常态）直接给空清单结论，不再打后续源；网络异常才落级**）→ GitHub raw 同文件 → GitHub Search（v2.1.20 原链路末级兜底）。清单形态 `{"v":1,"items":[{n,t,ty,at,url,r:[{b,a}]}]}`——**畸形输入返回 null 落 Search 兜底，绝不把半截数据当结论**。
+- **H5 秒开**：fbrCache 本地缓存先行渲染（进页零网络等待）+ 后台刷新覆盖；缓存路径同样计已读（用户已看到内容即消红点）。
+- **红点水位语义**：fbrSeenAtMs=已看过的最新回复时间戳；任何回复 atMs>水位 → 功能页反馈行+枢纽回复行亮红点；进回复页抬水位消点；启动 2.5s 后台检查（native 5min memo 防高频）。
+- **发布铁律（§六.9 联动）**：每轮答复 Issue 后必须 `gen-replies-json.mjs` + `push-extras-branch.sh`——否则卫士内回复数据停留在上一轮。
+
+### 3. 本轮新增坑（永久记录）
+
+- **netCall 参数签名契约**：H5 `netCall(method, payload, cb)` 对**只收 cb 的原生方法**（fontImportAsync）多传 payload → 回调名错位（cb 收到 payload 字符串）→ 永不回调、按钮永久 pending。E2E 桩桥按原生签名建模时当场暴露。**规约：新增桥方法时 H5 调用参数个数必须与原生签名逐一对齐；E2E 桩签名必须照抄原生而非想当然。**
+- **批跑器坑三（§四十七两坑的对称面）**：run_batch 内对「已含 --tests 的参数对」再循环前置 `--tests` → 参数三连翻倍整批配置失败。调用侧带 flag 对时函数内零加工（"$@" 直接透传）。
+- **Gitee cdn 静默回落险情**：push-gitee-mirror.sh 无 --apk 路径 `git fetch origin cdn` 失败被 `2>/dev/null || true` 吞掉 → 陈旧 origin/cdn 覆盖推到 Gitee cdn → 清单首道 404。**规约：Gitee cdn 同步后必须核对 raw 探活的 APK 文件名含当版版本号；fetch 失败一律改走 --apk 重建。**
+- **Gitee raw force-push 传播延迟 ~60s**：分支树 API 已确认无误但 raw 404（session 错误页 47B）——非通道故障，等待后复探即恢复；**发布核验的 raw 探活失败要先查分支树再定性**。
+- **GitHub PAT git 直推通道（本会话实证）**：`git -c credential.helper=store --file=<临时文件> -c http.version=HTTP/1.1 push origin` 可用（同会话内抖动——失败重试/分引用推送，勿轻信单次失败）；extra 分支大 blob 走 Git Data API 会被连接重置（>20MB 单 blob），git 通道反而不受限。
+- **工作流与 dist 预置清单的时序**：Release 创建即触发 update-manifest（先于本地 dist 推送落地）——工作流在远端 main 提交的清单若与我方预置**字节级全等**（同 API 原始响应生成）则无冲突合流即可；**不一致时以工作流输出为准本地再生成**（守卫幂等比对口径）。
