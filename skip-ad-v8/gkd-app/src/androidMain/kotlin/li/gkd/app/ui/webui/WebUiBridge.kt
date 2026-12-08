@@ -850,6 +850,32 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
+    /**
+     * v2.1.20 反馈回复拉取（payload：{force:false}——反馈回复页数据源）。
+     * 按上传设备号归并本设备 Issue，返回维护者官方回复；进程内 5 分钟
+     * memo（force=true 强制重拉）。网络/解析失败给可读 error（H5 显示
+     * 原因 + 重试），绝不静默。
+     */
+    @JavascriptInterface
+    fun feedbackRepliesAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val force =
+            try {
+                org.json.JSONObject(payloadJson.orEmpty()).optBoolean("force", false)
+            } catch (_: Throwable) {
+                false
+            }
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.network.FeedbackReplies.fetchJson(force)
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "拉取异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
     // ───────── v2.1.3/v2.1.4 自定义规则（反馈 #2148「希望增加自定义规则入口」）─────────
     // 载体 = 本地订阅 #−2（GKD 用户所有权规则面）。v2.1.4 路线定案（用户指令
     // 「按GKD源码来，不要自己独创」）：H5 提交 GKD 组 JSON5，原生侧只走
@@ -1070,27 +1096,37 @@ class WebUiBridge(activity: MainActivity) {
         }
 
     /**
-     * 设置单个规则组开关（payload：{subsId, appId, groupKey, action:"on"|"off"|"follow"}——
-     * 组级覆写优先级最高：分类默认关 + 组覆写开 = 生效开）。
+     * 设置单个规则组开关（payload：{subsId, appId, groupKey, action:"on"|"off"|"follow",
+     * groupType?:2|3}——组级覆写优先级最高：分类默认关 + 组覆写开 = 生效开）。
+     * v2.1.20（#2309）：groupType 可选分流（3=Global 组 → GlobalGroup 目标，
+     * appId 不参与）；subsId 放开负值（本地自定义订阅 LOCAL=-2 与日志「禁用」
+     * 同链路）——非法目标由配置服务给出可读错误，桥侧只拦 0/空 appId。
      */
     @JavascriptInterface
     fun subsGroupSetAsync(payloadJson: String?, cb: String?) {
         val cbName = cb ?: return
-        data class GroupTarget(val subsId: Long, val appId: String, val groupKey: Int, val action: String)
+        data class GroupTarget(
+            val subsId: Long,
+            val appId: String,
+            val groupKey: Int,
+            val action: String,
+            val groupType: Int,
+        )
 
         val parsed =
             try {
                 val obj = org.json.JSONObject(payloadJson.orEmpty())
                 GroupTarget(
-                    obj.optLong("subsId", -1L),
+                    obj.optLong("subsId", 0L),
                     obj.optString("appId"),
                     obj.optInt("groupKey", Int.MIN_VALUE),
                     obj.optString("action"),
+                    obj.optInt("groupType", 2),
                 )
             } catch (_: Throwable) {
                 null
             }
-        if (parsed == null || parsed.subsId < 0 || parsed.appId.isBlank() ||
+        if (parsed == null || parsed.subsId == 0L || parsed.appId.isBlank() ||
             parsed.groupKey == Int.MIN_VALUE
         ) {
             netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
@@ -1100,7 +1136,13 @@ class WebUiBridge(activity: MainActivity) {
         appScope.launch {
             val json =
                 try {
-                    li.gkd.app.subscription.SubsCategoryControls.setGroupJson(t.subsId, t.appId, t.groupKey, t.action)
+                    li.gkd.app.subscription.SubsCategoryControls.setGroupJson(
+                        t.subsId,
+                        t.appId,
+                        t.groupKey,
+                        t.action,
+                        t.groupType,
+                    )
                 } catch (e: Throwable) {
                     "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
                 }

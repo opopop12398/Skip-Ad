@@ -1174,3 +1174,58 @@ body {
   .dlg-card { background: #fff; }
   .dlg-foot { background: #fff; }
 }
+
+/* ══════════ v2.1.20（#2309 + 反馈层级）══════════
+ * ① 引擎日志·最新页每条带规则身份：误报的那条可直接「禁用」（GKD 官方
+ *   教程同款模式「触发记录里找到误触 → 关闭对应规则组」，一步直达）；
+ * ② 反馈枢纽层级：功能 → 反馈 →（反馈回复 | 意见反馈）——回复页在卫士内
+ *   可见我们的答复。 */
+.log-row { display: flex; gap: 8px; padding: 5px 0; align-items: baseline; }
+.log-row .log-t { flex: 0 0 auto; font-size: 11.5px; color: #8aa397; font-variant-numeric: tabular-nums; }
+.log-row .log-m { flex: 1 1 auto; min-width: 0; word-break: break-all; }
+.log-off {
+  flex: 0 0 auto; align-self: center;
+  border: 1px solid rgba(180, 83, 9, .35); border-radius: 999px;
+  background: rgba(245, 158, 11, .12); color: #B45309;
+  font-size: 11.5px; font-weight: 700; line-height: 1;
+  padding: 5px 10px; min-height: 26px;
+  cursor: pointer;
+}
+.log-off:active { opacity: .62; }
+.log-off[disabled] {
+  border-color: rgba(12, 32, 21, .12); background: #F1F4F2; color: #7A8F84;
+  cursor: default;
+}
+/* 回复页列表 */
+.fbr-list { display: flex; flex-direction: column; margin-top: 4px; }
+.fbr-item { padding: 10px 0 12px; border-top: 1px solid rgba(12, 32, 21, .06); }
+.fbr-item:first-child { border-top: none; padding-top: 4px; }
+.fbr-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.fbr-num { font-size: 12px; color: #8aa397; font-variant-numeric: tabular-nums; }
+.fbr-title { font-size: 14px; font-weight: 700; word-break: break-all; }
+.fbr-chip {
+  font-size: 11px; font-weight: 700; line-height: 1.4;
+  border-radius: 999px; padding: 1px 8px;
+  background: rgba(16, 185, 129, .13); color: #047857;
+}
+.fbr-chip.fbr-chip-log { background: #F1F4F2; color: #7A8F84; }
+.fbr-time { font-size: 11.5px; color: #8aa397; margin-left: auto; font-variant-numeric: tabular-nums; }
+.fbr-state { font-size: 12.5px; color: var(--sub); margin: 4px 0 2px; }
+.fbr-reply {
+  margin-top: 8px; border-radius: 10px;
+  background: rgba(16, 185, 129, .07);
+  border: 1px solid rgba(16, 185, 129, .22);
+  padding: 8px 10px;
+}
+.fbr-reply .fbr-by {
+  font-size: 11.5px; font-weight: 700; color: #047857;
+  display: flex; gap: 8px; align-items: baseline; margin-bottom: 3px;
+}
+.fbr-reply .fbr-by .fbr-at { font-weight: 400; color: #8aa397; font-variant-numeric: tabular-nums; }
+.fbr-reply .fbr-txt { font-size: 13px; line-height: 1.7; color: #123b2c; white-space: pre-line; word-break: break-all; }
+.fbr-link { margin-top: 6px; }
+.fbr-link a, .fbr-link button {
+  border: 0; padding: 0; background: none; cursor: pointer;
+  font-size: 12.5px; color: var(--brand-deep); font-weight: 700; text-decoration: underline;
+}
+.fbr-empty-cta { margin-top: 10px; }

@@ -67,21 +67,20 @@ const CURRENT_RELEASE = {
   version: "2.1.20",
   versionCode: 91500,
   date: "2026-12-08",
-  title: "豆瓣跳不过修复 + 功耗二刀 + 朋友圈误触治理 + 界面顺手修",
-  /* v2.1.20（12h 扫描 26 Issue · #2283/#2293/#2302/#2305 反馈驱动 + 用户指令
+  title: "豆瓣跳不过修复 + 功耗二刀 + 朋友圈误触治理 + 界面顺手修 + 误报一键禁用",
+  /* v2.1.20（12h 扫描 26 Issue · #2283/#2293/#2302/#2305/#2309 反馈驱动 + 用户指令
    * 「豆瓣跳不过修复 + 优化跳转速度与功耗」与「朋友圈误触优化」与
-   * 「#2305 界面问题修复」）：
+   * 「#2305 界面问题修复」与「#2309 误报日志可禁用 + 反馈回复在卫士内可见」）：
    * 功能条目保持一句话短条目（v8.1.6 简约化规约）。 */
   features: [
-    "豆瓣开屏跳不过修复：宽度分档坐标",
+    "豆瓣开屏跳不过修复：宽度分档坐标（#2283）",
     "功耗二刀：稳态页全触发源 ≤2 扫/秒",
-    "朋友圈广告误触治理：准确优先（#2302）",
-    "官方朋友圈精准规则（默认关，按需开）",
-    "删除键一次即中：不再先收回展开卡（#2305）",
-    "白名单开关即改即显：不再整表刷新（#2305）",
+    "朋友圈误触治理 + 官方精准规则（#2302）",
+    "界面顺手修：删除键即中 + 开关即改即显（#2305）",
+    "误报日志一键禁用 + 反馈回复卫士内可见（#2309）",
   ],
-  summary: "v2.1.20：四件事（反馈驱动）。①豆瓣开屏跳不过修复（#2283）：图标式跳过钮变体新增宽度分档坐标点击（按屏宽分档校准，无级联误触），文字/按钮安全规则原样保留；②功耗第二刀：含 forcedTime 规则的应用（如抖音）稳态页跟进轮询并入 500ms 地板——稳态页全触发源≤2扫/秒（OnePlus 143%/153% 扫描比实证），三条跳过速度红线不动；③微信朋友圈误触治理（#2302）：上游规则组头像启发式坐标对普通动态同样命中+返回键任意页劫持+无重试上限——官方精准版收敛三刀（坐标只认隐藏广告标记、限3次/页面、返回键只救广告落地页），上游组默认停用，官方组默认关（订阅页可开）；④界面顺手修（#2305 vivo V2307A）：左滑删除键一点即中（原先点击进行中卡片被收回动画盖回、click 被重定向，要点好多次才点得到）+ 白名单开关就地生效不再整表刷新（行不跳、图标不闪）。建议全量升级",
-  notes: "v2.1.20 由 2026-12-07T13:54Z→12-08 12h 扫描（26 Issue：反馈 2 + 自动日志 24）+ 后续 #2302 朋友圈反馈驱动 + 用户 IM 指令「豆瓣跳不过进行修复和优化……优化广告跳转速度以及功耗压一压」「扫描那个最新的朋友圈反馈，优化那个问题」：①豆瓣批次 v5（#2283 双失效闭环：上游组 v4 停用 + 本地安全面对图标式跳过钮 63~97 轮不命中）——宽度分档互斥单点坐标（1216/1440/1224/[720,1200)/≥1200 其他，AIsouler 快照校准）+ 互动广告标记 + v4 安全面原样，upgradeDoubanGroupToV5 精确替换尊重用户改动；②功耗第二刀（#2294/#2280 OnePlus 143%/153% 扫描比）——hasFeatureAction 撑起的 300ms 跟进自循环不受 v2.1.19 内容地板约束，稳态页 follow-up 节拍并入 settledContentFloor=500ms，稳态≤2扫/s无论触发源，三红线不动；③微信朋友圈批次 v6（#2302 小米 2410DPN6CC 5分钟①坐标 11 发/⑤返回 6 发/①→⑤循环）——上游组三重缺陷（头像启发式坐标对普通动态同样命中/⑤返回 activityIds:[] 任意页劫持/无 actionMaximum）官方收敛：坐标只认隐藏广告标记变体+actionMaximum=3+⑤返回白名单小程序/内嵌网页两类广告落地页，文字面/结构面/②③④菜单链上游原样，上游组一次性默认停用（可重开）+官方组默认关（enable:false，opt-in 语义保留）；④界面顺手修（#2305 vivo V2307A·用户实锤「自定义规则删除键要点好多次才点得到，白名单开关每个要刷新一次」）——bindSwipeDelete 点 .cr-del 早退不收回展开卡（原收回动画在点击进行中盖回删除位，click 重定向到共同祖先，委托永不命中）+ .cr-del 补 touch-action:pan-y 与 Enter/Space 键盘激活；白名单开关改就地更新 wlCache.list/计数 chip/lastWlSignature，不再 renderWhitelist(true) 整表重建（行不跳/图标不闪/滚动不失，桥失败回落自愈）。v2.1.19 要点存档：稳态页内容扫描地板/仅名单内生效/上滑动作/源码模式作用域/快照一键清空",
+  summary: "v2.1.20：五件事（反馈驱动）。①豆瓣开屏跳不过修复（#2283）：图标式跳过钮变体新增宽度分档坐标点击（按屏宽分档校准，无级联误触），文字/按钮安全规则原样保留；②功耗第二刀：含 forcedTime 规则的应用（如抖音）稳态页跟进轮询并入 500ms 地板——稳态页全触发源≤2扫/秒（OnePlus 143%/153% 扫描比实证），三条跳过速度红线不动；③微信朋友圈误触治理（#2302）：上游规则组头像启发式坐标对普通动态同样命中+返回键任意页劫持+无重试上限——官方精准版收敛三刀（坐标只认隐藏广告标记、限3次/页面、返回键只救广告落地页），上游组默认停用，官方组默认关（订阅页可开）；④界面顺手修（#2305 vivo V2307A）：左滑删除键一点即中+白名单开关就地生效不再整表刷新；⑤误报治理（#2309 vivo V2338A）：「我的→引擎日志→最新」每条带规则身份，误报的那条直接点「禁用」精准停用该规则组（不知道是哪条规则也能止损）；反馈模块加层级——「功能→反馈→反馈回复」在卫士内即可看见我们对每条反馈的答复。建议全量升级",
+  notes: "v2.1.20 由 2026-12-07T13:54Z→12-08 12h 扫描（26 Issue：反馈 2 + 自动日志 24）+ 后续 #2302 朋友圈反馈 + #2305 界面反馈 + #2309 误触误跳反馈驱动 + 用户 IM 指令「豆瓣跳不过进行修复和优化……优化广告跳转速度以及功耗压一压」「扫描那个最新的朋友圈反馈，优化那个问题」「#2305 用户的问题在一起推送」「对每个用户反馈的回复能不能让其在反馈模块中显示，且反馈模块新增一层：反馈：关于上次反馈的回复、意见反馈」：①豆瓣批次 v5（#2283 双失效闭环：上游组 v4 停用 + 本地安全面对图标式跳过钮 63~97 轮不命中）——宽度分档互斥单点坐标（1216/1440/1224/[720,1200)/≥1200 其他，AIsouler 快照校准）+ 互动广告标记 + v4 安全面原样，upgradeDoubanGroupToV5 精确替换尊重用户改动；②功耗第二刀（#2294/#2280 OnePlus 143%/153% 扫描比）——hasFeatureAction 撑起的 300ms 跟进自循环不受 v2.1.19 内容地板约束，稳态页 follow-up 节拍并入 settledContentFloor=500ms，稳态≤2扫/s无论触发源，三红线不动；③微信朋友圈批次 v6（#2302 小米 2410DPN6CC 5分钟①坐标 11 发/⑤返回 6 发/①→⑤循环）——上游组三重缺陷（头像启发式坐标对普通动态同样命中/⑤返回 activityIds:[] 任意页劫持/无 actionMaximum）官方收敛：坐标只认隐藏广告标记变体+actionMaximum=3+⑤返回白名单小程序/内嵌网页两类广告落地页，文字面/结构面/②③④菜单链上游原样，上游组一次性默认停用（可重开）+官方组默认关（enable:false，opt-in 语义保留）；④界面顺手修（#2305 vivo V2307A·用户实锤「自定义规则删除键要点好多次才点得到，白名单开关每个要刷新一次」）——bindSwipeDelete 点 .cr-del 早退不收回展开卡（原收回动画在点击进行中盖回删除位，click 重定向到共同祖先，委托永不命中）+ .cr-del 补 touch-action:pan-y 与 Enter/Space 键盘激活；白名单开关改就地更新 wlCache.list/计数 chip/lastWlSignature，不再 renderWhitelist(true) 整表重建（行不跳/图标不闪/滚动不失，桥失败回落自愈）；⑤误报治理（#2309 vivo V2338A·用户原话「用的订阅 但是误报了 这个我们可以在误报的日志上禁用吗，我不知道那条报的」——实锤订阅#667 知乎·局部广告-信息流广告 16 秒 15 连点）——buildStateJson 日志行随发规则身份（app/subs/gt/gk/g），最新页每条带「禁用」键一步 subsGroupSetAsync off 覆写（订阅组/本地自定义组同链路，Global 组走 groupType 分流），搜索学习实证 GKD 官方教程同款模式「触发记录里找到误触→关闭对应规则组」；反馈模块新增一层（功能→反馈→〔反馈回复|意见反馈〕），反馈回复页按上传设备号归并拉取 GitHub Issue 维护者评论（author_association 官方过滤 + 进程内 5 分钟缓存 + 手动刷新强制重拉）+ 本地已发台账合并（刚提交的反馈在搜索索引延迟窗口内立即可见），原名「关于上次反馈的回复」言简意赅化为「反馈回复」。v2.1.19 要点存档：稳态页内容扫描地板/仅名单内生效/上滑动作/源码模式作用域/快照一键清空",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -229,6 +228,8 @@ function onPageShow(id) {
   if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）
   if (id === "page-feat-crules") { renderCustomRules(); crFillAppList(); }
   if (id === "page-feedback") initFeedbackPage();
+  /* v2.1.20：反馈回复页——进页拉取（含本地已发合并），手动刷新可强制 */
+  if (id === "page-feedback-replies") initFeedbackReplies();
 }
 function showTab(pg) {
   featStack = [];
@@ -3316,16 +3317,83 @@ function engineProfile() {
 /* ══════════ 我的：日志（v8.0.6 双通道：最新=简洁触发记录 / 详细=引擎全链路）════════ */
 let logView = "latest"; // latest | detail
 
+/* v2.1.20（#2309）：最新页每条带规则身份（app/subs/gt/gk/g——原生
+ * buildStateJson 随行下发），误报的那条可直接「禁用」——一步直达
+ * subsGroupSetAsync(action:"off")，与 GKD 官方教程「触发记录里找到
+ * 误触 → 关闭对应规则组」同款模式（搜索学习实证）。用户原话：
+ * 「用的订阅 但是误报了 这个我们可以在误报的日志上禁用吗，我不知道
+ * 那条报的」——不需要知道是哪条规则：看时间找到误触那条，点「禁用」
+ * 即精准停用该规则组（订阅组与本地自定义组同链路；恢复入口在
+ * 功能 → 规则 → 按应用搜索，开关/恢复默认均在）。 */
 function renderLog() {
   const box = $("#real-log");
   if (!box) return;
   if (logView === "detail") { renderLogDetail(box); return; }
   const st = getRealState();
   const log = (st.log || []).slice().reverse();
-  box.innerHTML = log.length
-    ? log.map(l => "<div>" + esc(l.msg || "") + "</div>").join("")
-    : '<div class="empty">暂无日志</div>';
+  if (!log.length) {
+    box.innerHTML = '<div class="empty">暂无日志</div>';
+    return;
+  }
+  box.innerHTML = log.map(l => {
+    const hasId = l && l.app && l.gk != null && l.subs != null;
+    const t = '<span class="log-t">' + esc(fmtTs(l.t || 0)) + "</span>";
+    const m = '<span class="log-m">' + esc(l.msg || "") + "</span>";
+    const off = hasId
+      ? '<button type="button" class="log-off" data-subs="' + l.subs + '" data-app="' + esc(l.app) + '"'
+        + ' data-gt="' + (l.gt || 2) + '" data-gk="' + l.gk + '" data-g="' + esc(l.g || "") + '"'
+        + ' aria-label="禁用规则组（' + esc(l.g || "触发规则") + '）">禁用</button>'
+      : "";
+    return '<div class="log-row">' + t + m + off + "</div>";
+  }).join("");
 }
+
+/* v2.1.20（#2309）：日志条目「禁用」——subsGroupSetAsync off 覆写。
+ * 成功后按钮就地变「已停用」（幂等；同组其余条目同步置灰），
+ * 恢复入口：功能 → 规则 → 按应用搜索（或恢复作者默认）。 */
+function logDisableGroup(btn) {
+  if (!btn || btn.disabled) return;
+  const payload = {
+    subsId: +btn.dataset.subs,
+    appId: btn.dataset.app,
+    groupKey: +btn.dataset.gk,
+    groupType: +btn.dataset.gt || 2,
+    action: "off",
+  };
+  if (!payload.subsId || !payload.appId || !payload.groupKey) return;
+  btn.disabled = true;
+  btn.textContent = "停用中…";
+  netCall("subsGroupSetAsync", JSON.stringify(payload)).then(r => {
+    if (r && r.ok) {
+      const g = btn.dataset.g || "该规则组";
+      toast("已停用「" + g + "」——恢复入口：功能 → 规则 → 按应用搜索");
+      /* 同组其余条目同步置灰（视觉一致，避免连环点） */
+      $$("#real-log .log-off").forEach(b => {
+        if (b.dataset.subs === btn.dataset.subs && b.dataset.gk === btn.dataset.gk && b.dataset.app === btn.dataset.app) {
+          b.disabled = true; b.textContent = "已停用";
+        }
+      });
+      btn.textContent = "已停用";
+    } else {
+      btn.disabled = false;
+      btn.textContent = "禁用";
+      toast((r && r.error) || "操作失败，稍后重试");
+    }
+  }).catch(() => {
+    btn.disabled = false;
+    btn.textContent = "禁用";
+    toast("网络异常，稍后重试");
+  });
+}
+(function () {
+  const box = document.getElementById("real-log");
+  if (box) {
+    box.addEventListener("click", (ev) => {
+      const btn = ev.target.closest && ev.target.closest(".log-off");
+      if (btn) logDisableGroup(btn);
+    });
+  }
+})();
 
 /* v8.0.6 详细通道：服务生命周期/动作执行与失败/订阅状态/配置变更（引擎全链路） */
 function renderLogDetail(box) {
@@ -3897,13 +3965,27 @@ const FB_TYPES = ["功能建议", "广告没跳过", "跳过太慢", "误触误�
 const FB_TYPE_HINTS = {
   "广告没跳过": "先确认该应用不在首页「应用白名单」里（白名单内卫士完全让路）；确认后提交，日志自动附带，我们转给规则源跟进",
   "跳过太慢": "写清大约几秒才跳（正常 1 秒内）；也可先到「版本」页检查更新（提速优化常随版本发布）",
-  "误触误跳": "临时止损：把该应用加入首页「应用白名单」立即不再误点（规则修复后可移除）；仍请提交反馈帮我们定位规则",
+  "误触误跳": "临时止损：①「我的 → 引擎日志 → 最新」找到误报那条点「禁用」直接停用该规则组（不需要知道是哪条规则）；②仍误触再把该应用加入首页「应用白名单」（规则修复后可移除）；仍请提交反馈帮我们定位规则",
   "更新下载问题": "写清失败提示原文（如「连接被重置」）；可到「版本」页重试——下载是多源并行竞速（全部通道同时探测，快源多干活，断点续传不重头），偶发失败直接重试即可，不需要手动挑通道",
   "界面问题": "写清哪个页面、点了什么、预期看到什么；截图描述比包名更有用",
   "功能建议": "建议越具体越好（在哪个页面、希望怎么用）；常见问题速答也在本页下方",
   "其他": "若是使用疑问，可先看本页下方「常见问题速答」；未解决再提交，我们会回复在 Issue 里",
 };
 const FB_DRAFT_KEY = "feedback_draft_v1";
+/* v2.1.20：已提交反馈本地台账（反馈回复页本地合并源——刚提交的反馈
+ * 在 GitHub 搜索索引延迟（≤1 分钟）内也能立即在回复页看到「已收到」）。
+ * 仅存本机（store：APK 内走原生 KV，浏览器预览走 localStorage），上限 10 条。 */
+const FB_SENT_LOG_KEY = "fb_sent_log_v1";
+function fbSentLog() {
+  try { return store.get(FB_SENT_LOG_KEY, []) || []; } catch (e) { return []; }
+}
+function fbRecordSent(number, title, type) {
+  try {
+    const list = fbSentLog().filter(x => x && x.n !== number);
+    list.unshift({ n: number, t: title || "", ty: type || "", at: Date.now() });
+    store.set(FB_SENT_LOG_KEY, list.slice(0, 10));
+  } catch (e) {}
+}
 /* fbInited/fbSubmitting/fbAppListDone 已前置至文件头（v2.1.3 TDZ 根治） */
 
 function fbDraft() {
@@ -4041,11 +4123,14 @@ async function submitFeedback() {
       result.className = "fb-result ok";
       /* v8.2.10：成功文案升级——①明示日志已自动附带；②误触类反馈给即时
        * 止损引导（白名单立即不误点，规则修复后可移除）。 */
-      let okMsg = "提交成功（Issue #" + r.number + "）——诊断日志已自动附带，感谢反馈，我们会跟进";
+      let okMsg = "提交成功（Issue #" + r.number + "）——诊断日志已自动附带，感谢反馈；我们的回复会显示在「功能 → 反馈 → 反馈回复」";
       if (type === "误触误跳" && app) {
         okMsg += "；临时止损：把「" + shortPkgName(app) + "」加入首页「应用白名单」即不再误点（规则修复后可移除）";
       }
       result.textContent = okMsg;
+      /* v2.1.20：已提交台账记一笔（反馈回复页本地合并——刚提交的反馈
+       * 在 GitHub 搜索索引追平前即可在回复页看到「已收到」）。 */
+      fbRecordSent(r.number, title || (type + (app ? " · " + shortPkgName(app) : "")), type);
       store.set(FB_DRAFT_KEY, "");
       $("#fb-title").value = ""; $("#fb-desc").value = ""; $("#fb-app").value = "";
       showUploadDoneModal(r.number);
@@ -4065,6 +4150,151 @@ async function submitFeedback() {
 
 /* v8.1.2：开屏提示「反馈」直达深链已随开屏反馈入口一并移除——
  * 反馈页唯一入口收敛为应用内「我的 → 意见反馈」。 */
+
+/* ══════════ v2.1.20 反馈回复页（用户指令：「对每个用户反馈的回复能不能
+ * 让其在反馈模块中显示……让用户在卫士内就能看见我们对其的回复」）════════
+ * 数据链：feedbackRepliesAsync（原生 network/FeedbackReplies：按上传设备号
+ * GitHub 搜索本设备 Issue → type=feedback 全收 / engine-log 有评论才收 →
+ * 逐条拉取维护者评论）+ 本地已发台账合并（刚提交的即时可见）。
+ * 渲染三态：列表（标题/类型章/时间/回复正文/查看 Issue）/ 空（引导去提
+ * 交）/ 错误（可读原因 + 重试）。无桥（浏览器预览）只显示本地台账。 */
+var fbrBusy = false;
+var fbrLastData = null;
+
+function fbrTimeStr(at) {
+  try {
+    const d = new Date(at);
+    if (isNaN(d.getTime())) return "";
+    return (d.getMonth() + 1) + "-" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  } catch (e) { return ""; }
+}
+
+function fbrItemHtml(x) {
+  const replies = (x.replies && x.replies.length) ? x.replies : [];
+  const isLog = x.ty === "engine-log";
+  const head =
+    '<div class="fbr-head">'
+    + '<span class="fbr-num">#' + esc(x.n) + "</span>"
+    + '<span class="fbr-title">' + esc(x.t || "（无标题）") + "</span>"
+    + '<span class="fbr-chip' + (isLog ? " fbr-chip-log" : "") + '">' + esc(isLog ? "日志" : (x.ty || "反馈")) + "</span>"
+    + '<span class="fbr-time">' + esc(fbrTimeStr(x.atMs || x.at)) + "</span>"
+    + "</div>";
+  let body = "";
+  if (replies.length) {
+    body = replies.map(rp =>
+      '<div class="fbr-reply">'
+      + '<div class="fbr-by">官方回复 · <span class="fbr-at">' + esc(fbrTimeStr(rp.atMs || rp.at)) + "</span></div>"
+      + '<div class="fbr-txt">' + esc(rp.body) + "</div>"
+      + "</div>").join("");
+  } else {
+    body = '<div class="fbr-state">已收到，暂无回复</div>';
+  }
+  const link = x.url
+    ? '<div class="fbr-link"><button type="button" data-fbr-url="' + esc(x.url) + '">查看 Issue 原文与完整讨论</button></div>'
+    : "";
+  return '<div class="fbr-item">' + head + body + link + "</div>";
+}
+
+function fbrRenderEmpty() {
+  const body = $("#fbr-body");
+  body.innerHTML =
+    '<div class="empty">还没有反馈记录<br><span style="font-size:11.5px;color:#9aa8a0">提交一条反馈，我们会回复在这里</span>'
+    + '<div class="fbr-empty-cta"><button type="button" class="btn btn-primary btn-sm" id="fbr-go-submit">去提交反馈</button></div>'
+    + "</div>";
+  const go = document.getElementById("fbr-go-submit");
+  if (go) go.addEventListener("click", () => navFeat("page-feedback"));
+}
+
+function fbrRenderList(items) {
+  const body = $("#fbr-body");
+  if (!items.length) { fbrRenderEmpty(); return; }
+  body.innerHTML = items.map(fbrItemHtml).join("");
+  body.querySelectorAll("[data-fbr-url]").forEach(b => {
+    b.addEventListener("click", () => openUrl(b.dataset.fbrUrl));
+  });
+}
+
+/* 合并：服务端条目为准 + 本地台账补缺（服务端搜索索引延迟窗口内的刚提交
+ * 反馈立即可见）；去重按 Issue 号，序 = 时间倒序。
+ * 时间键归一：atMs（原生 epoch 毫秒）> 本地 at（Date.now）> ISO 字符串
+ * Date.parse——三者统一成 atMs 再排序（旧版直接对 ISO 字符串做减法 = NaN）。 */
+function fbrNormAt(x) {
+  if (!x) return 0;
+  if (x.atMs) return x.atMs;
+  if (typeof x.at === "number") return x.at;
+  const p = Date.parse(x.at);
+  return isNaN(p) ? 0 : p;
+}
+
+function fbrMergeItems(serverItems, localLog) {
+  const byN = new Map();
+  (serverItems || []).forEach(x => {
+    if (x && x.n) byN.set(+x.n, Object.assign({}, x, { atMs: fbrNormAt(x) }));
+  });
+  (localLog || []).forEach(x => {
+    if (!x || !x.n || byN.has(+x.n)) return;
+    byN.set(+x.n, {
+      n: +x.n, t: x.t || "", ty: x.ty || "", at: x.at || 0, atMs: x.at || 0,
+      url: "https://github.com/xiaobaiba999/Skip-Ad/issues/" + +x.n,
+      replies: [], pending: true,
+    });
+  });
+  return Array.from(byN.values()).sort((a, b) => (b.atMs || 0) - (a.atMs || 0)).slice(0, 8);
+}
+
+async function initFeedbackReplies(force) {
+  const body = $("#fbr-body");
+  const status = $("#fbr-status");
+  if (!body) return;
+  if (fbrBusy) return;
+  fbrBusy = true;
+  if (status) { status.style.display = "none"; }
+  const rfr = $("#fbr-refresh");
+  if (rfr) rfr.disabled = true;
+  if (!HAS_BRIDGE || !AndroidApp.feedbackRepliesAsync) {
+    /* 无桥/旧桥：只展示本地台账（浏览器预览兼容） */
+    fbrRenderList(fbrMergeItems([], fbSentLog()));
+    if (status) {
+      status.className = "fb-result";
+      status.textContent = "仅 APK 内可拉取回复——当前展示本机提交记录";
+      status.style.display = "";
+    }
+    fbrBusy = false;
+    if (rfr) rfr.disabled = false;
+    return;
+  }
+  try {
+    body.innerHTML = '<div class="empty">正在拉取（GitHub）…</div>';
+    const r = await netCall("feedbackRepliesAsync", JSON.stringify({ force: !!force }));
+    if (r && r.ok) {
+      fbrLastData = r;
+      fbrRenderList(fbrMergeItems(r.items || [], fbSentLog()));
+      const note = $("#fbr-device-note");
+      if (note && r.device) note.textContent = "你提交过的反馈及我们的答复（设备 " + r.device + "）";
+    } else {
+      /* 失败回落：先展示本地台账 + 可读错误（不白屏） */
+      fbrRenderList(fbrMergeItems((fbrLastData && fbrLastData.items) || [], fbSentLog()));
+      if (status) {
+        status.className = "fb-result err";
+        status.textContent = "拉取失败：" + ((r && r.error) || "网络异常") + "——稍后点「刷新」重试";
+        status.style.display = "";
+      }
+    }
+  } catch (e) {
+    fbrRenderList(fbrMergeItems((fbrLastData && fbrLastData.items) || [], fbSentLog()));
+    if (status) {
+      status.className = "fb-result err";
+      status.textContent = "拉取失败：网络异常——稍后点「刷新」重试";
+      status.style.display = "";
+    }
+  }
+  fbrBusy = false;
+  if (rfr) rfr.disabled = false;
+}
+(function () {
+  const rfr = document.getElementById("fbr-refresh");
+  if (rfr) rfr.addEventListener("click", () => { void initFeedbackReplies(true); });
+})();
 
 
 /* ══════════ 启动 ══════════ */

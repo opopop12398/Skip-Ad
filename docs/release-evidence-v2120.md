@@ -109,3 +109,39 @@
 - #2302 设备实机验证：v6 推送后回访（误触消失=主诉闭环；若真广告卡漏跳=按快照补精准变体——隐藏广告标记之外的第三形态）。
 - 上游 667 观察位：若上游自治朋友圈误触（改组键/删坐标规则），merged_v6 组配置自动 obsolete——届时评估回开上游组。
 - 朋友圈组开启率观察：官方组默认关（opt-in），下轮 12h 扫描看 wechat_moments_governed 后的开启与命中记录。
+
+### 6. 追加轮三：误报日志一键禁用 + 反馈层级（#2309 · 2026-12-08 晚 · 用户指令「继续修复 #2309 用户的这个问题在一起推送吧，可以进行搜索学习完成后进行针对性测试没问题后再推送，还有就是对每个用户反馈的回复能不能让其在反馈模块中显示，且反馈模块新增一层：反馈：关于上次反馈的回复、意见反馈。这样做个层级让用户在卫士内就能看见我们对其的回复，【关于上次反馈的回复】这个模块名你可以优化成言简意赅的，这次完成实现优化测试后就推送吧」）
+
+#### 1. 驱动源与根因（全部带实证）
+
+- **#2309**（[意见反馈][v2.1.19] 误触误跳 · vivo V2338A · Android 17 · 上传设备号 cd74b23b · fbType 误触误跳 · 相关应用 com.zhihu.android · 订阅#667 v654 + 本地#-2 v76）：用户原话「用的订阅 但是误报了 这个我们可以在误报的日志上禁用吗，我不知道那条报的」。同机日志 **#2308**（反馈前 2 分钟手动上传）实锤：12:27:29–12:27:45 窗口「知乎 · 局部广告-信息流广告」（subsId=667）clickNode 成功 15 次 ≈1 次/秒，全部 `❔结果未确认`——上游规则以头像结构启发式识别广告卡，普通信息流同样命中连点。
+- **搜索学习定案**（用户指令「可以进行搜索学习」）：GKD 官方教程原文「想保留其他功能：到首页→ 触发记录，找到误触，点『查看规则』，关闭对应规则组，再恢复总开关」——**「从触发记录定位误触 → 关闭对应规则组」是社区成熟模式**；本实现比教程更短一步（省「查看规则」中转，直接日志条目上禁用）。
+- **回复可见性**（用户指令）：既有答复全在 GitHub Issue 评论，用户无感知入口——「卫士内就能看见我们对其的回复」缺一个拉取+展示面。
+
+#### 2. 修复实现
+
+- **日志规则身份 + 一键禁用**：`WebUiState.buildStateJson` 日志行追加 `app/subs/gt/gk/g` 五字段（追加键互兼容——旧 H5 忽略，`buildLogReport`/`renderLog` 既有消费只取 t/msg）；H5 `renderLog` 最新页渲染 `.log-off` 按钮（有身份行才渲染，旧格式行无按钮），点击走 `subsGroupSetAsync` off 覆写；`SubsCategoryControls.setGroupJson` 新增 `groupType` 参数（2=App 默认 / 3=Global → `RuleSwitchTarget.GlobalGroup`，覆写读 `globalGroupConfigs`），桥 `subsGroupSetAsync` payload 增 `groupType` 且 subsId 校验放宽（原 `<0` 拒绝误伤本地订阅 LOCAL=-2；改 `==0` 拒绝，非法目标由配置服务给可读错误）。
+- **反馈层级 + 回复拉取**：index.html 功能 → 反馈改枢纽页 `page-feat-feedback`（反馈回复 / 意见反馈两行，原表单迁为子子页，返回链 ‹ 反馈）；新 `page-feedback-replies`；新增 `network/FeedbackReplies.kt`（Search `设备号 in:body` is:issue → filterIssues：feedback 全收 / engine-log 仅 comments>0 → 每条 comments>0 拉 `/issues/{n}/comments?per_page=5` → pickOfficialReplies：OWNER/COLLABORATOR/MEMBER 取最近 2 → okJson：n/t/ty/at/atMs/url/replies）；fbType 机器区提取为展示类型；桥 `feedbackRepliesAsync`（force 可选）。H5：`fb_sent_log_v1` 本地台账（提交成功即记，上限 10）+ fbrMergeItems 本地补缺（服务器为准）+ atMs 三源归一排序 + 空态引导 + 失败回落。
+- **引导文案**：误触误跳类型提示 / 反馈什么最有效 / 常见问题速答（两步止损）/ 提交成功文案（指向反馈回复页）/ 日志页签注。
+
+#### 3. 验证记录（全部实测）
+
+| 项 | 测试 | 结果 |
+| --- | --- | --- |
+| FeedbackReplies 纯函数 | `FeedbackRepliesTest`（新增 6 测试）：feedback 全收·engine-log 零评论丢弃·PR/notify/无 marker 丢弃·fbType 缺失回落·上限 6·number 倒序 / 官方回复过滤（NONE 不算）+ 最近 2 旧→新 / epochMs 坏值回落 / okJson 字段齐备（H5 消费契约） | ✓ 6/6（fixture 取自真实 #2309/#2308/#2283 形态） |
+| 版本记录硬闸 | `check-version-record.py`（features 上限 5 条——8 条→合并 5 条过闸）+ `check-version-sync.sh` | ✓ 双绿 |
+| 页面资产语义闸 | `check-appjs.sh` | ✓ |
+| 全量分批串行 | 115 类 8 批（本轮新增 FeedbackRepliesTest 后全量；1150m/440m/workers=1 配方） | 114/115 类绿 + MatchNodeReaderTest 环境性失败——**git stash 干净基线树同参复跑同样失败（且多一用例）= 预存基线实锤，零新增失败**（§六.5 允许包络：MatchNodeReader 并发时序） |
+| E2E（agent-browser + v2.1.20 桩桥） | 层级导航（功能→反馈→〔反馈回复|意见反馈〕，返回链逐层）；回复页渲染（3 条目·类型章「误触误跳」·官方回复正文·#2309→#2302→#2283 序·设备号 note）；查看原文 openUrl 深链记录；限流错误路径（403 文案 + 列表回落）；提交反馈→`fb_sent_log_v1` 记录→回复页本地合并（#2399 即时「已收到，暂无回复」置顶）；日志禁用四形态（订阅组 667/gt2、全局组 gt3、本地自定义组 -2、旧格式行无按钮）+ 调用载荷断言（groupType 直通）+ 同组置灰 + 失败复位（按钮回「禁用」可重试）；移动端 390px 无横向溢出 | ✓ 全过 |
+| androidMain 编译边界 | 本沙箱无 Android SDK（CLAUDE.md §321 既有认定）——WebUiBridge/WebUiState 改动按同文件既有模式编写并人工复核；APK 构建阶段由 assembleGkdRelease 真实编译兜底 | ✓（构建过 = 编译过） |
+
+#### 4. 反馈答复（本轮已执行 · 201 OK 全）
+
+- **#2309**（主反馈）：根因（667 知乎信息流头像启发式 16 秒 15 连点）+ 修复说明（日志带身份 + 一键禁用 + 两步止损路径）+ 回复可见性说明。
+- **#2308**（同机日志对）：日志分析结论（误报实锤窗口）+ 修复指引（同 #2309）。
+- **#2307**（HUAWEI LIO-AN00 服务未运行日志）：厂商保活三步引导（电池不受限/启动管理/最近任务加锁）+ 掉线再传日志请求。
+- #2306（vivo V2408A 常规健康日志）与 #2310（v2.1.17 存量旧版）分诊：例行记录，无答复必要（§二十二.3 旧版本噪声分层）。
+
+#### 5. 发布（本轮执行）
+
+- 用户指令「这次完成实现优化测试后就推送吧」——v2.1.20 攒批发版（豆瓣 + 功耗 + 朋友圈 + 界面 + 误报 + 反馈层级六合一），发布流水：SDK 重装（§2117 三件套）→ assembleGkdRelease（GKD_* 签名 + 内存纪律）→ 验签/验版本 → cdn 孤儿分支 → tag -build/Release/latest.json → 六通道抽检。发布执行记录见本节追加（dist 提交时回填）。

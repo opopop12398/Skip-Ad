@@ -119,10 +119,12 @@
             <span class="feat-txt"><span class="feat-name">应用白名单</span><span class="feat-desc" id="feat-wl-desc">白名单内应用不扫描、不点击、不打扰</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
-          <!-- ② 反馈（自底栏迁入） -->
-          <button type="button" class="feat-row" data-feat="page-feedback">
+          <!-- ② 反馈（自底栏迁入 · v2.1.20 加层级（用户指令「反馈模块新增
+               一层：反馈：关于上次反馈的回复、意见反馈」）——由直达表单
+               改为下钻枢纽：反馈回复 + 意见反馈两个子页） -->
+          <button type="button" class="feat-row" data-feat="page-feat-feedback">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20.6 7.3 16.7 3.4a1.2 1.2 0 0 0-1.7 0L3.9 14.5a1.2 1.2 0 0 0-.3.6l-.9 4.6a1.2 1.2 0 0 0 1.4 1.4l4.6-.9a1.2 1.2 0 0 0 .6-.3L20.6 9a1.2 1.2 0 0 0 0-1.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m14.5 5.6 3.9 3.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">反馈</span><span class="feat-desc">遇到问题或好想法，我们每天都会看</span></span>
+            <span class="feat-txt"><span class="feat-name">反馈</span><span class="feat-desc">我们的回复 · 提交新反馈</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
           <!-- ③ 规则（自底栏迁入，四子模块枢纽） -->
@@ -232,7 +234,8 @@
         <div class="log-tabs">
           <button class="log-chip active" id="log-chip-latest" type="button">最新</button>
           <button class="log-chip" id="log-chip-detail" type="button">详细</button>
-          <span class="log-tab-note">简洁=触发记录 · 详细=引擎全链路（8.0.6 新增）</span>
+          <!-- v2.1.20（#2309）：最新页每条带规则身份，误报的那条可直接「禁用」 -->
+          <span class="log-tab-note">简洁=触发记录（误报那条可一键禁用） · 详细=引擎全链路（8.0.6 新增）</span>
         </div>
         <div class="log-box" id="real-log"></div>
         <div class="fb-result" id="upload-log-result"></div>
@@ -549,12 +552,68 @@
       </div>
     </section>
 
-    <!-- 反馈（v8.2.1 生于底栏一级 Tab · v2.1.15 迁入功能模块（用户指令
-         「把底栏那个反馈模块放到功能模块去」）——内容原样保留；v8.2.10
+    <!-- ═══ 反馈枢纽 + 回复页（v2.1.20 新增一层，用户指令：「对每个用户
+         反馈的回复能不能让其在反馈模块中显示，且反馈模块新增一层：反馈：
+         关于上次反馈的回复、意见反馈。这样做个层级让用户在卫士内就能
+         看见我们对其的回复」——枢纽页两行：①「反馈回复」（原名「关于
+         上次反馈的回复」，用户指令言简意赅化）＝拉取本设备 GitHub Issue
+         上的官方答复（按上传设备号归并，回复即我们维护者评论，进页拉取
+         + 手动刷新，进程内 5 分钟缓存，仅存本机）；②「意见反馈」（原有
+         表单原样保留）═══ -->
+    <section class="page feat-sub" id="page-feat-feedback">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回功能">‹ 功能</button>
+        <span class="feat-title">反馈</span>
+      </div>
+      <div class="card feat-card">
+        <div class="card-title">反馈</div>
+        <div class="feat-list">
+          <!-- ① 反馈回复（v2.1.20：我们的答复在卫士内可见） -->
+          <button type="button" class="feat-row" data-feat="page-feedback-replies">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4.5 5.5h15a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8.5 10h7M8.5 13h4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">反馈回复</span><span class="feat-desc">我们对你提交过的每条反馈的答复，随时可查</span></span>
+            <span class="feat-arrow" aria-hidden="true">›</span>
+          </button>
+          <!-- ② 意见反馈（原表单，自功能页直达改为枢纽下钻） -->
+          <button type="button" class="feat-row" data-feat="page-feedback">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 20.5h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M16.3 3.7a2.1 2.1 0 0 1 3 3L8 18l-4.2 1.2L5 15z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">意见反馈</span><span class="feat-desc">遇到问题或好想法，直接告诉我们</span></span>
+            <span class="feat-arrow" aria-hidden="true">›</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 反馈回复（v2.1.20：卫士内可见我们的答复——数据源 GitHub Issue 评论，
+         按上传设备号归并；仅存本机 5 分钟缓存；手动刷新可强制重拉） -->
+    <section class="page feat-sub" id="page-feedback-replies">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回反馈">‹ 反馈</button>
+        <span class="feat-title">反馈回复</span>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <div class="card-title">我们的回复</div>
+            <div class="sub-note" style="margin-top:4px" id="fbr-device-note">你提交过的反馈及我们的答复（按上传设备号归并）</div>
+          </div>
+          <div class="btn-row" style="margin:0">
+            <button class="btn btn-ghost btn-sm" id="fbr-refresh">刷新</button>
+          </div>
+        </div>
+        <div class="fbr-list" id="fbr-body"><div class="empty">加载中…</div></div>
+        <div class="fb-result" id="fbr-status" style="display:none"></div>
+        <div class="sub-note" style="margin-top:8px">回复来自 GitHub Issue 维护者评论，仅显示与本设备相关的记录；进程内缓存 5 分钟，点「刷新」强制重拉。未收到回复前会显示「已收到，暂无回复」，无需重复提交。</div>
+      </div>
+    </section>
+
+    <!-- 反馈表单（v8.2.1 生于底栏一级 Tab · v2.1.15 迁入功能模块（用户指令）
+         ——v2.1.20 自功能页直达改为枢纽下钻页，内容原样保留；v8.2.10
          诊断日志固定附带；标题可留空自动生成，相关应用自动预填） -->
     <section class="page feat-sub" id="page-feedback">
       <div class="feat-head">
-        <button type="button" class="feat-back" data-back aria-label="返回功能">‹ 功能</button>
+        <button type="button" class="feat-back" data-back aria-label="返回反馈">‹ 反馈</button>
         <span class="feat-title">意见反馈</span>
       </div>
 
@@ -589,7 +648,7 @@
           广告没跳过：写清 App 名称 + 什么页面 + 是否每次都出现（有日志样本最快）<br>
           跳过太慢：写清大约几秒才跳（正常应在 1 秒内）<br>
           更新下载问题：写清失败提示原文（如「连接被重置」）<br>
-          误触误跳：写清在哪个 App 里误点了什么
+          误触误跳：写清在哪个 App 里误点了什么；也可直接在「我的 → 引擎日志」找到误报那条点「禁用」
         </div>
       </div>
 
@@ -598,9 +657,9 @@
         <div class="card-title">常见问题速答</div>
         <div class="sub-note" style="line-height:1.9">
           <b>网页里的广告能拦截吗？</b>——暂不能：卫士只处理应用内开屏/弹窗/信息流广告，浏览器网页内广告请装浏览器插件（如 uBlock）。<br>
-          <b>某应用误点/误跳了怎么办？</b>——「功能 → 应用白名单」加入该应用立即止损（卫士在该应用内完全让路，规则修复后可移除）。<br>
+          <b>某应用误点/误跳了怎么办？</b>——两步：①「我的 → 引擎日志 → 最新」找到误报的那条，点右侧「禁用」直接停用该规则组（不知道是哪条规则也能精准止损）；②仍误触再把该应用加入「功能 → 应用白名单」（卫士在该应用内完全让路，规则修复后可移除）。<br>
           <b>某应用广告没跳过？</b>——先确认它不在白名单里；仍不跳就选「广告没跳过」提交，日志会自动附带，我们转给规则源。<br>
-          <b>反馈后多久有回应？</b>——日志和反馈直接驱动下一版迭代：普遍问题通常在近几个版本内修复，可在「版本」页看更新记录。
+          <b>反馈后多久有回应？</b>——日志和反馈直接驱动下一版迭代：普遍问题通常在近几个版本内修复，可在「版本」页看更新记录；我们的答复会显示在「功能 → 反馈 → 反馈回复」。
         </div>
       </div>
     </section>
