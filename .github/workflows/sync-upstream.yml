@@ -291,7 +291,15 @@ jobs:
         run: |
           set -euo pipefail
           f=skip-ad-v8/build.gradle.kts
+          # 【教训】原来是 new_code = 上游 + 1。本地若已因 DNS 更新把 versionCode
+          # 推到上游之上（如上游 91400 / 本地 91402），下次同步算出的 91401 会
+          # **小于** 用户已安装的版本，系统就不认升级、覆盖安装后仍显示旧号。
+          # 取两边最大值再 +1，保证版本号严格单调。
+          cur_code=$(sed -n 's/^extra\["gkdVersionCode"\] *= *\([0-9]*\).*/\1/p' "$f" | head -1 || true)
+          [ -n "$cur_code" ] || cur_code=0
           new_code=$(( UP_CODE + 1 ))
+          if [ "$cur_code" -ge "$new_code" ]; then new_code=$(( cur_code + 1 )); fi
+          echo "上游 $UP_CODE，合并后文件内 $cur_code → 新版本号 $new_code"
           # versionName 固定为纯版本号（不照抄上游的 + gitInfo.versionNameSuffix 拼接式：
           # 带 -<hash> 后缀会让 H5 顶栏版本 chip 过长，本 fork 历来固定为纯号）。
           # 用 python 精确改写两行，避免 sed 替换串对 + . ( ) 等字符的转义问题。
@@ -332,9 +340,9 @@ jobs:
               echo "updated=false"
             fi
             echo "version_name=${{ steps.cmp.outputs.up_name }}"
-            if [ -n "${{ steps.cmp.outputs.up_code }}" ]; then
-              echo "version_code=$(( ${{ steps.cmp.outputs.up_code }} + 1 ))"
-            fi
+            # 实际生效的 versionCode 以文件为准（bump 步骤可能取了 max 而非 +1）
+            fc=$(sed -n 's/^extra\["gkdVersionCode"\] *= *\([0-9]*\).*/\1/p' skip-ad-v8/build.gradle.kts | head -1 || true)
+            [ -n "$fc" ] && echo "version_code=$fc"
             echo "upstream_name=${{ steps.cmp.outputs.up_name }}"
             echo "upstream_code=${{ steps.cmp.outputs.up_code }}"
           } >> "$GITHUB_OUTPUT"
@@ -498,6 +506,8 @@ jobs:
         if: ${{ !inputs.build_only }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UP_NAME: ${{ needs.sync.outputs.upstream_name }}
+          UP_CODE: ${{ needs.sync.outputs.upstream_code }}
         run: |
           set -euo pipefail
           tag="${{ steps.ver.outputs.tag }}"
@@ -505,10 +515,19 @@ jobs:
             echo "::warning::$tag 已存在，跳过发布（仅构建）"
             exit 0
           fi
+          # force_build（本地改动发版）时 sync job 被跳过、上游版本输出为空，
+          # 此时不能写「已合并上游」，否则 Release 说明与实际不符。
+          if [ -n "$UP_NAME" ]; then
+            head="上游同步构建"
+            intro="合并上游 xiaobaiba999/Skip-Ad **${UP_NAME}**（versionCode ${UP_CODE}），本版 versionCode **${{ steps.ver.outputs.code }}**，始终大于上游当前版，可覆盖安装。"
+          else
+            head="本地改动发版"
+            intro="基于上游 **${{ steps.ver.outputs.name }}** 的本地改动（本次未合并新上游版本），本版 versionCode **${{ steps.ver.outputs.code }}**，大于上一版，可直接覆盖安装。"
+          fi
           notes=$(printf '%s\n' \
-            "## 上游同步构建" \
+            "## ${head}" \
             "" \
-            "合并上游 xiaobaiba999/Skip-Ad **${{ needs.sync.outputs.upstream_name || steps.ver.outputs.name }}**（versionCode ${{ needs.sync.outputs.upstream_code || '同版本' }}），本版 versionCode **${{ steps.ver.outputs.code }}**（上游 +1，可覆盖安装）。" \
+            "$intro" \
             "" \
             "- APK SHA-256：\`${{ steps.apk.outputs.sha }}\`" \
             "- 大小：${{ steps.apk.outputs.size }} 字节" \

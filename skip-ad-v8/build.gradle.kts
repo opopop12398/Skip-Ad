@@ -272,7 +272,7 @@ plugins {
 //   （disableUpstreamDoubanCoordinateGroup，组配置跨订阅同步持久）。
 extra["gkdVersionName"] = "2.1.19"
 
-extra["gkdVersionCode"] = 91401
+extra["gkdVersionCode"] = 91402
 
 object Cfg {
     val compileSdk
