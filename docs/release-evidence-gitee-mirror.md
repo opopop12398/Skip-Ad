@@ -51,9 +51,19 @@ API 实测核验：该失败为发布过程**中间态** workflow_dispatch（run
 - **#2314**（[引擎日志][v2.1.19] vivo V2118A · 06:52Z）：❌⚠️🚫 计数全零；抖音 not_matched ℹ️ 信息级若干（无广告窗口正常评估 + 用户本地自定义「点跳过」规则不命中当前抖音形态——引导路径已有）。**例行**。
 - 下载慢**无用户 Issue**（报告直来自维护者本轮对话）——修复经 Release 正文下载表 / README / 清单 apkMirrors 三面直达全部用户，无需逐条答复。
 
-## 6. 推送与线上核验（推送后回填）
+## 6. 推送与线上核验（2026-12-08 07:49–07:55Z 实测）
 
-- GitHub main：快进推送（本地已对齐远端 lineage 64826ed 后单提交）——推送后以树比对+远端 head API 核验。
-- Gitee：main 再同步（含本提交）。
-- jsDelivr @main 清单缓存 purge（12h TTL 不等待）。
-- 线上字节级核验：raw.githubusercontent / Gitee raw / jsDelivr 首选域三源 versionCode=91500 + apkMirrors[0]=Gitee。
+- **GitHub main**：`64826ed..7c2489a` 快进推送（HTTP/1.1 + PAT extraheader；本地已对齐远端 lineage 后单提交）✓
+- **Gitee main**：`64826ed..7c2489a` 同步 ✓（`scripts/push-gitee-mirror.sh` 首跑真实执行——~/.gitee-token 凭据链 + 匿名探活收尾全通过；cdn 分支已在位 Everything up-to-date）
+- **jsDelivr purge**：`purge.jsdelivr.net/gh/...@main/update/latest.json` → status finished · providers CF:true FY:true（gcore/testingcf 不在 purge 面——按 §一 规约自然过期 ≤12h，多源合流语义容忍陈旧边）
+- **线上字节级核验**（本地清单 SHA-256 `de6e53b9…29990` 为基准）：
+
+| 源 | 结果 |
+| --- | --- |
+| raw.githubusercontent.com（经 GitHub contents API 间接核验——沙箱直连被阻断，非线上问题） | **逐字节 MATCH** · apkMirrors[0]=Gitee ✓ |
+| gitee.com/skid-ad raw @main | **逐字节 MATCH** ✓（新通道即时刻生效） |
+| cdn.jsdelivr.net @main | **逐字节 MATCH** ✓（purge 生效） |
+| gcore/testingcf @main | 陈旧缓存 v2.1.19/91400（发布前缓存 · 与本轮无关的存量边缘延迟，≤12h 自然过期；陈旧源无法压制新鲜源——v2.1.13 相内合流取 versionCode 最大者，用户照常发现 v2.1.20 并拿到新七通道链） |
+
+- **Gitee APK 通道终验**（清单指向的下载位）：`https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.20.apk` 匿名 200/206 · SHA-256 与 Release 资产逐字节全等（§2 实测复验）。
+- **发布链路自洽复核**：update-manifest 工作流守卫三态——未来 dispatch 于 v2.1.20 → 陈旧守卫 same 判定（sha/vn/apkUrl 一致）幂等 SKIP；未来 v2.1.21 发布 → 新生成器产出同结构 Gitee 首道（TestMirrorChain 锁序）→ 无需人工干预。
