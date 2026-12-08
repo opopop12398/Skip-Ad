@@ -82,9 +82,23 @@ if [ -n "$APK" ] && [ -f "$APK" ]; then
   cd "$REPO_ROOT"
   git worktree remove --force "$WORK" 2>/dev/null || true
 else
-  # 从 GitHub origin 同步既有 cdn 分支（要求本地已 fetch 或 origin 可达）
-  git fetch origin cdn 2>/dev/null || true
+  # 从 GitHub origin 同步既有 cdn 分支（要求本地已 fetch 或 origin 可达）。
+  # v2.1.21 险情加固（release-evidence-v2121 §四.10）：fetch 失败曾被静默吞掉，
+  # 把陈旧 origin/cdn（旧版 APK）覆盖推到 Gitee cdn——清单首道 404 的镜像侧
+  # 翻版。现两道闸：①fetch 必须成功（失败即改 --apk 重建，绝不静默回落）；
+  # ②fetch 后核对 origin/cdn 树内 APK 文件名与 update/latest.json 的
+  # versionName 一致（陈旧即改 --apk 重建）。
+  if ! git fetch origin cdn; then
+    echo "⚠ fetch origin/cdn 失败——绝不推陈旧分支，改用 --apk <apk路径> 重建（发布铁律）" >&2
+    exit 3
+  fi
   if git rev-parse --verify -q origin/cdn >/dev/null; then
+    CDN_APK="$(git ls-tree origin/cdn | awk '{print $4}' | grep '\.apk$' | head -1)"
+    WANT_VER="$(python3 -c "import json;print(json.load(open('update/latest.json'))['versionName'])" 2>/dev/null || echo '')"
+    if [ -z "$CDN_APK" ] || [ -z "$WANT_VER" ] || ! echo "$CDN_APK" | grep -q "v${WANT_VER}"; then
+      echo "⚠ origin/cdn 陈旧（树内 $CDN_APK ≠ 当版 v${WANT_VER}）——绝不覆盖，改用 --apk <apk路径> 重建" >&2
+      exit 3
+    fi
     "${PUSH_GITEE[@]}" -f origin/cdn:refs/heads/cdn
   else
     echo "⚠ 取不到 origin/cdn——若本版清单 apkMirrors 含 Gitee 通道，必须用 --apk <apk路径> 重建（发布铁律）" >&2
@@ -95,6 +109,10 @@ fi
 # ── 3. 匿名可达性核验（公开仓 raw 无凭据可下载 = 通道健康）──
 APK_NAME="$(git ls-tree origin/cdn 2>/dev/null | awk '{print $4}' | grep '\.apk$' | head -1)"
 if [ -z "$APK_NAME" ] && [ -n "$APK" ]; then APK_NAME="$(basename "$APK")"; fi
+# v2.1.21：探活文件名必须对齐当版 versionName（陈旧 origin/cdn 会探旧版
+# 文件名——v2.1.20 假通过实录：清单已是 2.1.21 而探活显示 2.1.20 仍 206）
+WANT_VER_PROBE="$(python3 -c "import json;print(json.load(open('update/latest.json'))['versionName'])" 2>/dev/null || echo '')"
+if [ -n "$WANT_VER_PROBE" ]; then APK_NAME="adshield-v${WANT_VER_PROBE}.apk"; fi
 if [ -n "$APK_NAME" ]; then
   URL="https://gitee.com/${GITEE_OWNER}/skid-ad/raw/cdn/${APK_NAME}"
   CODE="$(curl -s -o /dev/null -w '%{http_code}' -L --max-time 30 -r 0-0 "$URL" || echo 000)"
