@@ -156,3 +156,13 @@
 - **反编译面**：APK 内 `assets/www/app.js` 含 v2.1.20 新符号 12 处（page-feedback-replies/fbrMergeItems/log-off/feedbackRepliesAsync）+ `index.html` 3 处（page-feat-feedback/fbr-refresh）+ dex strings 4 处（FeedbackReplies/groupType/feedbackRepliesAsync）✓。
 - **dist 轮换**：`adshield-v2.1.20.apk` 落位（dist 全量 20 枚 APK 逐枚 apk_cert/apk_meta 实测全过）；`test_update_manifest.py` 52/52（**表=在场全量修复**：v2.1.11~2.1.19 六轮轮换未同步 expect 表的预存失同步病灶本轮修正 + 2.1.20 行）。
 - **清单**：§5.3 本地预检（rel.json 含 versionCode: 91500 行首元数据行 + 资产 digest）→ exit 0；`update/latest.json` + `skip-ad-v8/update/` 副本同步（publishedAt 2026-12-08T06:00:00Z · 六镜像 @tag/@cdn 锁定）；`check-version-record.py --expect-version 2.1.20` 三方一致（发布中状态警告消解）。
+
+### 8. 发布链路实录（2026-12-08 · 全用户正式推送完成）
+
+- **推送（dbapi 模式，git 协议对本仓超时封锁常态）**：三连推 0c0c557→270952f→b1d4db2a 等价链（远程 39d7025c→6b508525→212dc9c7→35fecf5e，树逐字节一致，树比对闸全 ✓）。
+- **tags**：`v2.1.20-build` → 39d7025c（构建输入提交等价）+ `v2.1.20` → 35fecf5e（**树自含本版清单——§5.2.3 归位，v2.1.19 两 tag 同指无清单提交的旧形态不再沿用**；tag 移动→Release 自动 draft→PATCH draft:false 复发布，releases/latest 即回 v2.1.20）。
+- **cdn 孤儿分支**：孤儿提交（树内仅 adshield-v2.1.20.apk，每版新文件名=缓存 MISS）→ refs/heads/cdn force 前移 ✓（HEAD 树单文件实测）。
+- **Release 473297827**：target tag v2.1.20 · prerelease=false · make_latest=true · published_at 2026-12-08T06:02:03Z（draft 复发布时间戳）；APK 资产 3,684,780 字节 digest sha256:08a04a88… == 本地 ✓。
+- **清单三坑实录（工作流 exit 4 两轮）**：①dist 提交预置清单撞工作流「同码不同内容」守卫（v2.1.19 惯例是 dist 提交不带清单、由工作流首建——本轮 §5.2.3 归位尝试与守卫冲突）；②**手工构造 rel.json 缺 assets.browser_download_url → 生成清单 apkUrl 空串/apkMirrors null**（守卫的幂等比对恰好拦住——若上线即事故）；③修复=以 `releases/tags` API **原始响应**再生成（digest 的 sha256: 前缀脚本自剥、published_at 取 API 实测值），与工作流输出**逐字节一致 ✓**后 push+dispatch → 工作流第三轮 **幂等 SKIP（exit 3）成功**，main 无需工作流提交。**教训（永久）：清单生成入参必须用 API 原始响应，不得手工裁剪字段集**。
+- **六通道抽检（发清单后立即，§5.5.6）**：gh-proxy ✓ ghfast ✓ gcore ✓ testingcf ✓ cdn.jsdelivr ✓（五路 3,684,780 字节 SHA-256 全等）；gh.ddlc.top = 429 限流（error code 1027，v2.1.19 资产同样 17B 错误页——**通道侧限流非本版字节问题**，客户端记分卡+多通道兜底覆盖；按 §一 除名须 12h 三次 206 探活实证，本轮不动清单）；github.com 直链本沙箱出网封锁（gh-proxy/ghfast 代理同一官方资产字节级验证 = 官方资产健康实证）。releases/latest → v2.1.20 ✓。
+- **发布后清单态**：update/latest.json + skip-ad-v8/update 副本（publishedAt 2026-12-08T05:57:41Z · 六镜像 @tag/@cdn 锁定）；@tag 清单 URL 树自含（本版起）。
