@@ -312,9 +312,22 @@ def main(argv):
     #   （实测 256KB 首块 1.36s vs ghfast 1.62s，且 ghfast 高峰期限流 429
     #   频发——用户三次下载失败的窗口正是它掉链子），ghfast 降为第二道
     #   （大陆免 VPN 主力，恢复时记分卡自动抬回）。
-    # 现行通道结构（CLAUDE.md §一同步修订；静态序零探测，记分卡照常按
-    # 真实下载结果按 host 记分排序）：
-    #   gh-proxy.com（稳定首选）→ ghfast.top → gh.ddlc.top
+    # · v2.1.21（2026-12-08）Gitee 官方镜像首道（用户指令「下载一直很慢然后
+    #   失败，不断循环失败重试，能不能把下载放到我的gitee上」）：GitHub
+    #   Release 资产在大陆裸连下全线慢/失败（三代理 + jsDelivr CDN 六通道
+    #   均为境外中转，高峰期集体劣化——用户实锤循环失败重试）。官方 Gitee
+    #   镜像仓（gitee.com/zhao-zhao-lu123/skid-ad · 公开）raw 直出：
+    #   实测 206 Range + ETag（git blob SHA）+ 2.2MB/s + SHA-256 与 Release
+    #   资产逐字节全等——断点续传/并行分段/记分卡全兼容（探测 bytes=0-0
+    #   → 206 进段池）。raw URL 302 → raw.giteeusercontent.com 签名链，
+    #   OkHttp/Ktor 跟随重定向时保留 Range 头（实测 206）。
+    #   ⚠ 发布流程铁律（Gitee 侧）：清单上线 Gitee 首道【之前】必须先把
+    #   当版 APK 推到 Gitee `cdn` 分支（scripts/push-gitee-mirror.sh）——
+    #   否则 Gitee 通道 404，与 GitHub @cdn 铁律同源。
+    #   现行通道结构（CLAUDE.md §一同步修订；静态序零探测，记分卡照常按
+    #   真实下载结果按 host 记分排序）：
+    #   gitee.com raw @cdn（大陆直连首选）→
+    #   gh-proxy.com → ghfast.top → gh.ddlc.top
     #   （以上 Release 资产代理三连）→
     #   gcore.jsdelivr.net @cdn → testingcf.jsdelivr.net @cdn →
     #   cdn.jsdelivr.net @cdn（CDN 三线殿后）→ GitHub 官方（apkUrl 恒殿后，
@@ -322,12 +335,14 @@ def main(argv):
     #   断点续传（v8.1.1 引擎）+ 多源并行竞速（v2.1.5）全程护航——
     #   半死通道秒级淘汰，记分卡（host 键）跨版本持续累积线路认知。
     # 前置条件（发布流程铁律）：Release 发布【之前】必须先把当版 APK 推到
-    # `cdn` 孤儿分支（scripts/push-cdn-branch.sh）——清单先上线而 CDN 通道
-    # 404 会把新版本下载变成「全部通道失败」。
+    # `cdn` 孤儿分支（scripts/push-cdn-branch.sh）与 Gitee 镜像仓 `cdn`
+    # 分支（scripts/push-gitee-mirror.sh）——清单先上线而 CDN 通道 404
+    # 会把新版本下载变成「全部通道失败」。
     apk_name = apk_asset.get("name") or "adshield.apk"
     dl_url = apk_asset.get("browser_download_url") or ""
     if dl_url:
         manifest["apkMirrors"] = [
+            "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/%s" % apk_name,
             "https://gh-proxy.com/%s" % dl_url,
             "https://ghfast.top/%s" % dl_url,
             "https://gh.ddlc.top/%s" % dl_url,

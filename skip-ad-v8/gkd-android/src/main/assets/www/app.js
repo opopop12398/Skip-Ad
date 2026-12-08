@@ -2819,7 +2819,13 @@ function updNewerManifest(a, b) {
  * 且 ghfast 高峰期限流 429 频发——用户 3 次下载失败的窗口正是它掉链子）；
  * ghfast 降为第二道（大陆免 VPN 主力，恢复时记分卡自动抬回）。清单侧
  * apkMirrors 与本地拼装双源同步（scripts/update_manifest.py 生成后场端
- * 注入同序）。 */
+ * 注入同序）。
+ * v2.1.21 Gitee 官方镜像首道（用户指令 2026-12-08「下载一直很慢然后失败，
+ * 不断循环失败重试，能不能把下载放到我的gitee上」）：GitHub 六通道全
+ * 境外中转，高峰期集体劣化。Gitee 镜像仓（gitee.com/zhao-zhao-lu123/
+ * skid-ad · 公开）raw @cdn 直出——实测 206 Range + ETag + 2.2MB/s +
+ * SHA-256 与 Release 资产逐字节全等，断点续传/并行分段全兼容；大陆
+ * 直连首选。与清单侧 scripts/update_manifest.py 同序同步。 */
 function manifestToPage(m) {
   const apkUrl = m.apkUrl || "";
   const apkFileName = m.apkFileName || "adshield.apk";
@@ -2827,6 +2833,11 @@ function manifestToPage(m) {
    * （只收纯 .apk 文件名——含 /\\ 的构造值不合成直链） */
   const cdnOk = String(apkFileName).endsWith(".apk") && !/[\\/]/.test(apkFileName);
   const mirrors = [];
+  /* v2.1.21：Gitee 官方镜像首道（大陆直连——与清单侧 apkMirrors 首位
+   * 同序；仅纯文件名合成，与 @cdn 三线同闸防路径穿越） */
+  if (cdnOk) {
+    mirrors.push("https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/" + apkFileName);
+  }
   if (apkUrl) {
     mirrors.push("https://gh-proxy.com/" + apkUrl);
     mirrors.push("https://ghfast.top/" + apkUrl);
@@ -2917,7 +2928,7 @@ async function fetchLatestBrowser() {
         ok: true, hasRelease: true, tag: r.tag_name, notes: r.body || "",
         publishedAt: r.published_at || "", url: r.html_url || "",
         apkUrl: apk ? apk.browser_download_url : "",
-        apkMirrors: apk ? ["https://gh-proxy.com/" + apk.browser_download_url, "https://ghfast.top/" + apk.browser_download_url, "https://gh.ddlc.top/" + apk.browser_download_url] : [],
+        apkMirrors: apk ? ["https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/" + apk.name, "https://gh-proxy.com/" + apk.browser_download_url, "https://ghfast.top/" + apk.browser_download_url, "https://gh.ddlc.top/" + apk.browser_download_url] : [],
         apkFileName: apk ? apk.name : "adshield.apk",
         apkMB: apk ? Math.round(apk.size / 1048576 * 100) / 100 : 0,
         apkSize: apk ? (apk.size || 0) : 0,
