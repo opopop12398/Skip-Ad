@@ -916,3 +916,31 @@ v2.1.20 保持未发布态累积：豆瓣 v5（12-08 晨）+ 功耗第二刀 + �
 - **Gitee raw force-push 传播延迟 ~60s**：分支树 API 已确认无误但 raw 404（session 错误页 47B）——非通道故障，等待后复探即恢复；**发布核验的 raw 探活失败要先查分支树再定性**。
 - **GitHub PAT git 直推通道（本会话实证）**：`git -c credential.helper=store --file=<临时文件> -c http.version=HTTP/1.1 push origin` 可用（同会话内抖动——失败重试/分引用推送，勿轻信单次失败）；extra 分支大 blob 走 Git Data API 会被连接重置（>20MB 单 blob），git 通道反而不受限。
 - **工作流与 dist 预置清单的时序**：Release 创建即触发 update-manifest（先于本地 dist 推送落地）——工作流在远端 main 提交的清单若与我方预置**字节级全等**（同 API 原始响应生成）则无冲突合流即可；**不一致时以工作流输出为准本地再生成**（守卫幂等比对口径）。
+
+## 四十九、v2.1.22 定案：液态玻璃可调（关闭回经典毛玻璃）+ AutoUpdateProject 式版本通知 + 未读徽标升格（IM 指令 2026-12-08「关闭的话还是保留之前那个风格而不是纯色实底卡片样式……根据 you-want/liquid-glass 和 Apple Liquid Glass 文档优化实现……自己调节通透度磨砂感，底栏同步进行优化，根据 MZCretin/AutoUpdateProject 实现版本通知提醒，字体调节按钮优化 + 一键还原默认，反馈小红点改为未读」）
+
+### 1. 液态玻璃可调体系定案
+
+- **玻璃参数一律 CSS 变量 + JS 派生字面量 rgba**（`--lg-blur`/`--lg-a` + 卡面浅暗三停 + 顶底栏弹窗底色）：**禁止 color-mix**（老 WebView 兼容面）；T=55/16px 恒为 v2.1.21 观感基准（升级用户零观感跳变）。
+- **关闭态语义（用户明令）**：v2.1.20 经典毛玻璃（.62 + blur14 + 光斑透出）——**纯色实底「省电」档位永久退役**；文案不得再写「关闭换纯色卡片省电」（§十六.4 全文检索：材质子页/枢纽行/说明卡三面同批）。
+- **@supports 实底兜底必须文件尾重申**（本轮坑 2）：主题态选择器在级联中晚于中部兜底块会盖掉它——玻璃态/关闭态/深色 × 任意组合的实底兜底统一收口在 style.css 文件尾。
+- **丝滑动效约束**：只允许 transform/opacity 合成器动画（弹簧曲线 cubic-bezier(.34,1.56,.64,1) 家族）+ prefers-reduced-motion 全量守卫；布局属性（height/width/margin）绝不参与过渡（v2.1.2 教训延续）。
+
+### 2. 版本通知（AutoUpdateProject 式）双面定案
+
+- **H5 弹窗面**：发现新版本 = 居中弹窗（版本徽标 + 大小 + 更新内容 ≤5 条带序号 + [立即更新][以后再说]）；**[立即更新] 直达下载已获用户明令解锁**（§十七「新增直达下载类按钮前必须有用户明令」本条即明令）——但下载执行仍复用版本页状态机（进度/取消/续传/安装引导零新代码路径）；四闸/处置钉/缓存 0ms/迟到不重弹语义一字不动。
+- **原生通知面**：`UpdateDownloadNotifier` 挂 UpdateDownload 状态机四钩（progress/done/两 catch）；**节流 ≥900ms 或整 5% 台阶**（64KB 块高频回调直发通知 = 通知栏闪烁 + NotificationManager 压力）；完成通知点击 = ACTION_VIEW FileProvider 直装（与页内 installUpdate 同一授权链）；新任务 start() 必清旧完成通知（陈旧安装入口混入新任务）。
+- **横幅（#upd-banner-wrap/.upd-banner/.ub-*）全链退役**；E2E 断言迁移至 #upd-dialog 体系。
+
+### 3. 未读徽标与滑杆组件
+
+- **未读语义**：N = 有回复 atMs > 水位的**条数**（非回复数）；呈现两级动线（行内「未读 N」脉冲胶囊 + 底栏功能 Tab 角标）；消点唯一入口 = 进回复页抬水位（fbrSeenAtMs 语义不变）。
+- **dfBindStepSlider 通用滑杆组件**（字体/玻璃共用）：± 步进按钮 pointerdown 380ms 后 110ms 连发 + 边界 disabled + `--fill` 轨道填充 + 22px 触点弹性放大；新滑杆需求一律复用，不再裸写 input[type=range]。
+
+### 4. 本轮新增坑（永久记录）
+
+- **Res.string 扩展属性**：仅 import Res 类不带扩展属性——必须 `import li.gkd.app.resources.*`；FQN 访问扩展属性不可行（编译错 Unresolved reference）。
+- **push-cdn-branch.sh 残留态**：上轮 mktemp worktree 未清 + 本地 cdn 系分支残留 → orphan checkout 失败；发布前 `git worktree prune` + 删本地 cdn 分支。
+- **GITEE_TOKEN 形态**：必须裸 token（~/.gitee-token 单行/环境变量）；整条凭据 URL 传入 = credential store 文件畸形 → 匿名推送 fatal。
+- **R8 daemon OOM 处置定型**（v2.1.20 同款复发）：SIGKILL next-server + `-Xmx1150m -XX:+UseSerialGC` 单 worker 重跑 + 构建完即重启 dev server（本轮实测一次过）。
+- **test_update_manifest expect 表**：dist 轮换**每轮必须加当版行**——v2.1.21 已漏一次（本轮补）；发布清单含「夹具已同步」自证。
