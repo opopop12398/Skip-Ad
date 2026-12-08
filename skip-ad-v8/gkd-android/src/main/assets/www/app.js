@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.20"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91500"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.21"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91600"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -51,6 +51,474 @@ $("#brand-logo").innerHTML = mascotImg(30, "on", true);
 try { $("#ver-chip").textContent = "v" + appVer(); } catch (e) {}
 try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
 
+/* ══════════ v2.1.21 显示设置（材质/深色/字体 · 用户指令「在卫士上实现
+ * 液态玻璃的风格，功能新增一个显示列表……」）══════════
+ * 位置铁律（§二十七.3）：本模块必须位于启动 IIFE 之前且早期应用——
+ * tab 记忆恢复（restoreLastPage）在启动 IIFE 里同步 .click()，任何页签
+ * 初始化函数会先于文件尾模块的 const/let 求值执行；本模块只用
+ * function/var，零外部 const 依赖（TDZ 根治口径）。
+ * 持久化键（store：有桥走 kv / 无桥走 localStorage）：
+ *   uiGlass（"1"液态玻璃开/“0”关）· uiDark（"sun"|"custom"|"on"|""）
+ *   uiDarkFrom/uiDarkTo（"HH:mm"）· uiFontId · uiFontScale · uiFontWeight
+ * 早期应用 = 首帧即正确材质/主题/字号（避免浅色闪屏后跳深色）。 */
+
+var DF_FONT_STACK = '-apple-system, "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", "Source Han Sans SC", sans-serif';
+var DF_WEIGHT_LABEL = { 300: "细体", 400: "标准", 500: "中黑", 600: "粗体", 700: "特粗" };
+var dfFontItems = null;   // 字体清单缓存（fontListJson 结果）
+var dfFontBusy = {};      // 行级在途锁（下载/导入中防连点）
+var dfPollTimer = null;   // 下载进度轮询句柄
+
+function dfReadPrefs() {
+  return {
+    glass: String(store.get("uiGlass", "1")) !== "0",
+    dark: String(store.get("uiDark", "") || ""),
+    darkFrom: String(store.get("uiDarkFrom", "19:00") || "19:00"),
+    darkTo: String(store.get("uiDarkTo", "07:00") || "07:00"),
+    fontId: String(store.get("uiFontId", "") || ""),
+    scale: Math.round(Number(store.get("uiFontScale", 1)) * 100) / 100 || 1,
+    weight: Number(store.get("uiFontWeight", 400)) || 400,
+  };
+}
+
+/* ── 材质：液态玻璃启停（html[data-glass]，默认开）── */
+function dfApplyGlass(on) {
+  document.documentElement.setAttribute("data-glass", on ? "on" : "off");
+}
+
+/* ── 深色模式 ──
+ * 三态互斥：sun（日出日落智能估算）/ custom（自定义时段）/ on（直接开启）；
+ * 空串 = 始终浅色。日出日落无定位权限：时区 → 锚点城市坐标（中国主要时区
+ * 映射，其余按时区偏移折算经度、纬度取 35°N）+ USNO 天文算法（分钟级）。 */
+var DF_TZ_ANCHORS = {
+  "Asia/Shanghai": [39.9, 116.4], "Asia/Chongqing": [29.6, 106.5],
+  "Asia/Urumqi": [43.8, 87.6], "Asia/Kashgar": [39.5, 75.9],
+  "Asia/Harbin": [45.8, 126.5], "Asia/Hong_Kong": [22.3, 114.2],
+  "Asia/Macau": [22.2, 113.5], "Asia/Taipei": [25.0, 121.5],
+};
+function dfSolar(now) {
+  try {
+    var tz = "";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    var lat = 35.0, lon = null;
+    if (DF_TZ_ANCHORS[tz]) { lat = DF_TZ_ANCHORS[tz][0]; lon = DF_TZ_ANCHORS[tz][1]; }
+    else {
+      var off = -now.getTimezoneOffset() / 60;
+      lon = Math.max(-180, Math.min(180, Math.round(off * 15 * 10) / 10));
+    }
+    var rad = Math.PI / 180;
+    var day = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
+    var lngHour = lon / 15;
+    function one(isRise) {
+      var t = day + ((isRise ? 6 : 18) - lngHour) / 24;
+      var M = 0.9856 * t - 3.289;
+      var L = M + 1.916 * Math.sin(M * rad) + 0.020 * Math.sin(2 * M * rad) + 282.634;
+      L = ((L % 360) + 360) % 360;
+      var RA = Math.atan(0.91764 * Math.tan(L * rad)) / rad;
+      RA = ((RA % 360) + 360) % 360;
+      var Lq = Math.floor(L / 90) * 90, RAq = Math.floor(RA / 90) * 90;
+      RA = RA + (Lq - RAq);
+      RA = RA / 15;
+      var sinDec = 0.39782 * Math.sin(L * rad);
+      var cosDec = Math.cos(Math.asin(sinDec));
+      var cosH = (Math.cos(90.833 * rad) - sinDec * Math.sin(lat * rad)) / (cosDec * Math.cos(lat * rad));
+      if (cosH > 1 || cosH < -1) return null;
+      var H = isRise ? 360 - Math.acos(cosH) / rad : Math.acos(cosH) / rad;
+      H = H / 15;
+      var T = H + RA - 0.06571 * t - 6.622;
+      var UT = T - lngHour;
+      UT = ((UT % 24) + 24) % 24;
+      var local = UT * 60 + (-now.getTimezoneOffset());
+      local = ((local % 1440) + 1440) % 1440;
+      return Math.round(local);
+    }
+    return { rise: one(true), set: one(false) };
+  } catch (e) { return { rise: null, set: null }; }
+}
+function dfHm(mins) {
+  if (mins == null || isNaN(mins)) return "--:--";
+  var h = Math.floor(mins / 60) % 24, m = Math.round(mins % 60);
+  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+}
+function dfParseHm(s) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || ""));
+  if (!m) return null;
+  var h = +m[1], mi = +m[2];
+  if (h > 23 || mi > 59) return null;
+  return h * 60 + mi;
+}
+function dfDarkNow(now) {
+  var p = dfReadPrefs();
+  if (p.dark === "on") return true;
+  var mins = now.getHours() * 60 + now.getMinutes();
+  if (p.dark === "custom") {
+    var f = dfParseHm(p.darkFrom), t = dfParseHm(p.darkTo);
+    if (f == null || t == null) return false;
+    return f <= t ? (mins >= f && mins < t) : (mins >= f || mins < t);
+  }
+  if (p.dark === "sun") {
+    var s = dfSolar(now);
+    if (s.rise == null || s.set == null) {
+      /* 极昼极夜兜底：估不出就 19:00–07:00（与自定义默认一致） */
+      return mins >= 19 * 60 || mins < 7 * 60;
+    }
+    return mins < s.rise || mins >= s.set;
+  }
+  return false;
+}
+function dfApplyDark(now) {
+  var dark = dfDarkNow(now || new Date());
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  return dark;
+}
+function dfDarkTick() {
+  try { dfApplyDark(new Date()); } catch (e) {}
+  try { dfSyncDarkNote(); } catch (e) {}
+}
+
+/* ── 字体：字族 / 大小 / 粗细 ──
+ * 字族：@font-face「AppFont_<id>」src = localfont/<file>（原生
+ * shouldInterceptRequest 映射 filesDir/fonts；无桥预览环境不注入）；
+ * body font-family 经 --dff 变量前置自定义字。大小：--dfz（#main zoom +
+ * 顶底栏 calc）。粗细：--dfw（body 基准字重，无显式字重的正文继承）。 */
+function dfFontFaceId(id) { return "AppFont_" + String(id).replace(/[^A-Za-z0-9_-]/g, ""); }
+function dfFontFormat(file) {
+  var ext = String(file || "").split(".").pop().toLowerCase();
+  if (ext === "otf") return "opentype";
+  if (ext === "woff") return "woff";
+  if (ext === "woff2") return "woff2";
+  return "truetype";
+}
+function dfEnsureFontFaces() {
+  var el = document.getElementById("df-ff");
+  if (!el) {
+    el = document.createElement("style");
+    el.id = "df-ff";
+    document.head.appendChild(el);
+  }
+  if (!dfFontItems || !HAS_BRIDGE) { el.textContent = ""; return; }
+  var css = "";
+  (dfFontItems.items || []).forEach(function (it) {
+    if (it && it.state === "ready" && it.id && it.file) {
+      css += '@font-face{font-family:"' + dfFontFaceId(it.id) + '";'
+        + 'src:url("localfont/' + encodeURIComponent(it.file) + '") format("' + dfFontFormat(it.file) + '");'
+        + 'font-display:swap;}\n';
+    }
+  });
+  el.textContent = css;
+}
+function dfApplyFont() {
+  var p = dfReadPrefs();
+  var root = document.documentElement;
+  root.style.setProperty("--dfz", String(p.scale));
+  root.style.setProperty("--dfw", String(p.weight));
+  if (p.fontId) root.style.setProperty("--dff", '"' + dfFontFaceId(p.fontId) + '", ' + DF_FONT_STACK);
+  else root.style.removeProperty("--dff");
+}
+
+/* ── 总应用（boot 早期 + 设置变化时）── */
+function applyDisplayPrefs() {
+  var p = dfReadPrefs();
+  dfApplyGlass(p.glass);
+  dfApplyDark(new Date());
+  dfApplyFont();
+}
+
+/* 60 秒节拍：日出日落/自定义时段的自动切换（后台暂停由 init 的
+ * visibilitychange 统一管理；此处仅前台轻量重算） */
+setInterval(function () {
+  try { if (!document.hidden) dfDarkTick(); } catch (e) {}
+}, 60000);
+
+/* ── 深色页同步（日出日落估算值就地亮牌）── */
+function dfSyncDarkNote() {
+  var note = document.getElementById("dk-sun-note");
+  if (!note) return;
+  var s = dfSolar(new Date());
+  note.textContent = (s.rise != null && s.set != null)
+    ? "（今日日出 " + dfHm(s.rise) + " · 日落 " + dfHm(s.set) + "）" : "";
+}
+function syncDisplayToggles() {
+  var p = dfReadPrefs();
+  var g = document.getElementById("toggle-glass");
+  if (g) g.checked = p.glass;
+  var s = document.getElementById("toggle-dark-sun");
+  var c = document.getElementById("toggle-dark-custom");
+  var o = document.getElementById("toggle-dark-on");
+  if (s) s.checked = p.dark === "sun";
+  if (c) c.checked = p.dark === "custom";
+  if (o) o.checked = p.dark === "on";
+  var times = document.getElementById("dk-times");
+  if (times) times.style.display = p.dark === "custom" ? "" : "none";
+  var f = document.getElementById("dk-from"), t = document.getElementById("dk-to");
+  if (f) f.value = p.darkFrom;
+  if (t) t.value = p.darkTo;
+  dfSyncDarkNote();
+}
+
+/* ── 字体页 ── */
+function dfSampleMeta() {
+  var p = dfReadPrefs();
+  var w = DF_WEIGHT_LABEL[p.weight] || String(p.weight);
+  var meta = document.getElementById("df-meta");
+  if (meta) meta.textContent = w + " · " + Math.round(p.scale * 100) + "%";
+}
+function dfRenderChips() {
+  var box = document.getElementById("df-chips");
+  if (!box) return;
+  var p = dfReadPrefs();
+  var html = '<button type="button" class="df-chip' + (p.fontId ? "" : " active") + '" data-font="">默认</button>';
+  (dfFontItems && dfFontItems.items || []).forEach(function (it) {
+    if (!it || it.state !== "ready") return;
+    var act = p.fontId === it.id ? " active" : "";
+    html += '<button type="button" class="df-chip' + act + '" data-font="' + esc(it.id) + '"'
+      + ' style="font-family:\'' + dfFontFaceId(it.id) + '\'"'
+      + ' aria-label="使用字体 ' + esc(it.name) + '">' + esc(it.name) + "</button>";
+  });
+  box.innerHTML = html;
+}
+function dfSizeText(size) {
+  var mb = size / 1048576;
+  return mb >= 1 ? (Math.round(mb * 10) / 10) + " MB" : Math.max(1, Math.round(size / 1024)) + " KB";
+}
+function dfRenderFontList() {
+  var box = document.getElementById("df-font-list");
+  if (!box) return;
+  var p = dfReadPrefs();
+  if (!HAS_BRIDGE) {
+    box.innerHTML = '<div class="empty">仅 APK 内可下载与管理字体——当前为浏览器预览</div>';
+    return;
+  }
+  if (!dfFontItems || !dfFontItems.ok) {
+    box.innerHTML = '<div class="empty">' + esc((dfFontItems && dfFontItems.error) || "字体清单加载中…") + "</div>";
+    return;
+  }
+  var items = dfFontItems.items || [];
+  if (!items.length) {
+    box.innerHTML = '<div class="empty">暂无可用字体</div>';
+    return;
+  }
+  var html = "";
+  items.forEach(function (it) {
+    var busy = !!dfFontBusy[it.id];
+    var using = p.fontId === it.id;
+    var meta = "";
+    var ops = "";
+    if (it.state === "ready") {
+      meta = dfSizeText(it.size) + (it.imported ? " · 已导入" : " · " + esc(it.license || "免费可商用"));
+      ops = '<button type="button" class="df-use' + (using ? " active" : "") + '" data-df-use="' + esc(it.id) + '">'
+        + (using ? "使用中" : "使用") + "</button>"
+        + '<button type="button" class="df-use danger" data-df-del="' + esc(it.file) + '" aria-label="删除字体 ' + esc(it.name) + '">删除</button>';
+    } else if (it.state === "downloading") {
+      meta = '<span class="df-progress">下载中 ' + (it.progress || 0) + "%</span> · " + dfSizeText(it.size);
+      ops = '<button type="button" class="df-use ghost" disabled>下载中…</button>';
+    } else {
+      meta = dfSizeText(it.size) + " · " + esc(it.license || "免费可商用");
+      ops = '<button type="button" class="df-use" data-df-dl="' + esc(it.id) + '"' + (busy ? " disabled" : "") + ">下载</button>";
+    }
+    html += '<div class="df-font-row">'
+      + '<div class="df-font-info"><div class="df-font-name">' + esc(it.name)
+      + (it.desc ? '<span class="df-font-prev">' + esc(it.desc) + "</span>" : "")
+      + "</div>"
+      + '<div class="df-font-meta">' + meta + "</div></div>"
+      + '<div class="df-font-ops">' + ops + "</div>"
+      + "</div>";
+  });
+  box.innerHTML = html;
+}
+function dfRefreshFontList(cb) {
+  if (!HAS_BRIDGE || !AndroidApp.fontListJson) {
+    dfFontItems = { ok: false, items: [], error: "仅 APK 内可用" };
+    dfRenderChips(); dfRenderFontList();
+    if (cb) cb();
+    return;
+  }
+  try {
+    dfFontItems = JSON.parse(AndroidApp.fontListJson());
+  } catch (e) { dfFontItems = { ok: false, items: [], error: "读取失败" }; }
+  dfEnsureFontFaces();
+  dfRenderChips();
+  dfRenderFontList();
+  if (cb) cb();
+}
+function dfStartPoll() {
+  if (dfPollTimer || !HAS_BRIDGE || !AndroidApp.fontProgressJson) return;
+  dfPollTimer = setInterval(function () {
+    try {
+      var st = JSON.parse(AndroidApp.fontProgressJson());
+      if (!st || !st.active) { dfStopPoll(); dfRefreshFontList(); return; }
+      var row = document.querySelector('[data-df-dl="' + st.id + '"]');
+      if (row) { dfRefreshFontList(); return; }
+      /* 就地更新进度（避免整表重绘打断视觉） */
+      var items = (dfFontItems && dfFontItems.items) || [];
+      var hit = false;
+      items.forEach(function (it) { if (it.id === st.id) { it.state = "downloading"; it.progress = st.progress; hit = true; } });
+      if (hit) dfRenderFontList();
+    } catch (e) {}
+  }, 700);
+}
+function dfStopPoll() {
+  if (dfPollTimer) { clearInterval(dfPollTimer); dfPollTimer = null; }
+}
+function dfInitFontPage() {
+  syncDisplayToggles();
+  var p = dfReadPrefs();
+  var size = document.getElementById("df-size");
+  var weight = document.getElementById("df-weight");
+  if (size) size.value = String(Math.round(p.scale * 100));
+  if (weight) weight.value = String(p.weight);
+  var sv = document.getElementById("df-size-val");
+  var wv = document.getElementById("df-weight-val");
+  if (sv) sv.textContent = Math.round(p.scale * 100) + "%";
+  if (wv) wv.textContent = DF_WEIGHT_LABEL[p.weight] || String(p.weight);
+  dfSampleMeta();
+  dfRefreshFontList(function () {
+    var st = null;
+    try { st = HAS_BRIDGE && AndroidApp.fontProgressJson ? JSON.parse(AndroidApp.fontProgressJson()) : null; } catch (e) {}
+    if (st && st.active) dfStartPoll();
+  });
+}
+/* 滑杆：拖动即时生效（input 事件 + kv 持久化） */
+(function () {
+  var size = document.getElementById("df-size");
+  var weight = document.getElementById("df-weight");
+  if (size) size.addEventListener("input", function () {
+    var v = Math.max(85, Math.min(130, +size.value || 100));
+    store.set("uiFontScale", v / 100);
+    dfApplyFont(); dfSampleMeta();
+    var sv = document.getElementById("df-size-val");
+    if (sv) sv.textContent = v + "%";
+  });
+  if (weight) weight.addEventListener("input", function () {
+    var v = Math.max(300, Math.min(700, +weight.value || 400));
+    store.set("uiFontWeight", v);
+    dfApplyFont(); dfSampleMeta();
+    var wv = document.getElementById("df-weight-val");
+    if (wv) wv.textContent = DF_WEIGHT_LABEL[v] || String(v);
+  });
+})();
+/* 材质/深色开关（互斥三态 + 液态玻璃单开关） */
+(function () {
+  var g = document.getElementById("toggle-glass");
+  if (g) g.addEventListener("change", function () {
+    store.set("uiGlass", g.checked ? "1" : "0");
+    dfApplyGlass(g.checked);
+    toast(g.checked ? "液态玻璃已开启" : "已切换纯色卡片（更省电）");
+  });
+  function darkSwitch(key, el) {
+    if (!el) return;
+    el.addEventListener("change", function () {
+      if (el.checked) {
+        store.set("uiDark", key);
+        toast(key === "sun" ? "日出日落模式已开启（自动切换）"
+          : key === "custom" ? "自定义时段已开启（按设定时间自动切换）"
+          : "深色模式已开启");
+      } else {
+        /* 关掉自己 = 若自己是当前模式则回到始终浅色 */
+        if (String(store.get("uiDark", "")) === key) store.set("uiDark", "");
+      }
+      dfApplyDark(new Date());
+      syncDisplayToggles();
+    });
+  }
+  darkSwitch("sun", document.getElementById("toggle-dark-sun"));
+  darkSwitch("custom", document.getElementById("toggle-dark-custom"));
+  darkSwitch("on", document.getElementById("toggle-dark-on"));
+  var from = document.getElementById("dk-from"), to = document.getElementById("dk-to");
+  function saveTimes() {
+    if (from) store.set("uiDarkFrom", from.value || "19:00");
+    if (to) store.set("uiDarkTo", to.value || "07:00");
+    dfApplyDark(new Date());
+  }
+  if (from) from.addEventListener("change", saveTimes);
+  if (to) to.addEventListener("change", saveTimes);
+})();
+/* 字体清单事件委托：下载 / 使用 / 删除 / 导入 */
+(function () {
+  var list = document.getElementById("df-font-list");
+  if (list) list.addEventListener("click", function (ev) {
+    var t = ev.target.closest ? ev.target.closest("button") : null;
+    if (!t) return;
+    var dl = t.getAttribute("data-df-dl");
+    var use = t.getAttribute("data-df-use");
+    var del = t.getAttribute("data-df-del");
+    if (dl) {
+      if (dfFontBusy[dl]) return;
+      dfFontBusy[dl] = true;
+      t.disabled = true; t.textContent = "连接中…";
+      netCall("fontDownloadAsync", JSON.stringify({ id: dl })).then(function (r) {
+        dfFontBusy[dl] = false;
+        if (r && r.ok) {
+          toast("开始下载——字体走国内 Gitee 源");
+          dfStartPoll();
+        } else {
+          toast((r && r.error) || "下载启动失败");
+          dfRefreshFontList();
+        }
+      }).catch(function () {
+        dfFontBusy[dl] = false;
+        toast("网络异常，稍后重试");
+        dfRefreshFontList();
+      });
+      return;
+    }
+    if (use) {
+      store.set("uiFontId", use);
+      dfApplyFont();
+      dfRenderChips();
+      dfRenderFontList();
+      var it = (dfFontItems && dfFontItems.items || []).find(function (x) { return x.id === use; });
+      toast("已使用「" + ((it && it.name) || "字体") + "」");
+      return;
+    }
+    if (del) {
+      var using = (dfFontItems && dfFontItems.items || []).find(function (x) {
+        return x.file === del && x.id && String(store.get("uiFontId", "")) === x.id;
+      });
+      netCall("fontDeleteAsync", JSON.stringify({ file: del })).then(function (r) {
+        if (r && r.ok) {
+          if (using) { store.set("uiFontId", ""); dfApplyFont(); }
+          toast("已删除");
+          dfRefreshFontList();
+        } else toast((r && r.error) || "删除失败");
+      }).catch(function () { toast("网络异常，稍后重试"); });
+      return;
+    }
+  });
+  var imp = document.getElementById("df-import");
+  if (imp) imp.addEventListener("click", function () {
+    if (!HAS_BRIDGE || !AndroidApp.fontImportAsync) { toast("仅 APK 内可导入字体"); return; }
+    if (imp.disabled) return;
+    imp.disabled = true; imp.textContent = "选择文件…";
+    netCall("fontImportAsync").then(function (r) {
+      imp.disabled = false; imp.textContent = "导入字体";
+      if (r && r.ok) {
+        toast("已导入「" + (r.name || "字体") + "」");
+        dfRefreshFontList();
+      } else toast((r && r.error) || "导入取消或失败");
+    }).catch(function () {
+      imp.disabled = false; imp.textContent = "导入字体";
+      toast("网络异常，稍后重试");
+    });
+  });
+})();
+
+/* 早期应用（首帧即正确材质/主题/字号/字族） */
+applyDisplayPrefs();
+/* 引动期字体清单一次同步短查（仅当选中了自定义字体时——@font-face 需要
+ * 就绪字体清单才能注入；无选中 = 默认字族零开销跳过。fontListJson 是
+ * fonts/ 目录 listing + 内存目录合并，微秒级，不违桥线程纪律） */
+(function () {
+  try {
+    var fid = String(store.get("uiFontId", "") || "");
+    if (fid && HAS_BRIDGE && AndroidApp.fontListJson) {
+      dfFontItems = JSON.parse(AndroidApp.fontListJson());
+      dfEnsureFontFaces();
+      dfApplyFont();
+    }
+  } catch (e) {}
+})();
+
+
 /* ═══ v8.0.7 版本记录（7.15.14 UI × GKD 内核融合版）═══
  * versionCode 87100：跨 86400 段递增（8.0.4-8.0.6 与旧版 7.15.x 存量都收到更新提示）
  *
@@ -64,23 +532,24 @@ try { $("#ver-cur").textContent = "v" + appVer(); } catch (e) {}
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.20",
-  versionCode: 91500,
+  version: "2.1.21",
+  versionCode: 91600,
   date: "2026-12-08",
-  title: "豆瓣跳不过修复 + 功耗二刀 + 朋友圈误触治理 + 界面顺手修 + 误报一键禁用",
-  /* v2.1.20（12h 扫描 26 Issue · #2283/#2293/#2302/#2305/#2309 反馈驱动 + 用户指令
-   * 「豆瓣跳不过修复 + 优化跳转速度与功耗」与「朋友圈误触优化」与
-   * 「#2305 界面问题修复」与「#2309 误报日志可禁用 + 反馈回复在卫士内可见」）：
+  title: "液态玻璃 + 显示设置（材质/深色/字体）+ 反馈回复提速红点",
+  /* v2.1.21（用户 IM 指令「学习 AndroidLiquidGlass/liquid-glass-react/free-fonts
+   * 在卫士上实现液态玻璃……功能新增一个显示列表：材质风格/深色模式设置/
+   * 字体样式和大小」+「日志最新在上」+「自定义规则删除按钮直删」+「反馈回复
+   * 红点 + 排版显示速度不受国内外节点影响」+ 用户建议 #2317 黑暗模式）：
    * 功能条目保持一句话短条目（v8.1.6 简约化规约）。 */
   features: [
-    "豆瓣开屏跳不过修复：宽度分档坐标（#2283）",
-    "功耗二刀：稳态页全触发源 ≤2 扫/秒",
-    "朋友圈误触治理 + 官方精准规则（#2302）",
-    "界面顺手修：删除键即中 + 开关即改即显（#2305）",
-    "误报日志一键禁用 + 反馈回复卫士内可见（#2309）",
+    "液态玻璃材质 + 显示模块（材质/深色/字体）",
+    "深色模式：日出日落/自定义时段/直接开启（#2317）",
+    "字体样式和大小：滑杆实时预览 + 内置免费字体 + 导入",
+    "日志触发记录最新在上；自定义规则右侧一键删除",
+    "反馈回复红点提醒 + 秒开（国内 Gitee 直连）",
   ],
-  summary: "v2.1.20：五件事（反馈驱动）。①豆瓣开屏跳不过修复（#2283）：图标式跳过钮变体新增宽度分档坐标点击（按屏宽分档校准，无级联误触），文字/按钮安全规则原样保留；②功耗第二刀：含 forcedTime 规则的应用（如抖音）稳态页跟进轮询并入 500ms 地板——稳态页全触发源≤2扫/秒（OnePlus 143%/153% 扫描比实证），三条跳过速度红线不动；③微信朋友圈误触治理（#2302）：上游规则组头像启发式坐标对普通动态同样命中+返回键任意页劫持+无重试上限——官方精准版收敛三刀（坐标只认隐藏广告标记、限3次/页面、返回键只救广告落地页），上游组默认停用，官方组默认关（订阅页可开）；④界面顺手修（#2305 vivo V2307A）：左滑删除键一点即中+白名单开关就地生效不再整表刷新；⑤误报治理（#2309 vivo V2338A）：「我的→引擎日志→最新」每条带规则身份，误报的那条直接点「禁用」精准停用该规则组（不知道是哪条规则也能止损）；反馈模块加层级——「功能→反馈→反馈回复」在卫士内即可看见我们对每条反馈的答复。建议全量升级",
-  notes: "v2.1.20 由 2026-12-07T13:54Z→12-08 12h 扫描（26 Issue：反馈 2 + 自动日志 24）+ 后续 #2302 朋友圈反馈 + #2305 界面反馈 + #2309 误触误跳反馈驱动 + 用户 IM 指令「豆瓣跳不过进行修复和优化……优化广告跳转速度以及功耗压一压」「扫描那个最新的朋友圈反馈，优化那个问题」「#2305 用户的问题在一起推送」「对每个用户反馈的回复能不能让其在反馈模块中显示，且反馈模块新增一层：反馈：关于上次反馈的回复、意见反馈」：①豆瓣批次 v5（#2283 双失效闭环：上游组 v4 停用 + 本地安全面对图标式跳过钮 63~97 轮不命中）——宽度分档互斥单点坐标（1216/1440/1224/[720,1200)/≥1200 其他，AIsouler 快照校准）+ 互动广告标记 + v4 安全面原样，upgradeDoubanGroupToV5 精确替换尊重用户改动；②功耗第二刀（#2294/#2280 OnePlus 143%/153% 扫描比）——hasFeatureAction 撑起的 300ms 跟进自循环不受 v2.1.19 内容地板约束，稳态页 follow-up 节拍并入 settledContentFloor=500ms，稳态≤2扫/s无论触发源，三红线不动；③微信朋友圈批次 v6（#2302 小米 2410DPN6CC 5分钟①坐标 11 发/⑤返回 6 发/①→⑤循环）——上游组三重缺陷（头像启发式坐标对普通动态同样命中/⑤返回 activityIds:[] 任意页劫持/无 actionMaximum）官方收敛：坐标只认隐藏广告标记变体+actionMaximum=3+⑤返回白名单小程序/内嵌网页两类广告落地页，文字面/结构面/②③④菜单链上游原样，上游组一次性默认停用（可重开）+官方组默认关（enable:false，opt-in 语义保留）；④界面顺手修（#2305 vivo V2307A·用户实锤「自定义规则删除键要点好多次才点得到，白名单开关每个要刷新一次」）——bindSwipeDelete 点 .cr-del 早退不收回展开卡（原收回动画在点击进行中盖回删除位，click 重定向到共同祖先，委托永不命中）+ .cr-del 补 touch-action:pan-y 与 Enter/Space 键盘激活；白名单开关改就地更新 wlCache.list/计数 chip/lastWlSignature，不再 renderWhitelist(true) 整表重建（行不跳/图标不闪/滚动不失，桥失败回落自愈）；⑤误报治理（#2309 vivo V2338A·用户原话「用的订阅 但是误报了 这个我们可以在误报的日志上禁用吗，我不知道那条报的」——实锤订阅#667 知乎·局部广告-信息流广告 16 秒 15 连点）——buildStateJson 日志行随发规则身份（app/subs/gt/gk/g），最新页每条带「禁用」键一步 subsGroupSetAsync off 覆写（订阅组/本地自定义组同链路，Global 组走 groupType 分流），搜索学习实证 GKD 官方教程同款模式「触发记录里找到误触→关闭对应规则组」；反馈模块新增一层（功能→反馈→〔反馈回复|意见反馈〕），反馈回复页按上传设备号归并拉取 GitHub Issue 维护者评论（author_association 官方过滤 + 进程内 5 分钟缓存 + 手动刷新强制重拉）+ 本地已发台账合并（刚提交的反馈在搜索索引延迟窗口内立即可见），原名「关于上次反馈的回复」言简意赅化为「反馈回复」。v2.1.19 要点存档：稳态页内容扫描地板/仅名单内生效/上滑动作/源码模式作用域/快照一键清空",
+  summary: "v2.1.21：显示与反馈双升级。①液态玻璃风格（学习 Kyant0/AndroidLiquidGlass 与 rdev/liquid-glass-react）：卡面四层近似（模糊提饱和/高光描边环/顶部镜面/浮起投影），材质风格页可一键关闭换纯色省电；②新增「显示」模块三子页：材质风格、深色模式设置（日出日落智能估算/自定义时段/直接开启三开关互斥，#2317 用户建议落地）、字体样式和大小（顶部示例文本实时预览 + 字体大小/粗细双滑杆 + 字体管理：内置思源黑体/霞鹜文楷 Lite/得意黑/霞鹜新晰黑/汇文明朝体五款免费可商用字体（dengcao/free-fonts 收录、OFL/CC0 授权可再分发）+ 导入 .ttf/.otf/.woff/.woff2）；③日志触发记录改最新在上；④自定义规则改右后侧删除按钮直接删（不再滑动、不确认）；⑤反馈回复显示提速：数据源迁 Gitee 国内直连（extras 分支按设备号分文件）+ 本地缓存秒开 + 排版优化（官方徽标/轻量 Markdown/长文折叠）+ 未看回复反馈模块亮红点。建议全量升级",
+  notes: "v2.1.21 由用户 IM 指令驱动（2026-12-08）：「学习 https://github.com/Kyant0/AndroidLiquidGlass 和 https://github.com/rdev/liquid-glass-react，https://github.com/dengcao/free-fonts 在卫士上实现液态玻璃的风格，功能新增一个显示列表……材质风格（液态玻璃启停）/深色模式设置（日出日落/自定义时间/直接开启三开关）/字体样式和大小（示例文本→字体样式→大小粗细双滑杆实时预览→字体管理：内置免费字体+导入字体）」「日志的触发记录最新放在上面」「自定义规则的删除不要滑动删除，直接右后方加删除按钮，点击直接删掉」「回复给用户的反馈信息，如果用户没有去看，反馈模块会出现小红点」「优化回复排版和显示速度，不要被国内外节点所影响」+ 用户建议 #2317「建议增加黑暗模式」：①液态玻璃（默认开）——卡面 backdrop-filter blur(16px) saturate(1.6) + 渐变高光描边环（mask-composite 挖环，@supports 守卫）+ 45° 顶部镜面 + 浮起投影，与深色模式叠加为暗色玻璃，老设备 @supports 回退实底卡，材质风格页可整体关闭（纯色卡 + 零模糊 + 光斑层隐藏，省电）；②深色模式三开关互斥（开一关另）：日出日落模式无定位权限按时区推算经纬度 + USNO 天文算法估算（中国时区锚点城市映射，亚十分钟精度），60 秒节拍自动切换 + 回前台即时重算；自定义时段支持跨夜；直接开启即时变暗；只影响卫士自身界面；③字体页：示例文本（中英文数字）随字体/大小/粗细实时变化，字体大小 85%~130%（#main zoom + 顶底栏 calc 同步），粗细 300~700（body 基准字重继承），字体管理内置五款免费可商用字体（思源黑体 8.1MB/霞鹜文楷 Lite 13.9MB/得意黑 2.6MB/霞鹜新晰黑 2.0MB/汇文明朝体·修正版 24.9MB，均 OFL/CC0 授权随附许可文本），下载走 Gitee extras 分支国内直连（Range 续传 + SHA-256 校验 + 进度条），支持导入 .ttf/.otf/.woff/.woff2（仅存本机，系统文件选择器），已下载字体芯片按自身字形预览；④日志最新页改时间倒序（原生本就 ORDER BY id DESC，H5 旧版 reverse 是病灶）；⑤自定义规则删除改 .cr-ops 右后「删除」按钮零确认直达（滑动删除退役——快照列表保留），使用说明文案同批；⑥反馈回复：数据源新增 Gitee/GitHub extras 分支按设备号分文件（replies/<device>.json，每设备仅自己的几 KB——不再全库 GitHub Search，不受国内外节点影响；Search 降为末级兜底）+ H5 本地缓存（fbrCache）秒开渲染后台刷新 + 排版优化（官方回复徽标化/轻量 Markdown：粗体链接代码/长回复六行折叠展开）+ 未读红点（回复时间戳 > 已读水位：功能页反馈行与反馈枢纽回复行亮红点，进回复页自动消点）；Gitee extras 分支同时托管字体与回复数据（scripts/push-extras-branch.sh 发布铁律：每轮答复后重跑 gen-replies-json.mjs）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -230,6 +699,11 @@ function onPageShow(id) {
   if (id === "page-feedback") initFeedbackPage();
   /* v2.1.20：反馈回复页——进页拉取（含本地已发合并），手动刷新可强制 */
   if (id === "page-feedback-replies") initFeedbackReplies();
+  /* v2.1.21：显示模块三子页——材质/深色开关同步 + 字体页初始化
+   * （示例文本/滑杆/字体清单/进度轮询接续）。 */
+  if (id === "page-display-material") syncDisplayToggles();
+  if (id === "page-display-dark") syncDisplayToggles();
+  if (id === "page-display-font") dfInitFontPage();
 }
 function showTab(pg) {
   featStack = [];
@@ -1788,12 +2262,11 @@ function renderCustomRules() {
     const preBadge = pre ? "前置在场才点 · " : "";
     const matchBadge = mt ? (mt.field === "desc" ? "描述" : "") + (mt.contains ? "包含匹配" : "完全一致") : "";
     const fuse = "间隔 " + (Math.round((r.actionCd || 2000) / 100) / 10) + "s · 单页 " + (r.actionMaximum || 6) + " 次";
-    /* v2.1.17 滑动删除（反馈 #2213「还有能做滑动的动作吗 光点击有些不够用」+
-     * 用户指令「历史的规则不要点击删除，改为滑动删除」）：结构改为
-     * .cr-item（裁切容器）> .cr-del（沉底红色删除位）+ .cr-card（原卡片，
-     * 可横移）——原 .cr-ops 里的删除按钮退役，编辑/启停保留在卡片上。 */
+    /* v2.1.21（用户指令「自定义规则的删除也不要滑动删除了，直接在右后方
+     * 加一个删除按钮，也不要判断了，点击删除直接删掉」）：滑动删除层
+     * （.cr-del 沉底删除位）从自定义规则列表退役——快照列表仍用共享手势；
+     * 删除改为 .cr-ops 右后「删除」按钮零确认直达（不弹 uiConfirm）。 */
     return '<div class="cr-item' + (r.enabled ? "" : " off") + '" data-scope="' + esc(r.scope) + '" data-app="' + esc(r.appId) + '" data-key="' + r.groupKey + '">' +
-      '<div class="cr-del" data-cr-del role="button" tabindex="0" aria-label="删除这条规则">删除</div>' +
       '<div class="cr-card">' +
         '<div class="cr-main">' +
           '<div class="cr-name">' + esc(r.remark || r.groupName) +
@@ -1805,16 +2278,17 @@ function renderCustomRules() {
         '<div class="cr-ops">' +
           '<label class="switch"><input type="checkbox" data-cr-toggle ' + (r.enabled ? "checked" : "") + ' aria-label="启停该规则"><span class="slider"></span></label>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-cr-edit>编辑</button>' +
+          '<button type="button" class="cr-del-btn" data-cr-del aria-label="删除这条规则">删除</button>' +
         "</div>" +
       "</div>" +
     "</div>";
   }).join("");
   if (!box.dataset.bound) {
     box.dataset.bound = "1";
-    /* v2.1.18：滑动删除手势抽共享 bindSwipeDelete（本列表 v2.1.17 首建
-     * 的实现原样迁入——方向锁/橡皮筋/过半吸附/单行展开/点卡片收回语义
-     * 零变化；快照列表本版同款接入）。 */
-    bindSwipeDelete(box);
+    /* v2.1.21：滑动删除从自定义规则列表退役（用户指令「不要滑动删除了，
+     * 直接在右后方加一个删除按钮，点击删除直接删掉」）——
+     * bindSwipeDelete 不再挂本列表（快照列表仍用）；删除走右后按钮
+     * 零确认直达（原 uiConfirm 确认弹窗一并退役——「也不要判断了」）。 */
     box.addEventListener("change", ev => {
       const t = ev.target.closest("[data-cr-toggle]");
       if (!t) return;
@@ -1835,22 +2309,18 @@ function renderCustomRules() {
       const item = ev.target.closest(".cr-item");
       if (!item) return;
       if (ev.target.closest("[data-cr-del]")) {
-        const r = (crData && crData.rules || []).find(x =>
-          x.scope === item.dataset.scope && x.appId === item.dataset.app && x.groupKey === +item.dataset.key);
-        const name = (r && (r.remark || r.name)) || "该规则";
-        /* v2.1.8：window.confirm → 页内确认弹窗（无 WebChromeClient 下
-         * confirm 恒 false——v2.1.7「删除按钮点了没用」的病灶，本行根治）；
-         * v2.1.17 入口从卡片上的删除按钮改为左滑展开的红色删除位（#2213），
-         * 确认弹窗与删除链路不变 */
-        uiConfirm("删除这条规则？", "「" + name + "」删除后，对应按钮不再自动点击。",
-          () => {
-            netCall("customRuleRemoveAsync", JSON.stringify({
-              scope: item.dataset.scope, appId: item.dataset.app, groupKey: +item.dataset.key,
-            })).then(rr => {
-              if (rr && rr.ok) { toast("已删除"); renderCustomRules(); }
-              else { toast((rr && rr.error) || "删除失败"); renderCustomRules(); }
-            });
-          }, "删除");
+        /* v2.1.21：零确认直删——按钮就地变「删除中」防连点，桥返回后
+         * 整表重渲染；失败复位可重试（toast 如实反馈）。 */
+        const btn = ev.target.closest("[data-cr-del]");
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.textContent = "删除中…";
+        netCall("customRuleRemoveAsync", JSON.stringify({
+          scope: item.dataset.scope, appId: item.dataset.app, groupKey: +item.dataset.key,
+        })).then(rr => {
+          if (rr && rr.ok) { toast("已删除"); renderCustomRules(); }
+          else { toast((rr && rr.error) || "删除失败"); renderCustomRules(); }
+        }).catch(() => { toast("网络异常，稍后重试"); renderCustomRules(); });
         return;
       }
       if (ev.target.closest("[data-cr-edit]")) {
@@ -3341,7 +3811,10 @@ function renderLog() {
   if (!box) return;
   if (logView === "detail") { renderLogDetail(box); return; }
   const st = getRealState();
-  const log = (st.log || []).slice().reverse();
+  /* v2.1.21（用户指令「日志的触发记录，排序方式改一下，把最新的放在上面」）：
+   * 原生日志本就 ORDER BY id DESC（最新在前），旧 H5 的 .reverse() 反而把
+   * 最旧翻到顶上——去掉 reverse 即最新在上。 */
+  const log = (st.log || []).slice();
   if (!log.length) {
     box.innerHTML = '<div class="empty">暂无日志</div>';
     return;
@@ -4164,11 +4637,17 @@ async function submitFeedback() {
 
 /* ══════════ v2.1.20 反馈回复页（用户指令：「对每个用户反馈的回复能不能
  * 让其在反馈模块中显示……让用户在卫士内就能看见我们对其的回复」）════════
- * 数据链：feedbackRepliesAsync（原生 network/FeedbackReplies：按上传设备号
- * GitHub 搜索本设备 Issue → type=feedback 全收 / engine-log 有评论才收 →
- * 逐条拉取维护者评论）+ 本地已发台账合并（刚提交的即时可见）。
- * 渲染三态：列表（标题/类型章/时间/回复正文/查看 Issue）/ 空（引导去提
- * 交）/ 错误（可读原因 + 重试）。无桥（浏览器预览）只显示本地台账。 */
+ * 数据链：feedbackRepliesAsync（原生 network/FeedbackReplies：v2.1.21 起首选
+ * Gitee/GitHub extras 分支按设备号分文件（replies/<device>.json——国内
+ * 直连秒级，不受 GitHub 节点影响），GitHub Search 降为末级兜底）+ 本地
+ * 已发台账合并（刚提交的即时可见）。
+ * v2.1.21 三升级（用户指令「优化排版和显示速度，不要被国内外节点所影响」
+ * 「用户没看过的回复，反馈模块会出现小红点」）：
+ * · 显示速度：本地缓存（fbrCache）秒开渲染 + 后台刷新覆盖；
+ * · 排版：官方回复徽标化 + 轻量 Markdown（粗体/链接/行内代码）+ 长回复
+ *   六行折叠（点「展开」看全文）；
+ * · 未读红点：回复时间戳 > 已读水位（fbrSeenAtMs）→ 功能页反馈行与
+ *   反馈枢纽回复行亮红点；进回复页即消点。 */
 var fbrBusy = false;
 var fbrLastData = null;
 
@@ -4178,6 +4657,31 @@ function fbrTimeStr(at) {
     if (isNaN(d.getTime())) return "";
     return (d.getMonth() + 1) + "-" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   } catch (e) { return ""; }
+}
+
+/* 轻量 Markdown（v2.1.21 排版优化）：先 HTML 转义再变换——注入面为零；
+ * 仅支持官方回复实际使用的语法：**粗体** / `行内代码` / [文字](http 链接)
+ * / 裸链接（属性内 URL 前引号非空白/尖括号——天然不重复加工）。 */
+function fbrMdLite(text) {
+  let s = esc(text);
+  s = s.replace(/\*\*([^*\n]{1,120})\*\*/g, "<b>$1</b>");
+  s = s.replace(/`([^`\n]{1,120})`/g, "<code>$1</code>");
+  s = s.replace(/\[([^\]]{1,80})\]\((https?:\/\/[^\s)]{4,200})\)/g,
+    '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  s = s.replace(/(^|[\s>])(https?:\/\/[^\s<]{4,200})/g,
+    '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  return s;
+}
+
+function fbrReplyHtml(rp) {
+  const raw = String(rp.body || "");
+  const long = raw.length > 160;
+  return '<div class="fbr-reply">'
+    + '<div class="fbr-by"><span class="fbr-by-badge">官方回复</span>'
+    + '<span class="fbr-at">' + esc(fbrTimeStr(rp.atMs || rp.at)) + "</span></div>"
+    + '<div class="fbr-txt' + (long ? " fbr-clamp" : "") + '">' + fbrMdLite(raw) + "</div>"
+    + (long ? '<button type="button" class="fbr-more">展开全文</button>' : "")
+    + "</div>";
 }
 
 function fbrItemHtml(x) {
@@ -4190,16 +4694,8 @@ function fbrItemHtml(x) {
     + '<span class="fbr-chip' + (isLog ? " fbr-chip-log" : "") + '">' + esc(isLog ? "日志" : (x.ty || "反馈")) + "</span>"
     + '<span class="fbr-time">' + esc(fbrTimeStr(x.atMs || x.at)) + "</span>"
     + "</div>";
-  let body = "";
-  if (replies.length) {
-    body = replies.map(rp =>
-      '<div class="fbr-reply">'
-      + '<div class="fbr-by">官方回复 · <span class="fbr-at">' + esc(fbrTimeStr(rp.atMs || rp.at)) + "</span></div>"
-      + '<div class="fbr-txt">' + esc(rp.body) + "</div>"
-      + "</div>").join("");
-  } else {
-    body = '<div class="fbr-state">已收到，暂无回复</div>';
-  }
+  const body = replies.length ? replies.map(fbrReplyHtml).join("")
+    : '<div class="fbr-state">已收到，暂无回复</div>';
   const link = x.url
     ? '<div class="fbr-link"><button type="button" data-fbr-url="' + esc(x.url) + '">查看 Issue 原文与完整讨论</button></div>'
     : "";
@@ -4222,6 +4718,15 @@ function fbrRenderList(items) {
   body.innerHTML = items.map(fbrItemHtml).join("");
   body.querySelectorAll("[data-fbr-url]").forEach(b => {
     b.addEventListener("click", () => openUrl(b.dataset.fbrUrl));
+  });
+  /* v2.1.21：长回复展开/收起（就地切换，不重渲染） */
+  body.querySelectorAll(".fbr-more").forEach(b => {
+    b.addEventListener("click", () => {
+      const txt = b.parentElement.querySelector(".fbr-txt");
+      if (!txt) return;
+      const clamped = txt.classList.toggle("fbr-clamp");
+      b.textContent = clamped ? "展开全文" : "收起";
+    });
   });
 }
 
@@ -4253,6 +4758,51 @@ function fbrMergeItems(serverItems, localLog) {
   return Array.from(byN.values()).sort((a, b) => (b.atMs || 0) - (a.atMs || 0)).slice(0, 8);
 }
 
+/* ── 未读红点（v2.1.21 用户指令「用户没看过的回复，反馈模块亮红点」）──
+ * 水位语义：fbrSeenAtMs = 已看过的最新回复时间戳；任何回复 atMs 高于
+ * 水位 → 功能页反馈行 + 反馈枢纽回复行亮红点；进回复页即抬水位消点。 */
+function fbrMaxReplyAt(items) {
+  let mx = 0;
+  (items || []).forEach(x => {
+    (x && x.replies || []).forEach(rp => {
+      const a = fbrNormAt(rp);
+      if (a > mx) mx = a;
+    });
+  });
+  return mx;
+}
+function fbrDotApply(items) {
+  const seen = +store.get("fbrSeenAtMs", 0) || 0;
+  const mx = fbrMaxReplyAt(items);
+  const show = mx > 0 && mx > seen;
+  ["fbdot-feat", "fbdot-hub"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = !show;
+  });
+}
+function fbrMarkSeen(items) {
+  const mx = fbrMaxReplyAt(items);
+  const seen = +store.get("fbrSeenAtMs", 0) || 0;
+  if (mx > seen) store.set("fbrSeenAtMs", mx);
+  fbrDotApply(items);
+}
+/* 启动后台拉取（init 里 2.5s 后调用）：刷新缓存 + 计算红点；回复页开着
+ * 就地重绘。native 侧 5 分钟 memo——进卫士不会高频打网。 */
+function fbrBootCheck() {
+  if (!HAS_BRIDGE || !AndroidApp.feedbackRepliesAsync) return;
+  netCall("feedbackRepliesAsync", JSON.stringify({ force: false })).then(r => {
+    if (r && r.ok) {
+      fbrLastData = r;
+      try { store.set("fbrCache", { at: Date.now(), device: r.device || "", items: r.items || [] }); } catch (e) {}
+      fbrDotApply(r.items || []);
+      const pg = document.getElementById("page-feedback-replies");
+      if (pg && pg.classList.contains("active") && !fbrBusy) {
+        fbrRenderList(fbrMergeItems(r.items || [], fbSentLog()));
+      }
+    }
+  }).catch(() => {});
+}
+
 async function initFeedbackReplies(force) {
   const body = $("#fbr-body");
   const status = $("#fbr-status");
@@ -4274,17 +4824,37 @@ async function initFeedbackReplies(force) {
     if (rfr) rfr.disabled = false;
     return;
   }
+  /* v2.1.21 秒开：本地缓存先行渲染（零网络等待），刷新结论到达后覆盖。
+   * 缓存路径同样计已读（用户已经看到内容——红点即消）。 */
+  let cached = null;
+  try { cached = store.get("fbrCache", null); } catch (e) {}
+  const cacheHit = !!(cached && cached.items && cached.items.length);
+  if (cacheHit) {
+    fbrRenderList(fbrMergeItems(cached.items, fbSentLog()));
+    fbrMarkSeen(cached.items);
+    const note = $("#fbr-device-note");
+    if (note && cached.device) note.textContent = "你提交过的反馈及我们的答复（设备 " + cached.device + "）";
+    if (status) {
+      status.className = "fb-result";
+      status.textContent = "已显示本机缓存——正在刷新最新回复…";
+      status.style.display = "";
+    }
+  } else {
+    body.innerHTML = '<div class="empty">正在拉取…</div>';
+  }
   try {
-    body.innerHTML = '<div class="empty">正在拉取（GitHub）…</div>';
     const r = await netCall("feedbackRepliesAsync", JSON.stringify({ force: !!force }));
     if (r && r.ok) {
       fbrLastData = r;
       fbrRenderList(fbrMergeItems(r.items || [], fbSentLog()));
+      fbrMarkSeen(r.items || []);
+      try { store.set("fbrCache", { at: Date.now(), device: r.device || "", items: r.items || [] }); } catch (e) {}
       const note = $("#fbr-device-note");
       if (note && r.device) note.textContent = "你提交过的反馈及我们的答复（设备 " + r.device + "）";
+      if (status && !force) status.style.display = "none";
     } else {
-      /* 失败回落：先展示本地台账 + 可读错误（不白屏） */
-      fbrRenderList(fbrMergeItems((fbrLastData && fbrLastData.items) || [], fbSentLog()));
+      /* 失败回落：缓存/本地台账 + 可读错误（不白屏） */
+      if (!cacheHit) fbrRenderList(fbrMergeItems((fbrLastData && fbrLastData.items) || [], fbSentLog()));
       if (status) {
         status.className = "fb-result err";
         status.textContent = "拉取失败：" + ((r && r.error) || "网络异常") + "——稍后点「刷新」重试";
@@ -4292,7 +4862,7 @@ async function initFeedbackReplies(force) {
       }
     }
   } catch (e) {
-    fbrRenderList(fbrMergeItems((fbrLastData && fbrLastData.items) || [], fbSentLog()));
+    if (!cacheHit) fbrRenderList(fbrMergeItems((fbrLastData && fbrLastData.items) || [], fbSentLog()));
     if (status) {
       status.className = "fb-result err";
       status.textContent = "拉取失败：网络异常——稍后点「刷新」重试";
@@ -4322,6 +4892,9 @@ async function initFeedbackReplies(force) {
     /* v2.1.15：应用白名单已迁功能子页——冷启动/首页不再预载（进功能→
      * 应用白名单时 renderWhitelist(true) 按需加载，首帧更轻）。 */
   }, 250);
+  /* v2.1.21：反馈回复后台检查（红点 + 缓存刷新）——让出首帧 2.5 秒，
+   * native 侧 5 分钟 memo 保证低频打网；Gitee 国内源秒级返回。 */
+  setTimeout(() => { try { fbrBootCheck(); } catch (e) {} }, 2500);
   // v4.4.0 零触摸自愈：打开 App 即发现服务掉线（设置仍登记）→ 自动深度拉活，
   // 用户连「一键恢复」都不用点（点按钮跳系统设置看 10 秒警告的历史遗留痛点
   // 从入口上消灭）。每次页面加载最多自动尝试一次，不循环打扰。
@@ -4374,6 +4947,9 @@ async function initFeedbackReplies(force) {
     if (document.visibilityState === "visible") {
       refreshHome();
       renderKeepAlive();
+      /* v2.1.21：回前台即时重算深色模式（后台期间 60s 节拍冻结，跨过
+       * 日出日落/自定义时段边界的会话回前台即刻收敛正确主题） */
+      try { dfDarkTick(); } catch (e) {}
       /* v2.1.18：自定义规则页服务警示横幅同步实况（回前台 = 最可能刚从
        * 系统开关页返回的时刻——开了服务横幅应即刻消失） */
       renderCrSvcBanner();

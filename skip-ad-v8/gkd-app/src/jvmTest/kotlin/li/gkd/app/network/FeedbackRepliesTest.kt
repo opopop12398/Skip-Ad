@@ -154,4 +154,59 @@ class FeedbackRepliesTest {
         assertTrue(json.contains("\"body\":\"已修复，将随下个版本发布\""), "回复正文")
         assertNotNull(runCatching { kotlinx.serialization.json.Json.parseToJsonElement(json) }.getOrNull(), "合法 JSON")
     }
+
+    // ══════════ v2.1.21：extras 分文件解析（Gitee/GitHub 数据源 · 纯函数）══════════
+
+    @Test
+    fun `extras 分文件解析 - 正常形态与倒序`() {
+        val text = """
+            {"v":1,"updated":"2026-12-08T09:30:00Z","items":[
+              {"n":2309,"t":"误触误跳 · 用的订阅","ty":"误触误跳","at":"2026-12-08T04:30:31Z",
+               "r":[{"b":"已修复，将随下个版本发布","a":"2026-12-08T06:00:00Z"}]},
+              {"n":2283,"t":"广告没跳过 · 豆瓣","ty":"广告没跳过","at":"2026-12-07T16:14:09Z",
+               "r":[]}
+            ]}
+        """.trimIndent()
+        val items = FeedbackReplies.parseDeviceReplies(text)
+        assertNotNull(items)
+        assertEquals(listOf(2309, 2283), items.map { it.number }, "number 倒序")
+        assertEquals("误触误跳", items[0].type)
+        assertEquals(1, items[0].replies.size)
+        assertEquals("已修复，将随下个版本发布", items[0].replies[0].body)
+        assertEquals("官方", items[0].replies[0].by)
+        assertTrue(items[1].replies.isEmpty(), "空回复 = H5 侧显示「已收到，暂无回复」")
+    }
+
+    @Test
+    fun `extras 分文件解析 - 畸形输入回落 null（绝不半截当结论）`() {
+        assertEquals(null, FeedbackReplies.parseDeviceReplies("not json"))
+        assertEquals(null, FeedbackReplies.parseDeviceReplies("{\"items\":[]}"), "缺 v 字段 = null（未知格式）")
+        assertEquals(null, FeedbackReplies.parseDeviceReplies("{\"v\":2,\"items\":[]}"), "未来版本 = null → 走 Search 兜底")
+        // v=1 + 空 items = 合法（该设备确无记录）
+        val empty = FeedbackReplies.parseDeviceReplies("{\"v\":1,\"items\":[]}")
+        assertNotNull(empty, "v1 空清单合法（Gitee 404 的等价结论）")
+        assertTrue(empty!!.isEmpty())
+    }
+
+    @Test
+    fun `extras 分文件解析 - 回复截断与上限`() {
+        // 超长正文单条：截到 600（可读性上限）
+        val long = "x".repeat(800)
+        val one = "{\"v\":1,\"items\":[{\"n\":1,\"t\":\"t\",\"ty\":\"意见反馈\",\"at\":\"2026-12-08T04:30:31Z\"," +
+            "\"r\":[{\"b\":\"$long\",\"a\":\"2026-12-08T06:00:00Z\"}]}]}"
+        val oneItems = FeedbackReplies.parseDeviceReplies(one)
+        assertNotNull(oneItems)
+        assertEquals(1, oneItems[0].replies.size)
+        assertEquals(600, oneItems[0].replies[0].body.length, "超长正文截到 600")
+        // 多条回复取最近 2 条（旧→新）
+        val r3 = (1..3).joinToString(",") { i ->
+            "{\"b\":\"回复$i\",\"a\":\"2026-12-08T0$i:00:00Z\"}"
+        }
+        val many = "{\"v\":1,\"items\":[{\"n\":2,\"t\":\"t\",\"ty\":\"意见反馈\",\"at\":\"2026-12-08T04:30:31Z\"," +
+            "\"r\":[$r3]}]}"
+        val manyItems = FeedbackReplies.parseDeviceReplies(many)
+        assertNotNull(manyItems)
+        assertEquals(2, manyItems[0].replies.size, "每条最近 2 条回复")
+        assertEquals("回复3", manyItems[0].replies[1].body, "最新在尾")
+    }
 }

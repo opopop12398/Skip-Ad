@@ -51,6 +51,7 @@ import li.gkd.app.logging.LogUtils
 import li.gkd.app.subscription.CustomRules
 import li.gkd.app.subscription.CustomRuleTester
 import li.gkd.app.subscription.SnapshotRulePicks
+import li.gkd.app.ui.androidState
 import li.gkd.app.util.tryStartActivity
 import li.gkd.db.Db
 
@@ -873,6 +874,95 @@ class WebUiBridge(activity: MainActivity) {
                     "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "拉取异常")}}"
                 }
             netCb(cbName, json)
+        }
+    }
+
+    // ───────── v2.1.21 字体管理（显示模块 · 用户指令「字体管理：内置免费
+    // 字体 + 导入字体」）─────────
+    // 读同步短查（fonts/ 目录 listing + 目录合并，微秒级）；下载/导入一律
+    // 异步 netCb（网络与文件 IO 绝不占桥线程——v7.15.0 纪律）；进度走
+    // fontProgressJson 轮询（与更新下载进度同口径）。
+
+    /** 字体清单（目录 + 本机就绪态 + 下载进度合并）。 */
+    @JavascriptInterface
+    fun fontListJson(): String =
+        runBridge("{\"ok\":false,\"error\":\"字体目录读取失败\"}") {
+            li.gkd.app.font.FontStore.listJson()
+        }
+
+    /** 字体下载进度（H5 0.7s 轮询；无活动下载 = active:false）。 */
+    @JavascriptInterface
+    fun fontProgressJson(): String = li.gkd.app.font.FontStore.progressJson()
+
+    /** 启动字体下载（payload：{id}——Gitee 首道 GitHub 兜底，Range 续传 +
+     *  SHA-256 闸；同一时刻单任务串行）。 */
+    @JavascriptInterface
+    fun fontDownloadAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val id =
+            try {
+                org.json.JSONObject(payloadJson.orEmpty()).optString("id")
+            } catch (_: Throwable) {
+                ""
+            }
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.font.FontStore.downloadAsync(id)
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "下载异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /** 导入字体（系统文件选择器——MainActivity activityResults.openDocument；
+     *  魔数闸 + 导入名脱敏；仅存本机）。 */
+    @JavascriptInterface
+    fun fontImportAsync(cb: String?) {
+        val cbName = cb ?: return
+        val activity = activityRef.get()
+        if (activity == null) {
+            netCb(cbName, "{\"ok\":false,\"error\":\"界面未就绪，稍后重试\"}")
+            return
+        }
+        appScope.launch {
+            val json =
+                try {
+                    val uri = activity.mainVm.androidState.activityResults.openDocument(
+                        "font/*",
+                        "application/x-font-ttf",
+                        "application/x-font-otf",
+                        "application/octet-stream",
+                        "font/ttf",
+                        "font/otf",
+                        "font/woff",
+                        "font/woff2",
+                    )
+                    if (uri == null) {
+                        "{\"ok\":false,\"error\":\"未选择文件\"}"
+                    } else {
+                        li.gkd.app.font.FontStore.importAsync(uri, app.contentResolver)
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "导入异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /** 删除本机字体（payload：{file}——正在使用的字体 H5 先改回默认字族再删）。 */
+    @JavascriptInterface
+    fun fontDeleteAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val file =
+            try {
+                org.json.JSONObject(payloadJson.orEmpty()).optString("file")
+            } catch (_: Throwable) {
+                ""
+            }
+        appScope.launch(Dispatchers.IO) {
+            netCb(cbName, li.gkd.app.font.FontStore.delete(file))
         }
     }
 

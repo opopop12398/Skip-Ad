@@ -18,35 +18,44 @@ import li.gkd.app.upload.FeedbackLogs
  * v2.1.20 反馈回复拉取（用户指令：「对每个用户反馈的回复能不能让其在反馈
  * 模块中显示……让用户在卫士内就能看见我们对其的回复」）。
  *
- * ───────── 数据链 ─────────
+ * ───────── v2.1.21 数据源三级链（用户指令「优化我们回复的反馈信息的排版
+ * 和显示速度，不要被国内外节点所影响」）─────────
+ * · 首选 Gitee 镜像仓 extras 分支按设备号分文件（replies/<device>.json，
+ *   国内直连秒级——与 APK 下载 Gitee 首道同通道族；每设备仅自己的几 KB，
+ *   无全库枚举）；404 = 该设备无记录（正常态，绝大多数用户）；
+ * · 次选 GitHub raw extras 分支同文件（境外兜底——Gitee 网络异常时）；
+ * · 末级 GitHub Search 全库检索（v2.1.20 原链路原样保留——extras 分支
+ *   数据未及更新的窗口期内仍能给出结论）。
+ *
+ * ───────── 其余不变（v2.1.20 语义）─────────
  * · 归并键 = 上传设备号（安装内稳定随机标识，8 位十六进制，与日志/反馈
- *   Issue 正文 skip-ad-record 机器区同键——反馈正文由 FeedbackRecord.header
- *   写入，本对象据此在 GitHub Issue 全库中检索本设备的记录）；
- * · 检索 = GitHub Search API（is:issue + in:body + 设备号，created 倒序）——
- *   与建 Issue 同走 api.github.com（设备端连通性已被建 Issue 通道实证）；
- * · 过滤（纯函数 [filterIssues]，jvmTest 直测）：
- *   - type=feedback 全收（用户主动提交的每条反馈都要能看到回复状态）；
- *   - type=engine-log 仅收 comments>0（日志被我们回复过才对用户有信息量，
- *     否则纯噪声——自动日志每设备 72h 一条，全收会淹没反馈）；
+ *   Issue 正文 skip-ad-record 机器区同键）；
+ * · 过滤（纯函数，jvmTest 直测）：type=feedback 全收；type=engine-log 仅
+ *   收有官方回复的（日志被我们回复过才对用户有信息量——全收会淹没反馈）；
  * · 回复 = Issue 评论中维护者一方（author_association ∈ OWNER/
  *   COLLABORATOR/MEMBER，纯函数 [pickOfficialReplies]）——社区用户评论
  *   不算官方答复；
- * · 上限 = 条目 6 / 每条回复取最近 2 条（per_page=5 请求内取尾）——
- *   界面一屏内可读，请求量恒有界。
+ * · 上限 = 条目 6 / 每条回复取最近 2 条——界面一屏内可读，请求量恒有界。
  *
  * ───────── 配额与缓存（§三十四 分层延续）─────────
  * · 进程内 memo 5 分钟（[MEMO_TTL]）；进页拉取命中即返，手动刷新
- *   force=true 强制重拉。无后台轮询——按需一次一请求；
+ *   force=true 强制重拉。无后台轮询——按需一次一请求（H5 启动后台检查
+ *   一次 + 进页拉取，均走本 memo）；
  * · 令牌 = 内置提交令牌（builtInToken，读操作复用；创建类 abuse 检测
  *   只计写通道，读不触发二级限流）。令牌缺失时无认证重试一次
- *   （Search API 匿名 10 次/分按 IP，兜底可用）；
- * · 搜索索引延迟（新 Issue ≤1 分钟可检索）由 H5 侧本地台账合并兜底
+ *   （Search API 匿名 10 次/分按 IP，兜底可用）——extras 静态文件本身
+ *   无需认证；
+ * · 索引延迟（新 Issue ≤1 分钟可检索）由 H5 侧本地台账合并兜底
  *   （app.js fb_sent_log_v1——刚提交的反馈立即显示「已收到」）。
  */
 object FeedbackReplies {
     private const val RepoSlug = "xiaobaiba999/Skip-Ad"
     private const val SearchApi = "https://api.github.com/search/issues"
     private const val IssuesApi = "https://api.github.com/repos/$RepoSlug/issues"
+
+    /** v2.1.21：extras 分支按设备号分文件（Gitee 首选 → GitHub 兜底）。 */
+    private const val GiteeRepliesBase = "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/extras/replies"
+    private const val GithubRepliesBase = "https://raw.githubusercontent.com/$RepoSlug/extras/replies"
 
     /** 条目/回复/缓存上限（同 KDoc）。 */
     private const val MAX_ITEMS = 6
@@ -78,8 +87,34 @@ object FeedbackReplies {
         if (!Regex("^[0-9a-f]{8}$").matches(device)) {
             return "{\"ok\":false,\"error\":\"设备号不可用，无法归并你的反馈\"}"
         }
-        var token = FeedbackUploader.builtInToken()
+        /* v2.1.21 三级链：①Gitee extras 分文件（国内直连）→ ②GitHub raw
+         * 同文件（境外兜底）→ ③GitHub Search（v2.1.20 原链路末级兜底）。
+         * 404 = 该设备无记录（正常态）——直接给空清单结论，不再打后续源；
+         * 网络异常才落到下一级。 */
         try {
+            val text = fetchRepliesFile("$GiteeRepliesBase/$device.json")
+            if (text != null) {
+                val items = parseDeviceReplies(text)
+                if (items != null) return okJson(device, items)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Gitee 网络异常 → 落 GitHub
+        }
+        try {
+            val text = fetchRepliesFile("$GithubRepliesBase/$device.json")
+            if (text != null) {
+                val items = parseDeviceReplies(text)
+                if (items != null) return okJson(device, items)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // GitHub raw 网络异常 → 落 Search
+        }
+        var token = FeedbackUploader.builtInToken()
+        return try {
             val searchBody = searchIssues(device, token)
             val items = filterIssues(searchBody)
             if (items.isEmpty()) {
@@ -96,12 +131,71 @@ object FeedbackReplies {
                     }
                 out.add(item.copy(replies = replies))
             }
-            return okJson(device, out)
+            okJson(device, out)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return "{\"ok\":false,\"error\":${escape(e.displayMessage())}}"
+            "{\"ok\":false,\"error\":${escape(e.displayMessage())}}"
         }
+    }
+
+    /**
+     * extras 分文件拉取：200 → 正文；404 → null（该设备无记录）；
+     * 其他状态/网络异常 → 抛出（调用方落下一级）。短超时客户端
+     * （updateClient 6s/5s/5s——静态小文件快速失败口径）。
+     */
+    private suspend fun fetchRepliesFile(url: String): String? {
+        val response =
+            NetworkClients.updateClient.get(url) {
+                header("Accept", "application/json")
+                header("User-Agent", "adshield-android")
+            }
+        return when (val status = response.status.value) {
+            in 200..299 -> response.bodyAsText()
+            404 -> null
+            else -> throw IllegalStateException("源返回 $status")
+        }
+    }
+
+    /**
+     * extras 分文件解析（v2.1.21 纯函数，jvmTest 直测）：
+     * 形态 {"v":1,"updated":"ISO","items":[{n,t,ty,at,url,r:[{b,a}]}]}。
+     * 畸形输入返回 null（调用方落 Search 兜底）——绝不把半截数据当结论。
+     */
+    internal fun parseDeviceReplies(text: String): List<ReplyItem>? {
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+        if (root["v"]?.jsonPrimitive?.content?.toIntOrNull() != 1) return null
+        val items = runCatching { root["items"]?.jsonArray }.getOrNull() ?: return null
+        val out = ArrayList<ReplyItem>()
+        for (element in items) {
+            val obj = runCatching { element.jsonObject }.getOrNull() ?: continue
+            val number = obj.int("n") ?: continue
+            val replies = ArrayList<OfficialReply>()
+            val rArr = runCatching { obj["r"]?.jsonArray }.getOrNull()
+            if (rArr != null) {
+                for (rp in rArr) {
+                    val ro = runCatching { rp.jsonObject }.getOrNull() ?: continue
+                    val body = ro.str("b").orEmpty()
+                    if (body.isBlank()) continue
+                    replies.add(
+                        OfficialReply(by = "官方", at = ro.str("a").orEmpty(), body = body.take(REPLY_BODY_LIMIT)),
+                    )
+                }
+            }
+            out.add(
+                ReplyItem(
+                    number = number,
+                    title = obj.str("t").orEmpty(),
+                    type = obj.str("ty").orEmpty().ifBlank { "意见反馈" },
+                    comments = replies.size,
+                    createdAt = obj.str("at").orEmpty(),
+                    url = obj.str("url")
+                        ?: "https://github.com/$RepoSlug/issues/$number",
+                    replies = replies.takeLast(MAX_REPLIES_PER_ITEM),
+                ),
+            )
+        }
+        return out.sortedByDescending { it.number }.take(MAX_ITEMS)
     }
 
     /** 搜索本设备 Issue（q：设备号 in:body；is:issue 排除 PR；created 倒序）。 */

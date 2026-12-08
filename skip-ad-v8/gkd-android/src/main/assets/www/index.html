@@ -119,21 +119,31 @@
             <span class="feat-txt"><span class="feat-name">应用白名单</span><span class="feat-desc" id="feat-wl-desc">白名单内应用不扫描、不点击、不打扰</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
-          <!-- ② 反馈（自底栏迁入 · v2.1.20 加层级（用户指令「反馈模块新增
+          <!-- ② 显示（v2.1.21 新增（用户指令「功能新增一个显示列表……材质风格/深色模式设置/字体样式和大小」）
+               ——下钻枢纽：材质风格（液态玻璃开关）/ 深色模式设置（日出日落·自定义时段·直接开启）/
+               字体样式和大小（示例文本 + 字体样式 + 大小粗细滑杆 + 字体管理）三个子模块） -->
+          <button type="button" class="feat-row" data-feat="page-feat-display">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="4.5" width="18" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 20.5h6M12 17v3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">显示</span><span class="feat-desc">材质风格 · 深色模式 · 字体样式和大小</span></span>
+            <span class="feat-arrow" aria-hidden="true">›</span>
+          </button>
+          <!-- ③ 反馈（自底栏迁入 · v2.1.20 加层级（用户指令「反馈模块新增
                一层：反馈：关于上次反馈的回复、意见反馈」）——由直达表单
-               改为下钻枢纽：反馈回复 + 意见反馈两个子页） -->
+               改为下钻枢纽：反馈回复 + 意见反馈两个子页；v2.1.21 新增未读
+               回复小红点（用户指令「用户没看过的回复，反馈模块亮红点」）） -->
           <button type="button" class="feat-row" data-feat="page-feat-feedback">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20.6 7.3 16.7 3.4a1.2 1.2 0 0 0-1.7 0L3.9 14.5a1.2 1.2 0 0 0-.3.6l-.9 4.6a1.2 1.2 0 0 0 1.4 1.4l4.6-.9a1.2 1.2 0 0 0 .6-.3L20.6 9a1.2 1.2 0 0 0 0-1.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m14.5 5.6 3.9 3.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
             <span class="feat-txt"><span class="feat-name">反馈</span><span class="feat-desc">我们的回复 · 提交新反馈</span></span>
+            <i class="feat-dot" id="fbdot-feat" hidden aria-hidden="true"></i>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
-          <!-- ③ 规则（自底栏迁入，四子模块枢纽） -->
+          <!-- ④ 规则（自底栏迁入，四子模块枢纽） -->
           <button type="button" class="feat-row" data-feat="page-feat-rules">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 6.5h8.5M16.5 6.5H20M4 12h3.5M11.5 12H20M4 17.5h11.5M19.5 17.5H20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="14" cy="6.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="17.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
             <span class="feat-txt"><span class="feat-name">规则</span><span class="feat-desc">订阅规则分类 · 自定义规则 · 使用说明</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
-          <!-- ④ 弹窗广告屏蔽（v2.1.15 自首页迁入：功能移入功能模块且内置
+          <!-- ⑤ 弹窗广告屏蔽（v2.1.15 自首页迁入：功能移入功能模块且内置
                默认开启——开关在这里，默认 on；整行可点（≥44px 触控目标），
                无下钻子页，行内开关替代 chevron） -->
           <div class="feat-row feat-toggle" id="feat-popup-row">
@@ -141,7 +151,7 @@
             <span class="feat-txt"><span class="feat-name">弹窗广告屏蔽</span><span class="feat-desc">关闭各类应用内的弹窗广告，默认开启</span></span>
             <label class="switch"><input type="checkbox" id="toggle-popup" checked><span class="slider"></span></label>
           </div>
-          <!-- ⑤ 跳过广告触发提示（自首页迁入 + 自定义内容） -->
+          <!-- ⑥ 跳过广告触发提示（自首页迁入 + 自定义内容） -->
           <button type="button" class="feat-row" data-feat="page-feat-toast">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 10h8M8 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
             <span class="feat-txt"><span class="feat-name">跳过广告触发提示</span><span class="feat-desc">跳过成功后的底部提示，可开关、可自定义</span></span>
@@ -425,7 +435,7 @@
         <div class="row-between">
           <div>
             <div class="card-title">自定义规则</div>
-            <div class="sub-note" style="margin-top:4px">订阅没覆盖的弹窗按钮，自己补规则让卫士代点（GKD 同源引擎）；<b class="hl">左滑规则可删除</b>；怎么用见「自定义规则使用说明」</div>
+            <div class="sub-note" style="margin-top:4px">订阅没覆盖的弹窗按钮，自己补规则让卫士代点（GKD 同源引擎）；<b class="hl">点规则右侧「删除」直接删除</b>（v2.1.21 改版：不再滑动）；怎么用见「自定义规则使用说明」</div>
           </div>
         </div>
         <div class="cr-add-row">
@@ -538,7 +548,7 @@
         <div class="gd-h">快照流程与管理</div>
         <div class="sub-note" style="line-height:1.9;margin:0">
           · <b class="gd-key">音量下键拍屏</b>（需先一键开启，音量不会减小）→ <b class="gd-key">快照列表</b>选一张 → <b class="gd-key">选文字节点</b> → <b class="gd-key">自动生成规则</b>（表单已预填，确认即保存生效）<br>
-          · 快照<b class="gd-key">左滑可删除</b>（与规则列表同款手势），已按它创建的规则<b class="gd-key">不受影响</b>
+          · 快照<b class="gd-key">左滑可删除</b>，已按它创建的规则<b class="gd-key">不受影响</b>；自定义规则列表改用<b class="gd-key">右侧删除按钮</b>（v2.1.21）
         </div>
       </div>
 
@@ -549,6 +559,168 @@
           · 保险丝：同一规则两次点击<b class="gd-warn">至少间隔 2 秒</b>（0.5–60 秒可调）、单页面<b class="gd-warn">最多出手 6 次</b>（1–50 次可调，切页自动复位）——<b class="gd-key">规则写错也不会失控乱点、不耗电</b><br>
           · 规则保存<b class="gd-key">立即生效</b>：屏幕出现目标按钮卫士 1 秒内代点；可随时停用 / 编辑 / 删除，不影响订阅规则
         </div>
+      </div>
+    </section>
+
+    <!-- ═════════ 显示模块（v2.1.21 新增 · 用户指令「在卫士上实现液态玻璃的风格，
+         功能新增一个显示列表……1 材质风格（液态玻璃开关）/ 2 深色模式设置
+         （日出日落·自定义时间·直接开启三开关）/ 3 字体样式和大小（顶部示例
+         文本 → 字体样式 → 大小/粗细双滑杆实时预览 → 最下方字体管理：内置
+         免费字体 + 导入字体）」——参考 Kyant0/AndroidLiquidGlass ·
+         rdev/liquid-glass-react（液态玻璃视觉配方）与 dengcao/free-fonts
+         （免费可商用中文字体收录）═════════ -->
+    <section class="page feat-sub" id="page-feat-display">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回功能">‹ 功能</button>
+        <span class="feat-title">显示</span>
+      </div>
+      <div class="card feat-card">
+        <div class="card-title">显示</div>
+        <div class="feat-list">
+          <button type="button" class="feat-row" data-feat="page-display-material">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3.5c1.8 2.4 3.2 4.2 3.2 6.2A3.2 3.2 0 0 1 12 13a3.2 3.2 0 0 1-3.2-3.3c0-2 1.4-3.8 3.2-6.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M6.5 14.5c-1 1.2-1.6 2.3-1.6 3.4A2.6 2.6 0 0 0 7.5 20.5h9a2.6 2.6 0 0 0 2.6-2.6c0-1.1-.6-2.2-1.6-3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">材质风格</span><span class="feat-desc">液态玻璃质感开关——关闭换纯色卡片，更省电</span></span>
+            <span class="feat-arrow" aria-hidden="true">›</span>
+          </button>
+          <button type="button" class="feat-row" data-feat="page-display-dark">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 13.6A8.2 8.2 0 0 1 10.4 4 8.4 8.4 0 1 0 20 13.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">深色模式设置</span><span class="feat-desc">变暗适合夜晚：日出日落 / 自定义时段 / 直接开启</span></span>
+            <span class="feat-arrow" aria-hidden="true">›</span>
+          </button>
+          <button type="button" class="feat-row" data-feat="page-display-font">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 6.8V5h11v1.8M10.5 5v14M8.2 19h4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 12.2h5M18 12v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">字体样式和大小</span><span class="feat-desc">示例预览 · 大小粗细滑杆 · 内置免费字体与导入</span></span>
+            <span class="feat-arrow" aria-hidden="true">›</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ① 材质风格：液态玻璃启停（默认开）——视觉配方参考
+         AndroidLiquidGlass/liquid-glass-react：模糊+提饱和+高光描边+
+         顶部镜面（CSS backdrop-filter 形态，@supports 老机回退实底卡） -->
+    <section class="page feat-sub" id="page-display-material">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回显示">‹ 显示</button>
+        <span class="feat-title">材质风格</span>
+      </div>
+      <div class="card switch-card">
+        <div class="switch-row">
+          <div>
+            <span class="sw-name">液态玻璃</span>
+            <div class="sub-note" style="margin:2px 0 0">界面卡片呈液态玻璃质感——背景色彩透出、边缘高光描边、顶部镜面提亮；关闭后为纯色实底卡片，<b class="hl">更省电</b>、文字对比更强，老旧机型更流畅</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="toggle-glass" checked><span class="slider"></span></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">关于液态玻璃</div>
+        <div class="sub-note" style="line-height:1.9;margin:0">
+          · 视觉配方参考开源实现 <b class="hl">AndroidLiquidGlass</b>（AGSL 折射+镜面高光）与 <b class="hl">liquid-glass-react</b>（backdrop-filter 模糊+饱和+双层高光环），在 WebView 以 <b class="hl">模糊 + 提饱和 + 渐变描边 + 顶部镜面</b>四层近似复刻<br>
+          · 液态玻璃与<b class="hl">深色模式</b>可叠加：暗色玻璃质感自动适配<br>
+          · 不支持模糊的老设备自动回退纯色卡片（视觉语义不丢）
+        </div>
+      </div>
+    </section>
+
+    <!-- ② 深色模式设置：三开关（日出日落智能识别 / 自定义时段 / 直接开启）
+         ——互斥（开一关另）；日出日落按设备时区估算（无需定位权限） -->
+    <section class="page feat-sub" id="page-display-dark">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回显示">‹ 显示</button>
+        <span class="feat-title">深色模式设置</span>
+      </div>
+      <div class="card switch-card">
+        <div class="switch-row">
+          <div>
+            <span class="sw-name">日出日落模式</span>
+            <div class="sub-note" style="margin:2px 0 0">智能识别当地日出日落时间，<b class="hl">日落后自动变暗、日出后自动恢复</b>；无需定位权限（按时区估算）<span id="dk-sun-note"></span></div>
+          </div>
+          <label class="switch"><input type="checkbox" id="toggle-dark-sun"><span class="slider"></span></label>
+        </div>
+        <div class="switch-row">
+          <div>
+            <span class="sw-name">自定义时间</span>
+            <div class="sub-note" style="margin:2px 0 0">在设定时段内自动开启深色模式（可跨夜，如 19:00 → 07:00）</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="toggle-dark-custom"><span class="slider"></span></label>
+        </div>
+        <div class="dk-times" id="dk-times" style="display:none">
+          <div class="dk-time-row">
+            <label class="dk-time">开始<input type="time" id="dk-from" value="19:00" aria-label="深色模式开始时间"></label>
+            <span class="dk-arrow" aria-hidden="true">→</span>
+            <label class="dk-time">结束<input type="time" id="dk-to" value="07:00" aria-label="深色模式结束时间"></label>
+          </div>
+          <div class="sub-note" style="margin:6px 0 0">时段可跨夜：开始晚于结束 = 过午夜后到次日结束点恢复亮色</div>
+        </div>
+        <div class="switch-row">
+          <div>
+            <span class="sw-name">直接开启深色模式</span>
+            <div class="sub-note" style="margin:2px 0 0">立即变暗，适合夜晚使用（三个开关同时只开一个）</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="toggle-dark-on"><span class="slider"></span></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">说明</div>
+        <div class="sub-note" style="line-height:1.9;margin:0">
+          · 深色模式只改变<b class="hl">卫士自身界面</b>（更暗、更适合夜晚），不修改系统设置<br>
+          · 日出日落模式无需任何权限：按设备<b class="hl">时区推算大致经纬度</b>后用天文算法估算（与真实位置可能有十几分钟偏差）<br>
+          · 三个开关互斥：打开任意一个会自动关掉其余两个；全部关闭 = 始终浅色
+        </div>
+      </div>
+    </section>
+
+    <!-- ③ 字体样式和大小：顶部示例文本 → 字体样式（芯片）→ 字体大小/
+         字体粗细双滑杆（拖动实时反映到示例与全界面）→ 最下方字体管理
+         （内置免费字体 + 导入字体；下载走 Gitee 国内源） -->
+    <section class="page feat-sub" id="page-display-font">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回显示">‹ 显示</button>
+        <span class="feat-title">字体样式和大小</span>
+      </div>
+
+      <!-- 示例文本（随字体/大小/粗细设置实时变化） -->
+      <div class="card">
+        <div class="row-between">
+          <div class="card-title" style="margin-bottom:0">示例文本</div>
+          <span class="chip" id="df-meta">标准 · 100%</span>
+        </div>
+        <div class="df-sample" id="df-sample">开屏卫士，守护每一秒清爽。</div>
+        <div class="df-sample-sub" id="df-sample-sub">The quick brown fox 0123456789 · 跳过广告</div>
+      </div>
+
+      <!-- 字体样式（默认 + 已就绪字体的实时预览芯片） -->
+      <div class="card">
+        <div class="card-title">字体样式</div>
+        <div class="df-chips" id="df-chips"><button type="button" class="df-chip active" data-font="">默认</button></div>
+        <div class="sub-note" style="margin:8px 0 0">已下载的字体按自身字形预览；更多字体在下方「字体管理」下载</div>
+      </div>
+
+      <!-- 大小 / 粗细双滑杆（实时预览） -->
+      <div class="card">
+        <div class="df-slider">
+          <div class="df-slider-head"><span class="sw-name">字体大小</span><b class="df-slider-val" id="df-size-val">100%</b></div>
+          <input type="range" id="df-size" min="85" max="130" step="5" value="100" aria-label="字体大小（百分比）">
+        </div>
+        <div class="df-slider">
+          <div class="df-slider-head"><span class="sw-name">字体粗细</span><b class="df-slider-val" id="df-weight-val">标准</b></div>
+          <input type="range" id="df-weight" min="300" max="700" step="100" value="400" aria-label="字体粗细">
+        </div>
+        <div class="sub-note" style="margin:10px 0 0">拖动<b class="hl">即时生效</b>：上方示例与全卫士界面同步变化；粗细对支持多字重的字体效果最准</div>
+      </div>
+
+      <!-- 字体管理：内置免费字体 + 导入字体 -->
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <div class="card-title">字体管理</div>
+            <div class="sub-note" style="margin-top:4px">内置<b class="hl">免费可商用</b>字体（开源授权可再分发）；下载走国内 Gitee 源，速度快</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="df-import">导入字体</button>
+        </div>
+        <div class="df-font-list" id="df-font-list"><div class="empty">加载中…</div></div>
+        <div class="sub-note" style="margin-top:8px">导入支持 .ttf / .otf / .woff / .woff2（仅存本机）；「删除」可清理不再用的字体释放空间，正在使用的字体删除后自动恢复默认字体</div>
       </div>
     </section>
 
@@ -572,6 +744,7 @@
           <button type="button" class="feat-row" data-feat="page-feedback-replies">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4.5 5.5h15a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8.5 10h7M8.5 13h4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
             <span class="feat-txt"><span class="feat-name">反馈回复</span><span class="feat-desc">我们对你提交过的每条反馈的答复，随时可查</span></span>
+            <i class="feat-dot" id="fbdot-hub" hidden aria-hidden="true"></i>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
           <!-- ② 意见反馈（原表单，自功能页直达改为枢纽下钻） -->
