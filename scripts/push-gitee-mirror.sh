@@ -88,7 +88,10 @@ else
   # 翻版。现两道闸：①fetch 必须成功（失败即改 --apk 重建，绝不静默回落）；
   # ②fetch 后核对 origin/cdn 树内 APK 文件名与 update/latest.json 的
   # versionName 一致（陈旧即改 --apk 重建）。
-  if ! git fetch origin cdn; then
+  # v2.1.21 坑四：origin 的 fetch refspec 仅配 main（历史会话精简）——
+  # `git fetch origin cdn` 只进 FETCH_HEAD 不更新 refs/remotes/origin/cdn
+  # （版本核对闸会看到冻结的陈旧引用）。显式 refspec 强制更新。
+  if ! git fetch origin +refs/heads/cdn:refs/remotes/origin/cdn; then
     echo "⚠ fetch origin/cdn 失败——绝不推陈旧分支，改用 --apk <apk路径> 重建（发布铁律）" >&2
     exit 3
   fi
