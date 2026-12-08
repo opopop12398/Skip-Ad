@@ -28,7 +28,9 @@
        检查走异步桥，进入卫士零卡顿。v2.1.2：横幅只留「知道了」按钮，点击后
        同版本默认不再推送（处置钉持久化）；下载统一从「版本」页发起。
        v7.0.0 的双提示教训不重演：横幅与开屏提示互斥，且只在确有新版本时出现。 -->
-  <div id="upd-banner-wrap" style="display:none;overflow:hidden"></div>
+  <!-- v2.1.22：顶部横幅容器（#upd-banner-wrap）退役——版本通知提醒升级为
+       AutoUpdateProject 式居中弹窗（app.js showUpdateBanner 动态挂载
+       #upd-dialog，弹窗内 [立即更新] 直达版本页下载 + 原生通知栏进度）。 -->
 
   <main id="main">
 
@@ -134,7 +136,7 @@
           <button type="button" class="feat-row" data-feat="page-feat-feedback">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20.6 7.3 16.7 3.4a1.2 1.2 0 0 0-1.7 0L3.9 14.5a1.2 1.2 0 0 0-.3.6l-.9 4.6a1.2 1.2 0 0 0 1.4 1.4l4.6-.9a1.2 1.2 0 0 0 .6-.3L20.6 9a1.2 1.2 0 0 0 0-1.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m14.5 5.6 3.9 3.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
             <span class="feat-txt"><span class="feat-name">反馈</span><span class="feat-desc">我们的回复 · 提交新反馈</span></span>
-            <i class="feat-dot" id="fbdot-feat" hidden aria-hidden="true"></i>
+            <i class="feat-unread" id="fbdot-feat" hidden aria-hidden="true">未读</i>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
           <!-- ④ 规则（自底栏迁入，四子模块枢纽） -->
@@ -182,6 +184,9 @@
         </div>
         <button class="btn btn-primary btn-block" id="page-dl-btn" style="display:none;margin-top:10px">下载更新</button>
         <div class="fb-result" id="page-dl-note" style="display:none"></div>
+        <!-- v2.1.22：下载期间系统通知栏同步显示进度（AutoUpdateProject 式
+             版本通知提醒——完成后点通知即可安装） -->
+        <div class="sub-note" id="page-dl-tip" style="display:none;margin-top:8px">下载时通知栏同步显示进度，完成后<b class="hl">点通知即可安装</b>（也可在下方按钮安装）</div>
       </div>
 
       <div class="card">
@@ -579,7 +584,7 @@
         <div class="feat-list">
           <button type="button" class="feat-row" data-feat="page-display-material">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3.5c1.8 2.4 3.2 4.2 3.2 6.2A3.2 3.2 0 0 1 12 13a3.2 3.2 0 0 1-3.2-3.3c0-2 1.4-3.8 3.2-6.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M6.5 14.5c-1 1.2-1.6 2.3-1.6 3.4A2.6 2.6 0 0 0 7.5 20.5h9a2.6 2.6 0 0 0 2.6-2.6c0-1.1-.6-2.2-1.6-3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">材质风格</span><span class="feat-desc">液态玻璃质感开关——关闭换纯色卡片，更省电</span></span>
+            <span class="feat-txt"><span class="feat-name">材质风格</span><span class="feat-desc">液态玻璃开关 · 通透度与磨砂感可调</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
           <button type="button" class="feat-row" data-feat="page-display-dark">
@@ -596,9 +601,10 @@
       </div>
     </section>
 
-    <!-- ① 材质风格：液态玻璃启停（默认开）——视觉配方参考
-         AndroidLiquidGlass/liquid-glass-react：模糊+提饱和+高光描边+
-         顶部镜面（CSS backdrop-filter 形态，@supports 老机回退实底卡） -->
+    <!-- ① 材质风格：液态玻璃启停（默认开）+ 通透度/磨砂感双滑杆（v2.1.22
+         用户指令「根据 you-want/liquid-glass 与 Apple Liquid Glass 文档优化
+         实现，尽量模拟 APPLE 的丝滑效果还可以自己调节通透度磨砂感」）
+         ——关闭 = 回到 v2.1.20 经典毛玻璃风格（非纯色实底） -->
     <section class="page feat-sub" id="page-display-material">
       <div class="feat-head">
         <button type="button" class="feat-back" data-back aria-label="返回显示">‹ 显示</button>
@@ -608,15 +614,37 @@
         <div class="switch-row">
           <div>
             <span class="sw-name">液态玻璃</span>
-            <div class="sub-note" style="margin:2px 0 0">界面卡片呈液态玻璃质感——背景色彩透出、边缘高光描边、顶部镜面提亮；关闭后为纯色实底卡片，<b class="hl">更省电</b>、文字对比更强，老旧机型更流畅</div>
+            <div class="sub-note" style="margin:2px 0 0">界面呈液态玻璃质感——背景色彩透出、边缘高光描边、按压回弹如Apple 手感；可自定义<b class="hl">通透度与磨砂感</b>；关闭后回到<b class="hl">经典毛玻璃</b>风格（v2.1.20 同款）</div>
           </div>
           <label class="switch"><input type="checkbox" id="toggle-glass" checked><span class="slider"></span></label>
         </div>
       </div>
+      <!-- 玻璃质感调节（液态玻璃开启时可见；拖动即时生效） -->
+      <div class="card" id="lg-tune-card">
+        <div class="card-title">玻璃质感调节</div>
+        <div class="df-slider">
+          <div class="df-slider-head"><span class="sw-name">通透度</span><b class="df-slider-val" id="lg-tint-val">适中</b></div>
+          <div class="df-slider-row">
+            <button type="button" class="df-step" id="lg-tint-minus" aria-label="通透度降低">−</button>
+            <input type="range" id="lg-tint" min="20" max="85" step="5" value="55" aria-label="通透度（越高越实、越低越透）">
+            <button type="button" class="df-step" id="lg-tint-plus" aria-label="通透度提高">+</button>
+          </div>
+        </div>
+        <div class="df-slider">
+          <div class="df-slider-head"><span class="sw-name">磨砂感</span><b class="df-slider-val" id="lg-frost-val">16px</b></div>
+          <div class="df-slider-row">
+            <button type="button" class="df-step" id="lg-frost-minus" aria-label="磨砂感降低">−</button>
+            <input type="range" id="lg-frost" min="4" max="30" step="1" value="16" aria-label="磨砂感（模糊强度）">
+            <button type="button" class="df-step" id="lg-frost-plus" aria-label="磨砂感提高">+</button>
+          </div>
+        </div>
+        <div class="sub-note" style="margin:10px 0 0">拖动<b class="hl">即时生效</b>：通透度越高卡面越实（文字对比越强），磨砂感越高背景越柔和；仅液态玻璃开启时生效</div>
+      </div>
       <div class="card">
         <div class="card-title">关于液态玻璃</div>
         <div class="sub-note" style="line-height:1.9;margin:0">
-          · 视觉配方参考开源实现 <b class="hl">AndroidLiquidGlass</b>（AGSL 折射+镜面高光）与 <b class="hl">liquid-glass-react</b>（backdrop-filter 模糊+饱和+双层高光环），在 WebView 以 <b class="hl">模糊 + 提饱和 + 渐变描边 + 顶部镜面</b>四层近似复刻<br>
+          · 视觉体系参考 <b class="hl">you-want/liquid-glass</b> 与 Apple 官方 <b class="hl">Liquid Glass</b> 技术文档：材质层（模糊+提饱和）·镜面层（45° 顶部提亮）·高光描边环·弹簧曲线丝滑手感，四层在 WebView 逐层复刻<br>
+          · 通透度与磨砂感可自定义（上方双滑杆），顶栏/底栏/弹窗同步联动<br>
           · 液态玻璃与<b class="hl">深色模式</b>可叠加：暗色玻璃质感自动适配<br>
           · 不支持模糊的老设备自动回退纯色卡片（视觉语义不丢）
         </div>
@@ -697,17 +725,31 @@
         <div class="sub-note" style="margin:8px 0 0">已下载的字体按自身字形预览；更多字体在下方「字体管理」下载</div>
       </div>
 
-      <!-- 大小 / 粗细双滑杆（实时预览） -->
+      <!-- 大小 / 粗细双滑杆（实时预览；v2.1.22 用户指令「字体大小和字体粗细
+           的调节按钮要优化一下，然后还增加一键还原默认按钮」——步进按钮
+           ±精确调节 + 轨道填充 + 大触点，头部右侧一键还原默认） -->
       <div class="card">
+        <div class="row-between" style="margin-bottom:6px">
+          <div class="card-title" style="margin-bottom:0">大小与粗细</div>
+          <button type="button" class="btn btn-ghost btn-sm" id="df-reset">还原默认</button>
+        </div>
         <div class="df-slider">
           <div class="df-slider-head"><span class="sw-name">字体大小</span><b class="df-slider-val" id="df-size-val">100%</b></div>
-          <input type="range" id="df-size" min="85" max="130" step="5" value="100" aria-label="字体大小（百分比）">
+          <div class="df-slider-row">
+            <button type="button" class="df-step" id="df-size-minus" aria-label="字体大小减小">−</button>
+            <input type="range" id="df-size" min="85" max="130" step="5" value="100" aria-label="字体大小（百分比）">
+            <button type="button" class="df-step" id="df-size-plus" aria-label="字体大小增大">+</button>
+          </div>
         </div>
         <div class="df-slider">
           <div class="df-slider-head"><span class="sw-name">字体粗细</span><b class="df-slider-val" id="df-weight-val">标准</b></div>
-          <input type="range" id="df-weight" min="300" max="700" step="100" value="400" aria-label="字体粗细">
+          <div class="df-slider-row">
+            <button type="button" class="df-step" id="df-weight-minus" aria-label="字体粗细减小">−</button>
+            <input type="range" id="df-weight" min="300" max="700" step="100" value="400" aria-label="字体粗细">
+            <button type="button" class="df-step" id="df-weight-plus" aria-label="字体粗细增大">+</button>
+          </div>
         </div>
-        <div class="sub-note" style="margin:10px 0 0">拖动<b class="hl">即时生效</b>：上方示例与全卫士界面同步变化；粗细对支持多字重的字体效果最准</div>
+        <div class="sub-note" style="margin:10px 0 0">拖动或点 ± <b class="hl">即时生效</b>（按住 ± 连续调节）：上方示例与全卫士界面同步变化；粗细对支持多字重的字体效果最准</div>
       </div>
 
       <!-- 字体管理：内置免费字体 + 导入字体 -->
@@ -744,7 +786,7 @@
           <button type="button" class="feat-row" data-feat="page-feedback-replies">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4.5 5.5h15a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8.5 10h7M8.5 13h4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
             <span class="feat-txt"><span class="feat-name">反馈回复</span><span class="feat-desc">我们对你提交过的每条反馈的答复，随时可查</span></span>
-            <i class="feat-dot" id="fbdot-hub" hidden aria-hidden="true"></i>
+            <i class="feat-unread" id="fbdot-hub" hidden aria-hidden="true">未读</i>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
           <!-- ② 意见反馈（原表单，自功能页直达改为枢纽下钻） -->
@@ -846,7 +888,10 @@
       <span>首页</span>
     </button>
     <!-- v2.1.15 功能 Tab（新增）：应用白名单 / 跳过广告触发提示 / 规则 / 意见反馈 -->
+    <!-- v2.1.22 功能 Tab 角标（反馈回复未读时亮脉冲红点——与行内「未读 N」
+         徽标构成两级通知动线，进回复页即消） -->
     <button class="tabbtn" data-page="features">
+      <i class="tab-unread" id="tabdot-features" hidden aria-hidden="true"></i>
       <svg viewBox="0 0 24 24" width="22" height="22"><rect x="4" y="4" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="4" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="13.5" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
       <span>功能</span>
     </button>

@@ -71,6 +71,11 @@ var dfPollTimer = null;   // 下载进度轮询句柄
 function dfReadPrefs() {
   return {
     glass: String(store.get("uiGlass", "1")) !== "0",
+    /* v2.1.22 玻璃双滑杆（用户指令「可以自己调节通透度磨砂感」）：
+     * tint 20~85（越高越实）· frost 4~30px（磨砂强度）；默认 55/16 =
+     * v2.1.21 观感。 */
+    glassTint: Math.max(20, Math.min(85, Math.round(Number(store.get("uiGlassTint", 55)) || 55))),
+    glassFrost: Math.max(4, Math.min(30, Math.round(Number(store.get("uiGlassFrost", 16)) || 16))),
     dark: String(store.get("uiDark", "") || ""),
     darkFrom: String(store.get("uiDarkFrom", "19:00") || "19:00"),
     darkTo: String(store.get("uiDarkTo", "07:00") || "07:00"),
@@ -80,9 +85,43 @@ function dfReadPrefs() {
   };
 }
 
-/* ── 材质：液态玻璃启停（html[data-glass]，默认开）── */
+/* ── 材质：液态玻璃启停（html[data-glass]，默认开；关闭 = v2.1.20
+ * 经典毛玻璃回退——非纯色实底，用户指令「关闭的话还是保留之前那个
+ * 风格而不是纯色实底卡片样式」）── */
 function dfApplyGlass(on) {
   document.documentElement.setAttribute("data-glass", on ? "on" : "off");
+  dfApplyGlassTune();
+}
+
+/* ── 玻璃质感调节（v2.1.22）：通透度/磨砂感 → CSS 变量实时覆写。
+ * 由 tint 基数 a 派生卡面渐变三停（字面量 rgba——零 color-mix 依赖，
+ * 老 WebView 全兼容）；T=55 时与 v2.1.21 默认观感逐值一致。
+ * 深色派生色同函数一次算齐——深色模式切換零重算。 */
+function dfApplyGlassTune() {
+  var p = dfReadPrefs();
+  var a = p.glassTint / 100;
+  var f = p.glassFrost;
+  var r = document.documentElement;
+  function rgba(rgb, alpha) {
+    return "rgba(" + rgb + "," + (Math.round(alpha * 1000) / 1000) + ")";
+  }
+  /* 浅色卡面三停：.58/.30/.46 @T=55（v2.1.21 基准） */
+  r.style.setProperty("--lg-blur", f + "px");
+  r.style.setProperty("--lg-a", String(a));
+  r.style.setProperty("--lg-c1", rgba("255,255,255", Math.min(.92, a + .03)));
+  r.style.setProperty("--lg-c2", rgba("255,255,255", a * .55));
+  r.style.setProperty("--lg-c3", rgba("255,255,255", a * .84));
+  /* 暗色卡面三停：.62/.42/.52 @T=55 */
+  r.style.setProperty("--lg-c1d", rgba("24,35,29", Math.min(.8, a + .07)));
+  r.style.setProperty("--lg-c2d", rgba("16,24,20", a * .76));
+  r.style.setProperty("--lg-c3d", rgba("22,32,27", a * .945));
+  /* 顶栏/底栏/弹窗：随 tint 联动（暗色同步派生） */
+  r.style.setProperty("--lg-top", rgba("242,247,243", Math.min(.95, a * 1.31)));
+  r.style.setProperty("--lg-tab", rgba("255,255,255", Math.min(.95, a * 1.345)));
+  r.style.setProperty("--lg-dlg", rgba("255,255,255", Math.min(.95, a * 1.42)));
+  r.style.setProperty("--lg-topd", rgba("12,18,15", Math.min(.94, a * 1.42)));
+  r.style.setProperty("--lg-tabd", rgba("14,21,17", Math.min(.94, a * 1.45)));
+  r.style.setProperty("--lg-dlgd", rgba("26,38,32", Math.min(.95, a * 1.55)));
 }
 
 /* ── 深色模式 ──
@@ -241,6 +280,10 @@ function syncDisplayToggles() {
   var p = dfReadPrefs();
   var g = document.getElementById("toggle-glass");
   if (g) g.checked = p.glass;
+  /* v2.1.22：玻璃双滑杆同步（值 + 填充 + 徽标；调节卡仅玻璃开启时可见） */
+  var tuneCard = document.getElementById("lg-tune-card");
+  if (tuneCard) tuneCard.style.display = p.glass ? "" : "none";
+  dfSyncTuneSliders(p);
   var s = document.getElementById("toggle-dark-sun");
   var c = document.getElementById("toggle-dark-custom");
   var o = document.getElementById("toggle-dark-on");
@@ -370,6 +413,7 @@ function dfInitFontPage() {
   var wv = document.getElementById("df-weight-val");
   if (sv) sv.textContent = Math.round(p.scale * 100) + "%";
   if (wv) wv.textContent = DF_WEIGHT_LABEL[p.weight] || String(p.weight);
+  dfSliderFill(size); dfSliderFill(weight);
   dfSampleMeta();
   dfRefreshFontList(function () {
     var st = null;
@@ -377,23 +421,151 @@ function dfInitFontPage() {
     if (st && st.active) dfStartPoll();
   });
 }
-/* 滑杆：拖动即时生效（input 事件 + kv 持久化） */
-(function () {
+
+/* ── v2.1.22 滑杆升级（用户指令「字体大小和字体粗细的调节按钮要优化一下」
+ * +「可以自己调节通透度磨砂感」——通用组件，字体双滑杆/玻璃双滑杆共用）：
+ *  · 轨道填充：input 上更新 --fill（CSS 渐变停到当前值——刻度位置一眼可见）；
+ *  · 步进按钮 ±：单击 ±1 步，按住 380ms 后每 110ms 连发（精确调节免对不准）；
+ *  · 触达边界时对应侧按钮置灰（disabled 语义反馈）。 ── */
+function dfSliderFill(input) {
+  if (!input) return;
+  var min = Number(input.min) || 0, max = Number(input.max) || 100;
+  var v = Number(input.value) || min;
+  var pct = max > min ? Math.round((v - min) / (max - min) * 100) : 0;
+  input.style.setProperty("--fill", pct + "%");
+}
+function dfSliderLabel(input, minusId, plusId) {
+  var minus = document.getElementById(minusId);
+  var plus = document.getElementById(plusId);
+  var min = Number(input.min) || 0, max = Number(input.max) || 100;
+  var v = Number(input.value) || min;
+  if (minus) minus.disabled = v <= min;
+  if (plus) plus.disabled = v >= max;
+}
+function dfBindStepSlider(inputId, minusId, plusId, onApply) {
+  var input = document.getElementById(inputId);
+  var minus = document.getElementById(minusId);
+  var plus = document.getElementById(plusId);
+  if (!input) return;
+  function apply() {
+    var min = Number(input.min) || 0, max = Number(input.max) || 100, step = Number(input.step) || 1;
+    var v = Math.max(min, Math.min(max, +input.value || min));
+    input.value = String(v);
+    dfSliderFill(input);
+    dfSliderLabel(input, minusId, plusId);
+    onApply(v);
+  }
+  input.addEventListener("input", apply);
+  dfSliderFill(input);
+  dfSliderLabel(input, minusId, plusId);
+  /* 长按连发：pointerdown 起，380ms 后每 110ms 一步；pointerup/leave/cancel 停 */
+  function bindHold(btn, dir) {
+    if (!btn) return;
+    var t1 = null, t2 = null;
+    function stop() {
+      if (t1) { clearTimeout(t1); t1 = null; }
+      if (t2) { clearInterval(t2); t2 = null; }
+    }
+    function step() {
+      var min = Number(input.min) || 0, max = Number(input.max) || 100, st = Number(input.step) || 1;
+      var v = Math.max(min, Math.min(max, (+input.value || min) + dir * st));
+      input.value = String(v);
+      apply();
+    }
+    btn.addEventListener("pointerdown", function (ev) {
+      ev.preventDefault();
+      step();
+      t1 = setTimeout(function () { t2 = setInterval(step, 110); }, 380);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (nm) {
+      btn.addEventListener(nm, stop);
+    });
+  }
+  bindHold(minus, -1);
+  bindHold(plus, 1);
+}
+
+/* 玻璃双滑杆同步（syncDisplayToggles 调用——值/填充/徽标/边界态） */
+function dfSyncTuneSliders(p) {
+  var tint = document.getElementById("lg-tint");
+  var frost = document.getElementById("lg-frost");
+  var tv = document.getElementById("lg-tint-val");
+  var fv = document.getElementById("lg-frost-val");
+  if (tint) tint.value = String(p.glassTint);
+  if (frost) frost.value = String(p.glassFrost);
+  dfSliderFill(tint); dfSliderFill(frost);
+  dfSliderLabel(tint, "lg-tint-minus", "lg-tint-plus");
+  dfSliderLabel(frost, "lg-frost-minus", "lg-frost-plus");
+  if (tv) tv.textContent = dfTintLabel(p.glassTint);
+  if (fv) fv.textContent = p.glassFrost + "px";
+}
+function dfTintLabel(t) {
+  if (t <= 35) return "清透";
+  if (t <= 60) return "适中";
+  if (t <= 75) return "厚实";
+  return "瓷实";
+}
+
+/* v2.1.22 一键还原默认（用户指令「还增加一键还原默认按钮」）：
+ * 字体三件（字族/大小/粗细）一键回默认值——零确认直达（用户直捷偏好），
+ * 滑杆/芯片/示例/全界面即时同步。 */
+function dfResetFontPrefs() {
+  store.set("uiFontId", "");
+  store.set("uiFontScale", 1);
+  store.set("uiFontWeight", 400);
+  dfApplyFont();
+  dfRenderChips();
+  dfRenderFontList();
   var size = document.getElementById("df-size");
   var weight = document.getElementById("df-weight");
-  if (size) size.addEventListener("input", function () {
-    var v = Math.max(85, Math.min(130, +size.value || 100));
+  if (size) size.value = "100";
+  if (weight) weight.value = "400";
+  dfSliderFill(size); dfSliderFill(weight);
+  dfSliderLabel(size, "df-size-minus", "df-size-plus");
+  dfSliderLabel(weight, "df-weight-minus", "df-weight-plus");
+  var sv = document.getElementById("df-size-val");
+  var wv = document.getElementById("df-weight-val");
+  if (sv) sv.textContent = "100%";
+  if (wv) wv.textContent = DF_WEIGHT_LABEL[400] || "400";
+  dfSampleMeta();
+}
+
+/* 滑杆：拖动/步进即时生效（input 事件 + kv 持久化） */
+(function () {
+  dfBindStepSlider("df-size", "df-size-minus", "df-size-plus", function (v) {
+    v = Math.max(85, Math.min(130, v || 100));
     store.set("uiFontScale", v / 100);
     dfApplyFont(); dfSampleMeta();
     var sv = document.getElementById("df-size-val");
     if (sv) sv.textContent = v + "%";
   });
-  if (weight) weight.addEventListener("input", function () {
-    var v = Math.max(300, Math.min(700, +weight.value || 400));
+  dfBindStepSlider("df-weight", "df-weight-minus", "df-weight-plus", function (v) {
+    v = Math.max(300, Math.min(700, v || 400));
     store.set("uiFontWeight", v);
     dfApplyFont(); dfSampleMeta();
     var wv = document.getElementById("df-weight-val");
     if (wv) wv.textContent = DF_WEIGHT_LABEL[v] || String(v);
+  });
+  /* v2.1.22 玻璃双滑杆：通透度/磨砂感——即时生效 + kv 持久化 */
+  dfBindStepSlider("lg-tint", "lg-tint-minus", "lg-tint-plus", function (v) {
+    v = Math.max(20, Math.min(85, v || 55));
+    store.set("uiGlassTint", v);
+    dfApplyGlassTune();
+    var tv = document.getElementById("lg-tint-val");
+    if (tv) tv.textContent = dfTintLabel(v);
+  });
+  dfBindStepSlider("lg-frost", "lg-frost-minus", "lg-frost-plus", function (v) {
+    v = Math.max(4, Math.min(30, v || 16));
+    store.set("uiGlassFrost", v);
+    dfApplyGlassTune();
+    var fv = document.getElementById("lg-frost-val");
+    if (fv) fv.textContent = v + "px";
+  });
+  /* 一键还原默认（字体三件） */
+  var rst = document.getElementById("df-reset");
+  if (rst) rst.addEventListener("click", function () {
+    dfResetFontPrefs();
+    toast("已恢复默认字体设置");
   });
 })();
 /* 材质/深色开关（互斥三态 + 液态玻璃单开关） */
@@ -402,7 +574,11 @@ function dfInitFontPage() {
   if (g) g.addEventListener("change", function () {
     store.set("uiGlass", g.checked ? "1" : "0");
     dfApplyGlass(g.checked);
-    toast(g.checked ? "液态玻璃已开启" : "已切换纯色卡片（更省电）");
+    /* v2.1.22：关闭 = 经典毛玻璃回退（用户指令「保留之前那个风格而不是
+     * 纯色实底卡片样式」）——文案同步改口，调节卡随开关显隐 */
+    var tuneCard = document.getElementById("lg-tune-card");
+    if (tuneCard) tuneCard.style.display = g.checked ? "" : "none";
+    toast(g.checked ? "液态玻璃已开启" : "已切换经典毛玻璃风格");
   });
   function darkSwitch(key, el) {
     if (!el) return;
@@ -3647,6 +3823,10 @@ $("#btn-check-update").addEventListener("click", async () => {
     dlBtn.dataset.phase = "download";
     dlBtn.disabled = false;
     dlBtn.style.display = "";
+    /* v2.1.22：通知栏进度提示随下载按钮一同亮出（AutoUpdateProject 式
+     * 版本通知提醒——下载时系统通知栏同步进度） */
+    const tipEl = document.getElementById("page-dl-tip");
+    if (tipEl) tipEl.style.display = "";
     note.className = "fb-result";
     note.style.display = "";
     note.textContent = isNewer
@@ -4333,14 +4513,15 @@ async function silentUpdateCheck() {
       return;
     }
     updCacheWrite(d);
-    /* 在弹横幅已是同版本 → 不动（避免重动画打扰）；发现更新比它新的版本
-     * （缓存陈旧）→ 静默换新横幅（v8.2.6 改严格更新才换——CDN
-     * 陈旧回低版本不再把在弹横幅换旧；v8.3.0 改码优先 updNewerManifest）。
+    /* 在弹通知（v2.1.22 起为弹窗）已是同版本 → 不动（避免重动画打扰）；
+     * 发现更新比它新的版本（缓存陈旧）→ 静默换新（v8.2.6 改严格更新才换
+     * ——CDN 陈旧回低版本不再把在弹通知换旧；v8.3.0 改码优先
+     * updNewerManifest）。
      * v8.2.6 acted 版本钉（用户实锤「点击下载和查看弹窗都还在」竞态根治）：
-     * 横幅不在场时，若用户本会话已对同版本横幅动过手（立即更新/查看详情/
-     * 关闭任一）→ 迟到的检查结果绝不重弹同版本横幅（弱网下检查在途时
-     * 用户已点击收起，返回即重弹 = 「弹窗还在」根因）；仅发现比 acted
-     * 更新的版本才重新提示。缓存照写（下会话零层秒弹用，§九.1 不变）。 */
+     * 通知不在场时，若用户本会话已对同版本动过手（立即更新/以后再说任一）
+     * → 迟到的检查结果绝不重弹同版本（弱网下检查在途时用户已点击收起，
+     * 返回即重弹 = 「弹窗还在」根因）；仅发现比 acted 更新的版本才重新
+     * 提示。缓存照写（下会话零层秒弹用，§九.1 不变）。 */
     if (updBannerActive && updNewerManifest(d, updBannerData)) {
       dismissUpdateBanner(true);
       setTimeout(() => showUpdateBanner(d, latest), 500);
@@ -4358,75 +4539,102 @@ function updRetryKick() {
   entryUpdateChecked = false; // 允许下次 silentUpdateCheck 再跑
 }
 
-/* v2.1.2 横幅单按钮重设计（用户指令「把弹窗的所有按钮全取消，只保留知道了，
- * 并且点击知道了之后默认不再推送」）：
- *  · 唯一按钮「知道了」→ 持久化处置钉（updPinActed——本安装生命周期内
- *    同版本不再自动弹出）+ 收起 + 指路文案（「版本」页手动更新）；
- *  · 查看详情/关闭角标全部移除——横幅与版本页下载流程完全解耦，绝无
- *    「跳转占用下载入口」；
- *  · 入场动画轻量化：不再做高度测量/强制回流/height 逐帧过渡（v8.2.2~8.2.10
- *    三轮修补的复杂度源头），只做 opacity + translateY 合成器动画——
- *    内容一次性就位（单次布局），低端机零入场卡顿。 */
+/* v2.1.2 横幅单按钮重设计（历史归档——v2.1.22 横幅形态整体退役为居中
+ * 弹窗，见下方 v2.1.22 块；处置钉/四闸/缓存直弹控制流全部沿用）：
+ *  · 处置钉语义（updPinActed——本安装生命周期内同版本不再自动弹出）
+ *    在弹窗两按钮（立即更新/以后再说）上原样继承；
+ *  · 入场动画轻量化原则（opacity/transform 合成器动画、零高度测量）
+ *    由 .dlg-card 弹入动画体系继续承担。 */
+/* v2.1.22 版本通知弹窗（用户指令「根据
+ * https://github.com/MZCretin/AutoUpdateProject 实现我们开屏卫士的
+ * 版本通知提醒」）——横幅形态退役，居中弹窗登场：
+ *  · 结构：版本徽标 + 安装包大小 + 更新内容 ≤5 条（AutoUpdateProject
+ *    同款带序号清单）+ [立即更新] [以后再说] 双按钮；
+ *  · 立即更新（本指令即用户明令——§十七「新增直达下载类按钮前必须有
+ *    用户明令」就此解锁）：处置钉 → 关弹窗 → 切版本页 → 就地渲染清单
+ *    → 直接触发下载（复用版本页既有下载状态机：进度/取消/断点续传/
+ *    安装引导全链路零新代码路径）；下载期间系统通知栏同步显示进度
+ *    （原生 UpdateDownloadNotifier），完成通知点击即安装；
+ *  · 以后再说：处置钉（本安装内同版本不再自动弹——§十一/§十七语义
+ *    不变）→ 收起 + 指路；
+ *  · 弹窗无遮罩点击关闭（防误触消点——误关即钉住同版本，代价过高）；
+ *  · 全部闸门（四闸/处置钉/缓存 0ms 直弹/迟到不重弹）语义不变——
+ *    本函数只换呈现形态，控制流沿用 v8.2.4~v2.1.2 全部铁律。 */
 function showUpdateBanner(d, latest) {
-  const wrap = $("#upd-banner-wrap");
-  if (!wrap || $("#upd-banner")) return;
+  if ($("#upd-dialog")) return;
   updBannerActive = true;
   updBannerVer = latest; // v8.2.4：在弹版本标记（后台检查发现更新版本时静默换新）
   updBannerData = d;    // v8.3.0：完整清单留存（码优先换新比较用）
-  const heads = notesToHeadlines(d, 2);
-  const el = document.createElement("div");
-  el.id = "upd-banner";
-  el.className = "upd-banner";
-  el.setAttribute("role", "status");
-  el.setAttribute("aria-label", "发现新版本 v" + latest);
-  el.innerHTML =
-    '<div class="ub-icon">' + mascotImg(40, "on", true) + '</div>'
-    + '<div class="ub-body">'
-    + '<div class="ub-title">发现新版本 <span class="ub-ver">v' + esc(latest) + '</span>'
-    + (d.apkMB ? '<span class="ub-size">' + esc(String(d.apkMB)) + ' MB</span>' : '')
-    + '</div>'
+  const heads = notesToHeadlines(d, 5);
+  const mask = document.createElement("div");
+  mask.id = "upd-dialog";
+  mask.className = "dlg-mask";
+  mask.setAttribute("role", "dialog");
+  mask.setAttribute("aria-label", "发现新版本 v" + latest);
+  mask.innerHTML =
+    '<div class="dlg-card upd-dlg-card">'
+    + '<div class="dlg-head"><div class="ud-hero">'
+    + '<div class="ud-badge">' + mascotImg(40, "on", true) + '</div>'
+    + '<div class="ud-title">发现新版本 <span class="ud-ver">v' + esc(latest) + '</span>'
+    + (d.apkMB ? '<span class="ud-size">' + esc(String(d.apkMB)) + ' MB</span>' : '')
+    + '</div></div></div>'
+    + '<div class="dlg-body">'
     + (heads.length
-      ? '<div class="ub-notes">' + heads.map(h => esc(h)).join('<br>') + '</div>'
-      : '<div class="ub-notes">优化与修复已就绪，覆盖安装即升级</div>')
-    + '<div class="ub-notes ub-guide">到「版本」页可查看更新并下载</div>'
-    + '<div class="ub-actions">'
-    + '<button class="ub-btn ub-btn-main" id="ub-ack">知道了</button>'
+      ? '<div class="ud-notes"><div class="ud-notes-title">更新内容</div>'
+        + heads.map((h, i) => '<div class="ud-note"><i>' + (i + 1) + '</i><span>' + esc(h) + '</span></div>').join("")
+        + '</div>'
+      : '<div class="ud-notes"><div class="ud-note"><span>优化与修复已就绪，覆盖安装即升级</span></div></div>')
+    + '<div class="ud-tip">下载期间通知栏同步显示进度，完成后点通知即可安装</div>'
+    + '</div>'
+    + '<div class="dlg-foot">'
+    + '<button class="btn btn-ghost" id="ud-later">以后再说</button>'
+    + '<button class="btn btn-primary" id="ud-go">立即更新</button>'
     + '</div></div>';
-  wrap.appendChild(el);
-  /* v2.1.2 轻量入场：wrap 显式化后元素直接参与布局（一次 layout），动画只
-   * 走 opacity/transform（GPU 合成，不触发布局/回流）——高度测量、强制
-   * 回流、height 过渡、transitionend 回交全部退役（v8.2.2 截断事故的
-   * 复杂度根源连根拔除：不再有「高度」可卡）。 */
-  wrap.style.display = "";
-  el.style.opacity = "0";
-  el.style.transform = "translateY(-10px)";
-  requestAnimationFrame(() => {
-    el.style.opacity = "1";
-    el.style.transform = "translateY(0)";
-  });
-  /* 唯一按钮「知道了」：钉住本版本（默认不再推送）→ 收起 → 指路提示。
-   * 处置钉语义沿用 v8.2.8（会话钉 + 安装级 kv 钉双写，码优先比较）——
-   * 看门狗 reload、退出重进后同版本都不再自动弹。 */
-  $("#ub-ack").addEventListener("click", () => {
+  document.body.appendChild(mask);
+  /* 以后再说：钉住本版本（本安装不再自动弹）→ 收起 → 指路（v2.1.2 语义） */
+  $("#ud-later").addEventListener("click", () => {
     updPinActed(d);
     dismissUpdateBanner(true);
     toast("本版本不再提示——可随时到「版本」页检查更新");
   });
+  /* 立即更新：钉 → 收起 → 版本页就地渲染清单并直接开始下载（复用版本页
+   * 既有下载链路——进度/取消/续传/安装引导全套沿用，零新状态机）。 */
+  $("#ud-go").addEventListener("click", () => {
+    updPinActed(d);
+    dismissUpdateBanner(true);
+    showTab("version");
+    latestRelease = d;
+    renderReleaseNotes(d);
+    const dlBtn = $("#page-dl-btn");
+    if (dlBtn) {
+      dlBtn.textContent = "下载 v" + latest;
+      dlBtn.dataset.phase = "download";
+      dlBtn.disabled = false;
+      dlBtn.style.display = "";
+    }
+    const note = $("#page-dl-note");
+    if (note) {
+      note.className = "fb-result";
+      note.style.display = "";
+      note.textContent = "发现新版本 v" + latest + "（功能描述如上，下载后覆盖安装即升级）";
+    }
+    const tip = $("#page-dl-tip");
+    if (tip) tip.style.display = "";
+    startPageDownload(d);
+  });
 }
 
 function dismissUpdateBanner(keepQuiet) {
-  const wrap = $("#upd-banner-wrap");
-  const el = $("#upd-banner");
+  const el = $("#upd-dialog");
   if (!el) { updBannerActive = false; return; }
   updBannerActive = false;
-  /* v2.1.2：收起同样零高度动画——淡出后移除（wrap 一并隐藏防占位）。 */
+  /* 弹窗淡出（.dlg-card 继承既有动画体系；150ms 后移除） */
   el.style.opacity = "0";
-  el.style.transform = "translateY(-10px)";
+  el.style.transition = "opacity .15s ease";
   setTimeout(() => {
     el.remove();
-    if (wrap && !wrap.children.length) wrap.style.display = "none";
     if (!keepQuiet) toast("稍后可在「版本」页手动检查更新");
-  }, 180);
+  }, 150);
 }
 
 /* ═══ v8.2.7 [新版本通知] Issue 通道永久移除 ═══
@@ -4771,14 +4979,35 @@ function fbrMaxReplyAt(items) {
   });
   return mx;
 }
-function fbrDotApply(items) {
+/* ── 未读徽标（v2.1.21 红点 → v2.1.22 升格「未读 N」计数徽标，用户指令
+ * 「把反馈通知的小红点改为未读，这个未读你自己设计一下达到通知的效果」）
+ * ── 水位语义不变：fbrSeenAtMs = 已看过的最新回复时间戳。
+ * N = 存在回复 atMs > 水位的反馈条数（未读回复的 Issue 数）；
+ * 呈现两级通知动线：功能页反馈行 + 反馈枢纽回复行亮「未读 N」脉冲徽标，
+ * 底栏功能 Tab 同步亮红点角标（不看进功能页也知道有回复在等）；进回复
+ * 页抬水位即全部消点。 */
+function fbrUnreadCount(items) {
   const seen = +store.get("fbrSeenAtMs", 0) || 0;
-  const mx = fbrMaxReplyAt(items);
-  const show = mx > 0 && mx > seen;
+  let n = 0;
+  (items || []).forEach(x => {
+    if (!x) return;
+    const hasNew = (x.replies || []).some(rp => fbrNormAt(rp) > seen);
+    if (hasNew) n++;
+  });
+  return n;
+}
+function fbrDotApply(items) {
+  const n = fbrUnreadCount(items);
+  const show = n > 0;
   ["fbdot-feat", "fbdot-hub"].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.hidden = !show;
+    if (el) {
+      el.hidden = !show;
+      el.textContent = show ? (n > 1 ? "未读 " + n : "未读") : "未读";
+    }
   });
+  const tab = document.getElementById("tabdot-features");
+  if (tab) tab.hidden = !show;
 }
 function fbrMarkSeen(items) {
   const mx = fbrMaxReplyAt(items);

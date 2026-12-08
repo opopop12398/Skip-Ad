@@ -48,6 +48,7 @@ import li.gkd.app.settings.SettingsRepository.settings
 import li.gkd.app.settings.SubscriptionUpdateInterval
 import li.gkd.app.storage.appStorage
 import li.gkd.app.logging.LogUtils
+import li.gkd.app.notif.UpdateDownloadNotifier
 import li.gkd.app.subscription.CustomRules
 import li.gkd.app.subscription.CustomRuleTester
 import li.gkd.app.subscription.SnapshotRulePicks
@@ -1675,6 +1676,9 @@ private object UpdateDownload {
         err = ""
         cancelReason = ""
         lastAdvanceAt = System.currentTimeMillis()
+        /* v2.1.22：通知栏进度通知（AutoUpdateProject 式）——新任务开始前
+         * 清掉上一轮的进度/完成通知（防陈旧安装入口） */
+        UpdateDownloadNotifier.start()
         val sha = digest?.removePrefix("sha256:")?.takeIf { it.isNotBlank() }
         val file = targetFile()
         val scope = appScope
@@ -1703,8 +1707,12 @@ private object UpdateDownload {
                             sourceIndex = p.sourceIndex
                             sourceCount = p.sourceCount
                             switching = ""
+                            // v2.1.22：通知栏进度（连接期不确定态）
+                            UpdateDownloadNotifier.connecting(p.sourceIndex, p.sourceCount)
                         } else if (p.verifying) {
                             state = "verifying"
+                            // v2.1.22：通知栏进度（校验期）
+                            UpdateDownloadNotifier.verifying()
                         } else {
                             state = "running"
                             bytes = p.received
@@ -1719,6 +1727,9 @@ private object UpdateDownload {
                                 } else {
                                     ""
                                 }
+                            // v2.1.22：通知栏进度（百分比 + 速度；内部节流 ≥900ms/整 5% 台阶）
+                            val pct = if (total > 0) (bytes * 100 / total).toInt().coerceIn(0, 100) else 0
+                            UpdateDownloadNotifier.running(pct, p.bytesPerSecond / 1024, p.sourceLabel)
                         }
                     },
                     logFailure = { op, e -> logNetworkFailure(op, e) },
@@ -1737,10 +1748,14 @@ private object UpdateDownload {
                 )
                 state = "done"
                 bytes = total.takeIf { it > 0 } ?: file.length()
+                // v2.1.22：下载完成——通知栏进度收场 + 完成通知（点击直接安装）
+                UpdateDownloadNotifier.done(file)
             } catch (e: CancellationException) {
                 // v2.1.2：取消（用户取消 / 连接看门狗超时）——断点已由下载器
                 // preserveFrontier 保留；状态落 failed + 明确原因（UI 恢复
                 // 「重新下载」，绝不再永滞「下载中」）。
+                // v2.1.22：通知栏进度通知同步收场。
+                UpdateDownloadNotifier.clear()
                 state = "failed"
                 err = if (cancelReason == "user") {
                     "已取消下载（断点已保留，再点「重新下载」从断点继续）"
@@ -1754,6 +1769,8 @@ private object UpdateDownload {
                     )
                 }
             } catch (e: Throwable) {
+                // v2.1.22：失败——通知栏进度通知收场。
+                UpdateDownloadNotifier.clear()
                 state = "failed"
                 err = DownloadFailures.classify(e)
                 logNetworkFailure(

@@ -108,7 +108,8 @@ body {
  * 不被固定栏遮挡，滚到底完整可见。 */
 #main {
   flex: 1;
-  padding: 14px 16px calc(72px + env(safe-area-inset-bottom));
+  /* v2.1.22：底栏悬浮化后留白加高（胶囊高 ~62px + 10px 悬浮间隙 + 余量） */
+  padding: 14px 16px calc(96px + env(safe-area-inset-bottom));
   /* v2.1.15：内容层压在 .glass-bg（z-index 0）之上 */
   position: relative;
   z-index: 1;
@@ -337,19 +338,24 @@ body {
  * 帧，WebView 双帧合成下肉眼可见跳动；fixed 则几何位置恒定，任何页面
  * 切换/键盘弹出/系统栏进出都不再移动）。#main 底部让出固定栏高度
  * （含手势条安全区），内容可完整滚到底不被遮挡。 */
+/* v2.1.22 底栏悬浮胶囊（用户指令「底栏同步进行优化」——Apple 液态玻璃
+ * 原生底栏形态：离底悬浮 + 大圆角胶囊 + 玻璃材质 + 安全区外置）：
+ * 玻璃参数（--lg-tab/--lg-blur）随材质风格页通透度/磨砂感滑杆实时联动 */
 .tabbar {
   position: fixed;
-  bottom: 0;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
-  width: 100%;
-  max-width: 480px;
+  width: calc(100% - 24px);
+  max-width: 456px;
   display: flex;
-  background: rgba(255, 255, 255, .86);
-  backdrop-filter: blur(14px) saturate(1.35);
-  -webkit-backdrop-filter: blur(14px) saturate(1.35);
-  border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--lg-tab, rgba(255, 255, 255, .74));
+  backdrop-filter: blur(var(--lg-blur, 16px)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--lg-blur, 16px)) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, .5);
+  border-radius: 26px;
+  box-shadow: 0 10px 34px -12px rgba(12, 32, 21, .32), 0 2px 8px rgba(12, 32, 21, .06), inset 0 1px 0 rgba(255, 255, 255, .6);
+  padding: 3px 6px;
   z-index: 10;
 }
 
@@ -364,10 +370,37 @@ body {
   color: #8ba293;
   font-size: 11px;
   font-family: inherit;
-  padding: 9px 0 8px;
+  padding: 8px 0 7px;
   cursor: pointer;
+  position: relative;
+  border-radius: 18px;
+  /* v2.1.22 Apple 丝滑：弹簧曲线按压回弹 + 激活图标弹跳 */
+  transition: transform .26s cubic-bezier(.34, 1.56, .64, 1), color .2s ease;
 }
+.tabbtn:active { transform: scale(.9); }
 .tabbtn.active { color: var(--brand); font-weight: 700; }
+.tabbtn.active > svg { animation: tabPop .32s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes tabPop { 0% { transform: scale(.72); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .tabbtn, .tabbtn > svg { transition: none; animation: none; }
+}
+/* v2.1.22 功能 Tab 未读红点（反馈回复未读时点亮——通知效果 */
+.tab-unread {
+  position: absolute;
+  top: 5px; left: calc(50% + 9px);
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: #E5484D;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .92), 0 1px 4px rgba(229, 72, 77, .6);
+  pointer-events: none;
+  animation: tabDotPulse 2.2s ease-in-out infinite;
+}
+@keyframes tabDotPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 2px rgba(255, 255, 255, .92), 0 1px 4px rgba(229, 72, 77, .6); }
+  50% { transform: scale(1.28); box-shadow: 0 0 0 2px rgba(255, 255, 255, .92), 0 0 10px rgba(229, 72, 77, .75); }
+}
+@media (prefers-reduced-motion: reduce) { .tab-unread { animation: none; } }
+html[data-theme="dark"] .tab-unread { box-shadow: 0 0 0 2px rgba(18, 27, 22, .95), 0 1px 4px rgba(229, 72, 77, .6); }
 
 /* mascot 动效（v4.1.0：新形象为位图，用滤镜 + 轻浮动表达状态） */
 .hero-mascot img, .brand-logo img { display: block; }
@@ -724,58 +757,36 @@ body {
  * opacity + translateY（GPU 合成层，不触发布局/回流）；高度过渡、强制
  * 回流测量、微光扫过、无限呼吸点全部移除（历史病灶：逐帧 height 过渡
  * 在低端机与首帧渲染争抢）。 */
-#upd-banner-wrap {
-  max-width: 480px;
-  margin: 0 auto;
-  width: 100%;
-  padding: 0 12px;
-  /* v2.1.15：静态容器压在 .glass-bg（z-index 0）之上（与 #main 同层） */
-  position: relative;
-  z-index: 1;
-}
+/* ══════════ v2.1.22 版本通知弹窗（用户指令「根据
+   https://github.com/MZCretin/AutoUpdateProject 实现开屏卫士的版本通知
+   提醒」——居中弹窗形态取代 v8.2.0 顶部横幅：发现新版本进卫士即弹
+   （缓存 0ms 直弹语义不变），版本徽标 + 更新内容清单 + [立即更新]
+   [以后再说] 双按钮；立即更新直达版本页下载（下载期间系统通知栏同步
+   显示进度——原生侧 UpdateDownloadNotifier）。全部四闸/处置钉语义
+   沿用（CLAUDE.md §九/§十一/§十七）。══════════ */
+.upd-dlg-card { max-width: 360px; }
 
-.upd-banner {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin: 10px 0 4px;
-  padding: 14px 14px;
-  background: linear-gradient(135deg, #ffffff 0%, #f3fbf6 58%, #e8f7ee 100%);
-  border: 1px solid #bfe3cc;
-  border-radius: 16px;
-  box-shadow: 0 2px 6px rgba(12, 32, 21, .05), 0 10px 30px -10px rgba(5, 150, 105, .22);
-  /* v2.1.2：仅合成器动画（opacity/transform）——布局属性零参与 */
-  transition: opacity .16s ease, transform .18s cubic-bezier(.22, 1, .36, 1);
-  will-change: opacity, transform;
+.ud-hero {
+  display: flex; flex-direction: column; align-items: center;
+  padding-top: 4px;
 }
-.upd-banner:active { transform: scale(.995); }
-
-.ub-icon {
-  flex: 0 0 46px;
-  width: 46px; height: 46px;
-  border-radius: 13px;
+.ud-badge {
+  width: 58px; height: 58px;
+  border-radius: 17px;
   background: linear-gradient(160deg, #ecfdf5 0%, #d1fae5 100%);
   border: 1px solid #a7e3c0;
   display: flex; align-items: center; justify-content: center;
-  animation: ubBounce .6s cubic-bezier(.28, 1.4, .4, 1) .12s both;
+  animation: udBounce .5s cubic-bezier(.34, 1.56, .64, 1) .08s both;
 }
-@keyframes ubBounce { from { transform: scale(.4); opacity: 0; } }
-
-.ub-body { flex: 1; min-width: 0; }
-
-.ub-title {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-  line-height: 1.35;
+@keyframes udBounce { from { transform: scale(.4); opacity: 0; } }
+.ud-title {
+  margin-top: 10px;
+  font-size: 16px; font-weight: 800; color: var(--ink);
+  display: flex; align-items: center; gap: 7px;
+  flex-wrap: wrap; justify-content: center;
+  line-height: 1.4;
 }
-.ub-ver {
+.ud-ver {
   display: inline-block;
   padding: 1px 10px 2px;
   border-radius: 999px;
@@ -786,7 +797,7 @@ body {
   letter-spacing: .2px;
   box-shadow: 0 2px 8px -2px rgba(5, 150, 105, .55);
 }
-.ub-size {
+.ud-size {
   font-size: 11.5px;
   color: var(--sub);
   background: #eef5f0;
@@ -794,52 +805,49 @@ body {
   padding: 1px 8px 2px;
   font-weight: 600;
 }
-
-.ub-notes {
-  margin-top: 5px;
-  font-size: 12.5px;
-  line-height: 1.55;
+/* 更新内容清单（AutoUpdateProject 式：≤5 条带序号） */
+.ud-notes {
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(16, 185, 129, .06);
+  border: 1px solid rgba(16, 185, 129, .14);
+}
+.ud-notes-title {
+  font-size: 11.5px; font-weight: 800;
+  color: var(--brand-deep);
+  letter-spacing: .4px;
+  margin-bottom: 6px;
+}
+.ud-note {
+  display: flex; gap: 7px;
+  font-size: 12.5px; line-height: 1.62;
+  color: var(--ink);
+}
+.ud-note i {
+  flex: none; font-style: normal;
+  color: var(--brand); font-weight: 800;
+  font-size: 11.5px; padding-top: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.ud-note + .ud-note { margin-top: 4px; }
+.ud-tip {
+  margin-top: 8px;
+  font-size: 11.5px; line-height: 1.6;
   color: var(--sub);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  text-align: center;
 }
+html[data-theme="dark"] .ud-badge {
+  background: linear-gradient(160deg, #14342a 0%, #10261e 100%);
+  border-color: #1f4a36;
+}
+html[data-theme="dark"] .ud-size { background: #1a2520; color: #93a89b; }
+html[data-theme="dark"] .ud-notes { background: rgba(16, 185, 129, .08); border-color: rgba(16, 185, 129, .18); }
+html[data-theme="dark"] .ud-note { color: #cfe0d6; }
+@media (prefers-reduced-motion: reduce) { .ud-badge { animation: none; } }
 
-/* v2.1.2 指路行（单按钮设计的配套——告诉用户去哪手动更新） */
-.ub-guide {
-  -webkit-line-clamp: 1;
-  color: #0f766e;
-  font-weight: 600;
-}
-
-.ub-actions {
-  margin-top: 10px;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.ub-btn {
-  border: 0;
-  border-radius: 999px;
-  font-size: 13.5px;
-  font-weight: 700;
-  padding: 10px 22px;
-  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
-}
-.ub-btn:active { transform: scale(.96); }
-.ub-btn-main {
-  background: linear-gradient(135deg, var(--brand-deep) 0%, var(--brand) 100%);
-  color: #fff;
-  box-shadow: 0 4px 14px -4px rgba(4, 120, 87, .55);
-}
-.ub-btn-main:active { box-shadow: 0 2px 8px -3px rgba(4, 120, 87, .5); }
-
-/* 深色系统字重下的可读性兜底 */
-@media (prefers-reduced-motion: reduce) {
-  .ub-icon { animation: none; }
-  .upd-banner { transition: none; }
-}
+/* v2.1.22：旧 .ub-*/.upd-banner 系列已随横幅退役（版本通知改弹窗形态）；
+ * reduced-motion 守卫已内联到各新动画声明处。 */
 
 /* ───────── v2.1.3 自定义规则（反馈 #2148——本地订阅 #−2 载体）───────── */
 .cr-list { margin-top: 10px; }
@@ -944,9 +952,11 @@ body {
   display: flex; flex-direction: column;
   max-height: 100%;  /* 受 .dlg-mask（JS 键盘守卫已贴合可视区）约束 */
   overflow: hidden;
-  animation: dlgIn .18s ease;
+  /* v2.1.22 Apple 丝滑弹入：弹簧过冲曲线（cubic-bezier(.34,1.56,.64,1)）
+   * + 缩放位移动画（合成器层，零布局参与——you-want/liquid-glass 同款手感） */
+  animation: dlgIn .34s cubic-bezier(.34, 1.56, .64, 1);
 }
-@keyframes dlgIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes dlgIn { from { opacity: 0; transform: translateY(18px) scale(.93); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .dlg-card { animation: none; } }
 .dlg-head { padding: 16px 18px 0; flex: none; }
 .dlg-title { font-size: 17px; font-weight: 800; color: var(--ink); text-align: center; }
@@ -1077,19 +1087,35 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 .feat-list .feat-row:first-child { border-top: none; }
-/* v2.1.21 未读回复小红点（用户指令「用户没看过的回复，反馈模块亮红点」）：
- * 8px 圆点钉在行右侧 chevron 旁，hidden 属性控制显隐 */
-.feat-dot {
+/* v2.1.21 未读回复小红点 → v2.1.22 升格「未读 N」徽标（用户指令「把反馈
+ * 通知的小红点改为未读，这个未读你自己设计一下达到通知的效果」）：
+ * 红底白字计数胶囊 + 呼吸脉冲动画（2.2s 循环——有新回复时行内自带
+ * 「通知在等你看」的视觉信号）；配合底栏功能 Tab 红点（.tab-unread）
+ * 形成「Tab 角标 → 行内计数」两级通知动线；进回复页即消。
+ * hidden 属性控制显隐；N = 有未读回复的反馈条数（JS 写入文案）。 */
+.feat-unread {
   position: absolute;
   right: 26px; top: 50%;
-  width: 8px; height: 8px;
-  margin-top: -4px;
-  border-radius: 50%;
-  background: #E5484D;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 1px 3px rgba(229, 72, 77, .5);
+  transform: translateY(-50%);
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff6161 0%, #E5484D 100%);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.45;
+  letter-spacing: .3px;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px -1px rgba(229, 72, 77, .55), 0 0 0 2px rgba(255, 255, 255, .88);
   pointer-events: none;
+  animation: unreadPulse 2.2s ease-in-out infinite;
 }
-html[data-theme="dark"] .feat-dot { box-shadow: 0 0 0 2px rgba(18, 27, 22, .92), 0 1px 3px rgba(229, 72, 77, .5); }
+@keyframes unreadPulse {
+  0%, 100% { transform: translateY(-50%) scale(1); }
+  50% { transform: translateY(-50%) scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) { .feat-unread { animation: none; } }
+html[data-theme="dark"] .feat-unread { box-shadow: 0 2px 8px -1px rgba(229, 72, 77, .55), 0 0 0 2px rgba(18, 27, 22, .93); }
 .feat-row:active { opacity: .62; }
 .feat-ico {
   flex: none; width: 38px; height: 38px; border-radius: 12px;
@@ -1318,17 +1344,66 @@ html[data-theme="dark"] .df-chip.active { background: rgba(16, 185, 129, .16); b
   background: var(--brand-soft); border-radius: 999px; padding: 2px 10px;
 }
 html[data-theme="dark"] .df-slider-val { background: rgba(16, 185, 129, .16); color: #6ee7b7; }
-.df-slider input[type="range"] {
-  width: 100%; height: 30px;
-  accent-color: var(--brand);
+
+/* v2.1.22 滑杆升级（用户指令「字体大小和字体粗细的调节按钮要优化一下」
+ * +「可以自己调节通透度磨砂感」——通用组件，字体/玻璃两处共用）：
+ *  · 步进按钮 ±（长按连发——精确调节，免滑杆对不准）；
+ *  · 轨道填充到当前值（--fill 由 JS input 实时更新——一眼看到刻度位置）；
+ *  · 22px 大触点（描边 + 弹簧放大反馈——Apple 风格手感）； */
+.df-slider-row {
+  display: flex; align-items: center; gap: 10px;
+}
+.df-step {
+  flex: none;
+  width: 36px; height: 36px;
+  border-radius: 13px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  color: var(--brand-deep);
+  font-size: 19px; font-weight: 800; line-height: 1;
+  font-family: inherit;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  touch-action: manipulation;
+  transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), background .15s ease;
+}
+.df-step:active { transform: scale(.86); background: var(--brand-soft); }
+.df-step[disabled] { opacity: .38; cursor: default; }
+html[data-theme="dark"] .df-step { background: #16201b; border-color: #2a3a32; color: #6ee7b7; }
+html[data-theme="dark"] .df-step:active { background: rgba(16, 185, 129, .16); }
+.df-slider-row input[type="range"] {
+  flex: 1; min-width: 0;
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 34px;
+  background: transparent;
+  accent-color: var(--brand); /* 非 webkit 环境保底 */
   cursor: pointer;
 }
-.df-slider input[type="range"]::-webkit-slider-runnable-track {
-  height: 6px; border-radius: 99px;
-  background: linear-gradient(90deg, var(--brand-soft), #c9e5d5);
+.df-slider-row input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px; border-radius: 99px;
+  background: linear-gradient(90deg,
+    var(--brand) 0%, var(--brand-deep) var(--fill, 50%),
+    #dcebe2 var(--fill, 50%), #dcebe2 100%);
 }
-html[data-theme="dark"] .df-slider input[type="range"]::-webkit-slider-runnable-track {
-  background: linear-gradient(90deg, rgba(16, 185, 129, .25), #24352c);
+html[data-theme="dark"] .df-slider-row input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg,
+    #0e9f6e 0%, #34d399 var(--fill, 50%),
+    #24352c var(--fill, 50%), #24352c 100%);
+}
+.df-slider-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 22px; height: 22px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid var(--brand);
+  box-shadow: 0 2px 8px -1px rgba(5, 150, 105, .45), 0 1px 2px rgba(12, 32, 21, .14);
+  transition: transform .18s cubic-bezier(.34, 1.56, .64, 1);
+}
+.df-slider-row input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.24); }
+@media (prefers-reduced-motion: reduce) {
+  .df-step, .df-slider-row input[type="range"]::-webkit-slider-thumb { transition: none; }
 }
 
 .df-font-list { margin-top: 10px; border-top: 1px solid var(--line); }
@@ -1380,39 +1455,73 @@ html[data-theme="dark"] .df-use.ghost { border-color: #2a3a32; color: #93a89b; }
 html[data-theme="dark"] .cr-del-btn { background: rgba(229, 72, 77, .12); color: #f2555a; border-color: rgba(229, 72, 77, .45); }
 
 /* ══════════════════════════════════════════════════════════════════
-   v2.1.21 液态玻璃材质（默认开 · html[data-glass] 控制）
-   ————视觉配方提炼自 Kyant0/AndroidLiquidGlass（AGSL 折射 + 镜面高光）
-   与 rdev/liquid-glass-react（backdrop-filter blur(6~8px)·saturate(140~150%)
-   + 双层高光环 + 顶部 45° 提亮），WebView 形态四层近似：
-     ①卡面：低透明白 + blur(16px) saturate(1.6)（比 v2.1.15 毛玻璃更透更亮）
-     ②高光描边环：渐变 1px 环（mask-composite 挖环，@supports 守卫）
-     ③顶部镜面：45° 白色渐变提亮层（对应 AGSL DefaultHighlight alpha .5）
-     ④外投影：柔和大阴影（玻璃浮起感）
-   关闭态（data-glass=off）：纯色实底 + 零 backdrop-filter（省电 + 老机流畅）。
-   深色模式叠加：暗色玻璃（[data-theme=dark] 块内重定义卡面色）。
+   v2.1.22 液态玻璃材质·可调版（默认开 · html[data-glass] 控制）
+   ————用户指令「根据 https://github.com/you-want/liquid-glass 和
+   https://developer.apple.com/documentation/technologyoverviews/
+   liquid-glass 进行优化实现，尽量模拟 APPLE 的丝滑效果还可以自己
+   调节通透度磨砂感」————
+   视觉体系（Apple Liquid Glass 四要素的 WebView 形态）：
+     ①材质层：blur(磨砂感) + saturate(1.6) 提饱和——背景色彩透出
+       （通透度 tint 决定卡面不透明度）；
+     ②镜面层：45° 顶部提亮（::after 渐变——Apple Specular Highlight）；
+     ③高光描边环：渐变 1px 环（mask-composite 挖环，@supports 守卫
+       ——玻璃厚度/边缘受光感）；
+     ④丝滑手感：弹簧曲线（cubic-bezier(.34,1.56,.64,1)）按压回弹 +
+       弹窗弹入 + Tab 图标弹跳（全部 transform/opacity 合成器动画）。
+   可调参数（材质风格页双滑杆 → dfApplyGlassTune 覆写 CSS 变量）：
+     --lg-blur：磨砂感（4~30px，默认 16）；
+     --lg-a：通透度基数（.20~.85，越高越实——默认 .55 还原 v2.1.21 观感）；
+     --lg-c1/2/3 与 --lg-c1d/2d/3d：卡面浅色/暗色渐变三停（JS 由 --lg-a
+       派生写入字面量 rgba——零 color-mix 依赖，老 WebView 全兼容）；
+     --lg-top/--lg-tab/--lg-dlg 及暗色对应：顶栏/底栏/弹窗卡面底色。
+   关闭态（data-glass=off）：v2.1.20 经典毛玻璃回退（用户指令「关闭的话
+   还是保留之前那个风格而不是纯色实底卡片样式」）——.62 半透白卡 +
+   blur(14px) saturate(1.35) + 光斑层照常透出。
    ══════════════════════════════════════════════════════════════════ */
 html { color-scheme: light; }
 html[data-theme="dark"] { color-scheme: dark; }
 
-/* ① 卡面升级（液态玻璃默认态：更透 + 更饱和） */
+/* 玻璃参数默认值（= v2.1.21 默认观感；dfApplyGlassTune 按滑杆覆写） */
+html {
+  --lg-blur: 16px;
+  --lg-a: .55;
+  --lg-c1: rgba(255, 255, 255, .58);
+  --lg-c2: rgba(255, 255, 255, .30);
+  --lg-c3: rgba(255, 255, 255, .46);
+  --lg-c1d: rgba(24, 35, 29, .62);
+  --lg-c2d: rgba(16, 24, 20, .42);
+  --lg-c3d: rgba(22, 32, 27, .52);
+  --lg-top: rgba(242, 247, 243, .72);
+  --lg-tab: rgba(255, 255, 255, .74);
+  --lg-dlg: rgba(255, 255, 255, .78);
+  --lg-topd: rgba(12, 18, 15, .78);
+  --lg-tabd: rgba(14, 21, 17, .8);
+  --lg-dlgd: rgba(26, 38, 32, .92);
+}
+
+/* ① 卡面（材质层 + 派生色渐变；saturate 提饱和是 Apple 材质的灵魂） */
 .card {
   position: relative;
-  background: linear-gradient(135deg, rgba(255, 255, 255, .58) 0%, rgba(255, 255, 255, .30) 46%, rgba(255, 255, 255, .46) 100%);
+  background: linear-gradient(135deg, var(--lg-c1) 0%, var(--lg-c2) 46%, var(--lg-c3) 100%);
   border: 1px solid rgba(255, 255, 255, .5);
   border-radius: var(--radius);
   padding: 16px;
   margin-bottom: 12px;
   box-shadow: 0 2px 8px rgba(12, 32, 21, .05), 0 14px 34px -12px rgba(12, 32, 21, .16), inset 0 1px 0 rgba(255, 255, 255, .55);
-  backdrop-filter: blur(16px) saturate(1.6);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(var(--lg-blur)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(1.6);
+  /* ④ 丝滑：弹簧曲线按压回弹（Apple 手感——transform 合成器动画） */
+  transition: transform .32s cubic-bezier(.34, 1.56, .64, 1);
 }
-/* ③ 顶部镜面提亮（45° 光向·liquid-glass-react 同款渐变角度） */
+.card:active { transform: scale(.988); }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+/* ② 顶部镜面提亮（45° 光向·Apple Specular Highlight 同款渐变角度） */
 .card::after {
   content: ""; position: absolute; inset: 0;
   border-radius: inherit; pointer-events: none;
   background: linear-gradient(160deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .08) 22%, transparent 42%);
 }
-/* ② 高光描边环（1px 渐变环·mask 挖环；不支持 mask-composite 的环境整环不渲染） */
+/* ③ 高光描边环（1px 渐变环·mask 挖环；不支持 mask-composite 的环境整环不渲染） */
 @supports ((-webkit-mask-composite: xor) or (mask-composite: exclude)) {
   .card::before {
     content: ""; position: absolute; inset: 0;
@@ -1425,50 +1534,62 @@ html[data-theme="dark"] { color-scheme: dark; }
     mask-composite: exclude;
   }
 }
-/* 弹窗/顶栏/底栏同步液态玻璃化 */
+/* 弹窗/顶栏/底栏同步液态玻璃化（弹窗模糊 +4px 拉开层次） */
 .dlg-card {
-  background: linear-gradient(135deg, rgba(255, 255, 255, .78) 0%, rgba(255, 255, 255, .55) 100%);
-  backdrop-filter: blur(20px) saturate(1.6);
-  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  background: linear-gradient(135deg, var(--lg-dlg) 0%, rgba(255, 255, 255, calc(var(--lg-a) * .9)) 100%);
+  backdrop-filter: blur(calc(var(--lg-blur) + 4px)) saturate(1.6);
+  -webkit-backdrop-filter: blur(calc(var(--lg-blur) + 4px)) saturate(1.6);
 }
 .topbar {
-  background: rgba(242, 247, 243, .72);
-  backdrop-filter: blur(18px) saturate(1.6);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
-}
-.tabbar {
-  background: rgba(255, 255, 255, .74);
-  backdrop-filter: blur(18px) saturate(1.6);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  background: var(--lg-top);
+  backdrop-filter: blur(var(--lg-blur)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(1.6);
 }
 
-/* 液态玻璃关闭态（纯色实底·零模糊·省电；光斑层隐藏） */
-html[data-glass="off"] .glass-bg { display: none; }
+/* 液态玻璃关闭态 = v2.1.20 经典毛玻璃回退（用户指令「关闭的话还是保留
+   之前那个风格而不是纯色实底卡片样式」）——.62 半透白 + blur(14px)
+   saturate(1.35) + 光斑层照常透出（v2.1.21 的纯色实底/光斑隐藏退役） */
+html[data-glass="off"] .glass-bg { display: block; }
 html[data-glass="off"] .card {
-  background: #fff;
-  border-color: var(--line);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: 0 1px 2px rgba(12, 32, 21, .04), 0 6px 20px -8px rgba(12, 32, 21, .08);
+  background: rgba(255, 255, 255, .62);
+  border-color: rgba(255, 255, 255, .55);
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  box-shadow: var(--shadow);
 }
 html[data-glass="off"] .card::before,
 html[data-glass="off"] .card::after { display: none; }
 html[data-glass="off"] .topbar {
-  background: #f2f7f3;
-  backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: rgba(242, 247, 243, .86);
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
 }
 html[data-glass="off"] .tabbar {
-  background: #fff;
-  backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: rgba(255, 255, 255, .86);
+  border-color: rgba(255, 255, 255, .55);
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
 }
 html[data-glass="off"] .dlg-card {
-  background: #fff;
-  backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: rgba(255, 255, 255, .88);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
 }
-html[data-glass="off"][data-theme="dark"] .card { background: #131b17; }
-html[data-glass="off"][data-theme="dark"] .topbar { background: #0c120f; }
-html[data-glass="off"][data-theme="dark"] .tabbar { background: #101815; }
-html[data-glass="off"][data-theme="dark"] .dlg-card { background: #16201b; }
+/* 关闭态 × 深色模式：经典暗色毛玻璃（暗色卡面 + blur(14px)） */
+html[data-glass="off"][data-theme="dark"] .card {
+  background: rgba(19, 27, 23, .62);
+  border-color: rgba(255, 255, 255, .07);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -10px rgba(0, 0, 0, .5);
+}
+html[data-glass="off"][data-theme="dark"] .topbar { background: rgba(12, 18, 15, .86); }
+html[data-glass="off"][data-theme="dark"] .tabbar {
+  background: rgba(14, 21, 17, .86);
+  border-color: rgba(255, 255, 255, .07);
+}
+html[data-glass="off"][data-theme="dark"] .dlg-card {
+  background: rgba(22, 32, 27, .92);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .6);
+}
 
 /* ══════════════════════════════════════════════════════════════════
    v2.1.21 深色模式（html[data-theme="dark"] · 用户建议 #2317 + 用户指令
@@ -1492,9 +1613,10 @@ html[data-theme="dark"] body {
   background: var(--bg);
   color: var(--ink);
 }
-/* 暗色玻璃卡面（液态玻璃的暗色形态） */
+/* 暗色玻璃卡面（液态玻璃的暗色形态——v2.1.22 起随通透度滑杆联动：
+ * 渐变三停由 --lg-c1d/2d/3d 派生，dfApplyGlassTune 实时覆写） */
 html[data-theme="dark"] .card {
-  background: linear-gradient(135deg, rgba(24, 35, 29, .62) 0%, rgba(16, 24, 20, .42) 46%, rgba(22, 32, 27, .52) 100%);
+  background: linear-gradient(135deg, var(--lg-c1d) 0%, var(--lg-c2d) 46%, var(--lg-c3d) 100%);
   border-color: rgba(255, 255, 255, .09);
   box-shadow: 0 2px 8px rgba(0, 0, 0, .3), 0 14px 34px -12px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .07);
 }
@@ -1509,15 +1631,15 @@ html[data-theme="dark"] .card::after {
 /* 光斑层暗色收敛 */
 html[data-theme="dark"] .glass-bg i { opacity: .3; }
 html[data-theme="dark"] .topbar {
-  background: rgba(12, 18, 15, .78);
+  background: var(--lg-topd);
 }
 html[data-theme="dark"] .tabbar {
-  background: rgba(14, 21, 17, .8);
-  border-top-color: #22302a;
+  background: var(--lg-tabd);
+  border-top-color: transparent;
 }
 html[data-theme="dark"] .tabbtn { color: #6b7f74; }
 html[data-theme="dark"] .dlg-card {
-  background: linear-gradient(135deg, rgba(26, 38, 32, .92) 0%, rgba(18, 27, 22, .9) 100%);
+  background: linear-gradient(135deg, var(--lg-dlgd) 0%, rgba(18, 27, 22, calc(var(--lg-a) * 1.1)) 100%);
   box-shadow: 0 18px 50px rgba(0, 0, 0, .6);
 }
 html[data-theme="dark"] .dlg-foot { background: rgba(18, 27, 22, .8); border-top-color: #22302a; }
@@ -1558,9 +1680,8 @@ html[data-theme="dark"] .fb-auto-log { background: linear-gradient(135deg, rgba(
 html[data-theme="dark"] .fb-privacy { background: #131b17; color: #7f937f; color: #7f9387; }
 html[data-theme="dark"] .fb-context { background: #131b17; }
 html[data-theme="dark"] .fb-env { background: rgba(16, 185, 129, .08); border-color: rgba(16, 185, 129, .25); }
-html[data-theme="dark"] .upd-banner { background: linear-gradient(135deg, #1a2620 0%, #14211a 58%, #10231a 100%); border-color: #1f4a36; }
-html[data-theme="dark"] .ub-size { background: #1d2b23; color: #93a89b; }
-html[data-theme="dark"] .ub-guide { color: #4ade80; }
+/* v2.1.22：旧横幅深色适配（.upd-banner/.ub-size/.ub-guide）随横幅退役——
+ * 版本通知弹窗深色面见 .ud-* 各声明处。 */
 /* 自定义规则 / 快照面 */
 html[data-theme="dark"] .cr-card { background: #16201b; border-color: #2a3a32; }
 html[data-theme="dark"] .cr-item.off .cr-card { opacity: .55; }
@@ -1658,3 +1779,25 @@ html[data-theme="dark"] .fbr-reply .fbr-txt { color: #d9e7dd; }
   font-family: inherit;
 }
 .fbr-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
+
+/* ══════════ v2.1.22 玻璃态老机兜底（文件尾级联收口）══════════
+ * 玻璃态/关闭态的卡面选择器在级联中晚于既有 @supports 兜底块——
+ * 不支持 backdrop-filter 的老 WebView 会拿到半透卡面（无模糊衬底、
+ * 背景光斑直透 = 文字对比受损）。此处同/更高优先级重申实底兜底：
+ * 材质不可用时宁可实底也不半透发灰（v2.1.21 玻璃块晚于兜底块的
+ * 级联隐患一并收口）。 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card,
+  html[data-glass="off"] .card { background: #fff; border-color: var(--line); }
+  .topbar, html[data-glass="off"] .topbar { background: #f2f7f3; }
+  .tabbar, html[data-glass="off"] .tabbar { background: #fff; }
+  .dlg-card, html[data-glass="off"] .dlg-card { background: #fff; }
+  html[data-theme="dark"] .card,
+  html[data-glass="off"][data-theme="dark"] .card { background: #131b17; }
+  html[data-theme="dark"] .topbar,
+  html[data-glass="off"][data-theme="dark"] .topbar { background: #0c120f; }
+  html[data-theme="dark"] .tabbar,
+  html[data-glass="off"][data-theme="dark"] .tabbar { background: #101815; }
+  html[data-theme="dark"] .dlg-card,
+  html[data-glass="off"][data-theme="dark"] .dlg-card { background: #16201b; }
+}

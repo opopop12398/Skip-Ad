@@ -38,6 +38,12 @@ enum class PostedNotificationKey(
 ) {
     SnapshotSaved(id = 105, channel = AppNotificationChannel.Snapshot),
     MatchDiagnosticSaved(id = 110, channel = AppNotificationChannel.Service),
+
+    /** v2.1.22 版本更新下载进度（AutoUpdateProject 式通知栏进度） */
+    UpdateProgress(id = 111, channel = AppNotificationChannel.Update),
+
+    /** v2.1.22 版本下载完成（点击通知直接拉起安装器） */
+    UpdateDone(id = 112, channel = AppNotificationChannel.Update),
 }
 
 sealed interface AppNotificationSpec {
@@ -86,6 +92,13 @@ data class PostedNotification(
     override val uri: String? = null,
     override val ongoing: Boolean = false,
     override val autoCancel: Boolean = true,
+    /** v2.1.22：进度条（0~100；null = 不展示进度条） */
+    val progressPercent: Int? = null,
+    /** v2.1.22：不确定进度（连接期）——展示旋转态进度条 */
+    val progressIndeterminate: Boolean = false,
+    /** v2.1.22：下载完成通知的点击行为 = 直接拉起安装器（APK 文件）；
+     * 非空时优先于 uri 的应用内跳转 */
+    val installApk: java.io.File? = null,
 ) : AppNotificationSpec {
     override val id: Int
         get() = key.id
@@ -198,6 +211,32 @@ object NotificationCatalog {
             textResource = if (text == null) Res.string.unknown else null,
             uri = AdvancedSection.Activity.uri,
             stopService = ActivityService::class,
+        )
+
+    /** v2.1.22 版本更新下载进度通知（AutoUpdateProject 式：进度百分比 +
+     * 实时速度 + 通道来源；ongoing = true 不可滑除） */
+    fun updateProgress(
+        percent: Int,
+        text: String?,
+        indeterminate: Boolean = false,
+    ) = PostedNotification(
+        key = PostedNotificationKey.UpdateProgress,
+        title = Res.string.update_downloading.getSync(),
+        text = text,
+        ongoing = true,
+        autoCancel = false,
+        progressPercent = percent,
+        progressIndeterminate = indeterminate,
+    )
+
+    /** v2.1.22 版本下载完成通知（AutoUpdateProject 式：点击通知直接安装） */
+    fun updateDone(apk: java.io.File) =
+        PostedNotification(
+            key = PostedNotificationKey.UpdateDone,
+            title = Res.string.update_download_complete.getSync(),
+            text = Res.string.update_download_complete_text.getSync(),
+            autoCancel = true,
+            installApk = apk,
         )
 
     fun event() =

@@ -1266,4 +1266,10 @@
     <string name="help_q_terms">用户协议</string>
     <string name="help_q_privacy">隐私政策</string>
     <string name="homepage_open">打开项目主页</string>
+    <string name="update_notification_channel">版本更新下载</string>
+    <string name="update_downloading">正在下载新版本</string>
+    <string name="update_downloading_connecting">正在连接下载源</string>
+    <string name="update_download_complete">新版本下载完成</string>
+    <string name="update_download_complete_text">点击通知立即安装</string>
+    <string name="update_download_verifying">正在校验文件（大小 + SHA-256）</string>
 </resources>
