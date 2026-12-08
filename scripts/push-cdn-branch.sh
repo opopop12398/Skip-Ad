@@ -36,6 +36,16 @@ git rm -rf -q . 2>/dev/null || true
 cp "$REPO_ROOT/$APK" . 2>/dev/null || cp "$APK" .
 git add "$(basename "$APK")"
 git -c user.name="release-bot" -c user.email="release@local" commit -q -m "cdn: $(basename "$APK")（jsDelivr @cdn 孤儿分支通道——见 scripts/update_manifest.py v2.1.8 修订）"
-git push origin HEAD:cdn -f
+# v2.1.21：PAT 凭据注入（git 协议封锁期 HTTP/1.1 通道——与 push-extras-branch.sh 同规约，凭据绝不入库/入 URL）
+GH_CRED_FILE="$(mktemp)"
+trap 'rm -f "$GH_CRED_FILE"' EXIT
+GH_TOKEN_VAL="$(cat ~/.config/skip-ad/gh-token 2>/dev/null | tr -d '[:space:]' || true)"
+if [ -n "$GH_TOKEN_VAL" ]; then
+  printf 'https://xiaobaiba999:%s@github.com\n' "$GH_TOKEN_VAL" > "$GH_CRED_FILE"
+  chmod 600 "$GH_CRED_FILE"
+  git -c "credential.helper=store --file=$GH_CRED_FILE" -c "http.version=HTTP/1.1" push origin HEAD:cdn -f
+else
+  git push origin HEAD:cdn -f
+fi
 echo "OK: cdn 分支已更新 → $(basename "$APK")"
 echo "通道：https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/$(basename "$APK")"
