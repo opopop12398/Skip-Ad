@@ -263,9 +263,22 @@ jobs:
             if [ "$c" = "1" ]; then echo "  ✓ id=$pid 唯一"
             else echo "::error::index.html 中 id=\"$pid\" 出现 $c 次（应为 1 次），页面会错乱"; fail=1; fi
           done
-          n=$(ls "$K/dns"/*.kt 2>/dev/null | wc -l)
-          if [ "$n" -lt 30 ]; then echo "::error::DNS 模块文件数异常：$n（应 ≥30）"; fail=1
-          else echo "  ✓ DNS 模块 $n 个文件"; fi
+          # 【教训·2026-12-08】阈值曾写成 ≥30，而真实基线是 26 个 .kt（当初按
+          # 「全仓库 dns 相关 .kt = 36」拍的数字，却拿单目录去数）。结果 2.1.19
+          # 首次真正合并时被误判成「DNS 被上游吃掉」，白等一整天没发版。
+          # 数量只是辅助判断，真正的事故信号是「核心文件不见了」——所以逐个点名。
+          D="$K/dns"
+          BASE=26
+          for core in DnsVpnService.kt DnsPipeline.kt SniRules.kt Rules.kt Upstreams.kt Prefs.kt; do
+            if [ -f "$D/$core" ]; then echo "  ✓ dns/$core"
+            else echo "::error::DNS 核心文件缺失：dns/$core"; fail=1; fi
+          done
+          n=$(ls "$D"/*.kt 2>/dev/null | wc -l)
+          if [ "$n" -lt "$BASE" ]; then
+            echo "::error::DNS 模块文件数异常：$n（基线 $BASE，少 $((BASE - n)) 个）"
+            ls "$D" || true
+            fail=1
+          else echo "  ✓ DNS 模块 $n 个文件（基线 $BASE）"; fi
           if [ "$fail" = "1" ]; then
             echo "::error::上游合并吃掉了本 fork 的接入点，已中止（未改版本号、未构建）"
             exit 1
@@ -344,12 +357,29 @@ jobs:
           import json, os
           json.dump({'title': os.environ['TITLE'], 'body': os.environ['BODY']},
                     open('/tmp/fail.json', 'w'), ensure_ascii=False)"
-          code=$(curl -sS -m 60 -X POST \
-            -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
-            -H "User-Agent: sync-upstream" --data-binary @/tmp/fail.json \
-            -o /dev/null -w "%{http_code}" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues")
-          echo "失败告警 issue 状态：HTTP $code"
+          # 【教训·2026-12-08】仓库当时 Issues 是关闭状态，这里 POST 返回 410，
+          # 告警被静默吞掉，用户完全不知道失败。现在：① 有同名 open issue 就追加评论，
+          # 不再每天刷屏；② 非 2xx 一律 ::error:: 显式暴露，绝不静默；
+          # ③ 状态另有一份落盘（status/last-sync.json），不依赖 Issues 也能看见。
+          api="https://api.github.com/repos/${GITHUB_REPOSITORY}"
+          auth=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" -H "User-Agent: sync-upstream")
+          existing=$(curl -sS -m 30 "${auth[@]}" "$api/issues?state=open&per_page=100" 2>/dev/null \
+            | python3 -c "import sys,json;d=json.load(sys.stdin);print(next((i['number'] for i in d if isinstance(i,dict) and str(i.get('title','')).startswith('上游同步失败')),''))" 2>/dev/null || true)
+          if [ -n "$existing" ]; then
+            printf '%s' "$BODY" | python3 -c "import sys,json;print(json.dumps({'body':sys.stdin.read()},ensure_ascii=False))" > /tmp/comment.json
+            code=$(curl -sS -m 60 -X POST "${auth[@]}" \
+              --data-binary @/tmp/comment.json -o /dev/null -w "%{http_code}" \
+              "$api/issues/$existing/comments")
+            echo "失败告警：已追加到 issue #$existing（HTTP $code）"
+          else
+            code=$(curl -sS -m 60 -X POST "${auth[@]}" \
+              --data-binary @/tmp/fail.json -o /dev/null -w "%{http_code}" "$api/issues")
+            echo "失败告警 issue 状态：HTTP $code"
+          fi
+          case "$code" in
+            2*) ;;
+            *) echo "::error::失败告警未能送达（HTTP $code）。请检查仓库 Settings → 是否关闭了 Issues。";;
+          esac
           echo "$BODY"
 
   # ── 2. 构建 + 发版 ────────────────────────────────────────
@@ -575,3 +605,120 @@ jobs:
           else
             gh issue create --title "$title" --body "$body" || true
           fi
+
+  # ── 3. 同步状态落盘（不依赖 Issues 的告警通道）────────────────
+  # 【为什么需要】仓库 Issues 曾经处于关闭状态，失败告警 POST 返回 410 被静默
+  # 丢弃，用户一整天不知道新版没发。状态写进仓库文件后，任何时间打开
+  # status/last-sync.json 就能看到「上次结果 / 上游版本 / 本地版本 / 失败原因」，
+  # 与 Issues 是否可用无关。只在状态变化时提交，避免每天产生噪声 commit。
+  report:
+    needs: [sync, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+
+      - name: 生成状态文件
+        id: w
+        env:
+          SYNC_RESULT: ${{ needs.sync.result }}
+          SYNC_UPDATED: ${{ needs.sync.outputs.updated }}
+          UP_NAME: ${{ needs.sync.outputs.upstream_name }}
+          UP_CODE: ${{ needs.sync.outputs.upstream_code }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          BUILD_ONLY: ${{ inputs.build_only }}
+        run: |
+          set -euo pipefail
+          mkdir -p status
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          from datetime import datetime, timezone
+
+          def g(k):
+              return (os.environ.get(k) or "").strip()
+
+          sync_res, upd = g("SYNC_RESULT"), g("SYNC_UPDATED")
+          up_name, up_code = g("UP_NAME"), g("UP_CODE")
+          build_res, build_only = g("BUILD_RESULT"), g("BUILD_ONLY")
+
+          # 本地版本以分支上的实际文件为准（发版并推送后这里读到的就是新版本）
+          lo_name = lo_code = ""
+          for line in pathlib.Path("skip-ad-v8/build.gradle.kts").read_text(encoding="utf-8").splitlines():
+              if line.startswith('extra["gkdVersionName"]'):
+                  m = re.search(r'"([0-9][0-9.]*)"', line)
+                  lo_name = m.group(1) if m else ""
+              elif line.startswith('extra["gkdVersionCode"]'):
+                  lo_code = line.split("=", 1)[1].strip()
+
+          run_url = "%s/%s/actions/runs/%s" % (
+              g("GITHUB_SERVER_URL"), g("GITHUB_REPOSITORY"), g("GITHUB_RUN_ID"))
+
+          if sync_res == "failure":
+              result, msg = "sync-failed", "同步作业失败，未合并、未发版（详见运行日志）"
+          elif build_res == "failure":
+              result = "build-failed"
+              msg = "上游 %s（versionCode %s）已合并，但构建/签名/发版环节失败" % (up_name or "未知", up_code or "?")
+          elif build_res == "success":
+              if build_only == "true":
+                  result, msg = "build-only", "仅验证构建环境，未发版"
+              elif upd == "true":
+                  result = "released"
+                  msg = "已合并上游 %s（versionCode %s）并发版 v%s / %s" % (up_name, up_code, lo_name, lo_code)
+              else:
+                  result, msg = "released", "手动强制构建并发版 v%s / %s" % (lo_name, lo_code)
+          elif upd == "true":
+              result, msg = "merged-no-build", "已合并上游 %s（versionCode %s），构建未执行" % (up_name, up_code)
+          else:
+              result = "no-update"
+              msg = "上游无新版（%s / versionCode %s），当前 v%s / %s" % (
+                  up_name or "?", up_code or "?", lo_name, lo_code)
+
+          data = {
+              "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "result": result,
+              "message": msg,
+              "upstream": {"name": up_name, "versionCode": up_code},
+              "local": {"name": lo_name, "versionCode": lo_code, "branch": g("BRANCH")},
+              "run_url": run_url,
+          }
+
+          p = pathlib.Path("status/last-sync.json")
+          old = {}
+          if p.exists():
+              try:
+                  old = json.loads(p.read_text(encoding="utf-8"))
+              except Exception:
+                  old = {}
+          same = (
+              old.get("result") == result
+              and (old.get("upstream") or {}).get("versionCode") == up_code
+              and (old.get("local") or {}).get("versionCode") == lo_code
+          )
+          p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print("状态：" + result + " | " + msg)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("same=%s\n" % ("yes" if same else "no"))
+              f.write("result=%s\n" % result)
+          PY
+
+      - name: 提交状态文件
+        if: ${{ steps.w.outputs.same != 'yes' }}
+        env:
+          RESULT: ${{ steps.w.outputs.result }}
+        run: |
+          set -uo pipefail
+          git config user.name "sync-upstream[bot]"
+          git config user.email "sync-upstream@users.noreply.github.com"
+          git add status/last-sync.json
+          git commit -m "chore(status): 同步状态 → ${RESULT}" || exit 0
+          for i in 1 2 3; do
+            if git push origin "HEAD:${BRANCH}"; then echo "状态已推送"; exit 0; fi
+            echo "第 $i 次推送失败，rebase 后重试"
+            git pull --rebase origin "${BRANCH}" || true
+            sleep 3
+          done
+          # 状态文件只是告警通道，推送失败不应把整个 workflow 判成失败
+          echo "::warning::状态文件推送失败（不影响本次发版结果，下次状态变化会重试）"
