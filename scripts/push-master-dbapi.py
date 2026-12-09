@@ -81,6 +81,18 @@ def main():
             added.append(p)
     for p in sorted(remote_files):
         if p not in local_paths: deleted.append(p)
+    # v2.1.26 事故铁律(本轮实锤:download/ 历史 APK 归档 43 件被误删):
+    # 「本地无」≠「应删除」——工作区(tarball 备份)天然窄于远端全集,
+    # deleted 集一律只报告不执行;真删除走显式清单(脚本参数 --delete-file)。
+    if deleted:
+        print(f"⚠ 远端独有 {len(deleted)} 文件——保守跳过(不删):")
+        for p in deleted[:10]: print("  ?", p)
+        if os.path.exists("scripts/dbapi-delete-list.txt"):
+            keep = set(open("scripts/dbapi-delete-list.txt").read().split())
+            deleted = [p for p in deleted if p in keep]
+            print(f"→ 显式删除清单命中 {len(deleted)}(执行)")
+        else:
+            deleted = []
     print(f"▶ 变更 {len(changed)} / 新增 {len(added)} / 删除 {len(deleted)}")
     for p in changed[:40]: print("  M", p)
     for p in added[:40]: print("  A", p)
