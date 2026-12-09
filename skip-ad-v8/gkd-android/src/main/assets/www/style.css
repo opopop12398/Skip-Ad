@@ -261,22 +261,32 @@ body {
   .slider::before, .slider::after { transition-duration: .01s; }
 }
 
-/* ═══ v2.1.26 昼夜穹顶开关 · v2.1.27 召回重制（用户实锤「没有完美
- * 复刻其项目中的功能，太阳月亮一定要展示出来；切换夜间要有流星划过
- * 和星星闪闪的动态」）——note-25 原片 Canvas 同源移植：
- *  · 太阳球钮三层径向（高光芯 #FFF7C2 → 暖金 #FFD84D → 落日缘
- *    #F59B1F）+ 双层暖金光晕（9px 内晕 + 22px 外晕）+ 内落日暗缘；
- *  · 月亮球钮冷色径向 + 三处陨石坑暗斑（多重 radial 叠加）+ 双层冷蓝
- *    光晕 + 内暗缘；
- *  · 白天轨道天蓝三段渐变 + 三团白云（.sky-day：0.95/0.88/0.5 三级
- *    透明度椭圆，JS 注入）；夜晚轨道深蓝三段渐变；
- *  · 星空层（.sky-night）：7 颗星独立闪烁（各自 --t 周期 1.7~2.8s、
- *    --d 相位差 0~2.2s，scale .6↔1.2 + opacity .15↔1「呼吸式眨眼」）；
- *  · 流星（.sky-meteor）：42px 白渐变尾迹 + 头部 7px 亮点，rotate(24°)，
- *    每 5.2s 一轮（0~13% 从右上向左下划过 46px，13~100% 隐没）；
- *  · 切夜：云层整体沉降 18px 淡出（0.5s ease）+ 星空层 0.55s 淡入
- *    （.12s 延迟错峰）+ 太阳球钮 26px 右滑渐变为月亮（0.55s）；
- *  · 全部动画合成器属性（transform/opacity）——60s 节拍防抖零重排。 */
+/* ═══ v2.1.26 昼夜穹顶开关 · v2.1.28 100% 源码级重制（用户实锤
+ * 「没有完美复刻其项目中的功能」「把按钮上的显示细节都做出来，现在
+ * 都堆在一起了」——v2.1.27 病灶：三团云全挤球钮位、7 圆点星、42px
+ * 超轨流星）——note-25 sw-sky.js drawSw_sky() 全量移植：
+ *  · 轨道 56×30 = 原片 600×286（x·.0933 / y·.1049 等比折算）；
+ *  · 天空三段渐变日↔夜经 .sky-base 透明度交叉淡化（渐变本体 CSS
+ *    不可过渡——.slider 自带渐变为无 JS 降级基础态）；
+ *  · 日球钮三层径向（高光心 36%/36%：#FFF6B2→#FFCE3E→#F29818）+
+ *    三层同心环境光圈（原片 orbR+42k 三圈 .27/.18/.10）+ 暖金主辉光
+ *    （32px blur 等比）；月同构冷色（#F8FAFF→#DAE0EE→#9AA6C0）+
+ *    5 陨石坑双圈暗斑（暗 rgba(132,145,174,.46) + 右下错位亮
+ *    rgba(182,192,214,.28)，随月自 +11px 滚入——rollShift lerp(110,0)）；
+ *  · 云×10 双层（远层 .48 / 近层 .95 各 5 团圆，沿底缘全宽散布）：
+ *    入夜沉降 18/22px 淡出（cloudSink 210·.85/1.0）+ 7s 慢漂移
+ *    （cloudDrift sin(t·.9)·14px）；
+ *  · 星×14 四角辉光（clip-path 星芒 + drop-shadow——原片 quadratic
+ *    四角星形），闪烁 twk=.55+.45·sin(t·4.5+i·1.7)（1.4s 周期、
+ *    相位 i·1.7s 折算 --d）；入夜自 -3.8px 齐垂落（dropY lerp(-36,0)）；
+ *  · 流星：一次性（原片仅切夜后 mDt 0.14~0.72s 触发）——.58s ease-out
+ *    自 (6.5,4) 划向 (28.9,16.9)，9px 尾迹 27.6° + 头部亮点；此后每
+ *    6.5s 环境复划；
+ *  · 晨昏光（sunset=sin(night·π) 过程中点峰值，两方向都有）：对角
+ *    橙粉紫闪现，sky-play 类由 JS change 重触发；
+ *  · 按压 nudge（pressBump 16px→1.5px 朝行进方向）+ 球钮触点涟漪
+ *    （暖金/冷蓝随态）；
+ *  · 全部动画合成器属性（transform/opacity）——零重排。 */
 .switch.sky { width: 56px; height: 30px; }
 .switch.sky .slider {
   overflow: hidden;
@@ -284,98 +294,213 @@ body {
   box-shadow:
     inset 0 0 0 1.5px rgba(255, 255, 255, .5),
     0 2px 7px rgba(38, 102, 168, .3);
-  transition: background .6s ease, box-shadow .6s ease;
 }
-.switch.sky .slider::before {
-  width: 24px; height: 24px;
-  left: 3px; top: 3px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 32%, #FFF7C2 0%, #FFD84D 55%, #F59B1F 100%);
-  box-shadow:
-    0 0 9px 2px rgba(255, 188, 42, .55),
-    0 0 22px 5px rgba(255, 188, 42, .22),
-    inset -2px -3px 5px rgba(214, 119, 0, .28);
-  transition: transform .55s cubic-bezier(.45, 0, .25, 1), background .55s ease, box-shadow .55s ease;
-  z-index: 3;
-}
-/* 穹顶自明（天空本身就是状态）——::after 状态图标退役 */
-.switch.sky .slider::after { content: none; }
 .switch.sky input:checked + .slider {
   background: linear-gradient(180deg, #0C163E 0%, #182A62 55%, #223A7A 100%);
   box-shadow:
     inset 0 0 0 1.5px rgba(160, 190, 255, .28),
     0 2px 8px rgba(4, 10, 28, .45);
 }
-.switch.sky input:checked + .slider::before {
-  transform: translateX(26px);
-  background:
-    radial-gradient(circle at 62% 58%, rgba(110, 122, 148, .38) 0 2.4px, transparent 3px),
-    radial-gradient(circle at 36% 68%, rgba(110, 122, 148, .30) 0 2px, transparent 2.6px),
-    radial-gradient(circle at 56% 34%, rgba(110, 122, 148, .24) 0 1.7px, transparent 2.3px),
-    radial-gradient(circle at 35% 32%, #F8FAFF 0%, #DAE0EE 60%, #9AA6C0 100%);
-  box-shadow:
-    0 0 10px 2px rgba(130, 185, 255, .5),
-    0 0 26px 6px rgba(130, 185, 255, .2),
-    inset -2px -3px 5px rgba(74, 90, 128, .35);
+/* 穹顶自明（天空本身就是状态）——通用球钮/状态图标退役（v2.1.28 球钮
+ * 改 .sky-orbwrap 真元素：日月双渐变交叉淡化 + 可过渡 box-shadow 光圈）*/
+.switch.sky .slider::before,
+.switch.sky .slider::after { content: none; }
+
+/* ── 夜空基底（交叉淡化层）── */
+.sky-base {
+  position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  border-radius: 999px; overflow: hidden;
+  background: linear-gradient(180deg, #0C163E 0%, #182A62 55%, #223A7A 100%);
+  opacity: 0;
+  transition: opacity .55s ease;
 }
+.switch.sky input:checked + .slider .sky-base { opacity: 1; }
+
+/* ── 晨昏光（切换瞬间对角闪现——两方向都有；sky-play 由 JS 重触发）── */
+.sky-sunset {
+  position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  border-radius: 999px; overflow: hidden;
+  background: linear-gradient(to top right,
+    rgba(255, 138, 72, .42) 0%, rgba(232, 92, 148, .32) 50%, rgba(82, 74, 186, .28) 100%);
+  opacity: 0;
+}
+@keyframes skySunsetFlash {
+  0% { opacity: 0; }
+  50% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.switch.sky.sky-play .slider .sky-sunset {
+  animation: skySunsetFlash .55s ease-in-out both;
+}
+
+/* ── 星空层（14 颗四角辉光星 + 流星；.12s 错峰淡入）── */
+.sky-nightfx {
+  position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  border-radius: 999px; overflow: hidden;
+  opacity: 0;
+  transition: opacity .55s ease .12s;
+}
+.switch.sky input:checked + .slider .sky-nightfx { opacity: 1; }
+.sky-star {
+  position: absolute; left: var(--x, 50%); top: var(--y, 50%);
+  width: var(--s, 1.4px); height: var(--s, 1.4px);
+  margin: calc(var(--s, 1.4px) / -2) 0 0 calc(var(--s, 1.4px) / -2);
+  transform: translateY(-3.8px);
+  transition: transform .55s ease .06s;
+}
+.switch.sky input:checked + .slider .sky-star { transform: translateY(0); }
+.sky-star > i {
+  display: block; width: 100%; height: 100%;
+  background: #FFFDF0;
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+  filter: drop-shadow(0 0 1.2px rgba(255, 253, 240, .95));
+  animation: skyTwinkle 1.4s ease-in-out var(--d, 0s) infinite;
+}
+@keyframes skyTwinkle {
+  0% { transform: scale(.55); }
+  25% { transform: scale(1); }
+  50% { transform: scale(.55); }
+  75% { transform: scale(.1); }
+  100% { transform: scale(.55); }
+}
+
+/* ── 流星（一次性 .58s + 每 6.5s 环境复划；仅夜间方向）── */
+.sky-meteor {
+  position: absolute; left: 6.5px; top: 4px;
+  width: 9px; height: 1.5px; border-radius: 1px;
+  background: linear-gradient(90deg,
+    rgba(140, 210, 255, 0) 0%, rgba(255, 255, 255, .5) 55%, rgba(255, 255, 255, .98) 100%);
+  transform: rotate(27.6deg);
+  opacity: 0;
+}
+.sky-meteor::before {
+  content: ""; position: absolute; right: -0.8px; top: 50%;
+  width: 1.8px; height: 1.8px; margin-top: -0.9px;
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 0 2.5px 1px rgba(255, 255, 255, .95), 0 0 5px rgba(180, 215, 255, .6);
+}
+@keyframes skyMeteorShot {
+  0% { opacity: 0; transform: translate(0, 0) rotate(27.6deg); }
+  6% { opacity: 1; }
+  100% { opacity: 0; transform: translate(22.4px, 12.9px) rotate(27.6deg); }
+}
+@keyframes skyMeteorAmbient {
+  0% { opacity: 0; transform: translate(0, 0) rotate(27.6deg); }
+  3% { opacity: 1; }
+  8% { opacity: 0; transform: translate(22.4px, 12.9px) rotate(27.6deg); }
+  8.01%, 100% { opacity: 0; transform: translate(0, 0) rotate(27.6deg); }
+}
+.switch.sky.sky-play input:checked + .slider .sky-meteor {
+  animation: skyMeteorShot .58s ease-out .14s both,
+    skyMeteorAmbient 6.5s ease-in 6.8s infinite;
+}
+
+/* ── 云层（双层各 5 团圆——远 .48 / 近 .95；入夜沉降 + 7s 慢漂移）── */
+.sky-clouds {
+  position: absolute; inset: 0; pointer-events: none; z-index: 4;
+  border-radius: 999px; overflow: hidden;
+  transition: opacity .5s ease;
+}
+.switch.sky input:checked + .slider .sky-clouds { opacity: 0; }
+.sclayer { position: absolute; inset: 0; transition: transform .55s ease-in-out; }
+.switch.sky input:checked + .slider .sclayer.back { transform: translateY(18px); }
+.switch.sky input:checked + .slider .sclayer.front { transform: translateY(22px); }
+.scdrift { position: absolute; inset: 0; }
+.sclayer.back .scdrift { animation: skyDriftBack 7s ease-in-out infinite alternate; }
+.sclayer.front .scdrift { animation: skyDriftFront 7s ease-in-out infinite alternate; }
+@keyframes skyDriftBack {
+  /* v2.1.28 对齐原片：cloudDrift·0.6 = 14px·.6·.0933 ≈ ±0.8px */
+  from { transform: translateX(-0.8px); }
+  to { transform: translateX(0.8px); }
+}
+@keyframes skyDriftFront {
+  /* v2.1.28 对齐原片：cloudDrift = 14px·.0933 ≈ ±1.3px */
+  from { transform: translateX(-1.3px); }
+  to { transform: translateX(1.3px); }
+}
+.scl { position: absolute; border-radius: 50%; background: #fff; }
+.sclayer.back .scl { opacity: .48; }
+.sclayer.front .scl { opacity: .95; }
+
+/* ── 日月球钮（24px = 原片 224/286；左 1.5px = 原片 13.3px 心位；
+ *    行程 29px = 原片 ±157px 心距）── */
+.sky-orbwrap {
+  position: absolute; left: 1.5px; top: 3px; width: 24px; height: 24px;
+  border-radius: 50%; pointer-events: none; z-index: 6;
+  transform: translateX(0);
+  transition: transform .55s cubic-bezier(.45, 0, .25, 1), box-shadow .55s ease;
+  box-shadow:
+    0 0 4px 1px rgba(255, 245, 200, .27),
+    0 0 9px 4px rgba(255, 245, 200, .18),
+    0 0 15px 7px rgba(255, 245, 200, .10),
+    0 0 8px 2px rgba(255, 188, 42, .55);
+}
+.switch.sky input:checked + .slider .sky-orbwrap {
+  transform: translateX(29px);
+  box-shadow:
+    0 0 4px 1px rgba(170, 206, 255, .30),
+    0 0 9px 4px rgba(170, 206, 255, .20),
+    0 0 15px 7px rgba(170, 206, 255, .11),
+    0 0 8px 2px rgba(130, 185, 255, .50);
+}
+/* 按压 nudge（pressBump 16px→1.5px，朝行进方向） */
+.switch.sky:active input:not(:checked) + .slider .sky-orbwrap { transform: translateX(1.5px); }
+.switch.sky:active input:checked + .slider .sky-orbwrap { transform: translateX(27.5px); }
+.orb-sun, .orb-moon, .sky-orbcraters { position: absolute; inset: 0; border-radius: 50%; }
+.orb-sun {
+  background: radial-gradient(circle at 36% 36%, #FFF6B2 0%, #FFCE3E 60%, #F29818 100%);
+  transition: opacity .55s ease;
+}
+.orb-moon {
+  background: radial-gradient(circle at 36% 36%, #F8FAFF 0%, #DAE0EE 60%, #9AA6C0 100%);
+  opacity: 0;
+  transition: opacity .55s ease;
+}
+.switch.sky input:checked + .slider .orb-sun { opacity: 0; }
+.switch.sky input:checked + .slider .orb-moon { opacity: 1; }
+/* 月球陨石坑×5（双圈暗斑；随月自 +11px 滚入——rollShift lerp(110,0)） */
+.sky-orbcraters {
+  opacity: 0;
+  transform: translateX(11px);
+  transition: opacity .5s ease .08s, transform .5s ease .08s;
+  background:
+    radial-gradient(circle at 9px 9.65px, rgba(132, 145, 174, .46) 0 2.35px, transparent 2.85px),
+    radial-gradient(circle at 9.27px 9.92px, rgba(182, 192, 214, .28) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 15px 13.9px, rgba(132, 145, 174, .46) 0 3.2px, transparent 3.7px),
+    radial-gradient(circle at 15.3px 14.2px, rgba(182, 192, 214, .28) 0 2.75px, transparent 3.25px),
+    radial-gradient(circle at 10.5px 16.5px, rgba(132, 145, 174, .46) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 10.8px 16.8px, rgba(182, 192, 214, .28) 0 1.3px, transparent 1.8px),
+    radial-gradient(circle at 15.6px 7.9px, rgba(132, 145, 174, .46) 0 1.4px, transparent 1.9px),
+    radial-gradient(circle at 15.9px 8.2px, rgba(182, 192, 214, .28) 0 1.2px, transparent 1.7px),
+    radial-gradient(circle at 6.4px 13.9px, rgba(132, 145, 174, .46) 0 1.2px, transparent 1.7px),
+    radial-gradient(circle at 6.7px 14.2px, rgba(182, 192, 214, .28) 0 1.03px, transparent 1.53px);
+}
+.switch.sky input:checked + .slider .sky-orbcraters { opacity: 1; transform: translateX(0); }
+/* 球钮触点涟漪（原片 drawTouchRipple——暖金/冷蓝随态） */
+.sky-orbwrap::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 44px; height: 44px; margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 220, 90, .85);
+  opacity: 0;
+}
+.switch.sky input:checked + .slider .sky-orbwrap::after { border-color: rgba(180, 215, 255, .85); }
+.switch.sky:active .sky-orbwrap::after { animation: swRipple .42s ease-out; }
+
 /* 深色模式下穹顶自适配（暗环境轨道光影收敛） */
 html[data-theme="dark"] .switch.sky .slider {
   box-shadow:
     inset 0 0 0 1.5px rgba(255, 255, 255, .35),
     0 2px 7px rgba(0, 0, 0, .4);
 }
-
-/* ── v2.1.27 穹顶动态层（JS injectSwitchFx 注入——渐进增强：无 JS
- * 时基础态 CSS 完整，有 JS 时星空/流星/云层全量在场）── */
-.sky-day, .sky-night { position: absolute; inset: 0; pointer-events: none; border-radius: 999px; overflow: hidden; }
-/* 白天云层：三团椭圆（前云 0.95 / 中云 0.88 / 远云 0.5） */
-.sky-day { transition: opacity .5s ease, transform .5s ease; z-index: 1; }
-.scl { position: absolute; background: #fff; border-radius: 999px; }
-.sc1 { width: 22px; height: 9px; left: 6px; bottom: 7px; opacity: .95; }
-.sc2 { width: 16px; height: 7px; left: 24px; bottom: 11px; opacity: .88; }
-.sc3 { width: 19px; height: 7px; left: 15px; bottom: 3px; opacity: .5; }
-.switch.sky input:checked + .slider .sky-day { opacity: 0; transform: translateY(18px); }
-/* 夜晚星空：7 颗星独立闪烁（各自周期/相位——呼吸式眨眼） */
-.sky-night { opacity: 0; transition: opacity .55s ease .12s; z-index: 2; }
-.switch.sky input:checked + .slider .sky-night { opacity: 1; }
-.sky-star {
-  position: absolute; width: 3px; height: 3px;
-  background: #FFFDF0; border-radius: 50%;
-  box-shadow: 0 0 3px rgba(255, 253, 240, .9), 0 0 7px rgba(255, 253, 240, .35);
-  opacity: .15;
-  animation: skyTwinkle var(--t, 2.4s) ease-in-out var(--d, 0s) infinite;
-}
-@keyframes skyTwinkle {
-  0%, 100% { opacity: .15; transform: scale(.6); }
-  50% { opacity: 1; transform: scale(1.2); }
-}
-/* 流星：42px 白渐变尾迹（头亮尾透）+ 头部 7px 亮点，24° 倾角，
- * 每 5.2s 一轮从右上向左下划过 46px（0~13% 位移，13~100% 隐没） */
-.sky-meteor {
-  position: absolute; left: 52%; top: 22%;
-  width: 42px; height: 2.5px; border-radius: 2px;
-  background: linear-gradient(270deg, rgba(255, 255, 255, .98) 0%, rgba(255, 255, 255, .45) 38%, rgba(255, 255, 255, 0) 100%);
-  transform: rotate(24deg);
-  opacity: 0;
-  animation: skyMeteor 5.2s ease-in infinite;
-}
-.sky-meteor::before {
-  content: ""; position: absolute; right: -2px; top: -2.2px;
-  width: 7px; height: 7px; border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 6px 2px rgba(255, 255, 255, .95);
-}
-@keyframes skyMeteor {
-  0% { opacity: 0; transform: translate(0, 0) rotate(24deg); }
-  3% { opacity: 1; }
-  13% { opacity: 0; transform: translate(-46px, 21px) rotate(24deg); }
-  100% { opacity: 0; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .sky-star, .sky-meteor { animation: none; }
-  .sky-star { opacity: .9; }
-  .sky-day, .sky-night { transition-duration: .01s; }
+  .sky-star > i, .scdrift, .sky-meteor, .sky-sunset { animation: none !important; }
+  .sky-star > i { transform: scale(1); }
+  .sky-star { transform: translateY(0); transition: none; }
+  .sky-base, .sky-nightfx, .sky-clouds, .sclayer, .sky-orbwrap,
+  .orb-sun, .orb-moon, .sky-orbcraters { transition-duration: .01s !important; }
 }
+
 
 /* ── v2.1.27 极简苹果触点涟漪（injectSwitchFx 注入 .sw-fx）：
  * 按压时球钮处 44px 光环从 .55 扩至 1.5 伴随透明度归零（原片
