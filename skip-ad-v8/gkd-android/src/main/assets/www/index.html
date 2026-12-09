@@ -853,6 +853,19 @@
       </div>
     </section>
 
+    <!-- v2.1.27 反馈二级选择页（用户指令「增加个层级，进入后选择完成后
+         再回此页面」）：通用单选列表（类型/时间/模块共用——标题由
+         fbOpenPicker 动态设置，选中后自动返回表单） -->
+    <section class="page feat-sub" id="page-fb-picker">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回意见反馈">‹ 返回</button>
+        <span class="feat-title" id="fb-picker-title">选择</span>
+      </div>
+      <div class="card">
+        <div class="fb-pick-list" id="fb-pick-list"></div>
+      </div>
+    </section>
+
     <!-- 反馈表单（v8.2.1 生于底栏一级 Tab · v2.1.15 迁入功能模块（用户指令）
          ——v2.1.20 自功能页直达改为枢纽下钻页，内容原样保留；v8.2.10
          诊断日志固定附带；标题可留空自动生成，相关应用自动预填） -->
@@ -878,14 +891,21 @@
           </button>
         </div>
 
-        <!-- ① 遇到问题面板 -->
+        <!-- ① 遇到问题面板（v2.1.27 下钻版：类型/时间两行入口——点击进入
+             选择页，选中后自动返回；chips 平铺退役） -->
         <div class="fb-panel" id="fb-panel-problem" role="tabpanel" aria-labelledby="fb-tab-problem">
-          <div class="fb-field-label">问题类型（必选）</div>
-          <div class="fb-chips" id="fb-type-chips"></div>
+          <button type="button" class="fb-dig" id="fb-dig-type" aria-haspopup="dialog" aria-label="选择问题类型">
+            <span class="fb-dig-label">问题类型</span>
+            <b class="fb-dig-val pending" id="fb-val-type">必选 · 点击选择</b>
+            <svg class="fb-dig-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+          </button>
           <!-- v8.3.0：类型即提示——选中类型后就地给最对口的引导 -->
           <div class="fb-type-hint" id="fb-type-hint" style="display:none"></div>
-          <div class="fb-field-label">问题发生时间（必选）</div>
-          <div class="fb-chips" id="fb-time-chips"></div>
+          <button type="button" class="fb-dig" id="fb-dig-time" aria-haspopup="dialog" aria-label="选择问题发生时间">
+            <span class="fb-dig-label">发生时间</span>
+            <b class="fb-dig-val pending" id="fb-val-time">必选 · 点击选择</b>
+            <svg class="fb-dig-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+          </button>
           <input class="fb-input" id="fb-title" type="text" maxlength="40" placeholder="标题（可留空，自动生成；写一句更准，如：汽水音乐开屏没跳过）" />
           <textarea class="fb-input fb-textarea" id="fb-desc" maxlength="600" placeholder="详细描述（可选）：什么时候出现？做过什么操作？"></textarea>
           <!-- v8.3.0：应用选择器——datalist 原生自动补全（#1444 误附纠正） -->
@@ -898,10 +918,13 @@
           </div>
         </div>
 
-        <!-- ② 使用建议面板 -->
+        <!-- ② 使用建议面板（v2.1.27 下钻版：模块一行入口） -->
         <div class="fb-panel" id="fb-panel-suggest" role="tabpanel" aria-labelledby="fb-tab-suggest" hidden>
-          <div class="fb-field-label">功能模块（必选）</div>
-          <div class="fb-chips" id="fb-module-chips"></div>
+          <button type="button" class="fb-dig" id="fb-dig-module" aria-haspopup="dialog" aria-label="选择功能模块">
+            <span class="fb-dig-label">功能模块</span>
+            <b class="fb-dig-val pending" id="fb-val-module">必选 · 点击选择</b>
+            <svg class="fb-dig-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+          </button>
           <textarea class="fb-input fb-textarea" id="fb-desc-s" maxlength="600" style="margin-top:10px" placeholder="你的建议（越具体越好）：在哪个页面、希望怎么用、期望的效果"></textarea>
           <div class="fb-auto-log">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
