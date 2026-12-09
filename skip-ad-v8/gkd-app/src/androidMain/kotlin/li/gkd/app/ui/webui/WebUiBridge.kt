@@ -26,6 +26,7 @@ import li.gkd.app.META
 import li.gkd.app.app
 import li.gkd.app.appScope
 import li.gkd.app.network.DownloadFailures
+import li.gkd.app.network.DownloadIntegrityException
 import li.gkd.app.network.FeedbackUploader
 import li.gkd.app.network.KtorDownloadSource
 import li.gkd.app.network.MirrorRoutePlanner
@@ -295,6 +296,11 @@ class WebUiBridge(activity: MainActivity) {
             // 大卡；与自定义文案（setActionToastText）互不联动，保存/清空文案
             // 不会自动切换该开关（样式选择与文案各自独立入口）
             "actionToastCompact" -> SettingsRepository.updateSettings { it.copy(actionToastCompact = value) }
+            // v2.1.23 经典提示样式（反馈 #2365「跳过弹窗没以前的那种好看了……
+            // 能不能加个开关自主选择」）：独立开关——true=触发提示（大卡与小
+            // 气泡同步）回经典纯色底，false=玻璃材质（默认）。与精简小气泡/
+            // 自定义文案互不联动（三入口各自独立）。
+            "actionToastClassic" -> SettingsRepository.updateSettings { it.copy(actionToastClassic = value) }
             // v2.1.19 仅名单内生效模式（反馈 #2242「有广告的软件很少，只想
             // 针对特定软件跳过」）：名单语义反转——开启后名单内应用参与匹配，
             // 名单外一律不扫描不点击（兼功耗治理）。切换即时生效（引擎
@@ -309,6 +315,7 @@ class WebUiBridge(activity: MainActivity) {
                     "hideRecents" -> "后台隐藏"
                     "actionToast" -> "跳过触发提示"
                     "actionToastCompact" -> "触发提示小气泡"
+                    "actionToastClassic" -> "经典提示样式"
                     "matchAllowMode" -> "仅名单内生效"
                     else -> key
                 }
@@ -1401,6 +1408,36 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
+    // ───────── v2.1.23 订阅手动同步（反馈 #2363「订阅更新说会自动更新，
+    // 但是不知道什么时候更新，希望增加手动更新按钮」）─────────
+    /** 立即拉起一次社区订阅刷新（不等每日自动节拍）。
+     *
+     * 复用 [li.gkd.app.subscription.SubscriptionRepository.refresh]（与自动
+     * 同步同一链路：多源清单拉取 + 校验 + 落库 + 引擎热生效）；Busy（自动
+     * 同步恰好在途）如实返回「稍候」而非排队——订阅刷新非紧急操作，绝不
+     * 叠任务。返回 updated=本次刷新实际变动的规则数（0=已是最新）。
+     * 与 refreshSubscriptionsOnLauncher 的 nextUpdateSubsTime 节拍互不
+     * 影响（手动同步不重置自动节拍——两通道各走各的）。 */
+    @JavascriptInterface
+    fun subscriptionRefreshAsync(cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json = try {
+                when (val result = li.gkd.app.subscription.SubscriptionRepository.refresh()) {
+                    is li.gkd.app.subscription.SubscriptionResult.Busy ->
+                        "{\"ok\":false,\"error\":\"订阅同步正在进行中，请稍候\"}"
+                    is li.gkd.app.subscription.SubscriptionResult.Success ->
+                        "{\"ok\":true,\"updated\":${result.count}}"
+                    is li.gkd.app.subscription.SubscriptionResult.Failure ->
+                        "{\"ok\":false,\"error\":${WebUiState.jsonStr(result.message())}"
+                }
+            } catch (e: Throwable) {
+                "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "同步异常，请稍后重试")}}"
+            }
+            netCb(cbName, json)
+        }
+    }
+
     // ───────── 应用内更新（三源清单 + SHA-256 校验 + 页内进度）─────────
 
     /** 检查更新：UpdateClient 多源清单 → 7.15.14 页面格式（含镜像通道）
@@ -1587,6 +1624,7 @@ class WebUiBridge(activity: MainActivity) {
                 "hideRecents",
                 "actionToast",
                 "actionToastCompact",
+                "actionToastClassic",
                 "matchAllowMode",
             )
     }
@@ -1685,67 +1723,104 @@ private object UpdateDownload {
         /* v2.1.2：排序（含记分卡文件读）+ 下载全程都在 IO 线程——桥线程只做
          * 参数校验与状态复位（瞬时返回；JavaBridge 线程零文件 IO）。 */
         job = scope.launch(Dispatchers.IO) {
+            /* v2.1.23 全链自动重试轮（用户实锤「最新版本首次下载必失败、第二次
+             * 才成功」根因二）：一轮全链（探测竞速→多源会话×3→顺序单流兜底）
+             * 失败不再直接报「下载失败」——非完整性失败（网络抖动/镜像瞬断，
+             * 断点与段位图已保留）自动再走一轮完整链，6s 退避给瞬断线路恢复
+             * 窗口 + 边缘缓存状态变化窗口；重试期间 UI 显示「自动重试」换道
+             * 文案（state=connecting + switching）而非报错——用户点一次按钮
+             * 即得到「第二次点击」的成功路径。完整性失败（SHA/大小不符）不
+             * 重试（字节不可信，重试只会再毒一次——part 已删，直接报错）；
+             * 用户取消原样传播（CancellationException 不吞）。 */
             try {
-                // v8.2.1：接 MirrorRoutePlanner（与 Compose downloadResumable 同构）——
-                // 零网络零探测即时排序（EMA 降序 + 冷却殿后 + 无数据静态先验），
-                // 成功/失败由下载器钩子回写记分卡（host 键跨版本持续累积线路认知）。
-                val ordered = MirrorRoutePlanner.order(urls, scoreStore) { LogUtils.i(it) }
-                sourceCount = ordered.size
-                UpdateDownloader.download(
-                    source = KtorDownloadSource(NetworkClients.downloadClient),
-                    urls = ordered,
-                    target = file,
-                    fingerprint = "webui:$sha:$sizeBytes",
-                    expectedSha256 = sha,
-                    expectedSize = sizeBytes,
-                    progress = { p ->
-                        lastAdvanceAt = System.currentTimeMillis()
-                        if (p.connecting) {
-                            // v2.1.2：连接期事件——源位置/标识可见（「正在连接第 i/N 源」）
-                            state = "connecting"
-                            sourceLabel = p.sourceLabel
-                            sourceIndex = p.sourceIndex
-                            sourceCount = p.sourceCount
-                            switching = ""
-                            // v2.1.22：通知栏进度（连接期不确定态）
-                            UpdateDownloadNotifier.connecting(p.sourceIndex, p.sourceCount)
-                        } else if (p.verifying) {
-                            state = "verifying"
-                            // v2.1.22：通知栏进度（校验期）
-                            UpdateDownloadNotifier.verifying()
-                        } else {
-                            state = "running"
-                            bytes = p.received
-                            total = p.total.takeIf { it > 0 } ?: total
-                            speed = p.bytesPerSecond
-                            sourceLabel = p.sourceLabel
-                            sourceIndex = p.sourceIndex
-                            resuming = p.resuming
-                            switching =
-                                if (p.switchingTo != null) {
-                                    "${p.switchingFrom.orEmpty()} → ${p.switchingTo}：${p.switchingReason.orEmpty()}"
-                                } else {
-                                    ""
-                                }
-                            // v2.1.22：通知栏进度（百分比 + 速度；内部节流 ≥900ms/整 5% 台阶）
-                            val pct = if (total > 0) (bytes * 100 / total).toInt().coerceIn(0, 100) else 0
-                            UpdateDownloadNotifier.running(pct, p.bytesPerSecond / 1024, p.sourceLabel)
-                        }
-                    },
-                    logFailure = { op, e -> logNetworkFailure(op, e) },
-                    // v8.2.1：真实下载结果回写记分卡（与 Compose 路径同一卡同一文件）
-                    onRouteCompleted = { url, kbps ->
-                        MirrorRoutePlanner.onCompleted(scoreStore, url, kbps)
-                        LogUtils.i("download_route_remembered: ${UpdateDownloader.label(url)} ($kbps KB/s)")
-                    },
-                    onRouteFailed = { url ->
-                        MirrorRoutePlanner.onFailed(scoreStore, url)
-                        LogUtils.i("download_route_demoted: ${UpdateDownloader.label(url)}")
-                    },
-                    // v2.1.4：并行分段（用户指令「下载不开vpn慢的要死或者几乎
-                    // 下载不了」——H5 路径与 Compose 路径同代升级）。
-                    parallel = true,
-                )
+            var retryError: Throwable? = null
+            var downloaded = false
+            for (round in 0 until 2) {
+                try {
+                    // v8.2.1：接 MirrorRoutePlanner（与 Compose downloadResumable 同构）——
+                    // 零网络零探测即时排序（EMA 降序 + 冷却殿后 + 无数据静态先验），
+                    // 成功/失败由下载器钩子回写记分卡（host 键跨版本持续累积线路认知）。
+                    val ordered = MirrorRoutePlanner.order(urls, scoreStore) { LogUtils.i(it) }
+                    sourceCount = ordered.size
+                    UpdateDownloader.download(
+                        source = KtorDownloadSource(NetworkClients.downloadClient),
+                        urls = ordered,
+                        target = file,
+                        fingerprint = "webui:$sha:$sizeBytes",
+                        expectedSha256 = sha,
+                        expectedSize = sizeBytes,
+                        progress = { p ->
+                            lastAdvanceAt = System.currentTimeMillis()
+                            if (p.connecting) {
+                                // v2.1.2：连接期事件——源位置/标识可见（「正在连接第 i/N 源」）
+                                state = "connecting"
+                                sourceLabel = p.sourceLabel
+                                sourceIndex = p.sourceIndex
+                                sourceCount = p.sourceCount
+                                switching = ""
+                                // v2.1.22：通知栏进度（连接期不确定态）
+                                UpdateDownloadNotifier.connecting(p.sourceIndex, p.sourceCount)
+                            } else if (p.verifying) {
+                                state = "verifying"
+                                // v2.1.22：通知栏进度（校验期）
+                                UpdateDownloadNotifier.verifying()
+                            } else {
+                                state = "running"
+                                bytes = p.received
+                                total = p.total.takeIf { it > 0 } ?: total
+                                speed = p.bytesPerSecond
+                                sourceLabel = p.sourceLabel
+                                sourceIndex = p.sourceIndex
+                                resuming = p.resuming
+                                switching =
+                                    if (p.switchingTo != null) {
+                                        "${p.switchingFrom.orEmpty()} → ${p.switchingTo}：${p.switchingReason.orEmpty()}"
+                                    } else {
+                                        ""
+                                    }
+                                // v2.1.22：通知栏进度（百分比 + 速度；内部节流 ≥900ms/整 5% 台阶）
+                                val pct = if (total > 0) (bytes * 100 / total).toInt().coerceIn(0, 100) else 0
+                                UpdateDownloadNotifier.running(pct, p.bytesPerSecond / 1024, p.sourceLabel)
+                            }
+                        },
+                        logFailure = { op, e -> logNetworkFailure(op, e) },
+                        // v8.2.1：真实下载结果回写记分卡（与 Compose 路径同一卡同一文件）
+                        onRouteCompleted = { url, kbps ->
+                            MirrorRoutePlanner.onCompleted(scoreStore, url, kbps)
+                            LogUtils.i("download_route_remembered: ${UpdateDownloader.label(url)} ($kbps KB/s)")
+                        },
+                        onRouteFailed = { url ->
+                            MirrorRoutePlanner.onFailed(scoreStore, url)
+                            LogUtils.i("download_route_demoted: ${UpdateDownloader.label(url)}")
+                        },
+                        // v2.1.4：并行分段（用户指令「下载不开vpn慢的要死或者几乎
+                        // 下载不了」——H5 路径与 Compose 路径同代升级）。
+                        parallel = true,
+                    )
+                    downloaded = true
+                    break
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    retryError = e
+                    if (e is DownloadIntegrityException) throw e
+                    if (round == 0) {
+                        logNetworkFailure(
+                            "Update download round 1 failed (auto retry in 6s)",
+                            (e as? Exception) ?: IllegalStateException(e.message ?: "download round 1 failed", e),
+                        )
+                        // UI 如实可见（connecting + 换道文案通道复用——H5 优先显示 switching）
+                        state = "connecting"
+                        switching = "下载中断，6 秒后自动重试（断点已保留，无需手动点）…"
+                        delay(6_000L)
+                        switching = ""
+                        err = ""
+                    }
+                }
+            }
+            if (!downloaded) {
+                throw retryError ?: IllegalStateException("download failed")
+            }
                 state = "done"
                 bytes = total.takeIf { it > 0 } ?: file.length()
                 // v2.1.22：下载完成——通知栏进度收场 + 完成通知（点击直接安装）

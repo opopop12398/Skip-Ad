@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.22"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91700"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.23"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91800"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -346,6 +346,14 @@ function dfRenderFontList() {
     var using = p.fontId === it.id;
     var meta = "";
     var ops = "";
+    /* v2.1.23 示例预览文本（用户指令「字体样式增加示例预览文本」）：已就绪
+     * （已下载/已导入）字体按自身字形渲染一行示例——下载前即可直观对比
+     * 各字体气质（中文复杂笔画 + 拉丁 + 数字三段式）。未下载字体本机无字
+     * 体文件（@font-face 无 src 可映射），不显示预览行——绝不假装预览。 */
+    var sample = "";
+    if (it.state === "ready") {
+      sample = '<div class="df-font-sample" style="font-family:\'' + dfFontFaceId(it.id) + '\'" aria-hidden="true">永 Aa 0123 · 开屏卫士，秒跳广告</div>';
+    }
     if (it.state === "ready") {
       meta = dfSizeText(it.size) + (it.imported ? " · 已导入" : " · " + esc(it.license || "免费可商用"));
       ops = '<button type="button" class="df-use' + (using ? " active" : "") + '" data-df-use="' + esc(it.id) + '">'
@@ -362,7 +370,7 @@ function dfRenderFontList() {
       + '<div class="df-font-info"><div class="df-font-name">' + esc(it.name)
       + (it.desc ? '<span class="df-font-prev">' + esc(it.desc) + "</span>" : "")
       + "</div>"
-      + '<div class="df-font-meta">' + meta + "</div></div>"
+      + '<div class="df-font-meta">' + meta + "</div>" + sample + "</div>"
       + '<div class="df-font-ops">' + ops + "</div>"
       + "</div>";
   });
@@ -708,25 +716,24 @@ applyDisplayPrefs();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.22",
-  versionCode: 91700,
-  date: "2026-12-08",
-  title: "液态玻璃可调 + 版本通知提醒 + 未读徽标",
-  /* v2.1.22（用户 IM 指令「关闭的话还是保留之前那个风格而不是纯色实底
-   * 卡片样式……根据 you-want/liquid-glass 和 Apple Liquid Glass 文档优化
-   * 实现，尽量模拟 APPLE 的丝滑效果还可以自己调节通透度磨砂感，底栏同步
-   * 进行优化，根据 MZCretin/AutoUpdateProject 实现版本通知提醒，字体
-   * 大小和字体粗细的调节按钮优化 + 一键还原默认，反馈通知小红点改为
-   * 未读」）：功能条目保持一句话短条目（v8.1.6 简约化规约）。 */
+  version: "2.1.23",
+  versionCode: 91800,
+  date: "2026-12-09",
+  title: "字体下载修复 + 开屏优先协调 + 下载自动重试",
+  /* v2.1.23（用户 IM 指令 2026-12-09「修复字体管理下载字体全部失败问题 /
+   * 字体样式增加示例预览文本 / 开屏提示免打扰 12→24 小时 / 版本更新提示
+   * 与开屏提示冲突开屏优先关闭后立即弹版本提醒 / 修复最新版本首次下载必
+   * 失败第二次才成功 / 流畅度功耗不得拖累 + 12h 反馈扫描」）：功能条目
+   * 保持一句话短条目（v8.1.6 简约化规约）。 */
   features: [
-    "液态玻璃可调：通透度/磨砂感双滑杆",
-    "玻璃关闭回经典毛玻璃；底栏悬浮胶囊",
-    "版本通知弹窗：立即更新 + 通知栏进度",
-    "字体滑杆升级 + 一键还原默认",
-    "反馈「未读 N」徽标 + 底栏角标提醒",
+    "修复：字体下载全部失败 + 首次下载必失败（自动重试）",
+    "字体列表新增示例预览文本（按字体自身字形渲染）",
+    "开屏提示免打扰 12 → 24 小时；开屏优先、关闭后即弹版本提醒",
+    "订阅新增「立即同步」按钮（反馈 #2363）",
+    "跳过提示新增「经典样式」开关（反馈 #2365）",
   ],
-  summary: "v2.1.22：液态玻璃与版本通知双升级。①液态玻璃可调（参考 you-want/liquid-glass 与 Apple Liquid Glass 官方文档）：材质风格页新增通透度/磨砂感双滑杆，拖动即时生效；关闭液态玻璃恢复经典毛玻璃风格（不再纯色实底）；按压回弹/弹窗弹入/Tab 图标弹跳全弹簧曲线丝滑手感；底栏升级悬浮胶囊玻璃形态；②版本通知提醒（参考 MZCretin/AutoUpdateProject）：发现新版本改居中弹窗（版本+大小+更新内容+[立即更新][以后再说]），立即更新直达版本页自动下载，下载期间系统通知栏实时显示进度，完成后点通知即可安装；③字体大小/粗细调节升级：±步进按钮（长按连发）+ 轨道填充 + 大触点，新增一键还原默认；④反馈未读提醒升格「未读 N」计数徽标 + 底栏功能页角标，进回复页自动消点。建议全量升级",
-  notes: "v2.1.22 由用户 IM 指令驱动（2026-12-08）：「关于材质风格液态玻璃，关闭的话还是保留之前那个风格而不是纯色实底卡片样式，开启的就是液态玻璃样式，但是还是要根据 https://github.com/you-want/liquid-glass 和 https://developer.apple.com/documentation/technologyoverviews/liquid-glass 进行优化实现，像这两个项目文档中进行实现，尽量模拟 APPLE 的丝滑效果还可以自己调节通透度磨砂感，底栏同步进行优化，并且根据 https://github.com/MZCretin/AutoUpdateProject 实现我们开屏卫士的版本通知提醒，字体大小和字体粗细的调节按钮要优化一下，然后还增加一键还原默认按钮，把反馈通知的小红点改为未读，这个未读你自己设计一下达到通知的效果」：①液态玻璃可调体系——CSS 变量化（--lg-blur 磨砂 4~30px / --lg-a 通透基数 .20~.85，卡面渐变三停与顶栏/底栏/弹窗底色全部 JS 派生字面量 rgba——零 color-mix 依赖），材质风格页「玻璃质感调节」卡双滑杆拖动即时生效并持久化（kv uiGlassTint/uiGlassFrost），默认 55/16px 与 v2.1.21 观感逐值一致；关闭态 = v2.1.20 经典毛玻璃回退（.62 半透白 + blur(14px) saturate(1.35) + 背景光斑照常透出），深色叠加为经典暗色毛玻璃；老设备 @supports 实底兜底文件尾级联收口；②Apple 丝滑四件（全部 transform/opacity 合成器动画 + prefers-reduced-motion 守卫）：卡片/Tab 按压弹簧回弹（cubic-bezier(.34,1.56,.64,1)）、弹窗弹入过冲（translateY+scale）、Tab 激活图标弹跳、滑杆触点弹性放大；③底栏悬浮胶囊（Apple 原生底栏形态）：离底 10px+安全区、26px 圆角、玻璃参数随双滑杆联动；④版本通知提醒（AutoUpdateProject 式）：发现新版本由顶部横幅改居中弹窗（版本徽标+安装包大小+更新内容≤5条带序号+[立即更新][以后再说]双按钮），立即更新=处置钉→版本页就地渲染→自动开始下载（复用版本页既有下载状态机：进度/取消/断点续传/安装引导全链），以后再说=本安装内同版本不再自动弹；下载期间系统通知栏实时进度（新 Update 通知通道，节流≥900ms/5%台阶，含速度与通道来源），下载完成通知点击直接拉起安装器（FileProvider 同页内授权链）；⑤字体调节升级：±步进按钮（380ms 长按连发+边界置灰）+ 轨道填充到当前值 + 22px 大触点弹性反馈，字体页新增「还原默认」一键复位字族/大小/粗细三件（零确认）；⑥反馈未读升格：红点改「未读 N」计数脉冲徽标（N=有未读回复的反馈条数），底栏功能 Tab 同步亮脉冲角标——两级通知动线，进回复页抬水位自动消点（语义与 v2.1.21 一致）；⑦显示枢纽行文案同步修正。v2.1.21 发布后首份日志 #2332（meizu 20 Pro · Android 16）零错误零失败——玻璃/显示模块无异常，例行分诊无需答复",
+  summary: "v2.1.23：修复与体验双收口。①字体下载修复：extras 分支五款字体从未随发布上线（replies 重建时孤儿分支把 fonts/ 丢失）——全部字体 404，本轮重新上线并恢复 SHA-256 三层核验；②字体列表为已下载/已导入字体新增示例预览文本（按字体自身字形渲染，下载前后直观对比）；③开屏提示免打扰窗口 12 → 24 小时；④开屏提示与版本更新弹窗冲突根治：开屏优先出场，关闭后立即弹版本提醒（双弹窗不再叠加）；⑤新版本首次下载必失败修复：Gitee 通道对 Range 探测偶发 200 全量应答被误判为线路故障（每次降权、两连败冷却殿后——国内首选通道被误杀，全链让位境外代理）+ 单轮全链失败即报错（用户手动二次点击才成功）；修正误判分类并新增 6 秒自动重试轮（断点保留，点一次即成）；⑥订阅页新增「立即同步」按钮（不等每日自动节拍，反馈 #2363）；⑦跳过提示新增「经典样式」开关（不喜欢玻璃质感可一键回纯色底，反馈 #2365）。建议全量升级",
+  notes: "v2.1.23 由用户 IM 指令驱动（2026-12-09）：「继续执行未执行完的任务，且增加扫描12小时内最新的反馈问题并予以解决并回复」——①字体下载修复：根因实锤为 extras 孤儿分支在某轮 replies 重建推送时把 fonts/ 目录整体丢失（两远端同 SHA 2881659 树内无 fonts/，字体全部 404）——从 v2.1.21 旧提交 17e8f61（远端未 GC 存活）恢复五款字体字节（SHA-256 与 FontCatalog 钉死值逐字节全等），推送脚本铁律化：replies 重建必带 fonts（fonts-dist 缺失即拒绝发布）；②字体示例预览：已就绪字体行内按自身字形渲染「永 Aa 0123 · 开屏卫士，秒跳广告」（未下载字体本机无文件，不假装预览）；③开屏 24h：TIP_24H_MS + 按钮文案 + toast 三面同步；④开屏优先：splashTipOccupying（在场或 800ms 定时器在途）+ updShowOrDefer（版本弹窗排队 updPendingAfterTip）+ closeSplashTip 收尾立即弹（重过四闸），零层缓存直弹与静默检查两调用点统一走排队入口——「横幅压开屏」旧序永久退役；⑤首次下载必失败双根因：probeRace 把「200+全长一致」的健康源（Gitee raw 边缘缓存实测形态）归入探测失败——×0.2 降权/两连败 24h 冷却把国内首选通道误杀（新增 rangelessHealthy 分类：不降权不冷却，仅并行分段不可用；200 全长不符才判不可信降权）+ 全链单轮失败即报「下载失败」（新增 6s 退避自动重试轮：完整性失败不重试、取消如实传播、重试期间 UI 显示自动重试文案）；⑥订阅手动同步（#2363 HONOR AAP-AN00）：subscriptionRefreshAsync 桥复用 SubscriptionRepository.refresh（Busy 如实稍候不叠任务），订阅自动同步卡内新增按钮 + 结果就地反馈；⑦经典提示样式（#2365 vivo V2338A）：actionToastClassic 设置 + AndroidToastUtils classicBackground（双层纯色底，视图/动画/排版零改动——只换材质），功能页触发提示卡新增开关（大卡与小气泡同步生效，默认关保持玻璃）；⑧12h 反馈另答复 #2361（应用总览模块——规划中）/#2370（音量下键拍屏为手动开启功能，回复关闭指引）/#2375（微信自动进未读为订阅功能类规则，回复组关闭指引）/#2377（深色模式 v2.1.21 已有，回复升级指引）",
 };
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
@@ -1107,6 +1114,11 @@ function applyHomeState(st) {
    * 缺失时恒为关。 */
   const tcEl = $("#toggle-toast-compact");
   if (tcEl) tcEl.checked = st.actionToastCompact === true;
+  /* v2.1.23 经典提示样式（反馈 #2365「跳过弹窗没以前好看，能不能加个开关
+   * 自主选择」）：开启后触发提示弃用液态玻璃材质、回经典纯色底——默认关
+   * （保持玻璃观感）；state 下发字段 actionToastClassic，缺失时恒为关。 */
+  const tkEl = $("#toggle-toast-classic");
+  if (tkEl) tkEl.checked = st.actionToastClassic === true;
   /* v2.1.19 仅名单内生效（反馈 #2242）：白名单页开关勾选态 + 三处文案
    * 随 state 同步（旧版 state 无此键时默认关——设置本体默认即 false）。 */
   const waEl = $("#toggle-wl-allow");
@@ -1495,6 +1507,50 @@ function renderKeepAlive() {
  * （设置本体 enableMatch），桥 setStateBool 与其它开关同链路。 */
 bindToggle("toggle-popup", "popupShield", "弹窗广告屏蔽已开启", "弹窗广告屏蔽已关闭（软件内弹窗不再自动关闭）");
 bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅自动同步已暂停");
+/* ── v2.1.23 订阅手动同步（反馈 #2363「订阅更新说会自动更新，但是不知道
+ * 什么时候更新，希望增加手动更新按钮」）：自动同步按日节拍后台进行——
+ * 新规则上线后用户最长要等一个节拍才拿到。本按钮立即拉起一次原生
+ * SubscriptionRepository.refresh()（异步桥 subscriptionRefreshAsync），
+ * 结果就地反馈（同步中/已最新/已更新 N 条规则/失败原因）；与自动同步
+ * 互不干扰（原生侧 Busy 语义——自动同步在途时按钮如实提示稍候）。 ── */
+(function () {
+  var btn = document.getElementById("subs-sync-btn");
+  var note = document.getElementById("subs-sync-note");
+  if (!btn) return;
+  var busy = false;
+  btn.addEventListener("click", function () {
+    if (busy) return;
+    if (!HAS_BRIDGE || !AndroidApp.subscriptionRefreshAsync) {
+      toast("仅 APK 内可手动同步——当前为浏览器预览");
+      return;
+    }
+    busy = true;
+    btn.disabled = true;
+    btn.textContent = "同步中…";
+    if (note) { note.style.display = ""; note.textContent = "正在同步社区订阅规则（通常几秒完成）…"; }
+    netCall("subscriptionRefreshAsync").then(function (r) {
+      r = r || {};
+      busy = false;
+      btn.disabled = false;
+      btn.textContent = "立即同步";
+      var msg = r.ok
+        ? (r.updated > 0 ? "订阅已更新（" + r.updated + " 条规则）" : "已是最新——社区订阅无新版本")
+        : (r.error || "同步失败，请稍后重试");
+      toast(msg);
+      if (note) {
+        note.textContent = r.ok
+          ? (r.updated > 0 ? "同步完成：已更新 " + r.updated + " 条规则，返回「订阅规则分类」即可看到" : "同步完成：当前已是社区订阅最新版")
+          : "同步失败：" + (r.error || "网络异常，请稍后重试");
+      }
+    }).catch(function () {
+      busy = false;
+      btn.disabled = false;
+      btn.textContent = "立即同步";
+      if (note) note.textContent = "同步失败：桥调用异常，请稍后重试";
+      toast("同步失败，请稍后重试");
+    });
+  });
+})();
 /* v8.2.7 后台隐藏（excludeFromRecents——GKD 原生能力接线到 H5 开关）：
  * 12h 反馈 #1346/#1329/#1256 三位用户同名请求「像李跳跳/GKD 一样
  * 后台隐藏」——最近任务不再显示卫士卡片，防手滑清后台；服务照常
@@ -1508,6 +1564,9 @@ bindToggle("toggle-action-toast", "actionToast", "跳过广告触发提示已开
  * 小号单行气泡，更省眼、适合格言显示；默认关——保留默认触发提示样式。
  * 桥 setStateBool("actionToastCompact", v)，原生侧并行实现中。 */
 bindToggle("toggle-toast-compact", "actionToastCompact", "已切换为精简小气泡", "已恢复默认提示样式");
+/* v2.1.23 经典提示样式（反馈 #2365）：独立开关——开启后触发提示（大卡与
+ * 小气泡同步）弃用玻璃材质回经典纯色底；与精简小气泡/自定义文案互不联动 */
+bindToggle("toggle-toast-classic", "actionToastClassic", "已切换经典提示样式（纯色底）", "已恢复玻璃提示样式");
 /* v2.1.19 仅名单内生效（反馈 #2242「能否支持黑名单模式？因为有广告的软件
  * 很少，所以我想只针对特定的软件跳过广告」）：同一份名单语义反转——默认
  * 名单内让路（不扫描不打扰）；开启后名单内才参与跳过、名单外一律忽略
@@ -3277,11 +3336,16 @@ function renderHelpDynamic() {
 /* ══════════ v7.15.0 进入 App 开屏提示弹窗（三按钮）═════════
  * 用户指令：开屏提示内容不放帮助里，每次进入 App 时弹出提示；
  * v7.15.4 用户指令：「不再提示」窗口 24 小时 → 12 小时；
+ * v2.1.23 用户指令：免打扰窗口 12 小时 → 24 小时；
  * 升级新版本后重新提醒一次（版本钉 tipPinVer——升级后新能力告知，
  * 与 v7.6.1 时代「页面资产符号闸」同思路的防呆：提示永不过期、
  * 也永不骚扰）。
- * 三按钮：知道了（本次关闭）/ 12 小时不再提示 / 去上传日志（直达
+ * 三按钮：知道了（本次关闭）/ 24 小时不再提示 / 去上传日志（直达
  * 我的页引擎日志并自动发起上传）。
+ * v2.1.23 开屏优先（用户指令「版本更新提示与开屏提示冲突，开屏优先，
+ * 开屏关闭后立即弹版本提醒」）：两提示同时到期时开屏提示先出场，版本
+ * 弹窗排队（updPendingAfterTip），closeSplashTip 收尾时立即弹——
+ * 双弹窗叠加冲突根治（见 updShowOrDefer）。
  * v7.15.7 用户指令双落地：
  *  · 亮字承诺（v8.2.7 按用户指令改写——去除「每周至少迭代一次」承诺，
  *   只强调日志与反馈直接驱动下一版——迭代节奏由上传的真实数据决定，
@@ -3289,7 +3353,7 @@ function renderHelpDynamic() {
  *  · 观闸（v8.2.7 用户指令：强制观看 5 秒 → 3 秒）——至少观看
  *   3 秒才可操作三按钮（按钮禁用 + 倒计时行，遮罩点击同期让路；
  *   到点自动解锁，绝不永久卡死）。 */
-const TIP_12H_MS = 12 * 60 * 60 * 1000;
+const TIP_24H_MS = 24 * 60 * 60 * 1000; // v2.1.23（用户指令）：免打扰窗口 12h → 24h
 const TIP_HOLD_MS = 3000; // v8.2.7（用户指令）：强制观看 3 秒才可操作（v7.15.8~8.2.6 为 5 秒）
 /* ═══ v8.0.9 观闸计时纯函数（绝对时间基准，与 DOM/定时器解耦）═══
  * 根因：原实现 interval 递减计数——MainActivity.onPause →
@@ -3313,6 +3377,16 @@ function closeSplashTip() {
   /* v8.0.9：同步拆掉观闸 interval 与 visibilitychange 监听（防滞留；
    * 解锁后 interval 已自清，重复 clear/remove 均无害） */
   if (splashTipCleanup) { splashTipCleanup(); splashTipCleanup = null; }
+  /* v2.1.23 开屏优先收尾（用户指令「开屏关闭后立即弹版本提醒」）：排队的
+   * 版本弹窗立即出场。重过 updAutoAllowed 四闸防时序变化（下载中/版本页
+   * 前台/处置钉变化时如实让路；「去上传日志」路径切到我的页不拦弹窗——
+   * 上传与版本提醒两不误）。updPendingAfterTip 在 upd 状态区声明
+   * （运行期才读——TDZ 零风险，§二十七.3 口径）。 */
+  var pend = null;
+  try { pend = updPendingAfterTip; updPendingAfterTip = null; } catch (e) {}
+  if (pend) {
+    try { if (updAutoAllowed(pend.d)) showUpdateBanner(pend.d, pend.latest); } catch (e) {}
+  }
 }
 function showSplashTip() {
   if ($("#splash-tip-modal")) return;
@@ -3334,7 +3408,7 @@ function showSplashTip() {
     + '<div class="tip-hold" id="tip-hold" aria-live="polite">请阅读提示（3s）</div>'
     + '<div class="tip-btns">'
     + '<button data-act="ok" class="tip-btn" disabled>知道了</button>'
-    + '<button data-act="mute" class="tip-btn tip-btn-mute" disabled>12 小时不再提示</button>'
+    + '<button data-act="mute" class="tip-btn tip-btn-mute" disabled>24 小时不再提示</button>'
     + '<button data-act="upload" class="tip-btn tip-btn-go" disabled>去上传日志</button>'
     + '</div></div>';
   document.body.appendChild(wrap);
@@ -3382,8 +3456,8 @@ function showSplashTip() {
       closeSplashTip();
     } else if (act === "mute") {
       store.set("tipPinVer", appVer());
-      store.set("tipDismissUntil", Date.now() + TIP_12H_MS);
-      toast("12 小时内进入不再提示（升级新版后会再提醒一次）");
+      store.set("tipDismissUntil", Date.now() + TIP_24H_MS);
+      toast("24 小时内进入不再提示（升级新版后会再提醒一次）");
       closeSplashTip();
     } else if (act === "upload") {
       store.set("tipPinVer", appVer());
@@ -4408,6 +4482,7 @@ let updBannerActedCode = 0;      // v8.3.0：处置钉改记 versionCode（重�
 let updRetryCount = 0;
 let updLastOkAt = 0; // v2.1.1：上次成功检查时刻（周期回前台再检查基准）
 let updDlActive = false; // v8.2.8：下载/检测进行中——自动弹窗与开屏提示一律让路
+let updPendingAfterTip = null; // v2.1.23：开屏优先——排队待弹的版本弹窗数据（开屏关闭后立即弹）
 
 /* v2.1.1：回前台周期再检查间隔（30 分钟）——WebView 长期驻后台的会话，
  * 后台期间发布的新版本此前永远发现不了（检查仅在装载时跑一次），用户
@@ -4455,6 +4530,24 @@ function updAutoAllowed(d) {
  * 退出重进后同版本不再自动弹（手动检查更新不受影响）。
  * v8.3.0：改传完整清单 d——码优先双写（新键 updActedCode + 兼容旧键
  * updActedVer），读侧码优先（updAutoAllowed）。 */
+/* v2.1.23 开屏优先协调（用户指令「版本更新提示与开屏提示冲突：开屏优先，
+ * 开屏关闭后立即弹版本提醒」）：
+ *  · splashTipOccupying：开屏提示在场（#splash-tip-modal）或即将弹出
+ *   （启动 800ms 定时器在途——tipDue 仍真且无让路闸）——与开屏触发条件
+ *   完全同口径（唯一差异：updBannerActive 不参与——排队机制本身保证
+ *   版本弹窗永不再压开屏）；
+ *  · updShowOrDefer：版本弹窗统一入口——开屏在场/待弹时排队（新版本
+ *   覆盖旧排队，与「静默换新」语义一致），否则照常弹出；
+ *  · 排队数据在 closeSplashTip 收尾时立即弹（重过四闸）——绝不丢弃。 */
+function splashTipOccupying() {
+  if ($("#splash-tip-modal")) return true;
+  return tipDue() && !updDlActive && activePage() !== "version";
+}
+function updShowOrDefer(d, latest) {
+  if (splashTipOccupying()) { updPendingAfterTip = { d: d, latest: latest }; return; }
+  showUpdateBanner(d, latest);
+}
+
 function updPinActed(d) {
   const latest = String((d && d.tag) || "").replace(/^v/, "");
   const code = updCodeOf(d);
@@ -4527,7 +4620,7 @@ async function silentUpdateCheck() {
       dismissUpdateBanner(true);
       setTimeout(() => showUpdateBanner(d, latest), 500);
     } else if (updAutoAllowed(d)) {
-      showUpdateBanner(d, latest);
+      updShowOrDefer(d, latest);
     }
   } catch (e) { updRetryKick(); }
 }
@@ -5137,7 +5230,7 @@ async function initFeedbackReplies(force) {
   }, 600);
   // v5.2.0：从系统设置返回（开完开关/配完自启动）即刻刷新——
   // 用户回 App 的瞬间就能看到「守护中」，不用等 5s 轮询
-  // v7.15.0：切回 App（进入）时也重新评估开屏提示弹窗（12h 窗/版本钉——v7.15.4 由 24h 收紧）
+  // v7.15.0：切回 App（进入）时也重新评估开屏提示弹窗（v2.1.23 起 24h 窗/版本钉）
   // v8.2.0：开屏提示与新版本横幅互斥（横幅在场时本次不弹开屏提示——双提示教训）
   /* v8.2.8：在途下载接续（看门狗 reload/退出重进后）——原生引擎仍在
    * 下载时恢复进度轮询 + updDlActive 标记（横幅/开屏提示让路，不打断）。
@@ -5171,7 +5264,7 @@ async function initFeedbackReplies(force) {
    * 详情/关闭的持久化钉）、下载进行中、版本页前台时不再自动弹。 */
   try {
     const cached = updCacheRead();
-    if (cached && updAutoAllowed(cached.d)) showUpdateBanner(cached.d, cached.latest);
+    if (cached && updAutoAllowed(cached.d)) updShowOrDefer(cached.d, cached.latest);
   } catch (e) {}
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
@@ -5232,7 +5325,7 @@ async function initFeedbackReplies(force) {
       renderKeepAlive();
     }
   }, 5000);
-  // v7.15.0：进入 App 即弹开屏提示（三按钮——12 小时窗口 + 升级重新提醒）
+  // v7.15.0：进入 App 即弹开屏提示（三按钮——v2.1.23 起 24 小时窗口 + 升级重新提醒）
   // v8.2.0：新版本横幅优先（更紧急）——横幅在场时本次进入不再弹开屏提示
   // v8.2.7：1600ms→800ms（提速——零层横幅在 0ms 已就位，互斥判定不再需要
   // 长等待；首屏重活均已让出，800ms 弹出体感「进 app 即弹」）
