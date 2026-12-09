@@ -68,3 +68,7 @@ android-app/build-service-tests/
 reports/issue-parse-v820/fresh-window.json
 reports/issue-parse-v821/body-*.md
 fonts-dist/
+# v2.1.26:沙盒运行时文件不入库
+.env
+.zscripts/
+tool-results/bash_*
