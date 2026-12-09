@@ -69,6 +69,9 @@ object FontStore {
             sb.append("{\"id\":\"").append(e.id)
                 .append("\",\"name\":\"").append(escape(e.name))
                 .append("\",\"desc\":\"").append(escape(e.desc))
+                /* v2.1.26：分类透传（H5 折叠分组——用户指令「列表可以折叠
+                 * 可以收起」）；导入字体独立「导入字体」组。 */
+                .append("\",\"category\":\"").append(escape(e.category))
                 .append("\",\"file\":\"").append(e.file)
                 .append("\",\"size\":").append(e.size)
                 .append(",\"license\":\"").append(escape(e.license))
@@ -91,7 +94,7 @@ object FontStore {
             if (!FontCatalog.safeFontName(f.name)) continue
             sb.append(",{\"id\":\"").append(escape(f.name))
                 .append("\",\"name\":\"").append(escape(displayImportName(f.name)))
-                .append("\",\"desc\":\"已导入\",\"file\":\"").append(escape(f.name))
+                .append("\",\"desc\":\"已导入\",\"category\":\"导入字体\",\"file\":\"").append(escape(f.name))
                 .append("\",\"size\":").append(f.length())
                 .append(",\"license\":\"本机导入\",\"state\":\"ready\",\"progress\":0,\"imported\":true}")
         }

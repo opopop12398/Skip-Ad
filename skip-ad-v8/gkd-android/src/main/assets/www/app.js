@@ -34,7 +34,7 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.25"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.26"; }
 function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "92000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
@@ -323,6 +323,62 @@ function dfSizeText(size) {
   var mb = size / 1048576;
   return mb >= 1 ? (Math.round(mb * 10) / 10) + " MB" : Math.max(1, Math.round(size / 1024)) + " KB";
 }
+/* v2.1.26 折叠分类字体列表（用户指令「列表可以折叠可以收起，每个字体有描述
+ * 和展示」+ free-font 目录扩容 7→17 款）：目录字体按 FontStore 透传的
+ * category 分组（黑体/圆体/宋体/楷体/手写/标题/特色），导入字体独立
+ * 「导入字体」组；组头点击折叠/展开，状态 kv 持久化（dfFontCollapsed：
+ * {分类:true}）；默认全部展开。 */
+var DF_CAT_ORDER = ["黑体", "圆体", "宋体", "楷体", "手写", "标题", "特色", "导入字体"];
+var DF_CAT_DESC = {
+  "黑体": "现代无衬线 · 屏幕正文最清晰",
+  "圆体": "圆头顺滑 · 亲和现代",
+  "宋体": "衬线古韵 · 长文阅读舒适",
+  "楷体": "手写笔意 · 温润亲切",
+  "手写": "行云流水 · 个性表达",
+  "标题": "展示型字重 · 海报气质",
+  "特色": "风格鲜明 · 与众不同",
+  "导入字体": "从本机文件导入（仅存本机）",
+};
+function dfFontCollapsedMap() {
+  try { return store.get("dfFontCollapsed", {}) || {}; } catch (e) { return {}; }
+}
+function dfFontCatOf(it) {
+  if (it.imported) return "导入字体";
+  var c = String(it.category || "");
+  return DF_CAT_ORDER.indexOf(c) >= 0 ? c : "黑体";
+}
+function dfFontRowHtml(it, p) {
+  var busy = !!dfFontBusy[it.id];
+  var using = p.fontId === it.id;
+  var meta = "";
+  var ops = "";
+  /* v2.1.23 示例预览文本（已下载/已导入字体按自身字形渲染一行示例——
+   * 下载前即可直观对比各字体气质；未下载字体本机无字体文件，不显示
+   * 预览行——绝不假装预览）。 */
+  var sample = "";
+  if (it.state === "ready") {
+    sample = '<div class="df-font-sample" style="font-family:\'' + dfFontFaceId(it.id) + '\'" aria-hidden="true">永 Aa 0123 · 开屏卫士，秒跳广告</div>';
+  }
+  if (it.state === "ready") {
+    meta = dfSizeText(it.size) + (it.imported ? " · 已导入" : " · " + esc(it.license || "免费可商用"));
+    ops = '<button type="button" class="df-use' + (using ? " active" : "") + '" data-df-use="' + esc(it.id) + '">'
+      + (using ? "使用中" : "使用") + "</button>"
+      + '<button type="button" class="df-use danger" data-df-del="' + esc(it.file) + '" aria-label="删除字体 ' + esc(it.name) + '">删除</button>';
+  } else if (it.state === "downloading") {
+    meta = '<span class="df-progress">下载中 ' + (it.progress || 0) + "%</span> · " + dfSizeText(it.size);
+    ops = '<button type="button" class="df-use ghost" disabled>下载中…</button>';
+  } else {
+    meta = dfSizeText(it.size) + " · " + esc(it.license || "免费可商用");
+    ops = '<button type="button" class="df-use" data-df-dl="' + esc(it.id) + '"' + (busy ? " disabled" : "") + ">下载</button>";
+  }
+  return '<div class="df-font-row">'
+    + '<div class="df-font-info"><div class="df-font-name">' + esc(it.name)
+    + (it.desc ? '<span class="df-font-prev">' + esc(it.desc) + "</span>" : "")
+    + "</div>"
+    + '<div class="df-font-meta">' + meta + "</div>" + sample + "</div>"
+    + '<div class="df-font-ops">' + ops + "</div>"
+    + "</div>";
+}
 function dfRenderFontList() {
   var box = document.getElementById("df-font-list");
   if (!box) return;
@@ -340,39 +396,34 @@ function dfRenderFontList() {
     box.innerHTML = '<div class="empty">暂无可用字体</div>';
     return;
   }
-  var html = "";
+  /* 按分类分组（保持目录顺序；未知分类回退黑体组） */
+  var groups = {};
+  var seen = [];
   items.forEach(function (it) {
-    var busy = !!dfFontBusy[it.id];
-    var using = p.fontId === it.id;
-    var meta = "";
-    var ops = "";
-    /* v2.1.23 示例预览文本（用户指令「字体样式增加示例预览文本」）：已就绪
-     * （已下载/已导入）字体按自身字形渲染一行示例——下载前即可直观对比
-     * 各字体气质（中文复杂笔画 + 拉丁 + 数字三段式）。未下载字体本机无字
-     * 体文件（@font-face 无 src 可映射），不显示预览行——绝不假装预览。 */
-    var sample = "";
-    if (it.state === "ready") {
-      sample = '<div class="df-font-sample" style="font-family:\'' + dfFontFaceId(it.id) + '\'" aria-hidden="true">永 Aa 0123 · 开屏卫士，秒跳广告</div>';
+    if (!it) return;
+    var cat = dfFontCatOf(it);
+    if (!groups[cat]) { groups[cat] = []; seen.push(cat); }
+    groups[cat].push(it);
+  });
+  /* 渲染序：DF_CAT_ORDER 固定序在前，目录可能出现的其他分类排后 */
+  var order = DF_CAT_ORDER.filter(function (c) { return groups[c]; });
+  seen.forEach(function (c) { if (order.indexOf(c) < 0) order.push(c); });
+  var collapsed = dfFontCollapsedMap();
+  var html = "";
+  order.forEach(function (cat) {
+    var list = groups[cat];
+    var isCol = !!collapsed[cat];
+    var readyCount = list.filter(function (x) { return x.state === "ready"; }).length;
+    html += '<button type="button" class="df-cat' + (isCol ? " collapsed" : "") + '" data-df-cat="' + esc(cat) + '"'
+      + ' aria-expanded="' + (isCol ? "false" : "true") + '">'
+      + '<svg class="df-cat-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>'
+      + '<span class="df-cat-name">' + esc(cat) + "</span>"
+      + '<span class="df-cat-desc">' + esc(DF_CAT_DESC[cat] || "") + "</span>"
+      + '<span class="df-cat-count">' + (readyCount ? readyCount + "/" : "") + list.length + " 款</span>"
+      + "</button>";
+    if (!isCol) {
+      html += '<div class="df-cat-body">' + list.map(function (it) { return dfFontRowHtml(it, p); }).join("") + "</div>";
     }
-    if (it.state === "ready") {
-      meta = dfSizeText(it.size) + (it.imported ? " · 已导入" : " · " + esc(it.license || "免费可商用"));
-      ops = '<button type="button" class="df-use' + (using ? " active" : "") + '" data-df-use="' + esc(it.id) + '">'
-        + (using ? "使用中" : "使用") + "</button>"
-        + '<button type="button" class="df-use danger" data-df-del="' + esc(it.file) + '" aria-label="删除字体 ' + esc(it.name) + '">删除</button>';
-    } else if (it.state === "downloading") {
-      meta = '<span class="df-progress">下载中 ' + (it.progress || 0) + "%</span> · " + dfSizeText(it.size);
-      ops = '<button type="button" class="df-use ghost" disabled>下载中…</button>';
-    } else {
-      meta = dfSizeText(it.size) + " · " + esc(it.license || "免费可商用");
-      ops = '<button type="button" class="df-use" data-df-dl="' + esc(it.id) + '"' + (busy ? " disabled" : "") + ">下载</button>";
-    }
-    html += '<div class="df-font-row">'
-      + '<div class="df-font-info"><div class="df-font-name">' + esc(it.name)
-      + (it.desc ? '<span class="df-font-prev">' + esc(it.desc) + "</span>" : "")
-      + "</div>"
-      + '<div class="df-font-meta">' + meta + "</div>" + sample + "</div>"
-      + '<div class="df-font-ops">' + ops + "</div>"
-      + "</div>";
   });
   box.innerHTML = html;
 }
@@ -441,6 +492,19 @@ function dfSliderFill(input) {
   var v = Number(input.value) || min;
   var pct = max > min ? Math.round((v - min) / (max - min) * 100) : 0;
   input.style.setProperty("--fill", pct + "%");
+  /* v2.1.26 note-07 双向刻度（用户指令「字体大小/粗细调节条采用
+   * xiaxia-motion-library 样式」）：data-zero 滑杆从零点基准线（--za）
+   * 向当前读数（--zb）拉出金线——零点左 = 负向、右 = 正向；
+   * 玻璃页单向滑杆（无 data-zero）不设两变量，走旧 --fill 单向填充。 */
+  var z = input.getAttribute("data-zero");
+  if (z !== null && z !== "") {
+    var zv = Number(z);
+    if (isFinite(zv) && max > min) {
+      var zc = Math.min(100, Math.max(0, (zv - min) / (max - min) * 100));
+      input.style.setProperty("--za", zc + "%");
+      input.style.setProperty("--zb", pct + "%");
+    }
+  }
 }
 function dfSliderLabel(input, minusId, plusId) {
   var minus = document.getElementById(minusId);
@@ -616,12 +680,22 @@ function dfResetFontPrefs() {
   if (from) from.addEventListener("change", saveTimes);
   if (to) to.addEventListener("change", saveTimes);
 })();
-/* 字体清单事件委托：下载 / 使用 / 删除 / 导入 */
+/* 字体清单事件委托：分类折叠 / 下载 / 使用 / 删除 / 导入 */
 (function () {
   var list = document.getElementById("df-font-list");
   if (list) list.addEventListener("click", function (ev) {
     var t = ev.target.closest ? ev.target.closest("button") : null;
     if (!t) return;
+    /* v2.1.26 分类折叠/展开（用户指令「列表可以折叠可以收起」）——
+     * 只改 kv + 重绘列表（列表短小，整表重绘无感知开销）。 */
+    var cat = t.getAttribute("data-df-cat");
+    if (cat) {
+      var m = dfFontCollapsedMap();
+      if (m[cat]) delete m[cat]; else m[cat] = true;
+      store.set("dfFontCollapsed", m);
+      dfRenderFontList();
+      return;
+    }
     var dl = t.getAttribute("data-df-dl");
     var use = t.getAttribute("data-df-use");
     var del = t.getAttribute("data-df-del");
@@ -685,6 +759,32 @@ function dfResetFontPrefs() {
     });
   });
 })();
+/* v2.1.26 字体样式芯片点击修复（用户实锤「字体样式里面的按钮点击没反应，
+ * 例如默认按钮，其他字体按钮点了没反应」）：dfRenderChips 渲染的
+ * data-font 芯片自 v2.1.21 上线以来从未绑定点击事件——芯片只换样式不
+ * 切字体。本处补上事件委托：默认芯片 = 清除 uiFontId 回默认字族；
+ * 字体芯片 = 设置 uiFontId（与字体管理列表「使用」按钮同一语义同一链路）。 */
+(function () {
+  var box = document.getElementById("df-chips");
+  if (box) box.addEventListener("click", function (ev) {
+    var t = ev.target.closest ? ev.target.closest("button.df-chip") : null;
+    if (!t) return;
+    var id = t.getAttribute("data-font") || "";
+    if (id && !(dfFontItems && dfFontItems.items || []).some(function (x) { return x && x.id === id && x.state === "ready"; })) {
+      return; /* 已就绪字体才可从芯片直接切换（与列表「使用」闸一致） */
+    }
+    store.set("uiFontId", id);
+    dfApplyFont();
+    dfRenderChips();
+    dfRenderFontList();
+    if (id) {
+      var it = (dfFontItems && dfFontItems.items || []).find(function (x) { return x.id === id; });
+      toast("已使用「" + ((it && it.name) || "字体") + "」");
+    } else {
+      toast("已恢复默认字体");
+    }
+  });
+})();
 
 /* 早期应用（首帧即正确材质/主题/字号/字族） */
 applyDisplayPrefs();
@@ -716,29 +816,39 @@ applyDisplayPrefs();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.25",
-  versionCode: 92000,
-  date: "2026-12-09",
-  title: "召回修复 + 提速降耗 + 同步按钮重设计",
-  /* v2.1.25（用户指令 2026-12-09「24版本召回，同步修复action的推送
-   * 问题，还有首页立即同步那个按钮有点丑，优化提速和功耗问题」）：
-   * ①v2.1.24 召回（发布清单双缺陷：apkUrl 空 + apkMirrors 整体缺失
-   * → 客户端零下载通道）；②同码闸重构（工作流 #91-94 四连 exit 4
-   * 根治——同码同 APK 自愈再生）；③首页 5s 轮询脏检查（稳态零 DOM
-   * 写入：hero 内屏重建/10 处开关文本/保活列表 innerHTML 全部写前
-   * 比对——「守护中」常驻页面每 5 秒白付的样式失效与图片重解码归零）；
-   * ④「立即同步」按钮重设计（df-use 小药丸 → 整宽品牌色动作钮：
-   * 图标旋转同步态 + 成功亮绿闪烁 + 弹簧按压）。功能条目保持一句话
-   * 短条目（v8.1.6 简约化规约）。 */
+  version: "2.1.26",
+  versionCode: 93000,
+  date: "2026-12-10",
+  title: "字体库 17 款 + 反馈双通道 + 开关全换新",
+  /* v2.1.26（用户指令 2026-12-09/10「字体根据 wordshub/free-font 引入
+   * 可多展示几个；反馈两个选项页：遇到问题/使用建议，去掉图片视频和
+   * 手机号；开关组件按 xiaxia-motion-library 统一：极简苹果 + 深色模式
+   * 两处昼夜穹顶；开屏提示 12h→24h（注：v2.1.23 已完成）+ 增加默认只
+   * 开跳过开屏广告的醒目提示；字体大小/粗细调节条 xiaxia 样式；新版本
+   * 提醒提速；整体提亮；字体可增加 10-20 个样式不要类似」）：
+   * ①字体库 7→17 款七分类折叠（黑体2/圆体1/宋体4/楷体2/手写3/标题3/
+   * 特色2——朱雀仿宋/站酷小薇/975圆体/马善政楷书/龙藏/志莽行书/柳建
+   * 毛草/庆科黄油/站酷快乐/缝合像素，全 OFL 可再分发）；
+   * ②反馈页双 Tab（遇到问题=类型+时间+应用；使用建议=模块+描述；
+   * 图片视频/手机号退役）；③开关全换极简苹果（弹簧回弹+按压微拉伸+
+   * 状态图标），深色模式日出日落/直接开启两处昼夜穹顶（白天云朵太阳/
+   * 夜晚星空月亮）；④字体大小/粗细滑杆 note-07 双向刻度（零点金线+
+   * 9 段刻度+金环 thumb）；⑤开屏提示新增琥珀金醒目条（默认只开跳过
+   * 开屏广告，针对性拦截去订阅规则分类自行开启）；⑥新版本弹窗提速
+   * （检查 120ms→60ms + 入场 .34s→.22s）；⑦整体提亮（浅色 bg/line/
+   * brand-soft 三变量 + 深色底/卡/线三档各提一阶）。 */
   features: [
-    "性能：首页 5s 轮询脏检查——稳态零 DOM 写入",
-    "性能：守护头像/开关/保活列表不再每拍重建（省电）",
-    "首页「立即同步」按钮重设计（整宽渐变 + 旋转图标）",
-    "大字体代理通道序（v2.1.24 召回版修复继承）",
-    "更新清单自愈闸（服务端 #91-94 四连失败根治）",
+    "字体库扩到 17 款（七分类折叠，风格全不同）",
+    "反馈页双通道：遇到问题 / 使用建议",
+    "全部开关换极简苹果款（弹簧回弹）",
+    "深色模式两处换昼夜穹顶开关（云朵↔星空）",
+    "字体大小/粗细滑杆换双向刻度金线款",
+    "开屏提示新增醒目条：默认只跳开屏广告",
+    "新版本提醒弹窗提速（进场快一倍）",
+    "整体界面提亮（浅色更清爽，深色更易读）",
   ],
-  summary: "v2.1.25：召回修复 + 提速降耗。v2.1.24 因发布清单缺陷召回（apkUrl 空 + 七通道镜像缺失 → 用户「看到更新但下载必失败」）；本版继承其大字体代理通道修复，并完成三项优化：①首页 5 秒轮询全链脏检查——「守护中」稳态下头像/统计/开关/保活列表零重建（旧版每拍 innerHTML 重写 + 图片重解码，常驻页面持续耗电）；②「立即同步」按钮重设计为整宽品牌色动作钮（同步图标旋转、成功亮绿、弹簧按压，与液态玻璃体系同语言）；③服务端更新清单同码闸重构（同码同 APK 自愈再生——工作流四连失败根治，更新通道可靠性恢复）。建议全量升级",
-  notes: "v2.1.25 三面：①召回——v2.1.24 发布清单双缺陷（apkUrl 空串 + apkMirrors 七通道整体缺失 → UpdateClient 通道解析为空列表 = 零通道），Release+tag 已删，主清单回退 v2.1.23 自愈版（七通道补全）；其 FontCatalog 大字体分道修复（>10MB 走 gh-proxy/ghfast 代理前置）在本版继承生效；②性能（用户指令「优化提速和功耗」）——renderHero 三元组脏检查（mascot.innerHTML 每拍重建=图片重解码归零；离页推送 heroRendered 失效防陈旧）、applyHomeState 元素级写前比对（setTxtIf/setChkIf 十目标）、renderKeepAlive 签名检查（三项体检实况+ack 映射，未变零 innerHTML 重建）、refreshBattery display 脏检查；乐观渲染与原生推送纠偏语义零变化；③UI——「立即同步」df-use 小药丸退役（文案与行标题重复、贴边局促），整宽品牌色动作钮：线性渐变面+顶部内高光+弹簧按压（cubic-bezier(.34,1.56,.64,1) 与 v2.1.22 丝滑体系同语言）、同步中 .syncing 图标旋转（transform 合成器动画）、成功 .ok 亮绿 1.6s、prefers-reduced-motion 守卫、深色模式变体；文案改行标题「手动同步」消重。服务端：update_manifest.py 陈旧守卫重构（同码同 APK=同一 Release 重发布→自愈再生补全渠道字段；同码不同 APK→exit 4 保留；三路径本地实测 0/3/4 全对）",
+  summary: "v2.1.26：字体库大扩容 + 交互全换新。①内置字体 7→17 款，按黑体/圆体/宋体/楷体/手写/标题/特色七分类折叠展示，每款带描述与真实字形预览（新增朱雀仿宋、站酷小薇、975 圆体、马善政楷书、龙藏、志莽行书、柳建毛草、站酷庆科黄油、站酷快乐、缝合像素——全部 OFL 开源可再分发，风格无一重复）；②反馈页改双通道（遇到问题/使用建议——按类型选填，提交更短更快）；③全部开关换为极简苹果款（高阻尼弹簧回弹 + 按压微拉伸），深色模式「日出日落/直接开启」两处换昼夜穹顶开关（白天云朵暖阳、夜晚星空月亮）；④字体大小/粗细调节条换相机曝光尺双向刻度款（零点金线 + 精细刻度）；⑤开屏提示新增醒目说明：默认只开启「跳过 App 开屏广告」，弹窗/信息流等针对性拦截请到订阅规则分类自行开启；⑥新版本提醒弹窗进场提速一倍；⑦整体界面提亮。建议全量升级",
+  notes: "v2.1.26 八面（用户指令 2026-12-09/10 批量）：①字体扩容——FontCatalog 7→17 款（google/fonts 完整版 7 款 + 朱雀仿宋 TrionesType/zhuque v0.212 + 缝合像素 fusion-pixel 12px zh_hans + 975 圆体 lxgw/975Yuan 400W，全部 OFL 1.1；>10MB 走代理链通道序继承 v2.1.24）；H5 折叠分组 DF_CAT_ORDER 七分类 + 组头计数 + kv 持久化折叠态；②反馈双 Tab——fbTab/fbSwitchTab/fbActiveChip/fbPickChip/fbPickType 五函数补完（前会话中断遗留的引用未定义修复），遇到问题面板（类型/发生时间/标题/描述/应用）+ 使用建议面板（模块/描述），提交链路后端零改动（建议走「功能建议」类型兼容）；图片视频上传与手机号输入框按指令不实现；③开关统一——.slider 全局换极简苹果（note-25 Canvas 原片同源：关灰渐变/开 iOS 绿三段渐变 + 白高光内描边 + 球钮三段白渐变 + cubic-bezier(.34,1.56,.64,1) 弹簧 + active scaleX(1.12) 微拉伸 + 关圆环/开竖条图标），.switch.sky 昼夜穹顶（白天 #2C94F6→#B2E4FF 天蓝三段 + 六团白云 radial + 太阳径向暖光晕；夜晚 #0C163E→#223A7A 深蓝三段 + 六颗 #FFFDF0 星点 + 月亮冷蓝光晕；0.5s 丝滑切换；仅 toggle-dark-sun/toggle-dark-on 两处）；④滑杆 note-07——data-zero 双向刻度（--za 零点基准线 2px 亮金 + 9 段白刻度 repeating + --za↔--zb 琥珀金读数线 + 金环 thumb + 金底读数徽标；玻璃页单向滑杆不受影响）；⑤开屏提示 tip-scope 琥珀金醒目条（默认只开跳过开屏广告 + 订阅规则分类自行开启指引，下划线强调 + 深色变体）；⑥版本弹窗提速（silentUpdateCheck 120ms→60ms + .upd-dlg-card 动画 .34s→.22s）；⑦提亮（:root --bg #f2f7f3→#f7fbf8 / --line #e3ede6→#eaf2ec / --brand-soft #dff3e7→#e2f5ea + shadow 减淡；深色 --bg #0c120f→#101713 / --card #131b17→#17211c / --line #22302a→#26352e + 38 处硬编码深色同步）；⑧字体样式芯片点击修复继承（data-font 事件委托 v2.1.26 批次一）",
 };
 
 
@@ -3455,6 +3565,11 @@ function showSplashTip() {
     + '<li>把卫士<b>固定在后台</b>（最近任务加锁 + 电池白名单）：后台被清理会导致息屏或切应用回来时第一条广告漏拦（帮助页有指引）。</li>'
     + '<li>引擎日志每 72 小时自动提交一次（三天一次），也可点下方「去上传日志」立即上传。</li>'
     + '</ul>'
+    /* v2.1.26 醒目提示（用户指令「开屏提示内容增加：默认只开启跳过 app
+     * 开屏广告，其他针对性问题去订阅规则分类自行开启，提示文字用醒目
+     * 颜色」）：琥珀金醒目条——默认订阅只开「开屏广告」组，弹窗/信息流
+     * 等针对性规则组按需自行开启（误触面最小化默认态）。 */
+    + '<div class="tip-scope">默认只开启「跳过 App 开屏广告」——弹窗、插屏、信息流等针对性拦截请到<b>订阅规则分类</b>里自行开启</div>'
     /* v8.2.7（用户指令）：去除「每周至少迭代一次」承诺——只强调上传的
      * 日志与反馈直接驱动下一次版本迭代与修复（节奏由真实数据决定） */
     + '<div class="tip-weekly">你上传的<b>日志和反馈</b>直接驱动下一次版本迭代与修复</div>'
@@ -4797,7 +4912,19 @@ function dismissUpdateBanner(keepQuiet) {
  * UserFeedback → FeedbackUploader），草稿存 localStorage：
  * 提交失败草稿保留，下次进入自动恢复；诊断日志仅勾选才附带。
  * ══════════════════════════════════════════════════════════════════ */
-const FB_TYPES = ["功能建议", "广告没跳过", "跳过太慢", "误触误跳", "更新下载问题", "界面问题", "其他"];
+/* v2.1.26 双 Tab 反馈页（用户指令「模拟这个功能页面，有两个选项页：1 遇到
+ * 问题，2 使用建议，把添加图片或视频和手机号输入框去掉，其他全部保留实现」）
+ * · 遇到问题：描述 + 问题类型（必选）+ 问题发生时间（必选）+ 相关应用 +
+ *   上传问题日志开关（默认开）；
+ * · 使用建议：描述 + 功能模块（必选）；
+ * · 参考页的「添加图片或短视频」「手机号码/邮箱」按指令不实现；
+ * · 提交链路不变（submitFeedbackAsync → UserFeedback → Issue），
+ *   发生时间/功能模块并入描述正文（后端零改动）；
+ * · 草稿 v2：双 Tab 各自内容独立保存恢复。 */
+const FB_PROBLEM_TYPES = ["广告没跳过", "跳过太慢", "误触误跳", "更新下载问题", "界面问题", "其他"];
+const FB_TIME_OPTS = ["刚刚", "1 小时内", "今天早些", "昨天", "更早"];
+const FB_SUGGEST_MODULES = ["首页与守护", "订阅规则", "显示与字体", "提示与通知", "更新下载", "其他"];
+const FB_TYPES = ["功能建议"].concat(FB_PROBLEM_TYPES); /* 后端兼容全集（旧草稿恢复用） */
 /* v8.3.0：类型即提示——选中类型后就地给最对口引导（12h 反馈买证：误触类
  * #1542 用户在旧版只能等回复；咨询类 #1786 把「网页广告能拦吗」当反馈提）。
  * 提交前就能自助止损/自查，不等回复。 */
@@ -4810,7 +4937,7 @@ const FB_TYPE_HINTS = {
   "功能建议": "建议越具体越好（在哪个页面、希望怎么用）；常见问题速答也在本页下方",
   "其他": "若是使用疑问，可先看本页下方「常见问题速答」；未解决再提交，我们会回复在 Issue 里",
 };
-const FB_DRAFT_KEY = "feedback_draft_v1";
+const FB_DRAFT_KEY = "feedback_draft_v2";
 /* v2.1.20：已提交反馈本地台账（反馈回复页本地合并源——刚提交的反馈
  * 在 GitHub 搜索索引延迟（≤1 分钟）内也能立即在回复页看到「已收到」）。
  * 仅存本机（store：APK 内走原生 KV，浏览器预览走 localStorage），上限 10 条。 */
@@ -4827,42 +4954,82 @@ function fbRecordSent(number, title, type) {
 }
 /* fbInited/fbSubmitting/fbAppListDone 已前置至文件头（v2.1.3 TDZ 根治） */
 
+/* ═══ v2.1.26 双 Tab 底层 API（fbTab/fbSwitchTab/fbActiveChip/fbPickChip/
+ * fbPickType——前会话中断补完：五个函数此前被引用而未定义）═══ */
+function fbTab() {
+  const t = document.querySelector(".fb-tab.active");
+  return t ? (t.getAttribute("data-fb-tab") || "problem") : "problem";
+}
+function fbSwitchTab(tab) {
+  const want = tab === "suggest" ? "suggest" : "problem";
+  document.querySelectorAll(".fb-tab").forEach(b => {
+    const on = b.getAttribute("data-fb-tab") === want;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  const pp = document.getElementById("fb-panel-problem");
+  const ps = document.getElementById("fb-panel-suggest");
+  if (pp) pp.hidden = want !== "problem";
+  if (ps) ps.hidden = want !== "suggest";
+  store.set("fbTabCur", want);
+}
+function fbActiveChip(sel) {
+  const c = document.querySelector(sel + " .fb-chip.active");
+  return c ? String(c.textContent).trim() : "";
+}
+function fbPickChip(sel, text) {
+  const box = document.querySelector(sel);
+  if (!box) return;
+  let hit = false;
+  box.querySelectorAll(".fb-chip").forEach(c => {
+    const on = !hit && c.textContent.trim() === text;
+    if (on) hit = true;
+    c.classList.toggle("active", on);
+  });
+}
+/* 类型即提示（v8.3.0 口径不变）：选中问题类型后就地亮最对口引导 */
+function fbPickType(text) {
+  const hint = document.getElementById("fb-type-hint");
+  if (!hint) return;
+  const h = FB_TYPE_HINTS[text];
+  if (h) {
+    hint.textContent = h;
+    hint.style.display = "";
+  } else {
+    hint.style.display = "none";
+  }
+}
+
 function fbDraft() {
-  try { return JSON.parse(store.get(FB_DRAFT_KEY, "{}") || "{}"); } catch (e) { return {}; }
+  try { return store.get(FB_DRAFT_KEY, {}) || {}; } catch (e) { return {}; }
 }
 
 function fbSaveDraft() {
-  /* v8.2.10：logs 字段退役（诊断日志固定附带，用户指令）——草稿不再含该字段。 */
+  /* v2.1.26 双 Tab 草稿：{tab, desc, descS, type, time, module, app}——
+     任一内容即存；提交成功清空。 */
   const d = {
-    type: ($("#fb-type-chips .fb-chip.active") || {}).textContent || FB_TYPES[0],
-    title: $("#fb-title").value.trim(),
+    tab: fbTab(),
     desc: $("#fb-desc").value,
+    descS: $("#fb-desc-s") ? $("#fb-desc-s").value : "",
+    type: fbActiveChip("#fb-type-chips") || FB_PROBLEM_TYPES[0],
+    time: fbActiveChip("#fb-time-chips") || "",
+    module: fbActiveChip("#fb-module-chips") || "",
     app: $("#fb-app").value.trim(),
   };
-  if (d.title || d.desc) store.set(FB_DRAFT_KEY, JSON.stringify(d));
+  if (d.desc || d.descS || d.app || d.time || d.module) store.set(FB_DRAFT_KEY, d);
   else store.set(FB_DRAFT_KEY, "");
 }
 
 function fbRestoreDraft() {
-  /* v8.2.1：标题已可留空——只要有任一内容（描述/应用/类型非默认）
-     就恢复草稿，不再要求草稿必须有标题。 */
   const d = fbDraft();
-  if (!d) return;
-  if (d.title) $("#fb-title").value = d.title;
-  $("#fb-desc").value = d.desc || "";
+  if (!d || !d.tab) return;
+  if (d.desc) $("#fb-desc").value = d.desc;
+  if (d.descS && $("#fb-desc-s")) $("#fb-desc-s").value = d.descS;
   if (d.app) $("#fb-app").value = d.app;
-  if (d.type) fbPickType(d.type);
-}
-
-function fbPickType(t) {
-  $$("#fb-type-chips .fb-chip").forEach(c => c.classList.toggle("active", c.textContent === t));
-  /* v8.3.0：类型即提示——选中即亮对应引导（无则隐藏） */
-  const hint = $("#fb-type-hint");
-  if (hint) {
-    const msg = FB_TYPE_HINTS[t];
-    if (msg) { hint.textContent = msg; hint.style.display = ""; }
-    else hint.style.display = "none";
-  }
+  fbSwitchTab(d.tab === "suggest" ? "suggest" : "problem");
+  fbPickChip("#fb-type-chips", d.type || FB_PROBLEM_TYPES[0]);
+  fbPickChip("#fb-time-chips", d.time || FB_TIME_OPTS[0]);
+  fbPickChip("#fb-module-chips", d.module || FB_SUGGEST_MODULES[0]);
 }
 
 /* v8.3.0：应用选择器 datalist 填充——复用白名单已知应用全集（含系统
@@ -4887,23 +5054,38 @@ function fbFillAppList() {
 function initFeedbackPage() {
   if (!fbInited) {
     fbInited = true;
-    /* 类型 chips（静态渲染，与后端 TYPES 一致） */
-    const chips = $("#fb-type-chips");
-    chips.innerHTML = FB_TYPES.map((t, i) =>
+    /* v2.1.26 双 Tab：问题类型（遇问题面板）+ 发生时间 + 功能模块（建议面板）
+     * 三组 chips 静态渲染（与后端 TYPES 兼容——建议走「功能建议」类型） */
+    $("#fb-type-chips").innerHTML = FB_PROBLEM_TYPES.map((t, i) =>
       '<button type="button" class="fb-chip' + (i === 0 ? " active" : "") + '">' + t + '</button>').join("");
-    chips.addEventListener("click", (ev) => {
-      const c = ev.target.closest(".fb-chip");
-      if (!c) return;
-      fbPickType(c.textContent);
-      fbSaveDraft();
+    $("#fb-time-chips").innerHTML = FB_TIME_OPTS.map((t, i) =>
+      '<button type="button" class="fb-chip' + (i === 0 ? " active" : "") + '">' + t + '</button>').join("");
+    $("#fb-module-chips").innerHTML = FB_SUGGEST_MODULES.map((t, i) =>
+      '<button type="button" class="fb-chip' + (i === 0 ? " active" : "") + '">' + t + '</button>').join("");
+    /* 双 Tab 切换（草稿恢复可能先切 Tab——绑定先于恢复） */
+    document.querySelectorAll(".fb-tab").forEach(b => {
+      b.addEventListener("click", () => { fbSwitchTab(b.getAttribute("data-fb-tab")); fbSaveDraft(); });
     });
-    /* 输入即存草稿 */
-    ["#fb-title", "#fb-desc", "#fb-app"].forEach(sel => {
-      $(sel).addEventListener("input", fbSaveDraft);
+    /* chips 事件委托：问题类型带提示，其余纯选中 */
+    [["#fb-type-chips", true], ["#fb-time-chips", false], ["#fb-module-chips", false]].forEach(([sel, isType]) => {
+      const box = $(sel);
+      if (!box) return;
+      box.addEventListener("click", (ev) => {
+        const c = ev.target.closest(".fb-chip");
+        if (!c) return;
+        fbPickChip(sel, c.textContent.trim());
+        if (isType) fbPickType(c.textContent.trim());
+        fbSaveDraft();
+      });
+    });
+    /* 输入即存草稿（双面板两描述 + 标题 + 应用） */
+    ["#fb-title", "#fb-desc", "#fb-desc-s", "#fb-app"].forEach(sel => {
+      const el = $(sel);
+      if (el) el.addEventListener("input", fbSaveDraft);
     });
     fbRestoreDraft();
     /* v8.3.0：默认/草稿恢复类型的提示即时在场（不等用户再点一次） */
-    fbPickType(($("#fb-type-chips .fb-chip.active") || {}).textContent || FB_TYPES[0]);
+    fbPickType(fbActiveChip("#fb-type-chips") || FB_PROBLEM_TYPES[0]);
     $("#fb-submit").addEventListener("click", () => { void submitFeedback(); });
   }
   /* 每次进入：刷新环境上下文（最近跳过结果）+ 应用选择器选项（v8.3.0）
@@ -4935,14 +5117,37 @@ async function refreshFbContext() {
 
 async function submitFeedback() {
   if (fbSubmitting) return;
-  const type = ($("#fb-type-chips .fb-chip.active") || {}).textContent || "其他";
+  /* v2.1.26 双 Tab 组装（后端零改动——type/title/description 字段不变）：
+   * · 遇到问题：type=问题类型，发生时间并入描述正文；
+   * · 使用建议：type=「功能建议」（后端 TYPES 兼容），模块并入描述。 */
+  const tab = fbTab();
+  let type, title, desc, app;
+  if (tab === "suggest") {
+    const module = fbActiveChip("#fb-module-chips") || FB_SUGGEST_MODULES[0];
+    const descS = $("#fb-desc-s") ? $("#fb-desc-s").value.trim() : "";
+    if (!descS) {
+      const r0 = $("#fb-result");
+      r0.style.display = "";
+      r0.className = "fb-result err";
+      r0.textContent = "写一句你的建议再提交（在哪个页面、希望怎么用）";
+      return;
+    }
+    type = "功能建议";
+    title = "";
+    desc = "【模块】" + module + "\n" + descS;
+    app = null;
+  } else {
+    type = fbActiveChip("#fb-type-chips") || "其他";
+    const time = fbActiveChip("#fb-time-chips") || "";
+    title = $("#fb-title").value.trim();
+    desc = $("#fb-desc").value.trim();
+    if (time) desc = (desc ? desc + "\n" : "") + "【发生时间】" + time;
+    app = $("#fb-app").value.trim();
+  }
   /* v8.2.1：标题可留空（原生侧自动生成「类型·应用」标题）——
      选个类型就能提交：应用自动预填、描述可选，最短两步。
      v8.2.10（用户指令）：诊断日志固定附带（includeLogs 恒 true，复选框
      退役）——原生侧默认值同步改 true，双保险不漏附。 */
-  const title = $("#fb-title").value.trim();
-  const desc = $("#fb-desc").value.trim();
-  const app = $("#fb-app").value.trim();
   const result = $("#fb-result");
   result.style.display = "";
   if (!HAS_BRIDGE) {
@@ -4971,7 +5176,11 @@ async function submitFeedback() {
        * 在 GitHub 搜索索引追平前即可在回复页看到「已收到」）。 */
       fbRecordSent(r.number, title || (type + (app ? " · " + shortPkgName(app) : "")), type);
       store.set(FB_DRAFT_KEY, "");
-      $("#fb-title").value = ""; $("#fb-desc").value = ""; $("#fb-app").value = "";
+      if (tab === "suggest") {
+        if ($("#fb-desc-s")) $("#fb-desc-s").value = "";
+      } else {
+        $("#fb-title").value = ""; $("#fb-desc").value = ""; $("#fb-app").value = "";
+      }
       showUploadDoneModal(r.number);
     } else {
       result.className = "fb-result err";
@@ -5363,7 +5572,10 @@ async function initFeedbackReplies(force) {
   // v8.2.10：300ms→120ms（用户指令再提速）——检查全程异步（netGetUpdateAsync
   // 后台执行，零同步桥等待），bootOk 哨兵与首帧均已先行，120ms 仅让出
   // 首帧渲染提交窗口；无缓存首见横幅到场再快一倍。
-  setTimeout(silentUpdateCheck, 120);
+  // v2.1.26：120ms→60ms（用户指令「优化新版本提醒弹窗显示速度」）——
+  // bootOk 哨兵在首帧同步渲染后已亮，60ms 只让出渲染提交窗口；
+  // 配合 .upd-dlg-card 专属加速入场（.34s→.22s），首见弹窗体感即时。
+  setTimeout(silentUpdateCheck, 60);
   // 每 5s 刷新首页状态（首次进入最关心）
   // v8.0.7 性能守卫：后台期间暂停轮询（visibilitychange 回前台即刷新，无空转）
   // v8.2.3：轮询兼作存活性心跳（bootOk 持续续期——原生看门狗由「仅启动期

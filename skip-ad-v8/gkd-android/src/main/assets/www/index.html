@@ -694,7 +694,7 @@
             <span class="sw-name">日出日落模式</span>
             <div class="sub-note" style="margin:2px 0 0">智能识别当地日出日落时间，<b class="hl">日落后自动变暗、日出后自动恢复</b>；无需定位权限（按时区估算）<span id="dk-sun-note"></span></div>
           </div>
-          <label class="switch"><input type="checkbox" id="toggle-dark-sun"><span class="slider"></span></label>
+          <label class="switch sky"><input type="checkbox" id="toggle-dark-sun"><span class="slider"></span></label>
         </div>
         <div class="switch-row">
           <div>
@@ -716,7 +716,7 @@
             <span class="sw-name">直接开启深色模式</span>
             <div class="sub-note" style="margin:2px 0 0">立即变暗，适合夜晚使用（三个开关同时只开一个）</div>
           </div>
-          <label class="switch"><input type="checkbox" id="toggle-dark-on"><span class="slider"></span></label>
+          <label class="switch sky"><input type="checkbox" id="toggle-dark-on"><span class="slider"></span></label>
         </div>
       </div>
       <div class="card">
@@ -767,7 +767,7 @@
           <div class="df-slider-head"><span class="sw-name">字体大小</span><b class="df-slider-val" id="df-size-val">100%</b></div>
           <div class="df-slider-row">
             <button type="button" class="df-step" id="df-size-minus" aria-label="字体大小减小">−</button>
-            <input type="range" id="df-size" min="85" max="130" step="5" value="100" aria-label="字体大小（百分比）">
+            <input type="range" id="df-size" min="85" max="130" step="5" value="100" data-zero="100" aria-label="字体大小（百分比）">
             <button type="button" class="df-step" id="df-size-plus" aria-label="字体大小增大">+</button>
           </div>
         </div>
@@ -775,7 +775,7 @@
           <div class="df-slider-head"><span class="sw-name">字体粗细</span><b class="df-slider-val" id="df-weight-val">标准</b></div>
           <div class="df-slider-row">
             <button type="button" class="df-step" id="df-weight-minus" aria-label="字体粗细减小">−</button>
-            <input type="range" id="df-weight" min="300" max="700" step="100" value="400" aria-label="字体粗细">
+            <input type="range" id="df-weight" min="300" max="700" step="100" value="400" data-zero="400" aria-label="字体粗细">
             <button type="button" class="df-step" id="df-weight-plus" aria-label="字体粗细增大">+</button>
           </div>
         </div>
@@ -865,19 +865,50 @@
       <div class="card">
         <div class="card-title">意见反馈</div>
         <div class="sub-note" style="margin-bottom:10px">遇到问题或有好想法，直接告诉我们——每天都会看</div>
-        <div class="fb-chips" id="fb-type-chips"></div>
-        <!-- v8.3.0：类型即提示——选中类型后就地给最对口的引导 -->
-        <div class="fb-type-hint" id="fb-type-hint" style="display:none"></div>
-        <input class="fb-input" id="fb-title" type="text" maxlength="40" placeholder="标题（可留空，自动生成；写一句更准，如：汽水音乐开屏没跳过）" />
-        <textarea class="fb-input fb-textarea" id="fb-desc" maxlength="600" placeholder="详细描述（可选）：什么时候出现？做过什么操作？"></textarea>
-        <!-- v8.3.0：应用选择器——datalist 原生自动补全（#1444 误附纠正） -->
-        <input class="fb-input" id="fb-app" type="text" maxlength="80" list="fb-app-list" placeholder="相关应用（可输入搜索选择，自动填最近跳过，可改）" />
-        <datalist id="fb-app-list"></datalist>
-        <!-- v8.2.10：诊断日志固定附带（用户指令）——静态徽标，提交最短两步 -->
-        <div class="fb-auto-log">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          <span>已自动附带最近诊断日志（引擎摘要·失败原因·未命中样本）——帮我们更快定位</span>
+        <!-- v2.1.26 双 Tab（用户指令「两个选项页：1 遇到问题，2 使用建议，
+             把添加图片或视频和手机号输入框去掉，其他全部保留实现」） -->
+        <div class="fb-tabs" role="tablist" aria-label="反馈类型">
+          <button type="button" class="fb-tab active" data-fb-tab="problem" role="tab" aria-selected="true" id="fb-tab-problem">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="7.5" x2="12" y2="13"/><circle cx="12" cy="16.6" r="0.4" fill="currentColor"/></svg>
+            <span>遇到问题</span>
+          </button>
+          <button type="button" class="fb-tab" data-fb-tab="suggest" role="tab" aria-selected="false" id="fb-tab-suggest">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6.5 6.5 0 0 0-4 11.6c.7.6 1 1.4 1 2.4h6c0-1 .3-1.8 1-2.4A6.5 6.5 0 0 0 12 3z"/></svg>
+            <span>使用建议</span>
+          </button>
         </div>
+
+        <!-- ① 遇到问题面板 -->
+        <div class="fb-panel" id="fb-panel-problem" role="tabpanel" aria-labelledby="fb-tab-problem">
+          <div class="fb-field-label">问题类型（必选）</div>
+          <div class="fb-chips" id="fb-type-chips"></div>
+          <!-- v8.3.0：类型即提示——选中类型后就地给最对口的引导 -->
+          <div class="fb-type-hint" id="fb-type-hint" style="display:none"></div>
+          <div class="fb-field-label">问题发生时间（必选）</div>
+          <div class="fb-chips" id="fb-time-chips"></div>
+          <input class="fb-input" id="fb-title" type="text" maxlength="40" placeholder="标题（可留空，自动生成；写一句更准，如：汽水音乐开屏没跳过）" />
+          <textarea class="fb-input fb-textarea" id="fb-desc" maxlength="600" placeholder="详细描述（可选）：什么时候出现？做过什么操作？"></textarea>
+          <!-- v8.3.0：应用选择器——datalist 原生自动补全（#1444 误附纠正） -->
+          <input class="fb-input" id="fb-app" type="text" maxlength="80" list="fb-app-list" placeholder="相关应用（可输入搜索选择，自动填最近跳过，可改）" />
+          <datalist id="fb-app-list"></datalist>
+          <!-- v8.2.10：诊断日志固定附带（用户指令）——静态徽标，提交最短两步 -->
+          <div class="fb-auto-log">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>已自动附带最近诊断日志（引擎摘要·失败原因·未命中样本）——帮我们更快定位</span>
+          </div>
+        </div>
+
+        <!-- ② 使用建议面板 -->
+        <div class="fb-panel" id="fb-panel-suggest" role="tabpanel" aria-labelledby="fb-tab-suggest" hidden>
+          <div class="fb-field-label">功能模块（必选）</div>
+          <div class="fb-chips" id="fb-module-chips"></div>
+          <textarea class="fb-input fb-textarea" id="fb-desc-s" maxlength="600" style="margin-top:10px" placeholder="你的建议（越具体越好）：在哪个页面、希望怎么用、期望的效果"></textarea>
+          <div class="fb-auto-log">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>已自动附带最近诊断日志与版本环境——帮我们更准评估可行性</span>
+          </div>
+        </div>
+
         <!-- v2.1.3：提交正文由原生侧固定附带 版本/设备/系统/上传设备号——
              此处亮给用户看（进入反馈页即时刷新，所见即所发） -->
         <div class="fb-env" id="fb-env" style="display:none"></div>
