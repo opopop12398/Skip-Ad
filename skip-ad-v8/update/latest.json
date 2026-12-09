@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "versionName": "2.1.23",
-  "versionCode": 91800,
-  "releaseTag": "v2.1.23",
-  "releaseName": "开屏卫士 v2.1.23 · 字体下载修复 + 开屏优先协调 + 下载自动重试",
-  "releaseNotes": "versionCode: 91800\n\n# 开屏卫士 v2.1.23 · 字体下载修复 + 开屏优先协调 + 下载自动重试\n\n修复与体验收口版：**字体下载全部失败修复**（extras 分支字体从未上线——已恢复五款）、**新版本首次下载必失败双根因修复**（健康通道误降权修正 + 6 秒自动重试轮）、字体示例预览文本、开屏提示免打扰 12→24 小时、**开屏优先**（关闭后立即弹版本提醒）、订阅「立即同步」按钮、跳过提示「经典样式」开关。\n\n## 修复\n\n- **字体下载全部失败**：根因为 extras 分支在某轮数据更新时字体目录整体丢失（五款字体全部 404）——已从历史提交恢复五款字体并重新上线双通道，推送脚本铁律化（数据更新必带字体，缺件拒绝发布）\n- **新版本首次下载必失败、第二次才成功**（双根因）：\n  - Gitee 通道对下载探测偶发「200 全量应答」被误判为线路故障（每次降权、两连败冷却 24 小时）——国内首选通道被误杀，全链让位境外线路；已修正分类（健康通道不降权不冷却）\n  - 一轮下载全链失败即报错（需手动再点一次才成功）；已新增 **6 秒自动重试轮**（断点保留，点一次即成，重试期间界面显示「自动重试」）\n\n## 新功能\n\n- **字体示例预览文本**：字体列表中已下载 / 已导入字体按**自身字形**渲染一行示例（「永 Aa 0123 · 开屏卫士，秒跳广告」）——下载前后直观对比各字体气质\n- **开屏提示免打扰 12 → 24 小时**：一天最多提示一次，升级新版本仍会重新提醒\n- **开屏优先协调**：开屏提示与版本更新弹窗同时到期时，开屏提示先出场，关闭后**立即弹出版本提醒**——双弹窗不再叠加\n- **订阅「立即同步」按钮**（反馈 #2363）：首页订阅自动同步卡内新增——不等每日自动节拍，点击马上拉取社区订阅最新规则，结果就地反馈\n- **跳过提示「经典样式」开关**（反馈 #2365）：功能 → 跳过广告触发提示——开启后跳过提示回**经典纯色底**（弃用玻璃材质），不喜欢玻璃质感可一键切换\n\n## 下载\n\n| 通道 | 链接 |\n| --- | --- |\n| **Gitee 镜像（大陆直连首选）** | https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.23.apk |\n| GitHub 直链 | https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.23/adshield-v2.1.23.apk |\n| 加速镜像（大陆免 VPN） | https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.23/adshield-v2.1.23.apk |\n| CDN 通道 | https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.23.apk |\n\n- SHA-256：`b6b57965abc76553ac0ed3cc929e0c622902afb0b71f8a55665bb70d6ef73f51`（3,721,736 字节）\n- 任何在用版本（v7.x / v8.x / v2.1.x）**直接覆盖安装即升级**，签名证书与历史全部正式版一致；应用内下载八通道自动重试断点续传\n",
-  "publishedAt": "2026-12-09T03:31:05Z",
+  "versionName": "2.1.24",
+  "versionCode": 91900,
+  "releaseTag": "v2.1.24",
+  "releaseName": "开屏卫士 v2.1.24 · 大字体下载通道修复",
+  "releaseNotes": "versionCode: 91900\n\n# 开屏卫士 v2.1.24 · 大字体下载通道修复\n\nv2.1.23 发布核验时实锤的补充修复：**Gitee raw 匿名访问对超过 10MB 的文件要求登录**（403「large file require login」）——霞鹜文楷 Lite（13.9MB）与汇文明朝体·修正版（24.9MB）两款大字体在首选通道直接被拒，仅剩的 GitHub 直连兜底在大陆网络基本不可达。\n\n## 修复\n\n- **两款大字体下载失败**（霞鹜文楷 Lite / 汇文明朝体·修正版）：下载通道按体积分道——大字体改走 **gh-proxy / ghfast 代理链前置**（实测 206 断点续传全量可达）→ GitHub 直连 → Gitee 殿后\n- 三款小字体（思源黑体 / 得意黑 / 霞鹜新晰黑，均 ≤10MB）**维持 Gitee 国内直连首道不变**（最快通道不动）\n- 断点续传 / SHA-256 完整性校验语义零变化；字体清单与字节零变化（纯客户端通道序修复）\n\n## 继承 v2.1.23 全部修复\n\n- 字体下载全部失败修复（五款字体重新上线双通道）+ 新版本首次下载必失败双根因修复（健康通道误降权修正 + 6 秒自动重试轮）\n- 字体示例预览文本 / 开屏提示免打扰 12→24 小时 / 开屏优先（关闭后立即弹版本提醒）\n- 订阅「立即同步」按钮（#2363）/ 跳过提示「经典样式」开关（#2365）\n\n## 下载\n\n| 通道 | 链接 |\n| --- | --- |\n| **Gitee 镜像（大陆直连首选）** | https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.24.apk |\n| GitHub 直链 | https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.24/adshield-v2.1.24.apk |\n| 加速镜像（大陆免 VPN） | https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.24/adshield-v2.1.24.apk |\n| CDN 通道 | https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.24.apk |\n\n- SHA-256：`447a07b6a0b85738b34b4aca9110b437f1f290541c71d0f3e8da578a17c30cdb`（3,721,312 字节）\n- 任何在用版本（v7.x / v8.x / v2.1.x）**直接覆盖安装即升级**，签名证书与历史全部正式版一致；应用内下载八通道自动重试断点续传\n",
+  "publishedAt": "2026-12-09T04:03:50Z",
   "apkUrl": "",
-  "apkFileName": "adshield-v2.1.23.apk",
-  "apkSha256": "b6b57965abc76553ac0ed3cc929e0c622902afb0b71f8a55665bb70d6ef73f51",
-  "apkSize": 3721736,
+  "apkFileName": "adshield-v2.1.24.apk",
+  "apkSha256": "447a07b6a0b85738b34b4aca9110b437f1f290541c71d0f3e8da578a17c30cdb",
+  "apkSize": 3721312,
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-09T03:31:05Z"
+  "manifestUpdatedAt": "2026-12-09T04:03:50Z"
 }
