@@ -37,10 +37,31 @@ object FontCatalog {
     ) {
         val giteeUrl: String get() = "$GiteeBase/$file"
         val githubUrl: String get() = "$GithubBase/$file"
+
+        /** v2.1.24 下载通道序（按体积分道）：≤10MB = Gitee 首道（国内直连）
+         *  → GitHub raw 兜底；>10MB = 代理链前置 → GitHub raw → Gitee 殿后
+         *  （Gitee raw 匿名 10MB login wall 规避——见常量区注释）。 */
+        val channels: List<String>
+            get() =
+                if (size <= GITEE_RAW_ANON_MAX_BYTES) {
+                    listOf(giteeUrl, githubUrl)
+                } else {
+                    listOf(GH_PROXY_1 + githubUrl, GH_PROXY_2 + githubUrl, githubUrl, giteeUrl)
+                }
     }
 
     const val GiteeBase = "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/extras/fonts"
     const val GithubBase = "https://raw.githubusercontent.com/xiaobaiba999/Skip-Ad/extras/fonts"
+
+    /* v2.1.24 大字体通道序（实测根因：Gitee raw 匿名访问对 >10MB 文件返回
+     * 403 "large file require login"——LXGWWenKaiLite 13.9MB / HuiwenMingchao
+     * 24.9MB 两个大字体首道即死，仅 GitHub raw 兜底在大陆基本不可达 = 大字体
+     * 事实性失败）。修正：>10MB 字体走「GitHub raw 代理链前置（gh-proxy/
+     * ghfast 实测 206 Range 全量可达）→ GitHub raw 直连 → Gitee 殿后（登录
+     * 态用户仍可用）」；≤10MB 维持 Gitee 首道（国内直连最快）不变。 */
+    const val GITEE_RAW_ANON_MAX_BYTES = 10L * 1024 * 1024
+    const val GH_PROXY_1 = "https://gh-proxy.com/"
+    const val GH_PROXY_2 = "https://ghfast.top/"
 
     val FONTS = listOf(
         Entry(

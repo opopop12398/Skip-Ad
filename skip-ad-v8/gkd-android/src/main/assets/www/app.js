@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.23"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91800"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.24"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91900"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -716,25 +716,28 @@ applyDisplayPrefs();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.23",
-  versionCode: 91800,
+  version: "2.1.24",
+  versionCode: 91900,
   date: "2026-12-09",
-  title: "字体下载修复 + 开屏优先协调 + 下载自动重试",
-  /* v2.1.23（用户 IM 指令 2026-12-09「修复字体管理下载字体全部失败问题 /
-   * 字体样式增加示例预览文本 / 开屏提示免打扰 12→24 小时 / 版本更新提示
-   * 与开屏提示冲突开屏优先关闭后立即弹版本提醒 / 修复最新版本首次下载必
-   * 失败第二次才成功 / 流畅度功耗不得拖累 + 12h 反馈扫描」）：功能条目
-   * 保持一句话短条目（v8.1.6 简约化规约）。 */
+  title: "大字体下载通道修复（Gitee 10MB 登录墙规避）",
+  /* v2.1.24（v2.1.23 发布核验时实锤的补充修复）：Gitee raw 匿名访问对
+   * >10MB 文件返回 403「large file require login」——霞鹜文楷 Lite
+   * （13.9MB）与汇文明朝体（24.9MB）首道即死，仅剩 GitHub raw 兜底在
+   * 大陆基本不可达 = 两款大字体事实性失败。修正：>10MB 字体走「GitHub
+   * raw 代理链前置（gh-proxy/ghfast 实测 206 Range 全量可达）→ GitHub
+   * raw 直连 → Gitee 殿后（登录态用户仍可用）」；≤10MB 三款维持 Gitee
+   * 首道不变。功能条目保持一句话短条目（v8.1.6 简约化规约）。 */
   features: [
-    "修复：字体下载全部失败 + 首次下载必失败（自动重试）",
-    "字体列表新增示例预览文本（按字体自身字形渲染）",
-    "开屏提示免打扰 12 → 24 小时；开屏优先、关闭后即弹版本提醒",
-    "订阅新增「立即同步」按钮（反馈 #2363）",
-    "跳过提示新增「经典样式」开关（反馈 #2365）",
+    "修复：两款大字体（文楷 Lite/汇文明朝体）下载失败",
+    "大字体改走代理通道序（Gitee 10MB 登录墙规避）",
+    "小字体（≤10MB 三款）Gitee 国内直连首道不变",
+    "v2.1.23 全部修复继承（字体上线/下载重试/开屏优先等）",
+    "通道序测试：大字体四通道/小字体双通道契约钉死",
   ],
-  summary: "v2.1.23：修复与体验双收口。①字体下载修复：extras 分支五款字体从未随发布上线（replies 重建时孤儿分支把 fonts/ 丢失）——全部字体 404，本轮重新上线并恢复 SHA-256 三层核验；②字体列表为已下载/已导入字体新增示例预览文本（按字体自身字形渲染，下载前后直观对比）；③开屏提示免打扰窗口 12 → 24 小时；④开屏提示与版本更新弹窗冲突根治：开屏优先出场，关闭后立即弹版本提醒（双弹窗不再叠加）；⑤新版本首次下载必失败修复：Gitee 通道对 Range 探测偶发 200 全量应答被误判为线路故障（每次降权、两连败冷却殿后——国内首选通道被误杀，全链让位境外代理）+ 单轮全链失败即报错（用户手动二次点击才成功）；修正误判分类并新增 6 秒自动重试轮（断点保留，点一次即成）；⑥订阅页新增「立即同步」按钮（不等每日自动节拍，反馈 #2363）；⑦跳过提示新增「经典样式」开关（不喜欢玻璃质感可一键回纯色底，反馈 #2365）。建议全量升级",
-  notes: "v2.1.23 由用户 IM 指令驱动（2026-12-09）：「继续执行未执行完的任务，且增加扫描12小时内最新的反馈问题并予以解决并回复」——①字体下载修复：根因实锤为 extras 孤儿分支在某轮 replies 重建推送时把 fonts/ 目录整体丢失（两远端同 SHA 2881659 树内无 fonts/，字体全部 404）——从 v2.1.21 旧提交 17e8f61（远端未 GC 存活）恢复五款字体字节（SHA-256 与 FontCatalog 钉死值逐字节全等），推送脚本铁律化：replies 重建必带 fonts（fonts-dist 缺失即拒绝发布）；②字体示例预览：已就绪字体行内按自身字形渲染「永 Aa 0123 · 开屏卫士，秒跳广告」（未下载字体本机无文件，不假装预览）；③开屏 24h：TIP_24H_MS + 按钮文案 + toast 三面同步；④开屏优先：splashTipOccupying（在场或 800ms 定时器在途）+ updShowOrDefer（版本弹窗排队 updPendingAfterTip）+ closeSplashTip 收尾立即弹（重过四闸），零层缓存直弹与静默检查两调用点统一走排队入口——「横幅压开屏」旧序永久退役；⑤首次下载必失败双根因：probeRace 把「200+全长一致」的健康源（Gitee raw 边缘缓存实测形态）归入探测失败——×0.2 降权/两连败 24h 冷却把国内首选通道误杀（新增 rangelessHealthy 分类：不降权不冷却，仅并行分段不可用；200 全长不符才判不可信降权）+ 全链单轮失败即报「下载失败」（新增 6s 退避自动重试轮：完整性失败不重试、取消如实传播、重试期间 UI 显示自动重试文案）；⑥订阅手动同步（#2363 HONOR AAP-AN00）：subscriptionRefreshAsync 桥复用 SubscriptionRepository.refresh（Busy 如实稍候不叠任务），订阅自动同步卡内新增按钮 + 结果就地反馈；⑦经典提示样式（#2365 vivo V2338A）：actionToastClassic 设置 + AndroidToastUtils classicBackground（双层纯色底，视图/动画/排版零改动——只换材质），功能页触发提示卡新增开关（大卡与小气泡同步生效，默认关保持玻璃）；⑧12h 反馈另答复 #2361（应用总览模块——规划中）/#2370（音量下键拍屏为手动开启功能，回复关闭指引）/#2375（微信自动进未读为订阅功能类规则，回复组关闭指引）/#2377（深色模式 v2.1.21 已有，回复升级指引）",
+  summary: "v2.1.24：大字体下载通道补修。v2.1.23 发布核验时实锤：Gitee raw 对超过 10MB 的文件要求登录（匿名 403）——霞鹜文楷 Lite（13.9MB）与汇文明朝体·修正版（24.9MB）在首选通道直接被拒，仅剩的 GitHub raw 兜底在大陆网络基本不可达，两款大字体事实性下载失败。v2.1.24 通道序按体积分道：大字体走 gh-proxy/ghfast 代理链前置（实测 206 断点续传全量可达）→ GitHub 直连 → Gitee 殿后；三款小字体（≤10MB）维持 Gitee 国内直连首道不变。连同 v2.1.23 的全部修复（五款字体重新上线、首次下载必失败双根因修复、开屏优先、订阅手动同步、经典提示样式）一次到位。建议全量升级",
+  notes: "v2.1.24 为 v2.1.23 发布链六通道核验环节实锤发现的补充修复（发布后 40 分钟内接续发布——用户更新波刚开始，一步直达最新版语义下直接拿到 .24）：①根因——Gitee raw 匿名访问策略：>10MB 文件返回 403 \"large file require login for access\"（实测 8.1MB 思源黑体通过、13.9MB 霞鹜文楷 Lite 被拒）；②FontCatalog.Entry.channels 按体积分道——>10MB：gh-proxy(https://gh-proxy.com/)+ghfast(https://ghfast.top/) 代理 GitHub raw 前置（两代理实测 206 Range + 首兆字节与本地逐字节一致）→ GitHub raw 直连 → Gitee 殿后（登录态用户仍可达）；≤10MB：Gitee 首道 → GitHub raw 兜底（原序不变）；③FontStore.downloadAsync 改通道序循环（任一成功即止，.part 断点/SHA-256 完整性闸语义零变化——跨通道续传由 200-重来/206-续写状态码分派天然安全）；④FontCatalogTest 新增 channels 契约测试（小字体双通道 Gitee 首位/大字体四通道代理首位+Gitee 殿后/目录内恰两款 >10MB）；⑤extras 分支内容零变化（五款字体已在位——v2.1.23 已上线同 SHA 4ebcead，本轮纯客户端通道序修复）；⑥全量 jvmTest 分批与 E2E 结论继承 v2.1.23（本轮改动域=FontCatalog 纯数据+FontStore 循环序，FontCatalogTest 5/5 全绿 + compileAndroidMain 过）",
 };
+
 
 /* v8.1.5：版本记录自愈——从更新清单（本版）提取记录三要素。
  * 背景：v8.1.3/v8.1.4 内置 CURRENT_RELEASE 未随版本选代，版本页出现

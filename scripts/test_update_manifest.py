@@ -504,6 +504,8 @@ class TestRealApkMetadata(unittest.TestCase):
             "adshield-v2.1.22.apk": ("2.1.22", 91700),
             # v2.1.23 表同步（2026-12-09）。
             "adshield-v2.1.23.apk": ("2.1.23", 91800),
+            # v2.1.24 表同步（2026-12-09 接续发布）。
+            "adshield-v2.1.24.apk": ("2.1.24", 91900),
         }
         for name, (vn, vc) in expect.items():
             p = apk_path(name)
