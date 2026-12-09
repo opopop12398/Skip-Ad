@@ -35,7 +35,7 @@ var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
 function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.26"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "92000"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "93000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -818,7 +818,7 @@ applyDisplayPrefs();
 const CURRENT_RELEASE = {
   version: "2.1.26",
   versionCode: 93000,
-  date: "2026-12-10",
+  date: "2026-12-09",
   title: "字体库 17 款 + 反馈双通道 + 开关全换新",
   /* v2.1.26（用户指令 2026-12-09/10「字体根据 wordshub/free-font 引入
    * 可多展示几个；反馈两个选项页：遇到问题/使用建议，去掉图片视频和
@@ -839,13 +839,10 @@ const CURRENT_RELEASE = {
    * brand-soft 三变量 + 深色底/卡/线三档各提一阶）。 */
   features: [
     "字体库扩到 17 款（七分类折叠，风格全不同）",
-    "反馈页双通道：遇到问题 / 使用建议",
-    "全部开关换极简苹果款（弹簧回弹）",
-    "深色模式两处换昼夜穹顶开关（云朵↔星空）",
-    "字体大小/粗细滑杆换双向刻度金线款",
-    "开屏提示新增醒目条：默认只跳开屏广告",
-    "新版本提醒弹窗提速（进场快一倍）",
-    "整体界面提亮（浅色更清爽，深色更易读）",
+    "反馈页双通道：遇到问题 / 使用建议（无图片视频/手机号）",
+    "开关全换极简苹果款 + 深色模式两处昼夜穹顶（云朵↔星空）",
+    "字体大小/粗细滑杆换双向刻度金线款（零点基准）",
+    "开屏提示醒目条 + 版本弹窗提速 + 整体界面提亮",
   ],
   summary: "v2.1.26：字体库大扩容 + 交互全换新。①内置字体 7→17 款，按黑体/圆体/宋体/楷体/手写/标题/特色七分类折叠展示，每款带描述与真实字形预览（新增朱雀仿宋、站酷小薇、975 圆体、马善政楷书、龙藏、志莽行书、柳建毛草、站酷庆科黄油、站酷快乐、缝合像素——全部 OFL 开源可再分发，风格无一重复）；②反馈页改双通道（遇到问题/使用建议——按类型选填，提交更短更快）；③全部开关换为极简苹果款（高阻尼弹簧回弹 + 按压微拉伸），深色模式「日出日落/直接开启」两处换昼夜穹顶开关（白天云朵暖阳、夜晚星空月亮）；④字体大小/粗细调节条换相机曝光尺双向刻度款（零点金线 + 精细刻度）；⑤开屏提示新增醒目说明：默认只开启「跳过 App 开屏广告」，弹窗/信息流等针对性拦截请到订阅规则分类自行开启；⑥新版本提醒弹窗进场提速一倍；⑦整体界面提亮。建议全量升级",
   notes: "v2.1.26 八面（用户指令 2026-12-09/10 批量）：①字体扩容——FontCatalog 7→17 款（google/fonts 完整版 7 款 + 朱雀仿宋 TrionesType/zhuque v0.212 + 缝合像素 fusion-pixel 12px zh_hans + 975 圆体 lxgw/975Yuan 400W，全部 OFL 1.1；>10MB 走代理链通道序继承 v2.1.24）；H5 折叠分组 DF_CAT_ORDER 七分类 + 组头计数 + kv 持久化折叠态；②反馈双 Tab——fbTab/fbSwitchTab/fbActiveChip/fbPickChip/fbPickType 五函数补完（前会话中断遗留的引用未定义修复），遇到问题面板（类型/发生时间/标题/描述/应用）+ 使用建议面板（模块/描述），提交链路后端零改动（建议走「功能建议」类型兼容）；图片视频上传与手机号输入框按指令不实现；③开关统一——.slider 全局换极简苹果（note-25 Canvas 原片同源：关灰渐变/开 iOS 绿三段渐变 + 白高光内描边 + 球钮三段白渐变 + cubic-bezier(.34,1.56,.64,1) 弹簧 + active scaleX(1.12) 微拉伸 + 关圆环/开竖条图标），.switch.sky 昼夜穹顶（白天 #2C94F6→#B2E4FF 天蓝三段 + 六团白云 radial + 太阳径向暖光晕；夜晚 #0C163E→#223A7A 深蓝三段 + 六颗 #FFFDF0 星点 + 月亮冷蓝光晕；0.5s 丝滑切换；仅 toggle-dark-sun/toggle-dark-on 两处）；④滑杆 note-07——data-zero 双向刻度（--za 零点基准线 2px 亮金 + 9 段白刻度 repeating + --za↔--zb 琥珀金读数线 + 金环 thumb + 金底读数徽标；玻璃页单向滑杆不受影响）；⑤开屏提示 tip-scope 琥珀金醒目条（默认只开跳过开屏广告 + 订阅规则分类自行开启指引，下划线强调 + 深色变体）；⑥版本弹窗提速（silentUpdateCheck 120ms→60ms + .upd-dlg-card 动画 .34s→.22s）；⑦提亮（:root --bg #f2f7f3→#f7fbf8 / --line #e3ede6→#eaf2ec / --brand-soft #dff3e7→#e2f5ea + shadow 减淡；深色 --bg #0c120f→#101713 / --card #131b17→#17211c / --line #22302a→#26352e + 38 处硬编码深色同步）；⑧字体样式芯片点击修复继承（data-font 事件委托 v2.1.26 批次一）",
