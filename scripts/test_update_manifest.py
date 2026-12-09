@@ -41,7 +41,8 @@
     自然过期）；核验步骤必须有仓库清单基准回退
   守卫语义：
     旧 Release 不覆盖新清单（v8.0.7 vs 88000 线上）→ exit 3 SKIP（非失败）
-    同码不同内容（versionCode 复用）→ exit 4 冲突
+    同码不同 APK（versionCode 复用）→ exit 4 冲突；同码同 APK 渠道面
+    不完整 → 自愈再生 exit 0（v2.1.25 新语义）
   无真实实体的分支（如实标注，不造假）：
     纯降码（vn 一致且 vc < 公式值）：历史不存在此实体——由 versionName
     闸 + 单元断言 version_code_of_tag 覆盖下界逻辑；标注 NOT_APPLICABLE
@@ -93,13 +94,16 @@ def write_json(obj, path):
 
 
 def make_repo_manifest(version_code, version_name="8.0.8", sha="0" * 64, url="x"):
-    """构造 --repo-manifest 输入（模拟某时点的线上清单基线）。"""
+    """构造 --repo-manifest 输入（模拟某时点的线上清单基线）。
+    v2.1.25：补 apkMirrors（真实线上清单恒携带七通道；旧极简形态在新同码闸
+    下会被判为渠道面不完整而走自愈再生——幂等用例必须用完整清单）。"""
     return {
         "schemaVersion": 1, "versionName": version_name, "versionCode": version_code,
         "releaseTag": "v" + version_name, "releaseName": version_name,
         "releaseNotes": "", "publishedAt": "", "apkUrl": url,
         "apkFileName": "adshield-%s.apk" % version_name, "apkSha256": sha,
         "apkSize": 0, "packageName": "com.zai.adshield",
+        "apkMirrors": ["https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-%s.apk" % version_name],
         "manifestUpdatedAt": "",
     }
 
@@ -434,11 +438,33 @@ class TestGuardSemantics(BaseCase):
         self.assertIn("不覆盖", log)
 
     def test_version_code_reuse_conflict(self):
-        """同 versionCode 不同内容（88100 复用 + 不同 SHA）→ exit 4 冲突。"""
+        """同 versionCode 不同 APK（88100 复用 + 不同 SHA）→ exit 4 冲突。"""
         rel, apk = load_release("v8.0.9"), apk_path("adshield-v8.0.9.apk")
         rc, log = self.run_gen(rel, apk, repo_manifest=make_repo_manifest(88100, "8.0.9", sha="ee" * 32))
         self.assertEqual(rc, EXIT_VC_CONFLICT, log)
         self.assertIn("不得复用", log)
+
+    def test_same_release_repush_self_heals_channels(self):
+        """同码同 APK 重发布（v2.1.23/24 预置清单缺陷同款场景）→ 自愈再生 exit 0。
+        根因（工作流 #91-94 四连 exit 4 实锤）：旧闸三字段比对要求 apkUrl
+        字节级全等才幂等——预置清单 apkUrl 空串 + apkMirrors 缺失 → 与资产
+        URL 恒不等 → 同码即误判复用硬失败。新语义：APK 身份（SHA-256 +
+        versionName）相同 = 同一 Release 重发布 → 放行再生，用 Release API
+        权威数据补全渠道面（apkUrl + apkMirrors 七通道）。"""
+        rel, apk = load_release("v8.0.9"), apk_path("adshield-v8.0.9.apk")
+        asset = [a for a in rel["assets"] if a["name"].endswith(".apk")][0]
+        real_sha = asset["digest"].split(":", 1)[1]
+        out = os.path.join(self.tmp, "out-heal.json")
+        # 缺陷清单：同码同 SHA 但 apkUrl 空 + 无 apkMirrors（v2.1.23/24 同款）
+        defective = make_repo_manifest(88100, "8.0.9", sha=real_sha, url="")
+        del defective["apkMirrors"]
+        rc, log = self.run_gen(rel, apk, repo_manifest=defective, out=out)
+        self.assertEqual(rc, EXIT_OK, log)
+        self.assertIn("自愈", log)
+        m = json.load(open(out, encoding="utf-8"))
+        self.assertTrue(m.get("apkMirrors"), "再生清单应携带镜像通道")
+        self.assertTrue(m.get("apkUrl", "").startswith("https://"), "再生清单应补全 apkUrl")
+        self.assertIn("gitee.com", m["apkMirrors"][0], "Gitee 首道")
 
 
 class TestUnitLevelBounds(unittest.TestCase):
@@ -497,15 +523,18 @@ class TestRealApkMetadata(unittest.TestCase):
             "adshield-v2.1.16.apk": ("2.1.16", 91100),
             "adshield-v2.1.17.apk": ("2.1.17", 91200),
             "adshield-v2.1.19.apk": ("2.1.19", 91400),
-            "adshield-v2.1.20.apk": ("2.1.20", 91500),
             # v2.1.22 表同步（2026-12-08）：补 v2.1.21 行（上轮 dist 轮换漏同步
             # 本表——预存失同步病灶同款，apk_cert/apk_meta 实测过）+ 本版 2.1.22。
             "adshield-v2.1.21.apk": ("2.1.21", 91600),
             "adshield-v2.1.22.apk": ("2.1.22", 91700),
             # v2.1.23 表同步（2026-12-09）。
             "adshield-v2.1.23.apk": ("2.1.23", 91800),
-            # v2.1.24 表同步（2026-12-09 接续发布）。
+            # v2.1.24 表同步（2026-12-09 接续发布；同日召回——APK 本体无缺陷，
+            # 缺陷在预置清单 apkUrl/apkMirrors，归档保留）。
             "adshield-v2.1.24.apk": ("2.1.24", 91900),
+            # v2.1.25 表同步（2026-12-09）：dist 轮换移除 v2.1.20（近版序列
+            # 一进一出）+ 本版 2.1.25 行。
+            "adshield-v2.1.25.apk": ("2.1.25", 92000),
         }
         for name, (vn, vc) in expect.items():
             p = apk_path(name)

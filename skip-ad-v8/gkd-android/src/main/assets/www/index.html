@@ -97,15 +97,24 @@
           <label class="switch"><input type="checkbox" id="toggle-learning" checked><span class="slider"></span></label>
         </div>
         <!-- v2.1.23 订阅手动同步（反馈 #2363「订阅更新增加手动更新」）：立即
-             拉起一次原生订阅刷新（不等每日节拍），结果就地反馈 -->
+             拉起一次原生订阅刷新（不等每日节拍），结果就地反馈。
+             v2.1.25 按钮重设计（用户指令「首页立即同步那个按钮有点丑」）：
+             弃用字体列表通用 df-use 小药丸（文案与行标题重复、贴边局促），
+             升格整宽品牌色动作钮——同步图标 + 文案 + 同步中旋转态，
+             与液态玻璃体系的弹簧按压语言一致。 -->
         <div class="switch-row subs-sync-row">
           <div>
-            <span class="sw-name">立即同步</span>
+            <span class="sw-name">手动同步</span>
             <div class="sub-note" style="margin:2px 0 0">不等每日自动节拍，马上拉取社区订阅最新规则</div>
-            <div class="sub-note" id="subs-sync-note" style="display:none;margin-top:4px"></div>
           </div>
-          <button type="button" class="df-use" id="subs-sync-btn">立即同步</button>
         </div>
+        <button type="button" class="sync-btn" id="subs-sync-btn" aria-live="polite">
+          <svg class="sync-btn-ic" viewBox="0 0 24 24" width="17" height="17" fill="none"
+               stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          <span class="sync-btn-label">立即同步</span>
+        </button>
+        <div class="sub-note" id="subs-sync-note" style="display:none;margin:8px 2px 0"></div>
         <!-- v8.2.7 后台隐藏（12h 反馈 #1346/#1329/#1256 三位用户同名请求：防手滑清后台） -->
         <div class="switch-row">
           <div>

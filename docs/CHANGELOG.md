@@ -1,6 +1,15 @@
-## v2.1.24（2026-12-09）· 大字体下载通道修复（Gitee 10MB 登录墙规避）
+## v2.1.25（2026-12-09）· 召回修复 + 提速降耗 + 同步按钮重设计
 
-> v2.1.23 发布核验环节实锤发现的补充修复（发布后 40 分钟接续发布——更新波刚开始，一步直达最新版）· versionCode 91900 · 全用户正式推送
+> IM 指令驱动（「24版本召回，同步修复action的推送问题，还有首页立即同步那个按钮有点丑，优化提速和功耗问题」）· versionCode 92000 · 全用户正式推送
+
+- **v2.1.24 召回**：预置发布清单双缺陷实锤——apkUrl 空串 + apkMirrors 七通道整体缺失 → 客户端下载通道解析为空列表（UpdateClient 镜像列表 + apkUrl 双空 = 零通道），用户「看到更新提示但下载必失败」；Release + tag 已删除，主清单回退 v2.1.23 自愈版（七通道 + apkUrl 补全），GitHub cdn 分支自 v2.1.23 断更两版一并补齐；v2.1.24 的大字体代理通道序修复（>10MB 走 gh-proxy/ghfast 前置）在本版继承生效
+- **服务端同码闸自愈重构**（工作流 #91-94 四连 exit 4 根治）：旧闸三字段比对要求 apkUrl 字节级全等才幂等——预置清单 apkUrl 恒空 → 同码即误判「versionCode 复用」硬失败（此前三轮 publishedAt 时间戳对齐全修错方向——时间戳根本不在比对面）。新语义：同码同 APK（SHA-256 + versionName）= 同一 Release 重发布 → 放行自愈再生（Release API 权威数据补全渠道字段）；同码不同 APK → exit 4 真·复用拒绝保留；三路径本地实测（缺陷清单 exit 0 补全 7 通道 / 完整清单 exit 3 幂等 / 不同 SHA exit 4）+ 测试套件新增自愈用例
+- **性能：首页 5s 轮询全链脏检查**（用户指令「优化提速和功耗」）：renderHero 三元组脏检查（旧版每拍无条件重写 mascot.innerHTML = 图片重解码 + 8 处文本/显隐——「守护中」常驻页面每 5 秒白付一次样式失效；离页推送 heroRendered 失效防 DOM 陈旧）、applyHomeState 元素级写前比对（setTxtIf/setChkIf 十目标零稳态写入）、renderKeepAlive 签名检查（三项体检实况 + ack 映射未变零 innerHTML 重建 + 零监听器重挂）、refreshBattery display 脏检查；乐观渲染与原生推送纠偏语义零变化
+- **首页「立即同步」按钮重设计**（用户指令「有点丑」）：df-use 通用小药丸退役（文案与行标题重复、贴边局促）→ 整宽品牌色动作钮：线性渐变面 + 顶部内高光 + 弹簧按压（cubic-bezier(.34,1.56,.64,1) 与 v2.1.22 丝滑体系同语言）、同步中图标旋转（transform 合成器动画零重排）、成功 .ok 亮绿 1.6s 回落、prefers-reduced-motion 守卫、深色模式变体；行标题改「手动同步」消重
+
+## v2.1.24（2026-12-09）· 大字体下载通道修复（Gitee 10MB 登录墙规避）【已召回】
+
+> v2.1.23 发布核验环节实锤发现的补充修复（发布后 40 分钟接续发布——更新波刚开始，一步直达最新版）· versionCode 91900 · 全用户正式推送【同日召回：发布清单 apkUrl 空 + apkMirrors 缺失 → 零下载通道；APK 本体无缺陷，修复并入 v2.1.25】
 
 - **修复：两款大字体下载失败**：v2.1.23 六通道核验实锤——Gitee raw 匿名访问对 >10MB 文件返回 403「large file require login」（实测 8.1MB 通过 / 13.9MB 被拒）——霞鹜文楷 Lite（13.9MB）与汇文明朝体·修正版（24.9MB）首道即死，仅剩 GitHub raw 兜底在大陆基本不可达 = 事实性失败
 - **通道序按体积分道**（FontCatalog.Entry.channels）：>10MB 走 gh-proxy/ghfast 代理 GitHub raw 前置（两代理实测 206 Range + 首兆字节逐字节一致）→ GitHub raw 直连 → Gitee 殿后（登录态用户仍可达）；≤10MB 三款维持 Gitee 国内直连首道不变；FontStore 改通道序循环（任一成功即止，.part 断点/SHA-256 完整性闸零变化）
