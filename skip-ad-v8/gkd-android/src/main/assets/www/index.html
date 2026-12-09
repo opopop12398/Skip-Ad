@@ -96,6 +96,16 @@
           </div>
           <label class="switch"><input type="checkbox" id="toggle-learning" checked><span class="slider"></span></label>
         </div>
+        <!-- v2.1.23 订阅手动同步（反馈 #2363「订阅更新增加手动更新」）：立即
+             拉起一次原生订阅刷新（不等每日节拍），结果就地反馈 -->
+        <div class="switch-row subs-sync-row">
+          <div>
+            <span class="sw-name">立即同步</span>
+            <div class="sub-note" style="margin:2px 0 0">不等每日自动节拍，马上拉取社区订阅最新规则</div>
+            <div class="sub-note" id="subs-sync-note" style="display:none;margin-top:4px"></div>
+          </div>
+          <button type="button" class="df-use" id="subs-sync-btn">立即同步</button>
+        </div>
         <!-- v8.2.7 后台隐藏（12h 反馈 #1346/#1329/#1256 三位用户同名请求：防手滑清后台） -->
         <div class="switch-row">
           <div>
@@ -328,6 +338,17 @@
             <div class="sub-note" style="margin:2px 0 0">开启后提示变为小号单行气泡，更省眼、适合格言显示（保存自定义内容后会<b class="hl">自动开启</b>；点「恢复默认」或留空保存时<b class="hl">同步关闭</b>，回到卫士大卡片）</div>
           </div>
           <label class="switch"><input type="checkbox" id="toggle-toast-compact"><span class="slider"></span></label>
+        </div>
+        <!-- v2.1.23 经典提示样式（反馈 #2365「跳过弹窗没以前的那种好看了，
+             能不能加个开关自主选择」）：开启后触发提示（大卡与小气泡同步）
+             弃用液态玻璃材质、回经典纯色底——默认关。桥 setStateBool
+             ("actionToastClassic", v)，原生侧 AndroidToastUtils 并行实现 -->
+        <div class="switch-row">
+          <div>
+            <span class="sw-name">经典提示样式</span>
+            <div class="sub-note" style="margin:2px 0 0">开启后跳过提示回<b class="hl">经典纯色底</b>（弃用玻璃材质，观感更朴素）——不喜欢玻璃质感可在此一键切换</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="toggle-toast-classic"><span class="slider"></span></label>
         </div>
       </div>
 

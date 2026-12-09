@@ -58,6 +58,9 @@ class UpdateDownloaderMultiSourceTest {
         val etag: String? = "\"etag-m\"",
         val probeRangeSupport: Boolean = true,
         val probeTotalOverride: Long? = null,
+        /* v2.1.23：probe 200 全量应答的 Content-Length 覆写（null=如实全长
+         * ——健康 Range-less 源形态；非 null=全长不符的不可信形态）。 */
+        val probe200LengthOverride: Long? = null,
         val failAfterChunks: Map<String, Int> = emptyMap(),
         val failEx: Exception? = null,
         val probeConnectError: Exception? = null,
@@ -117,7 +120,12 @@ class UpdateDownloaderMultiSourceTest {
                 probes += url
                 s.probeConnectError?.let { throw it }
                 if (!s.probeRangeSupport) {
-                    return use(DownloadMeta(200, s.etag, s.bytes.size.toLong(), null), ChunkStream { _ -> })
+                    // v2.1.23：200 全量应答形态（Gitee raw 边缘缓存实测）——
+                    // contentLength 全长（可覆写为不符值测不可信分支）
+                    return use(
+                        DownloadMeta(200, s.etag, s.probe200LengthOverride ?: s.bytes.size.toLong(), null),
+                        ChunkStream { _ -> },
+                    )
                 }
                 val total = s.probeTotalOverride ?: s.bytes.size.toLong()
                 return use(DownloadMeta(206, s.etag, 0, total), ChunkStream { _ -> })
@@ -229,6 +237,116 @@ class UpdateDownloaderMultiSourceTest {
         val result = download(source, listOf("https://dead.first/apk", "https://alive.second/apk"), bytes, target)
         assertTrue(source.segmentRequests.all { it.first == "https://alive.second/apk" }, "死线零段")
         assertEquals(sha(bytes), sha(result.readBytes()))
+    }
+
+    /* ───────── v2.1.23 健康源误判修正（「首次下载必失败」根因一）─────────
+     *
+     * 用户实锤：Gitee raw 对 bytes=0-0 探测偶发 200+全量应答（边缘缓存形态）
+     * ——旧逻辑归入探测失败：每次 ×0.2 降权、两连败 24h 冷却，国内首选通道
+     * 被误杀。修正契约：
+     *   · 200 + Content-Length 与清单全长一致 = rangelessHealthy——不降权、
+     *     不冷却（onRouteFailed 绝不回报），仅并行分段不可用；
+     *   · 200 + 全长不符 = 字节不可信——降权（与 206 总长不符同语义）；
+     *   · 全池 Range-less（无任何 206 线路）→ 池空回退顺序单流——200 全量
+     *     全新下载照常成功（offset=0 不受 Range 语义影响）。 */
+    @Test
+    fun rangelessHealthyProbeSourceIsNotDemoted() {
+        val bytes = ByteArray(600 * 1024) { (it % 197).toByte() }
+        val dir = tempDir()
+        val target = File(dir, "app.apk")
+        val source =
+            RangedFakeSource(
+                mapOf(
+                    // 200 全量应答但全长与清单一致（Gitee 边缘缓存形态）
+                    "https://gitee.rangeless/apk" to RangedScript(bytes = bytes, probeRangeSupport = false),
+                    "https://other.fast/apk" to RangedScript(bytes = bytes),
+                ),
+            )
+        val failed = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val result =
+            runBlocking {
+                UpdateDownloader.download(
+                    source = source,
+                    urls = listOf("https://gitee.rangeless/apk", "https://other.fast/apk"),
+                    target = target,
+                    fingerprint = "test:${sha(bytes)}",
+                    expectedSha256 = sha(bytes),
+                    expectedSize = bytes.size.toLong(),
+                    progress = { },
+                    logFailure = { _, _ -> },
+                    onRouteFailed = { failed.add(it) },
+                    logEvent = { events.add(it) },
+                    parallel = true,
+                )
+            }
+        assertEquals(sha(bytes), sha(result.readBytes()), "健康 Range-less 源在场时下载照常完成")
+        assertTrue(
+            failed.none { it == "https://gitee.rangeless/apk" },
+            "200 全量健康源绝不降权（误判致死根因修正）",
+        )
+        assertTrue(
+            events.any { it.contains("download_probe_rangeless") && it.contains("gitee.rangeless") },
+            "Range-less 健康形态进引擎事件日志（可诊断）",
+        )
+    }
+
+    @Test
+    fun rangelessBadLengthProbeSourceIsDemoted() {
+        val bytes = ByteArray(600 * 1024) { (it % 193).toByte() }
+        val dir = tempDir()
+        val target = File(dir, "app.apk")
+        val source =
+            RangedFakeSource(
+                mapOf(
+                    // 200 全量应答但全长与清单不符（换包/投毒形态）
+                    "https://mirror.badlen/apk" to RangedScript(
+                        bytes = bytes,
+                        probeRangeSupport = false,
+                        probe200LengthOverride = bytes.size.toLong() + 4096,
+                    ),
+                    "https://other.fast/apk" to RangedScript(bytes = bytes),
+                ),
+            )
+        val failed = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val result =
+            runBlocking {
+                UpdateDownloader.download(
+                    source = source,
+                    urls = listOf("https://mirror.badlen/apk", "https://other.fast/apk"),
+                    target = target,
+                    fingerprint = "test:${sha(bytes)}",
+                    expectedSha256 = sha(bytes),
+                    expectedSize = bytes.size.toLong(),
+                    progress = { },
+                    logFailure = { _, _ -> },
+                    onRouteFailed = { failed.add(it) },
+                    parallel = true,
+                )
+            }
+        assertEquals(sha(bytes), sha(result.readBytes()))
+        assertTrue(
+            failed.any { it == "https://mirror.badlen/apk" },
+            "200 全长不符的源按不可信降权（与 206 总长不符同语义）",
+        )
+    }
+
+    @Test
+    fun allRangelessPoolFallsBackToSequentialAndSucceeds() {
+        // 全线路 200 全量（无任何 206）→ 池空回退顺序单流 → 全新下载成功
+        val bytes = ByteArray(400 * 1024) { (it % 181).toByte() }
+        val dir = tempDir()
+        val target = File(dir, "app.apk")
+        val source =
+            RangedFakeSource(
+                mapOf(
+                    "https://gitee.a/apk" to RangedScript(bytes = bytes, probeRangeSupport = false),
+                    "https://gitee.b/apk" to RangedScript(bytes = bytes, probeRangeSupport = false),
+                ),
+            )
+        val result = download(source, listOf("https://gitee.a/apk", "https://gitee.b/apk"), bytes, target)
+        assertEquals(sha(bytes), sha(result.readBytes()), "Range-less 全池 → 顺序单流兜底照常成功")
+        assertTrue(source.openGets.isNotEmpty(), "顺序单流路径实际发起过全量 GET")
     }
 
     @Test

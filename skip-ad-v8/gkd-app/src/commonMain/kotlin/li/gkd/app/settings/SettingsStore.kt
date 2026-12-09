@@ -27,6 +27,10 @@ data class SettingsStore(
     // v2.1.15 精简触发提示（反馈 #2195「做小一点」）：true=单行小气泡（自定义
     // 文案），false=默认卫士玻璃大卡（logo+标题+副标题）——默认保留默认样式。
     val actionToastCompact: Boolean = false,
+    // v2.1.23 经典提示样式（反馈 #2365「跳过弹窗没以前的那种好看了……能不能
+    // 加个开关自主选择」）：true=触发提示（大卡与小气泡同步）弃用液态玻璃
+    // 材质、回经典纯色底；false=玻璃材质（默认——保持现观感）。
+    val actionToastClassic: Boolean = false,
     val autoClearMemorySubs: Boolean = false,
     val hideSnapshotStatusBar: Boolean = false,
     val autoSaveSnapshotToDownloads: Boolean = false,

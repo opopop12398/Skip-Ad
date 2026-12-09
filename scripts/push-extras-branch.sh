@@ -36,10 +36,23 @@ if [ ! -d "$EXTRAS_SRC/replies" ] || [ -z "$(ls -A "$EXTRAS_SRC/replies" 2>/dev/
   echo "▶ replies/ 为空或缺失——先跑 scripts/gen-replies-json.mjs" >&2
   exit 3
 fi
+# v2.1.23 事故铁律（用户实锤「字体管理下载字体全部失败」根因）：孤儿分支每次
+# 全量重建——某轮以 --skip-fonts（且 fonts-dist 因沙箱重置缺失）重建推送后，
+# fonts/ 目录整体从双远端消失，五款字体全 404（v2.1.21 上线 → 2881659 丢失）。
+# 修正：--skip-fonts 语义收紧为「字体文件已在远端分支且本地核验在位」的快速
+# 通道；fonts-dist 缺失时一律拒绝发布（先恢复 fonts-dist 再跑——恢复配方：
+# git fetch gitee 17e8f61 → git cat-file blob 提取五件 + LICENSE×2 + README）。
+FONTS_REQUIRED="SourceHanSans-CN.ttf LXGWWenKaiLite-Regular.ttf SmileySans-Oblique.ttf LXGWNeoXiHei.ttf HuiwenMingchao-Improved.ttf LICENSE-CC0.txt LICENSE-OFL.txt README.md"
 if [ -z "$SKIP_FONTS" ]; then
-  for f in SourceHanSans-CN.ttf LXGWWenKaiLite-Regular.ttf SmileySans-Oblique.ttf LXGWNeoXiHei.ttf HuiwenMingchao-Improved.ttf; do
+  for f in $FONTS_REQUIRED; do
     [ -f "$FONTS_DIST/fonts/$f" ] || { echo "✗ 字体缺失：fonts-dist/fonts/$f" >&2; exit 3; }
   done
+else
+  # --skip-fonts 快速通道仍要求本地五件在位（防「跳过扫描」被误用成「跳过携带」）
+  for f in $FONTS_REQUIRED; do
+    [ -f "$FONTS_DIST/fonts/$f" ] || { echo "✗ --skip-fonts 但 fonts-dist/fonts/$f 缺失——extras 为全量重建孤儿分支，缺件即丢件（v2.1.23 事故根因）；先恢复 fonts-dist 再发布" >&2; exit 3; }
+  done
+  echo "▶ --skip-fonts：fonts-dist 八件在位，孤儿分支将携带 fonts/（快速通道仅跳过哈希复核）"
 fi
 
 # ── Gitee 凭据（仅经环境变量/仓库外文件注入，绝不入库）──
@@ -80,10 +93,10 @@ git worktree add --detach "$WORK" HEAD -q
 cd "$WORK"
 git checkout --orphan extras-build -q
 git rm -rf -q . 2>/dev/null || true
+# v2.1.23 铁律：fonts 无条件携带（入口闸已确保八件在位）——孤儿分支全量
+# 重建，任何「条件性跳过」都是丢件事故的温床（2881659 教训）。
 mkdir -p fonts replies
-if [ -z "$SKIP_FONTS" ]; then
-  cp -r "$FONTS_DIST/fonts/." fonts/
-fi
+cp -r "$FONTS_DIST/fonts/." fonts/
 cp -r "$EXTRAS_SRC/replies/." replies/
 git add -A
 git -c user.name="release-bot" -c user.email="release@local" commit -q -m "extras: fonts + replies 数据面（$(ls replies | wc -l) 设备回复文件）"
@@ -116,13 +129,19 @@ for URL in \
     FAIL=1
   fi
 done
-if [ -z "$SKIP_FONTS" ]; then
-  CODE="$(curl -s -o /dev/null -w '%{http_code}' -L --max-time 30 -r 0-0 'https://gitee.com/zhao-zhao-lu123/skid-ad/raw/extras/fonts/SmileySans-Oblique.ttf' || echo 000)"
-  if [ "$CODE" = "206" ] || [ "$CODE" = "200" ]; then
-    echo "OK: Gitee 字体通道（HTTP $CODE · Range 探测）"
-  else
-    echo "⚠ Gitee 字体通道异常（HTTP $CODE）" >&2
-    FAIL=1
-  fi
+CODE="$(curl -s -o /dev/null -w '%{http_code}' -L --max-time 30 -r 0-0 'https://gitee.com/zhao-zhao-lu123/skid-ad/raw/extras/fonts/SmileySans-Oblique.ttf' || echo 000)"
+if [ "$CODE" = "206" ] || [ "$CODE" = "200" ]; then
+  echo "OK: Gitee 字体通道（HTTP $CODE · Range 探测）"
+else
+  echo "⚠ Gitee 字体通道异常（HTTP $CODE）" >&2
+  FAIL=1
+fi
+# v2.1.23：GitHub raw 兜底通道字体探活（双远端都要在位——FontStore 兜底源）
+CODE="$(curl -s -o /dev/null -w '%{http_code}' -L --max-time 30 -r 0-0 'https://raw.githubusercontent.com/xiaobaiba999/Skip-Ad/extras/fonts/SmileySans-Oblique.ttf' || echo 000)"
+if [ "$CODE" = "206" ] || [ "$CODE" = "200" ]; then
+  echo "OK: GitHub 字体通道（HTTP $CODE · Range 探测）"
+else
+  echo "⚠ GitHub 字体通道异常（HTTP $CODE）" >&2
+  FAIL=1
 fi
 exit "$FAIL"

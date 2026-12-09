@@ -951,17 +951,47 @@ object UpdateDownloader {
                     ?.takeIf { it.code == 206 && it.rangeTotal != null && it.rangeTotal > 0 }
                     ?.let { o.url to it }
             }
+        /* v2.1.23 健康源误判修正（用户实锤「最新版本首次下载必失败、第二次
+         * 才成功」根因一）：200 + Content-Length 与清单全长一致的源 = 健康
+         * 但忽略有界 Range（Gitee raw 边缘缓存实测形态——Range 探测被边缘
+         * 节点以 200 全量应答，间歇出现）。它仅不能参与分段并行（需 206），
+         * 绝非线路故障——旧逻辑把它归入 probeFailed：每次探测必 ×0.2 降权、
+         * 两连败 24h 冷却殿后，国内首选通道（Gitee）被误判致死，并行池与
+         * 顺序兜底全让位给境外代理 → 首轮全链失败、第二轮（边缘缓存状态
+         * 已变 + 断点已存）才成功。修正：不降权不冷却，保留记分卡原序——
+         * 顺序单流路径 offset=0 全新下载不受 Range 语义影响，照常可用。 */
+        val rangelessHealthy =
+            outcomes.mapNotNull { o ->
+                o.meta
+                    ?.takeIf { m -> m.code == 200 && m.contentLength > 0 && (expectedSize <= 0L || m.contentLength == expectedSize) }
+                    ?.let { o.url }
+            }
+        rangelessHealthy.forEach { url ->
+            logEvent("download_probe_rangeless: ${label(url)} (200 全量应答——健康但忽略有界 Range，仅并行分段不可用)")
+        }
+        /* v2.1.23：200 但全长与清单不符 = 字节不可信（与 206 线路的 sizeBad
+         * 同语义——降权丢弃）。 */
+        val rangelessBad =
+            outcomes.mapNotNull { o ->
+                o.meta
+                    ?.takeIf { m -> m.code == 200 && m.contentLength > 0 && expectedSize > 0 && m.contentLength != expectedSize }
+                    ?.let { o.url }
+            }
+        rangelessBad.forEach { url ->
+            logEvent("download_route_dropped: ${label(url)} (200 全长与清单不符——字节不可信)")
+        }
         val probeFailed =
             outcomes
                 .filter { it.meta == null || it.meta!!.code != 206 || it.meta!!.rangeTotal == null || it.meta!!.rangeTotal <= 0 }
                 .map { it.url }
+                .filterNot { it in rangelessHealthy } // 健康的 Range-less 源不算探测失败
         val sizeOk =
             answered.filter { (_, m) -> expectedSize <= 0L || m.rangeTotal == expectedSize }
         val sizeBad = answered.map { it.first } - sizeOk.map { it.first }.toSet()
         sizeBad.forEach { url ->
             logEvent("download_route_dropped: ${label(url)} (探测总长与清单不符——字节不可信)")
         }
-        if (answered.isNotEmpty() && sizeOk.isEmpty() && expectedSize > 0) {
+        if (answered.isNotEmpty() && sizeOk.isEmpty() && rangelessHealthy.isEmpty() && expectedSize > 0) {
             throw DownloadIntegrityException(
                 "全部应答线路的文件大小均与更新清单不符（${answered.size} 条线路，期望 ${expectedSize / 1024}KB）——镜像字节不可信",
             )
@@ -971,8 +1001,8 @@ object UpdateDownloader {
                 .sortedBy { urls.indexOf(it.first) } // 保记分卡优先序
                 .take(MULTI_SOURCE_MAX)
                 .map { (url, m) -> ProbedSource(url, m.rangeTotal!!, m.etag) }
-        // 大小不符但应答了的线路同样降权（不可信）
-        return pool to (probeFailed + sizeBad)
+        // 大小不符但应答了的线路同样降权（不可信；v2.1.23 连 200-全长不符一并计入）
+        return pool to (probeFailed + sizeBad + rangelessBad)
     }
 
     /**
