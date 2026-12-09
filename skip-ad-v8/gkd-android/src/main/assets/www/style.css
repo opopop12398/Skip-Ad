@@ -1,17 +1,19 @@
-/* 开屏卫士 v4.0.0 · 绿色主题 · 极简 · v2.1.15 毛玻璃化（浅色品牌不变） */
+/* 开屏卫士 v4.0.0 · 绿色主题 · 极简 · v2.1.15 毛玻璃化（浅色品牌不变）
+ * v2.1.26 整体提亮（用户指令「整体显示偏暗，需提亮」）：背景/分隔线/
+ * 品牌浅底三变量增白增亮，投影减淡——保持品牌绿不变、文字对比度不变。 */
 :root {
-  --bg: #f2f7f3;
+  --bg: #f7fbf8;
   --card: #ffffff;
-  --line: #e3ede6;
+  --line: #eaf2ec;
   --ink: #0c2015;
-  --sub: #63756b;
+  --sub: #66796e;
   --brand: #059669;
   --brand-deep: #047857;
-  --brand-soft: #dff3e7;
+  --brand-soft: #e2f5ea;
   --warn: #b45309;
   --warn-bg: #fff8ec;
   --radius: 18px;
-  --shadow: 0 1px 2px rgba(12, 32, 21, .04), 0 6px 20px -8px rgba(12, 32, 21, .08);
+  --shadow: 0 1px 2px rgba(12, 32, 21, .03), 0 6px 20px -8px rgba(12, 32, 21, .06);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -195,26 +197,137 @@ body {
 .switch-row + .switch-row { border-top: 1px solid var(--line); }
 .sw-name { font-size: 15px; font-weight: 600; }
 
-.switch { position: relative; width: 46px; height: 27px; flex: none; display: inline-block; }
-.switch input { opacity: 0; width: 0; height: 0; }
+.switch { position: relative; width: 48px; height: 28px; flex: none; display: inline-block; }
+.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+/* ═══ v2.1.26 极简苹果开关（用户指令「开关组件统一：参考 xiaxia-motion-
+ * library note-25」——全部开关默认款）：Canvas 原片同源视觉移植——
+ * · 轨道：关 = 浅灰三段渐变（#C9CED6→#DEE2E9→#E7EAF0），开 = 翠绿
+ *   三段渐变（#20B848→#34C759→#42D666，iOS 绿）+ 柔绿环境光投影；
+ * · 白色高光内描边（rgba(255,255,255,.65) inset——原片 0.68 白描边）；
+ * · 球钮：三段白渐变（#FFF→#F7F8FA→#E6E9F0）+ 双层投影；
+ * · 高阻尼弹簧回弹：cubic-bezier(.34,1.56,.64,1)（原片 stiffness 380/
+ *   damping 25 的 CSS 等价曲线）；
+ * · 按压微拉伸：active 时球钮 scaleX(1.12)（原片 pressStretch +52px 等比）；
+ * · 状态图标：关 = 灰色圆环，开 = 白色竖条（原片同款）。 */
 .slider {
-  position: absolute; inset: 0;
-  background: #cfdcd3;
+  position: absolute; inset: 0; cursor: pointer;
   border-radius: 999px;
-  transition: background .18s;
+  background: linear-gradient(180deg, #C9CED6 0%, #DEE2E9 55%, #E7EAF0 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, .65),
+    0 2px 6px rgba(20, 28, 45, .14);
+  transition: background .3s ease, box-shadow .3s ease;
 }
 .slider::before {
   content: "";
   position: absolute;
-  width: 21px; height: 21px;
+  width: 22px; height: 22px;
   left: 3px; top: 3px;
-  background: #fff;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7F8FA 72%, #E6E9F0 100%);
   border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(12, 32, 21, .25);
-  transition: transform .18s;
+  box-shadow:
+    0 3px 8px rgba(15, 22, 35, .26),
+    0 1px 2px rgba(15, 22, 35, .16),
+    inset 0 -1px 2px rgba(0, 0, 0, .04);
+  transition: transform .45s cubic-bezier(.34, 1.56, .64, 1);
+  z-index: 1;
 }
-.switch input:checked + .slider { background: var(--brand); }
-.switch input:checked + .slider::before { transform: translateX(19px); }
+.slider::after {
+  content: ""; position: absolute; z-index: 0;
+  left: 31px; top: 50%; width: 7px; height: 7px;
+  transform: translateY(-50%);
+  border: 1.8px solid #8A909C; border-radius: 50%;
+  background: transparent;
+  transition: all .28s ease;
+}
+.switch input:checked + .slider {
+  background: linear-gradient(180deg, #20B848 0%, #34C759 55%, #42D666 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, .5),
+    0 3px 10px rgba(52, 199, 89, .38);
+}
+.switch input:checked + .slider::before { transform: translateX(20px); }
+.switch input:checked + .slider::after {
+  /* 开 = 白色竖条（原片同款：白色圆角矩形 opacity .55） */
+  left: 10px; width: 5px; height: 12px;
+  border: none; border-radius: 3px;
+  background: rgba(255, 255, 255, .85);
+  box-shadow: 0 0 4px rgba(255, 255, 255, .45);
+}
+/* 按压微拉伸（原片 pressStretch——按住球钮横向拉伸） */
+.switch:active .slider::before { transform: scaleX(1.12); }
+.switch:active input:checked + .slider::before { transform: translateX(20px) scaleX(1.12); }
+@media (prefers-reduced-motion: reduce) {
+  .slider::before, .slider::after { transition-duration: .01s; }
+}
+
+/* ═══ v2.1.26 昼夜穹顶开关（用户指令：仅深色模式「日出日落模式」+
+ * 「直接开启深色模式」两处用穹顶，其余全用极简苹果）——note-25 原片
+ * 同源视觉移植：胶囊内微缩整片天空——白天 = 天蓝三段渐变
+ * （#2C94F6→#70C6FF→#B2E4FF）+ 白云两团（radial-gradient 绘制）+
+ * 太阳球钮（径向 #FFF6B2→#FFCE3E→#F29817 + 暖金光晕）；开 = 夜晚
+ * 深蓝三段渐变（#0C163E→#182A62→#223A7A）+ 六颗暖白星点 +
+ * 月亮球钮（径向 #F8FAFF→#DAE0EE→#9AA6C0 + 冷蓝光晕）；切换时
+ * 云层淡出沉降、星空亮起、太阳滑向右端渐变为月亮（0.5s 丝滑）。 */
+.switch.sky { width: 56px; height: 30px; }
+.switch.sky .slider {
+  overflow: hidden;
+  background: linear-gradient(180deg, #2C94F6 0%, #70C6FF 55%, #B2E4FF 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, .5),
+    0 2px 7px rgba(38, 102, 168, .3);
+  transition: background .6s ease, box-shadow .6s ease;
+}
+.switch.sky .slider::before {
+  width: 24px; height: 24px;
+  left: 3px; top: 3px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #FFF6B2 0%, #FFCE3E 60%, #F29817 100%);
+  box-shadow: 0 0 10px 2px rgba(255, 188, 42, .6);
+  transition: transform .5s cubic-bezier(.45, 0, .25, 1), background .5s ease, box-shadow .5s ease;
+}
+.switch.sky .slider::after {
+  /* 白天：前云 + 后云（底部两团——原片 front 0.95 / back 0.48 透明度） */
+  content: ""; position: absolute; inset: 0; z-index: 0;
+  border: none; border-radius: 0; background: transparent; transform: none;
+  background:
+    radial-gradient(circle at 16% 82%, rgba(255, 255, 255, .95) 0 5px, transparent 6px),
+    radial-gradient(circle at 26% 76%, rgba(255, 255, 255, .88) 0 6.5px, transparent 7.5px),
+    radial-gradient(circle at 36% 84%, rgba(255, 255, 255, .92) 0 5.5px, transparent 6.5px),
+    radial-gradient(circle at 62% 90%, rgba(255, 255, 255, .55) 0 5.5px, transparent 6.5px),
+    radial-gradient(circle at 74% 84%, rgba(255, 255, 255, .5) 0 5px, transparent 6px),
+    radial-gradient(circle at 84% 92%, rgba(255, 255, 255, .45) 0 4.5px, transparent 5.5px);
+  opacity: 1;
+  transition: opacity .5s ease, transform .5s ease;
+}
+.switch.sky input:checked + .slider {
+  background: linear-gradient(180deg, #0C163E 0%, #182A62 55%, #223A7A 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(160, 190, 255, .28),
+    0 2px 8px rgba(4, 10, 28, .45);
+}
+.switch.sky input:checked + .slider::before {
+  transform: translateX(26px);
+  background: radial-gradient(circle at 35% 32%, #F8FAFF 0%, #DAE0EE 60%, #9AA6C0 100%);
+  box-shadow: 0 0 10px 2px rgba(130, 185, 255, .5);
+}
+.switch.sky input:checked + .slider::after {
+  /* 夜晚：云层沉降淡出 + 六颗暖白星点渐亮（原片 #FFFDF0 星色） */
+  background:
+    radial-gradient(1.6px 1.6px at 11px 8px, #FFFDF0 50%, transparent 51%),
+    radial-gradient(1.1px 1.1px at 21px 15px, #FFFDF0 50%, transparent 51%),
+    radial-gradient(1.6px 1.6px at 31px 6px, #FFFDF0 50%, transparent 51%),
+    radial-gradient(1.1px 1.1px at 40px 19px, #FFFDF0 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 16px 22px, #FFF9E8 50%, transparent 51%),
+    radial-gradient(1.1px 1.1px at 45px 9px, #FFF9E8 50%, transparent 51%);
+  transform: translateY(0);
+}
+/* 深色模式下穹顶自适配（暗环境轨道光影收敛） */
+html[data-theme="dark"] .switch.sky .slider {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, .35),
+    0 2px 7px rgba(0, 0, 0, .4);
+}
 
 /* ───────── 通用控件 ───────── */
 .btn {
@@ -620,6 +733,21 @@ html[data-theme="dark"] .tab-unread { box-shadow: 0 0 0 2px rgba(18, 27, 22, .95
   font-size: 13px; font-weight: 700; color: var(--brand-deep); line-height: 1.5;
   text-align: center; }
 .tip-weekly b { color: #065f46; }
+/* v2.1.26 醒目范围提示（用户指令「提示文字用醒目颜色」）：琥珀金实底
+ * 高对比条——与品牌绿信息行拉开层级，一眼读到「默认只开开屏拦截」。 */
+.tip-scope {
+  margin: 0 0 10px; padding: 10px 12px; border-radius: 10px;
+  background: linear-gradient(135deg, #FFF4DC 0%, #FFE9BD 100%);
+  border: 1.5px solid #F0B95A;
+  font-size: 13px; font-weight: 800; color: #9A6314; line-height: 1.55;
+  text-align: center;
+}
+.tip-scope b { color: #7A4A05; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(154, 99, 20, .55); }
+html[data-theme="dark"] .tip-scope {
+  background: linear-gradient(135deg, #43350F 0%, #3A2D0C 100%);
+  border-color: #A87A24; color: #F5CE8C;
+}
+html[data-theme="dark"] .tip-scope b { color: #FFDF9E; text-decoration-color: rgba(255, 223, 158, .55); }
 /* v7.15.7 3 秒观闸倒计时行（到点自动移除） */
 .tip-hold { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: #8ba293;
   text-align: center; }
@@ -713,7 +841,34 @@ html[data-theme="dark"] .tab-unread { box-shadow: 0 0 0 2px rgba(18, 27, 22, .95
 .wl-sticky-collapse:focus-visible { outline: 2px solid #10B981; outline-offset: -2px; }
 
 /* ══════════ v8.1.1 反馈页 ══════════ */
-.fb-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+/* v2.1.26 双 Tab（用户指令「两个选项页：1 遇到问题，2 使用建议」）：
+ * 分段控件风格（iOS segmented 同语言）——胶囊容器 + 滑动指示条；
+ * 面板切换 hidden 属性直切（无动画闪烁面——WebView 低端机稳态）。 */
+.fb-tabs {
+  display: flex; position: relative; gap: 4px; margin-bottom: 14px;
+  background: #EFF5F1; border-radius: 13px; padding: 4px;
+}
+.fb-tab {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+  border: none; background: transparent; color: var(--sub);
+  border-radius: 10px; padding: 9px 6px; font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: color .2s ease, background .25s ease, box-shadow .25s ease;
+  font-family: inherit; position: relative; z-index: 1;
+}
+.fb-tab.active {
+  background: #fff; color: var(--brand);
+  box-shadow: 0 2px 8px rgba(16, 116, 76, .13), 0 1px 2px rgba(16, 116, 76, .08);
+}
+.fb-tab:focus-visible { outline: 2px solid #10B981; outline-offset: -2px; }
+.fb-panel { animation: fbPanelIn .22s ease; }
+@keyframes fbPanelIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fb-panel { animation: none; } }
+.fb-field-label {
+  font-size: 12.5px; font-weight: 700; color: var(--sub);
+  margin: 10px 0 7px; letter-spacing: .3px;
+}
+.fb-panel .fb-input:first-of-type { margin-top: 4px; }
+.fb-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
 .fb-chip {
   border: 1px solid var(--line); background: #fff; color: var(--sub);
   border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600;
@@ -764,7 +919,10 @@ html[data-theme="dark"] .tab-unread { box-shadow: 0 0 0 2px rgba(18, 27, 22, .95
    [以后再说] 双按钮；立即更新直达版本页下载（下载期间系统通知栏同步
    显示进度——原生侧 UpdateDownloadNotifier）。全部四闸/处置钉语义
    沿用（CLAUDE.md §九/§十一/§十七）。══════════ */
-.upd-dlg-card { max-width: 360px; }
+/* v2.1.26 版本弹窗专属加速入场（用户指令「优化新版本提醒弹窗显示
+ * 速度」）：.34s→.22s（保留弹簧过冲曲线——疾速而不生硬；检查延迟
+ * 同步 120ms→60ms，见 app.js silentUpdateCheck 注释）。 */
+.upd-dlg-card { max-width: 360px; animation-duration: .22s; }
 
 .ud-hero {
   display: flex; flex-direction: column; align-items: center;
@@ -1288,7 +1446,7 @@ html[data-theme="dark"] .feat-unread { box-shadow: 0 2px 8px -1px rgba(229, 72, 
   font-family: inherit; outline: none; min-width: 0; color-scheme: light;
 }
 html[data-theme="dark"] .dk-time input[type="time"] {
-  background: #16201b; border-color: #2a3a32; color: var(--ink); color-scheme: dark;
+  background: #1a2620; border-color: #2a3a32; color: var(--ink); color-scheme: dark;
 }
 .dk-arrow { color: #a9bcb0; font-size: 16px; font-weight: 700; flex: none; }
 
@@ -1370,7 +1528,7 @@ html[data-theme="dark"] .sync-btn {
   color: var(--brand-deep);
   box-shadow: inset 0 0 0 .5px var(--brand);
 }
-html[data-theme="dark"] .df-chip { background: #16201b; border-color: #2a3a32; }
+html[data-theme="dark"] .df-chip { background: #1a2620; border-color: #2a3a32; }
 html[data-theme="dark"] .df-chip.active { background: rgba(16, 185, 129, .16); border-color: #10b981; color: #6ee7b7; }
 
 .df-slider { margin-top: 6px; }
@@ -1411,7 +1569,7 @@ html[data-theme="dark"] .df-slider-val { background: rgba(16, 185, 129, .16); co
 }
 .df-step:active { transform: scale(.86); background: var(--brand-soft); }
 .df-step[disabled] { opacity: .38; cursor: default; }
-html[data-theme="dark"] .df-step { background: #16201b; border-color: #2a3a32; color: #6ee7b7; }
+html[data-theme="dark"] .df-step { background: #1a2620; border-color: #2a3a32; color: #6ee7b7; }
 html[data-theme="dark"] .df-step:active { background: rgba(16, 185, 129, .16); }
 .df-slider-row input[type="range"] {
   flex: 1; min-width: 0;
@@ -1432,6 +1590,79 @@ html[data-theme="dark"] .df-slider-row input[type="range"]::-webkit-slider-runna
     #0e9f6e 0%, #34d399 var(--fill, 50%),
     #24352c var(--fill, 50%), #24352c 100%);
 }
+/* ═══ v2.1.26 note-07 双向刻度滑杆（用户指令「字体大小/粗细调节条采用
+ * xiaxia-motion-library 样式」——data-zero 滑杆专属，玻璃页单向滑杆不受
+ * 影响）：相机曝光尺同源视觉——
+ * · 轨道四层：零点基准线（--za 位置 2px 亮金）→ 白色刻度线（9 段
+ *   repeating）→ 琥珀金读数线（零点 --za 向读数 --zb 双向拉出——左小
+ *   右大语义天然）→ 轨道底色；
+ * · 读数徽标：金底深字（与金线同色系）；
+ * · thumb 金环：白球钮 + 琥珀描边（原片手柄金环同源）。 */
+.df-slider-row input[type="range"][data-zero]::-webkit-slider-runnable-track {
+  height: 10px;
+  background:
+    /* ⓪ 零点基准线（--za 位置 2px 亮金——回中点一眼可见） */
+    linear-gradient(90deg,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 0) calc(var(--za, 50%) - 1px),
+      rgba(255, 220, 140, .98) calc(var(--za, 50%) - 1px),
+      rgba(255, 220, 140, .98) calc(var(--za, 50%) + 1px),
+      rgba(0, 0, 0, 0) calc(var(--za, 50%) + 1px),
+      rgba(0, 0, 0, 0) 100%),
+    /* ① 刻度线层（白 0.6px×9 段——叠金线上仍清晰） */
+    repeating-linear-gradient(90deg,
+      rgba(255, 255, 255, 0) 0px,
+      rgba(255, 255, 255, 0) calc(100% / 9 - 0.6px),
+      rgba(255, 255, 255, .6) calc(100% / 9 - 0.6px),
+      rgba(255, 255, 255, .6) calc(100% / 9)),
+    /* ② 金色双向读数线（--za 零点 ↔ --zb 当前读数） */
+    linear-gradient(90deg,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 0) min(var(--za, 50%), var(--zb, 50%)),
+      #E8A33D min(var(--za, 50%), var(--zb, 50%)),
+      #F5B942 max(var(--za, 50%), var(--zb, 50%)),
+      rgba(0, 0, 0, 0) max(var(--za, 50%), var(--zb, 50%)),
+      rgba(0, 0, 0, 0) 100%),
+    /* ③ 轨道底色 */
+    linear-gradient(180deg, #E9EEF3 0%, #DEE5EC 100%);
+  box-shadow: inset 0 1px 3px rgba(20, 28, 45, .12);
+}
+/* 读数徽标：金底深字（note-07 读数窗同源） */
+.df-slider .df-slider-val {
+  background: linear-gradient(135deg, #FDECC8 0%, #F8DFA8 100%);
+  color: #8A5A16;
+  box-shadow: inset 0 0 0 1px rgba(202, 148, 58, .35);
+}
+html[data-theme="dark"] .df-slider .df-slider-val {
+  background: linear-gradient(135deg, #4A3A18 0%, #3D2F12 100%);
+  color: #F2CD8A;
+  box-shadow: inset 0 0 0 1px rgba(202, 148, 58, .4);
+}
+/* 深色轨道 */
+html[data-theme="dark"] .df-slider-row input[type="range"][data-zero]::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(90deg,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 0) calc(var(--za, 50%) - 1px),
+      rgba(242, 205, 138, .95) calc(var(--za, 50%) - 1px),
+      rgba(242, 205, 138, .95) calc(var(--za, 50%) + 1px),
+      rgba(0, 0, 0, 0) calc(var(--za, 50%) + 1px),
+      rgba(0, 0, 0, 0) 100%),
+    repeating-linear-gradient(90deg,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) calc(100% / 9 - 0.6px),
+      rgba(0, 0, 0, .5) calc(100% / 9 - 0.6px),
+      rgba(0, 0, 0, .5) calc(100% / 9)),
+    linear-gradient(90deg,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 0) min(var(--za, 50%), var(--zb, 50%)),
+      #D99A2B min(var(--za, 50%), var(--zb, 50%)),
+      #E8B04A max(var(--za, 50%), var(--zb, 50%)),
+      rgba(0, 0, 0, 0) max(var(--za, 50%), var(--zb, 50%)),
+      rgba(0, 0, 0, 0) 100%),
+    linear-gradient(180deg, #26312B 0%, #1F2924 100%);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .4);
+}
 .df-slider-row input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
   width: 22px; height: 22px;
@@ -1443,6 +1674,16 @@ html[data-theme="dark"] .df-slider-row input[type="range"]::-webkit-slider-runna
   transition: transform .18s cubic-bezier(.34, 1.56, .64, 1);
 }
 .df-slider-row input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.24); }
+/* v2.1.26 note-07 金环 thumb：data-zero 滑杆白球钮 + 琥珀描边（原片
+ * 手柄金环）——其余（玻璃页单向）保持品牌绿描边。 */
+.df-slider-row input[type="range"][data-zero]::-webkit-slider-thumb {
+  border-color: #E8A33D;
+  box-shadow: 0 2px 8px -1px rgba(202, 148, 58, .5), 0 1px 2px rgba(12, 32, 21, .14);
+}
+html[data-theme="dark"] .df-slider-row input[type="range"][data-zero]::-webkit-slider-thumb {
+  border-color: #D99A2B;
+  box-shadow: 0 2px 8px -1px rgba(202, 148, 58, .4), 0 1px 2px rgba(0, 0, 0, .3);
+}
 @media (prefers-reduced-motion: reduce) {
   .df-step, .df-slider-row input[type="range"]::-webkit-slider-thumb { transition: none; }
 }
@@ -1486,7 +1727,7 @@ html[data-theme="dark"] .df-font-sample { color: #d7e5dc; }
 .df-use.danger { border-color: rgba(229, 72, 77, .4); color: #E5484D; background: #fff; }
 .df-use:active { opacity: .62; }
 .df-use[disabled] { opacity: .5; cursor: default; }
-html[data-theme="dark"] .df-use { background: #16201b; }
+html[data-theme="dark"] .df-use { background: #1a2620; }
 html[data-theme="dark"] .df-use.active { background: #10b981; color: #06281c; }
 html[data-theme="dark"] .df-use.ghost { border-color: #2a3a32; color: #93a89b; }
 
@@ -1647,12 +1888,14 @@ html[data-glass="off"][data-theme="dark"] .dlg-card {
 /* ══════════════════════════════════════════════════════════════════
    v2.1.21 深色模式（html[data-theme="dark"] · 用户建议 #2317 + 用户指令
    「深色模式设置：日出日落/自定义时间/直接开启三开关」）——绿色系暗色
-   调色板：底 #0c120f·卡面暗玻璃·文字 #e6efe9；既有硬编码浅色面逐类覆写。
+   调色板：底 #101713·卡面暗玻璃·文字 #e6efe9；既有硬编码浅色面逐类覆写。
    ══════════════════════════════════════════════════════════════════ */
 html[data-theme="dark"] {
-  --bg: #0c120f;
-  --card: #131b17;
-  --line: #22302a;
+  /* v2.1.26 深色微提亮（用户指令「整体显示偏暗」）：底/卡/线三档各提
+   * 一阶（纯黑感 → 曜石灰绿感），文字对比度不变——夜间更易辨识。 */
+  --bg: #101713;
+  --card: #17211c;
+  --line: #26352e;
   --ink: #e6efe9;
   --sub: #93a89b;
   --brand: #10b981;
@@ -1703,54 +1946,64 @@ html[data-theme="dark"] .hero-card.on { background: linear-gradient(160deg, #182
 html[data-theme="dark"] .hero-card.paused { background: linear-gradient(160deg, #1d2420 0%, #141a17 100%); border-color: #2a352f; }
 html[data-theme="dark"] .battery-banner { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .3); color: #f5c069; }
 html[data-theme="dark"] .link-btn { color: #f5c069; }
-html[data-theme="dark"] .page-notes { background: #131e17; }
+html[data-theme="dark"] .page-notes { background: #182420; }
 html[data-theme="dark"] .pn-title { color: #4ade80; }
 html[data-theme="dark"] .pn-item { color: #b6c8bd; }
-html[data-theme="dark"] .switch .slider { background: #33413a; }
-html[data-theme="dark"] .switch input:checked + .slider { background: #0e9f6e; }
-html[data-theme="dark"] .slider::before { background: #e6efe9; }
+/* v2.1.26 极简苹果开关深色适配：关 = 石墨灰渐变（原片白底灰在暗环境
+ * 收敛为深灰），开 = 翠绿不变（iOS 绿暗环境同色）；球钮暗环境下微灰白。 */
+html[data-theme="dark"] .switch .slider { background: linear-gradient(180deg, #3A4540 0%, #2E3833 55%, #29332E 100%); }
+html[data-theme="dark"] .switch input:checked + .slider { background: linear-gradient(180deg, #1FA846 0%, #2FB85F 55%, #3DC86F 100%); }
+html[data-theme="dark"] .slider::before { background: linear-gradient(180deg, #FDFEFE 0%, #EDF1F4 72%, #D8DEE5 100%); }
+html[data-theme="dark"] .slider::after { border-color: #6B7570; }
+/* 穹顶开关深色背景保护：天空视觉自带昼夜完整态，不受上方石墨灰覆盖
+ * （特异性 html[data-theme=dark] .switch .slider (0,3,1) > .switch.sky .slider
+ * (0,3,0)——必须在此显式重申，否则深色模式下穹顶天空被染成石墨灰）。 */
+html[data-theme="dark"] .switch.sky .slider { background: linear-gradient(180deg, #2C94F6 0%, #70C6FF 55%, #B2E4FF 100%); }
+html[data-theme="dark"] .switch.sky input:checked + .slider { background: linear-gradient(180deg, #0C163E 0%, #182A62 55%, #223A7A 100%); }
 html[data-theme="dark"] .btn-primary { background: #0e9f6e; color: #06281c; }
 html[data-theme="dark"] .btn-primary:active { background: #0b8a5f; }
 html[data-theme="dark"] .btn-ghost { background: rgba(16, 185, 129, .14); color: #4ade80; }
 html[data-theme="dark"] .btn-danger { background: #d63c41; color: #fff; }
 /* 通用浅底面覆写 */
-html[data-theme="dark"] .log-box { background: #101815; border-color: #22302a; color: #a9bcf0; color: #9db3a5; }
+html[data-theme="dark"] .log-box { background: #141d18; border-color: #22302a; color: #a9bcf0; color: #9db3a5; }
 html[data-theme="dark"] .log-box::-webkit-scrollbar-thumb { background: #2c3b33; }
-html[data-theme="dark"] .wl-search { background: #16201b; border-color: #2a3a32; color: var(--ink); }
+html[data-theme="dark"] .wl-search { background: #1a2620; border-color: #2a3a32; color: var(--ink); }
 html[data-theme="dark"] .wl-search::placeholder { color: #5f7268; }
 html[data-theme="dark"] .wl-row .wl-icon { background: #1d2b23; color: #a7c4b2; }
-html[data-theme="dark"] .wl-sticky-collapse { background: #131b17; border-bottom-color: #22302a; }
+html[data-theme="dark"] .wl-sticky-collapse { background: #17211c; border-bottom-color: #22302a; }
 html[data-theme="dark"] .wl-sticky-collapse:hover { background: #182219; }
 html[data-theme="dark"] .wl-sticky-collapse:active { background: #1c2820; }
-html[data-theme="dark"] .wl-sticky-btn { background: #131b17; color: #4ade80; box-shadow: inset 0 0 0 1.5px #0e9f6e; }
-html[data-theme="dark"] .log-chip { background: #16201b; border-color: #2a3a32; }
+html[data-theme="dark"] .wl-sticky-btn { background: #17211c; color: #4ade80; box-shadow: inset 0 0 0 1.5px #0e9f6e; }
+html[data-theme="dark"] .log-chip { background: #1a2620; border-color: #2a3a32; }
 html[data-theme="dark"] .log-chip.active { background: #0e9f6e; border-color: #0e9f6e; color: #06281c; }
-html[data-theme="dark"] .fb-chip { background: #16201b; border-color: #2a3a32; }
-html[data-theme="dark"] .fb-input { background: #16201b; border-color: #2a3a32; color: var(--ink); }
+html[data-theme="dark"] .fb-chip { background: #1a2620; border-color: #2a3a32; }
+html[data-theme="dark"] .fb-tabs { background: #141d18; }
+html[data-theme="dark"] .fb-tab.active { background: #1f2c25; color: #34d399; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+html[data-theme="dark"] .fb-input { background: #1a2620; border-color: #2a3a32; color: var(--ink); }
 html[data-theme="dark"] .fb-input::placeholder { color: #5f7268; }
 html[data-theme="dark"] .fb-type-hint { background: rgba(16, 185, 129, .08); border-color: rgba(16, 185, 129, .25); color: #a7c4b2; }
 html[data-theme="dark"] .fb-auto-log { background: linear-gradient(135deg, rgba(16, 185, 129, .1) 0%, rgba(16, 185, 129, .05) 100%); border-color: rgba(16, 185, 129, .25); color: #a7c4b2; }
-html[data-theme="dark"] .fb-privacy { background: #131b17; color: #7f937f; color: #7f9387; }
-html[data-theme="dark"] .fb-context { background: #131b17; }
+html[data-theme="dark"] .fb-privacy { background: #17211c; color: #7f937f; color: #7f9387; }
+html[data-theme="dark"] .fb-context { background: #17211c; }
 html[data-theme="dark"] .fb-env { background: rgba(16, 185, 129, .08); border-color: rgba(16, 185, 129, .25); }
 /* v2.1.22：旧横幅深色适配（.upd-banner/.ub-size/.ub-guide）随横幅退役——
  * 版本通知弹窗深色面见 .ud-* 各声明处。 */
 /* 自定义规则 / 快照面 */
-html[data-theme="dark"] .cr-card { background: #16201b; border-color: #2a3a32; }
+html[data-theme="dark"] .cr-card { background: #1a2620; border-color: #2a3a32; }
 html[data-theme="dark"] .cr-item.off .cr-card { opacity: .55; }
-html[data-theme="dark"] .cr-adv { background: #16201b; border-color: #2a3a32; }
-html[data-theme="dark"] .cr-fuse { background: #16201b; border-color: #2a3a32; }
-html[data-theme="dark"] .cr-fuse input { background: #101815; border-color: #2a3a32; color: #4ade80; }
-html[data-theme="dark"] .cr-mode-btn { background: #16201b; border-color: #2a3a32; }
+html[data-theme="dark"] .cr-adv { background: #1a2620; border-color: #2a3a32; }
+html[data-theme="dark"] .cr-fuse { background: #1a2620; border-color: #2a3a32; }
+html[data-theme="dark"] .cr-fuse input { background: #141d18; border-color: #2a3a32; color: #4ade80; }
+html[data-theme="dark"] .cr-mode-btn { background: #1a2620; border-color: #2a3a32; }
 html[data-theme="dark"] .cr-mode-btn.active { background: #0e9f6e; border-color: #0e9f6e; color: #06281c; }
-html[data-theme="dark"] .cr-chip { background: #16201b; border-color: #2a3a32; }
+html[data-theme="dark"] .cr-chip { background: #1a2620; border-color: #2a3a32; }
 html[data-theme="dark"] .cr-chip.active { background: #0e9f6e; border-color: #0e9f6e; color: #06281c; }
 html[data-theme="dark"] .fb-chip.active { background: #0e9f6e; border-color: #0e9f6e; color: #06281c; }
 html[data-theme="dark"] .cr-preview { background: rgba(16, 185, 129, .08); border-color: rgba(16, 185, 129, .3); }
-html[data-theme="dark"] .cr-test-result { background: #131b17; }
-html[data-theme="dark"] .snap-list { background: #16201b; border-color: #2a3a32; }
+html[data-theme="dark"] .cr-test-result { background: #17211c; }
+html[data-theme="dark"] .snap-list { background: #1a2620; border-color: #2a3a32; }
 html[data-theme="dark"] .snap-node { background: rgba(16, 185, 129, .1); border-color: rgba(16, 185, 129, .35); color: #4ade80; }
-html[data-theme="dark"] .cr-check-note { background: #131b17; }
+html[data-theme="dark"] .cr-check-note { background: #17211c; }
 html[data-theme="dark"] .cr-err { background: rgba(229, 72, 77, .1); border-color: rgba(229, 72, 77, .3); color: #f2555a; }
 html[data-theme="dark"] .cr-svc-warn { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .3); }
 /* 订阅分类 / 磁贴 / 报告 */
@@ -1759,14 +2012,14 @@ html[data-theme="dark"] .sc-badge-author-off { background: #1d2822; color: #8ba3
 html[data-theme="dark"] .sc-badge-author-on { background: rgba(16, 185, 129, .14); color: #4ade80; }
 html[data-theme="dark"] .sc-badge-on { background: rgba(16, 185, 129, .14); color: #4ade80; }
 html[data-theme="dark"] .sc-badge-off { background: rgba(245, 158, 11, .14); color: #f5c069; }
-html[data-theme="dark"] .sc-reset { background: #16201b; border-color: #2a3a32; }
+html[data-theme="dark"] .sc-reset { background: #1a2620; border-color: #2a3a32; }
 html[data-theme="dark"] .rp-tiles-6 .rp-tile { background: linear-gradient(155deg, rgba(30, 44, 36, .55) 0%, rgba(18, 28, 23, .35) 100%); border-color: rgba(255, 255, 255, .08); }
 html[data-theme="dark"] .rp-tile { background: rgba(16, 185, 129, .07); border-color: rgba(16, 185, 129, .16); }
 html[data-theme="dark"] .rp-tile-num { color: #4ade80; }
 /* 弹窗 / 说明 / 其他 */
-html[data-theme="dark"] .tip-card { background: #16201b; box-shadow: 0 18px 50px rgba(0, 0, 0, .6); }
+html[data-theme="dark"] .tip-card { background: #1a2620; box-shadow: 0 18px 50px rgba(0, 0, 0, .6); }
 html[data-theme="dark"] .tip-btn-mute { background: #1d2822; color: #93a89b; }
-html[data-theme="dark"] .tip-btn-go { background: #16201b; }
+html[data-theme="dark"] .tip-btn-go { background: #1a2620; }
 html[data-theme="dark"] .tip-weekly { background: rgba(16, 185, 129, .1); border-color: #1f4a36; }
 html[data-theme="dark"] .gd-power { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .3); color: #f5c069; }
 html[data-theme="dark"] .gd-cat-list::-webkit-scrollbar-thumb { background: #2c3b33; }
@@ -1785,9 +2038,9 @@ html[data-theme="dark"] .fbr-reply .fbr-txt { color: #d9e7dd; }
 html[data-theme="dark"] .fbr-link a, html[data-theme="dark"] .fbr-link button { color: #4ade80; }
 /* @supports 老设备回退块联动（实底暗卡） */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  html[data-theme="dark"] .card { background: #131b17; }
-  html[data-theme="dark"] .dlg-card { background: #16201b; }
-  html[data-theme="dark"] .dlg-foot { background: #16201b; }
+  html[data-theme="dark"] .card { background: #17211c; }
+  html[data-theme="dark"] .dlg-card { background: #1a2620; }
+  html[data-theme="dark"] .dlg-foot { background: #1a2620; }
 }
 
 /* ───────── v2.1.21 字体大小全局缩放变量（JS 写入 --dfz/--dfw/--dff）─────────
@@ -1846,11 +2099,11 @@ html[data-theme="dark"] .fbr-reply .fbr-txt { color: #d9e7dd; }
   .tabbar, html[data-glass="off"] .tabbar { background: #fff; }
   .dlg-card, html[data-glass="off"] .dlg-card { background: #fff; }
   html[data-theme="dark"] .card,
-  html[data-glass="off"][data-theme="dark"] .card { background: #131b17; }
+  html[data-glass="off"][data-theme="dark"] .card { background: #17211c; }
   html[data-theme="dark"] .topbar,
-  html[data-glass="off"][data-theme="dark"] .topbar { background: #0c120f; }
+  html[data-glass="off"][data-theme="dark"] .topbar { background: #101713; }
   html[data-theme="dark"] .tabbar,
-  html[data-glass="off"][data-theme="dark"] .tabbar { background: #101815; }
+  html[data-glass="off"][data-theme="dark"] .tabbar { background: #141d18; }
   html[data-theme="dark"] .dlg-card,
-  html[data-glass="off"][data-theme="dark"] .dlg-card { background: #16201b; }
+  html[data-glass="off"][data-theme="dark"] .dlg-card { background: #1a2620; }
 }

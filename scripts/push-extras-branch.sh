@@ -42,7 +42,9 @@ fi
 # 修正：--skip-fonts 语义收紧为「字体文件已在远端分支且本地核验在位」的快速
 # 通道；fonts-dist 缺失时一律拒绝发布（先恢复 fonts-dist 再跑——恢复配方：
 # git fetch gitee 17e8f61 → git cat-file blob 提取五件 + LICENSE×2 + README）。
-FONTS_REQUIRED="SourceHanSans-CN.ttf LXGWWenKaiLite-Regular.ttf SmileySans-Oblique.ttf LXGWNeoXiHei.ttf HuiwenMingchao-Improved.ttf LICENSE-CC0.txt LICENSE-OFL.txt README.md"
+# v2.1.26：目录扩容 7→17 款（FontCatalog 钉死清单——七分类黑体/圆体/宋体/
+# 楷体/手写/标题/特色；任何一款缺位 = 该款字体 APK 内 404，全量核验）。
+FONTS_REQUIRED="SourceHanSans-CN.ttf LXGWNeoXiHei.ttf SourceHanSerifCN-Bold.ttf HuiwenMingchao-Improved.ttf LXGWWenKaiLite-Regular.ttf SmileySans-Oblique.ttf SourceHanSansCN-Heavy.otf ZhuqueFangsong-Regular.ttf ZCOOLXiaoWei-Regular.ttf LXGW975YuanSC-400W.ttf MaShanZheng-Regular.ttf LongCang-Regular.ttf ZhiMangXing-Regular.ttf LiuJianMaoCao-Regular.ttf ZCOOLQingKeHuangYou-Regular.ttf ZCOOLKuaiLe-Regular.ttf FusionPixel-12px.ttf LICENSE-CC0.txt LICENSE-OFL.txt README.md"
 if [ -z "$SKIP_FONTS" ]; then
   for f in $FONTS_REQUIRED; do
     [ -f "$FONTS_DIST/fonts/$f" ] || { echo "✗ 字体缺失：fonts-dist/fonts/$f" >&2; exit 3; }
