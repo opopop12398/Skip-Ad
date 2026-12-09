@@ -5,7 +5,7 @@
   "releaseTag": "v2.1.28",
   "releaseName": "v2.1.28 · 字体双根治 + 昼夜穹顶源码级重制",
   "releaseNotes": "## v2.1.28 · 字体双根治 + 昼夜穹顶源码级重制\n\nversionCode: 95000\n\n### 根治（两项顽固问题）\n- **字体应用不生效**：点了「使用」按钮翻了状态、但卫士界面字体纹丝不动——根因是 WebView 拦截器对 `file:///android_asset`（三斜杠）URL 的 host 判别永不命中，@font-face 的 localfont 请求全部 404。已改为 path 前缀判别——**点「使用」后全界面真换字体**\n- **大字体下载失败**：下载通道里的 ghfast.top 对超过 12MB 的文件返回 200 + 截断内容（永远过不了完整性校验）＝静默毒源，已移除；超过 10MB 的四款大字体（思源宋体/汇文明朝体/霞鹜文楷 Lite/975 圆体）改走 **Gitee 附件直连新通道**（实测匿名全量下载 + 哈希校验一致，国内直连不再 403）\n\n### 重制\n- **昼夜穹顶开关 100% 源码级复刻**（对照 xiaxia-motion-library note-25 原片逐项移植，显示细节全部摊开不再堆叠）：\n  - **14 颗四角辉光星**（原 7 颗圆点）——位置逐一对应原片，各自相位独立闪烁，入夜自上方垂落\n  - **双层 10 团云**（原 3 团挤在球钮位）——远/近两层沿轨道底缘全宽散布，入夜整体沉降淡出，另有 7 秒慢漂移\n  - **一次性流星**（原 5.2s 机械循环）——切到夜间 0.14s 后精准划过一次（原片同款时机），此后每 6.5s 环境复划\n  - **晨昏光**——切换瞬间对角橙粉紫光闪现（两个方向都有，原片 sin 曲线中点峰值）\n  - **月球 5 处陨石坑双圈暗斑**（原 3 处）——随月亮滚动滚入\n  - 日月球钮三层径向渐变 + 三层同心环境光圈交叉淡化；按压朝行进方向轻探 + 球钮触点涟漪\n\n### 新增\n- **拍屏后直达规则页**（#2419）：音量键拍完快照，15 分钟内打开卫士自动落到「自定义规则」页并提示——不用再手动一层层点进去；保存规则成功后也停留在规则页（正在下载更新时自动让路不打断）\n- **快照自动限量**（#2370）：本地最多保留最新 12 张，音量下键拍屏不再无上限累积\n\n**建议全量升级（v2.1.25~27 用户务必升级——字体两项顽固问题根治）。**\n\nAPK 校验：`fa533ed9ea592d3d60345c9f6eacb2b0c2557c6ec943b1c8a4b3b5c3b6a27ca6` · 3744608 bytes",
-  "publishedAt": "2026-12-09T15:04:46Z",
+  "publishedAt": "2026-12-09T15:09:34Z",
   "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.28/adshield-v2.1.28.apk",
   "apkFileName": "adshield-v2.1.28.apk",
   "apkSha256": "fa533ed9ea592d3d60345c9f6eacb2b0c2557c6ec943b1c8a4b3b5c3b6a27ca6",
@@ -13,7 +13,7 @@
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-09T15:04:46Z",
+  "manifestUpdatedAt": "2026-12-09T15:09:34Z",
   "apkMirrors": [
     "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.28.apk",
     "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.28/adshield-v2.1.28.apk",
