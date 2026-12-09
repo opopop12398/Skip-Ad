@@ -1,26 +1,17 @@
 {
   "schemaVersion": 1,
-  "versionName": "2.1.22",
-  "versionCode": 91700,
-  "releaseTag": "v2.1.22",
-  "releaseName": "开屏卫士 v2.1.22 · 液态玻璃可调 + 版本通知提醒 + 未读徽标",
-  "releaseNotes": "versionCode: 91700\n\n# 开屏卫士 v2.1.22 · 液态玻璃可调 + 版本通知提醒 + 未读徽标\n\nIM 指令驱动，**材质自定义与更新体验双升级**：液态玻璃通透度/磨砂感随心调（关闭回经典毛玻璃）、AutoUpdateProject 式版本通知（弹窗 + 通知栏进度 + 点通知安装）、字体调节升级 + 一键还原默认、反馈「未读 N」徽标。\n\n## 更新内容\n\n- **液态玻璃可调**（参考 you-want/liquid-glass 与 Apple 官方 Liquid Glass 文档优化）：「功能 → 显示 → 材质风格」新增**通透度 / 磨砂感双滑杆**——拖动即时生效，顶栏 / 底栏 / 弹窗全界面联动；关闭液态玻璃时**恢复经典毛玻璃风格**（不再是纯色实底卡片）\n- **Apple 丝滑手感**：卡片与底栏按钮**按压弹簧回弹**、弹窗弹入过冲、Tab 图标激活弹跳——全程合成器动画，流畅不卡顿\n- **底栏悬浮胶囊**：底栏升级为 Apple 原生风格悬浮胶囊形态（离底悬浮 + 大圆角 + 玻璃材质，参数随通透度/磨砂感联动）\n- **版本通知提醒**（参考 MZCretin/AutoUpdateProject 实现）：\n  - 发现新版本改为**居中弹窗提醒**：版本号 + 安装包大小 + 更新内容清单 + **[立即更新] [以后再说]** 双按钮\n  - **立即更新**：直达版本页自动开始下载（进度 / 取消 / 断点续传全链不变）\n  - **下载时系统通知栏同步显示实时进度**（百分比 + 速度），**下载完成点通知即可安装**\n- **字体调节升级**：「字体大小 / 字体粗细」滑杆新增 **± 步进按钮**（长按连发精确调节）+ 轨道填充 + 更大触点；新增**一键还原默认**（字族 / 大小 / 粗细一键复位）\n- **反馈未读升格「未读 N」徽标**：有未读回复时功能页与反馈枢纽显示**红色计数徽标「未读 N」**（呼吸脉冲动画），**底栏功能 Tab 同步亮角标**——不看进功能页也知道有回复在等；进「反馈回复」自动消点\n\n## 下载\n\n| 通道 | 链接 |\n| --- | --- |\n| **Gitee 镜像（大陆直连首选）** | https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.22.apk |\n| GitHub 直链 | https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.22/adshield-v2.1.22.apk |\n| 加速镜像（大陆免 VPN） | https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.22/adshield-v2.1.22.apk |\n| CDN 通道 | https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.22.apk |\n\n- SHA-256：`f30e6f0b22658c658ba32af0219acb8b6d6132f1403c0ab223df64176b21e1ec`（3,716,400 字节）\n- 任何在用版本（v7.x / v8.x / v2.1.x）**直接覆盖安装即升级**，签名证书与历史全部正式版一致；应用内下载八通道自动重试断点续传\n\n## <b>致谢所有用户</b>\n\n<p><b><font color=\"#059669\">你们反馈的每一个细节都在塑造卫士的形态。</font></b><b><font color=\"#047857\">液态玻璃可调、版本通知、未读徽标——全部来自你们的直接驱动。</font></b></p>\n\n## 版本信息\n\nversionCode: 91700 · 覆盖安装即升级 · 详版记录见仓库 docs/CHANGELOG.md 与 docs/release-evidence-v2122.md\n",
-  "publishedAt": "2026-12-08T13:39:52Z",
-  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.22/adshield-v2.1.22.apk",
-  "apkFileName": "adshield-v2.1.22.apk",
-  "apkSha256": "f30e6f0b22658c658ba32af0219acb8b6d6132f1403c0ab223df64176b21e1ec",
-  "apkSize": 3716400,
+  "versionName": "2.1.23",
+  "versionCode": 91800,
+  "releaseTag": "v2.1.23",
+  "releaseName": "开屏卫士 v2.1.23 · 字体下载修复 + 开屏优先协调 + 下载自动重试",
+  "releaseNotes": "versionCode: 91800\n\n# 开屏卫士 v2.1.23 · 字体下载修复 + 开屏优先协调 + 下载自动重试\n\n修复与体验收口版：**字体下载全部失败修复**（extras 分支字体从未上线——已恢复五款）、**新版本首次下载必失败双根因修复**（健康通道误降权修正 + 6 秒自动重试轮）、字体示例预览文本、开屏提示免打扰 12→24 小时、**开屏优先**（关闭后立即弹版本提醒）、订阅「立即同步」按钮、跳过提示「经典样式」开关。\n\n## 修复\n\n- **字体下载全部失败**：根因为 extras 分支在某轮数据更新时字体目录整体丢失（五款字体全部 404）——已从历史提交恢复五款字体并重新上线双通道，推送脚本铁律化（数据更新必带字体，缺件拒绝发布）\n- **新版本首次下载必失败、第二次才成功**（双根因）：\n  - Gitee 通道对下载探测偶发「200 全量应答」被误判为线路故障（每次降权、两连败冷却 24 小时）——国内首选通道被误杀，全链让位境外线路；已修正分类（健康通道不降权不冷却）\n  - 一轮下载全链失败即报错（需手动再点一次才成功）；已新增 **6 秒自动重试轮**（断点保留，点一次即成，重试期间界面显示「自动重试」）\n\n## 新功能\n\n- **字体示例预览文本**：字体列表中已下载 / 已导入字体按**自身字形**渲染一行示例（「永 Aa 0123 · 开屏卫士，秒跳广告」）——下载前后直观对比各字体气质\n- **开屏提示免打扰 12 → 24 小时**：一天最多提示一次，升级新版本仍会重新提醒\n- **开屏优先协调**：开屏提示与版本更新弹窗同时到期时，开屏提示先出场，关闭后**立即弹出版本提醒**——双弹窗不再叠加\n- **订阅「立即同步」按钮**（反馈 #2363）：首页订阅自动同步卡内新增——不等每日自动节拍，点击马上拉取社区订阅最新规则，结果就地反馈\n- **跳过提示「经典样式」开关**（反馈 #2365）：功能 → 跳过广告触发提示——开启后跳过提示回**经典纯色底**（弃用玻璃材质），不喜欢玻璃质感可一键切换\n\n## 下载\n\n| 通道 | 链接 |\n| --- | --- |\n| **Gitee 镜像（大陆直连首选）** | https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.23.apk |\n| GitHub 直链 | https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.23/adshield-v2.1.23.apk |\n| 加速镜像（大陆免 VPN） | https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.23/adshield-v2.1.23.apk |\n| CDN 通道 | https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.23.apk |\n\n- SHA-256：`b6b57965abc76553ac0ed3cc929e0c622902afb0b71f8a55665bb70d6ef73f51`（3,721,736 字节）\n- 任何在用版本（v7.x / v8.x / v2.1.x）**直接覆盖安装即升级**，签名证书与历史全部正式版一致；应用内下载八通道自动重试断点续传\n",
+  "publishedAt": "2026-12-09T03:31:05Z",
+  "apkUrl": "",
+  "apkFileName": "adshield-v2.1.23.apk",
+  "apkSha256": "b6b57965abc76553ac0ed3cc929e0c622902afb0b71f8a55665bb70d6ef73f51",
+  "apkSize": 3721736,
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-08T13:39:52Z",
-  "apkMirrors": [
-    "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.22.apk",
-    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.22/adshield-v2.1.22.apk",
-    "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.22/adshield-v2.1.22.apk",
-    "https://gh.ddlc.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.22/adshield-v2.1.22.apk",
-    "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.22.apk",
-    "https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.22.apk",
-    "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.22.apk"
-  ]
+  "manifestUpdatedAt": "2026-12-09T03:31:05Z"
 }
