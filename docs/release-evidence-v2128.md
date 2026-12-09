@@ -25,9 +25,11 @@
 4. **#2419 拍屏直达**(realme RMX3700「自定义规则截图后,能直接进自定义规则里面吗」):snapDeepLinkCheck——boot 400ms(restoreLastPage 后) netCall snapshotListAsync,id>1e12 时间戳闸 + 15 分钟窗口 + crSnapLastSeen 已见钉,直达 navFeat("page-feat-crules") + toast;updDlActive 下载中/版本页前台让路;onPageShow page-feat-crules 即 snapMarkSeen;submitCrRule 成功分支同页停留(已在页不重复入栈)
 5. **#2370 快照限量**(HUAWEI CDY-AN00「按音量键增加了一大堆」):SnapshotStore.save 后 pruneOverCapacity——MAX_SNAPSHOTS=12,queryAll(DESC) drop(12) 逐张 delete,失败仅记日志不阻断保存
 
-## 发布后置核验清单
-- [ ] update-manifest Action SUCCESS(清单 2.1.28/95000 七通道)
-- [ ] cdn 孤儿分支 adshield-v2.1.28.apk 三线探活(gcore/testingcf/Gitee)
-- [ ] extras 分支 replies + fonts 17 款双远端在位
-- [ ] Gitee release fonts-store 附件 17/17(已预置——v2.1.28 通道序首道)
-- [ ] #2419 已回复(issuecomment-7554674337)
+## 发布后置核验清单(2026-12-09 15:1x UTC 全绿)
+- [x] update-manifest Action SUCCESS 15:10:06(清单 2.1.28/95000/fa533ed9… 七通道;gh-proxy 视角缓存陈旧属预期,12h TTL 兜底)
+- [x] GitHub Release v2.1.28(475375397)正式发布 + APK 资产 3,744,608B uploaded;latest 指向正确
+- [x] cdn 孤儿分支 adshield-v2.1.28.apk 探活:Gitee 200 全量 SHA 吻合 / gh-proxy 206 / gcore 206 / testingcf 206
+- [x] extras 分支 replies(71 设备文件)+ fonts 17 款双远端在位(最新件 fe2f33c8/f6ea66eb 双源 200——Gitee 302 签名链自动跟随)
+- [x] Gitee release fonts-store 附件 17/17(发布前预置——v2.1.28 通道序首道;push-extras 对账全绿)
+- [x] Gitee main 同步:代码 f8e27ea + 清单 24f359a(与 GitHub main 工作流产物逐字节一致,实测 raw 2.1.28/95000)
+- [x] #2419 已回复(issuecomment-7554674337) + #2370 追评(issuecomment-7555687333)

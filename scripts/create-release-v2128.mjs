@@ -1,10 +1,11 @@
 /** v2.1.28 · 创建 GitHub Release（tag v2.1.28 · APK 资产 + versionCode 元数据行） */
 import { getGhToken } from "./gh-token.mjs";
-import { readFileSync, statSync, createHash } from "fs";
+import { readFileSync, statSync } from "fs";
+import { createHash } from "node:crypto";
 
 const TOKEN = getGhToken();
 const API = `https://api.github.com/repos/xiaobaiba999/Skip-Ad`;
-const H: Record<string, string> = {
+const H = {
   Authorization: `Bearer ${TOKEN}`,
   Accept: "application/vnd.github+json",
   "User-Agent": "skip-ad-instant-engine",
@@ -59,7 +60,7 @@ console.log("release:", r.status, rel.id, rel.tag_name);
 if (r.status !== 201) { console.log(JSON.stringify(rel).slice(0, 400)); process.exit(1); }
 
 // 2) upload APK asset
-const up = await fetch(`${API}/releases/${rel.id}/assets?name=adshield-v2.1.28.apk`, {
+const up = await fetch(`https://uploads.github.com/repos/xiaobaiba999/Skip-Ad/releases/${rel.id}/assets?name=adshield-v2.1.28.apk`, {
   method: "POST",
   headers: { ...H, "Content-Type": "application/vnd.android.package-archive", "Content-Length": String(size) },
   body: readFileSync(APK),
