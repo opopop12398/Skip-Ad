@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
  * 其次就是可以导入字体」——参考 dengcao/free-fonts 收录选型）。
  *
  * 覆盖四层：
- * · 目录不变量——五款字体 id 唯一 / SHA-256 形状 / 大小>0 / 双源 URL
+ * · 目录不变量——十七款字体 id 唯一 / SHA-256 形状 / 大小>0 / 双源 URL
  *   （Gitee 国内直连首选 + GitHub raw 兜底）与文件名一致；
  * · [FontCatalog.safeFontName]——WebView 服务的文件名安全闸（路径穿越
  *   禁绝：../ 与分隔符一律拒绝）；
@@ -23,10 +23,12 @@ import kotlin.test.assertTrue
 class FontCatalogTest {
 
     @Test
-    fun `目录不变量 - 五款免费可商用字体`() {
-        assertEquals(5, FontCatalog.FONTS.size, "五款（思源黑体/霞鹜文楷Lite/得意黑/霞鹜新晰黑/汇文明朝体）")
+    fun `目录不变量 - 十七款免费可商用字体`() {
+        assertEquals(17, FontCatalog.FONTS.size, "十七款（v2.1.26 目录扩容：黑体2/圆体1/宋体4/楷体2/手写3/标题3/特色2）")
         val ids = FontCatalog.FONTS.map { it.id }
         assertEquals(ids.size, ids.toSet().size, "id 唯一（H5 选择态持久化键）")
+        val cats = FontCatalog.FONTS.map { it.category }
+        assertTrue(cats.all { it in setOf("黑体", "圆体", "宋体", "楷体", "手写", "标题", "特色") }, "分类必须为七类之一（H5 折叠分组口径）")
         for (e in FontCatalog.FONTS) {
             assertTrue(e.size > 1_000_000L, "${e.name} 大小异常：${e.size}")
             assertTrue(Regex("^[0-9a-f]{64}$").matches(e.sha256), "${e.name} SHA-256 形状")
@@ -66,6 +68,32 @@ class FontCatalogTest {
         val long = "x".repeat(100)
         val name = FontCatalog.importFileName("$long.ttf", now)
         assertTrue(name != null && name.length <= "imported-${now}-".length + 24 + 4, "基名截 24")
+    }
+
+    /* v2.1.24 大字体通道序（Gitee raw 匿名 10MB login wall 规避）：≤10MB
+     * Gitee 首道（国内直连）→ GitHub raw 兜底；>10MB 代理链前置 → GitHub
+     * raw 直连 → Gitee 殿后。 */
+    @Test
+    fun `channels - 按体积分道（Gitee raw 匿名 10MB login wall 规避）`() {
+        for (e in FontCatalog.FONTS) {
+            val ch = e.channels
+            assertTrue(ch.size >= 2, "${e.id} 至少双通道")
+            assertTrue(ch.all { it.startsWith("https://") }, "${e.id} 全 https")
+            assertTrue(ch.contains(e.githubUrl), "${e.id} GitHub raw 直连恒在列")
+            if (e.size <= FontCatalog.GITEE_RAW_ANON_MAX_BYTES) {
+                assertEquals(e.giteeUrl, ch.first(), "${e.id}（${e.size}B ≤ 10MB）Gitee 首道不变")
+                assertEquals(2, ch.size, "${e.id} 小字体双通道（Gitee → GitHub）")
+            } else {
+                assertTrue(
+                    ch.first().startsWith(FontCatalog.GH_PROXY_1) && ch.first().endsWith(e.file),
+                    "${e.id}（${e.size}B > 10MB）代理链首位（gh-proxy + GitHub raw 源）",
+                )
+                assertEquals(e.giteeUrl, ch.last(), "${e.id} Gitee 殿后（登录态用户仍可用）")
+                assertEquals(4, ch.size, "${e.id} 大字体四通道（代理×2 → GitHub → Gitee）")
+            }
+        }
+        // 目录内恰有四款 >10MB（LXGWWenKaiLite 13.9MB / HuiwenMingchao 24.9MB / SourceHanSerifCN-Bold 14.6MB / LXGW975YuanSC 14.5MB）
+        assertEquals(4, FontCatalog.FONTS.count { it.size > FontCatalog.GITEE_RAW_ANON_MAX_BYTES })
     }
 
     @Test

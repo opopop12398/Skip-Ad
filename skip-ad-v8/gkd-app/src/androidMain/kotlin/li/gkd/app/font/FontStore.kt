@@ -69,6 +69,9 @@ object FontStore {
             sb.append("{\"id\":\"").append(e.id)
                 .append("\",\"name\":\"").append(escape(e.name))
                 .append("\",\"desc\":\"").append(escape(e.desc))
+                /* v2.1.26：分类透传（H5 折叠分组——用户指令「列表可以折叠
+                 * 可以收起」）；导入字体独立「导入字体」组。 */
+                .append("\",\"category\":\"").append(escape(e.category))
                 .append("\",\"file\":\"").append(e.file)
                 .append("\",\"size\":").append(e.size)
                 .append(",\"license\":\"").append(escape(e.license))
@@ -91,7 +94,7 @@ object FontStore {
             if (!FontCatalog.safeFontName(f.name)) continue
             sb.append(",{\"id\":\"").append(escape(f.name))
                 .append("\",\"name\":\"").append(escape(displayImportName(f.name)))
-                .append("\",\"desc\":\"已导入\",\"file\":\"").append(escape(f.name))
+                .append("\",\"desc\":\"已导入\",\"category\":\"导入字体\",\"file\":\"").append(escape(f.name))
                 .append("\",\"size\":").append(f.length())
                 .append(",\"license\":\"本机导入\",\"state\":\"ready\",\"progress\":0,\"imported\":true}")
         }
@@ -120,8 +123,14 @@ object FontStore {
         }
         synchronized(this@FontStore) { activeId = id; activeProgress = 0; activeError = null }
         try {
-            downloadOne(entry.giteeUrl, entry) || downloadOne(entry.githubUrl, entry)
-            if (File(dir, entry.file).isFile) {
+            /* v2.1.24：通道序由目录按体积分道（大字体 Gitee raw 匿名 10MB
+             * login wall 规避——代理链前置；小字体 Gitee 首道不变）。任一
+             * 通道成功即止，失败保留 .part 续传语义不变。 */
+            var done = false
+            for (url in entry.channels) {
+                if (downloadOne(url, entry)) { done = true; break }
+            }
+            if (done && File(dir, entry.file).isFile) {
                 "{\"ok\":true}"
             } else {
                 "{\"ok\":false,\"error\":\"${escape(activeError ?: "下载失败，稍后重试（已保留断点）")}\"}"
@@ -138,7 +147,8 @@ object FontStore {
         }
     }
 
-    /** 单源下载；返回 true=成功。失败保留 .part（断点）。 */
+    /** 单源下载；返回 true=成功。失败保留 .part（断点；跨通道续传由
+     *  200-重来/206-续写的状态码分派天然安全——见 downloadOne 内 when 分支）。 */
     private suspend fun downloadOne(url: String, entry: FontCatalog.Entry): Boolean {
         val dir = fontsDir()
         val part = File(dir, entry.file + ".part")

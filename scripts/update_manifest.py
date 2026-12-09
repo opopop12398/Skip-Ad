@@ -35,10 +35,15 @@ Release 发布（release.published）或手动触发（workflow_dispatch）时�
      SHA-256 指纹 == --expect-cert-sha256（与历史正式版本同一签名；
      无签名块/指纹不一致 → 拒绝——防错签发不了覆盖升级）
   9. 陈旧守卫：仓库现有清单 versionCode >= 新 versionCode → 不覆盖
-     （同码同内容 → 幂等 SKIP；同码不同内容 → 冲突失败）
+     （旧版本 → SKIP；同码【同 APK SHA-256 + 同 versionName】= 同一
+     Release 重发布/预置清单需要自愈 → 放行再生——工作流用 Release API
+     权威数据覆盖（补全 apkUrl/apkMirrors/时间戳，v2.1.23/24 预置清单
+     双缺陷实锤：apkUrl 空 + apkMirrors 整体缺失 → 客户端零下载通道，
+     且旧闸把「apkUrl 空 ≠ 资产 URL」误判为复用 → 工作流 #91-94 四连
+     exit 4，时间戳对齐三轮全修错方向）；同码不同 SHA = 真复用 → 拒绝）
 
-exit 0 = 生成/幂等 SKIP（stdout 标记）；2 = 校验失败；3 = 陈旧 SKIP；
-4 = versionCode 冲突。
+exit 0 = 生成/自愈再生（stdout 标记）；2 = 校验失败；3 = 陈旧 SKIP；
+4 = versionCode 复用（不同 APK 同码）。
 
 用法：
   python3 scripts/update_manifest.py --release-json rel.json --apk app.apk \
@@ -234,6 +239,17 @@ def main(argv):
         print("ℹ 签名闸：v2/v3 证书指纹 %s… == 历史正式签名（覆盖升级可用）" % expect_cert[:16])
 
     # ── 9. 陈旧守卫（旧版本 Release 不覆盖新版本清单）──
+    # v2.1.25 同码闸重构（工作流 #91-94 四连 exit 4 根因）：旧闸三字段比对
+    # （SHA/版本名/apkUrl）要求字节级全等才幂等——但 v2.1.23/24 预置清单
+    # apkUrl 为空串，与 Release 资产 browser_download_url 恒不等 → 每次重发
+    # 都被误判「versionCode 复用」硬失败。新语义（APK 身份 = SHA-256 +
+    # versionName，URL/镜像/时间戳是可再生的渠道元数据）：
+    #   · 仓库码 > 新码 → 旧版本 SKIP（不变）；
+    #   · 同码同 APK → 同一 Release 重发布：放行【自愈再生】——产出权威
+    #     清单覆盖预置清单的任何渠道字段缺陷（空 apkUrl/缺失 apkMirrors），
+    #     工作流提交后客户端通道面即恢复；
+    #   · 同码不同 APK → 真·versionCode 复用（不同字节同码会破坏升级判定
+    #     与 SHA-256 闸）→ 仍然硬失败拒绝。
     if args.repo_manifest and os.path.isfile(args.repo_manifest):
         try:
             with open(args.repo_manifest, "r", encoding="utf-8") as f:
@@ -243,13 +259,16 @@ def main(argv):
                 print("SKIP: 仓库清单 versionCode %d > 新 Release %d——旧版本不覆盖新清单" % (cur_vc, vc))
                 sys.exit(EXIT_STALE_SKIP)
             if cur_vc == vc:
-                same = (cur.get("apkSha256") == actual_sha
-                        and cur.get("versionName") == vn
-                        and cur.get("apkUrl") == apk_asset.get("browser_download_url"))
-                if same:
-                    print("SKIP: versionCode %d 清单已在库（内容一致，幂等）" % vc)
-                    sys.exit(EXIT_STALE_SKIP)
-                fail(EXIT_VC_CONFLICT, "versionCode %d 与仓库清单冲突且内容不同——versionCode 不得复用" % vc)
+                if cur.get("apkSha256") == actual_sha and cur.get("versionName") == vn:
+                    if (cur.get("apkUrl") == apk_asset.get("browser_download_url")
+                            and cur.get("apkMirrors")):
+                        print("SKIP: versionCode %d 清单已在库（APK 同源且渠道面完整，幂等）" % vc)
+                        sys.exit(EXIT_STALE_SKIP)
+                    print("ℹ 同码同 APK（versionCode %d · SHA %s…）：判定为同一 Release 重发布——"
+                          "自愈再生清单（补全 apkUrl/apkMirrors 等渠道元数据）" % (vc, actual_sha[:12]))
+                else:
+                    fail(EXIT_VC_CONFLICT, "versionCode %d 已绑定不同 APK（仓库 SHA %s vs 本 Release %s）——"
+                         "versionCode 不得复用；请抬 versionCode 发新版" % (vc, str(cur.get("apkSha256"))[:12], actual_sha[:12]))
         except (ValueError, TypeError):
             print("⚠ 仓库现有清单损坏——按无守卫处理（直接生成）")
 

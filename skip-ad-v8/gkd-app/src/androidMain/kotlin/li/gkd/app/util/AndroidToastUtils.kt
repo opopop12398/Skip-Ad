@@ -241,6 +241,46 @@ object AndroidToastUtils {
      * 两种形态共享同一套五层材质（用户指令「精简小气泡的背景也改为默认
      * 提示的那个背景」，v2.1.15 的两层轻量版退役）。
      */
+    /* v2.1.23 经典提示样式（反馈 #2365「感觉最新版这个跳过弹窗没以前的
+     * 那种好看了……能不能加个开关自主选择」）：开启后触发提示（大卡与
+     * 精简小气泡同步）弃用五层玻璃材质、回经典双层纯色底——深色半透底 +
+     * 细描边（v8.1.0 玻璃化之前的观感家族）。视图结构/动画/排版全部不动
+     * ——只换材质，切换零布局风险；设置走 actionToastClassic（功能页
+     * 「经典提示样式」开关，默认关=保持玻璃观感）。 */
+    private val classicStyle: Boolean
+        get() = settings.value.actionToastClassic
+
+    private fun classicBackground(radius: Float = glassRadius): LayerDrawable {
+        val density = app.resources.displayMetrics.density
+        val stroke = (1f * density).toInt()
+        return LayerDrawable(
+            arrayOf(
+                // 层1：经典纯色底（深色半透——玻璃化前的提示底色家族）
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    orientation = GradientDrawable.Orientation.TL_BR
+                    colors =
+                        if (darkTheme) {
+                            intArrayOf(0xF21E2620.toInt(), 0xE61A231E.toInt())
+                        } else {
+                            intArrayOf(0xF2FFFFFF.toInt(), 0xE6F2F6EF.toInt())
+                        }
+                    cornerRadius = radius
+                },
+                // 层2：细描边（纯色底的边界感——无玻璃高光层）
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = radius
+                    setStroke(stroke, if (darkTheme) 0x26FFFFFF else 0x34000000)
+                },
+            ),
+        )
+    }
+
+    /** 材质分派：经典样式开 → 经典纯色底；否则五层玻璃（v2.1.23 #2365）。 */
+    private fun toastBackground(radius: Float = glassRadius): LayerDrawable =
+        if (classicStyle) classicBackground(radius) else glassBackground(radius)
+
     private fun glassBackground(radius: Float = glassRadius): LayerDrawable {
         val density = app.resources.displayMetrics.density
         val highlightStroke = (1.2f * density).toInt()
@@ -422,7 +462,7 @@ object AndroidToastUtils {
         row.addView(logo)
         row.addView(textCol)
 
-        row.background = glassBackground()
+        row.background = toastBackground() // v2.1.23：经典/玻璃材质分派（#2365）
         row.outlineProvider =
             object : ViewOutlineProvider() {
                 override fun getOutline(view: View?, outline: Outline?) {
@@ -615,7 +655,7 @@ object AndroidToastUtils {
         /* v2.1.17（用户指令「精简小气泡的背景也改为默认提示的那个背景」）：
          * 背景改用与大卡完全相同的五层玻璃材质（glassBackground 参数化半径，
          * 小气泡传胶囊半径 999f）——v2.1.15 的两层轻量版退役。 */
-        label.background = glassBackground(999f)
+        label.background = toastBackground(999f) // v2.1.23：经典/玻璃材质分派（#2365）
         label.outlineProvider =
             object : ViewOutlineProvider() {
                 override fun getOutline(view: View?, outline: Outline?) {

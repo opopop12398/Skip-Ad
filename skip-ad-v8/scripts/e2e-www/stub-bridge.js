@@ -111,10 +111,46 @@
 
     // —— 数据面 ——
     whitelistJson: () => "[]",
+    // v2.1.26 字体面 E2E mock（17 款目录——七分类折叠列表/芯片/示例预览/
+    // 穹顶开关验证用；__e2e.fontListOverride 可覆写）：
+    fontListJson: () => {
+      if (window.__e2e && window.__e2e.fontListOverride) {
+        return JSON.stringify(window.__e2e.fontListOverride);
+      }
+      const mk = (id, name, cat, file, size, license, state) =>
+        ({ id, name, desc: "E2E·" + name, category: cat, file, size, license, state, imported: false });
+      const items = [
+        mk("shs", "思源黑体", "黑体", "SourceHanSans-CN.ttf", 8097964, "OFL 1.1", "ready"),
+        mk("lxxh", "霞鹜新晰黑", "黑体", "LXGWNeoXiHei.ttf", 2041164, "OFL 1.1", "ready"),
+        mk("jyyt", "975 圆体", "圆体", "LXGW975YuanSC-400W.ttf", 14525950, "OFL 1.1", "none"),
+        mk("shsong", "思源宋体", "宋体", "SourceHanSerifCN-Bold.ttf", 14647332, "OFL 1.1", "ready"),
+        mk("hwmc", "汇文明朝体·修正版", "宋体", "HuiwenMingchao-Improved.ttf", 24866404, "CC0 1.0", "none"),
+        mk("zqfs", "朱雀仿宋", "宋体", "ZhuqueFangsong-Regular.ttf", 8824084, "OFL 1.1", "none"),
+        mk("zkxw", "站酷小薇体", "宋体", "ZCOOLXiaoWei-Regular.ttf", 6313808, "OFL 1.1", "none"),
+        mk("lxwk", "霞鹜文楷 Lite", "楷体", "LXGWWenKaiLite-Regular.ttf", 13949472, "OFL 1.1", "ready"),
+        mk("msz", "马善政楷书", "楷体", "MaShanZheng-Regular.ttf", 5857936, "OFL 1.1", "none"),
+        mk("lct", "龙藏体", "手写", "LongCang-Regular.ttf", 5162508, "OFL 1.1", "none"),
+        mk("zmx", "志莽行书", "手写", "ZhiMangXing-Regular.ttf", 4063532, "OFL 1.1", "none"),
+        mk("ljmc", "柳建毛草", "手写", "LiuJianMaoCao-Regular.ttf", 4951804, "OFL 1.1", "none"),
+        mk("dyh", "得意黑", "标题", "SmileySans-Oblique.ttf", 2629764, "OFL 1.1", "ready"),
+        mk("shshy", "思源黑体·特重", "标题", "SourceHanSansCN-Heavy.otf", 8785564, "OFL 1.1", "ready"),
+        mk("zkqk", "站酷庆科黄油体", "标题", "ZCOOLQingKeHuangYou-Regular.ttf", 8328684, "OFL 1.1", "none"),
+        mk("zkl", "站酷快乐体", "特色", "ZCOOLKuaiLe-Regular.ttf", 1514968, "OFL 1.1", "none"),
+        mk("fhxz", "缝合像素", "特色", "FusionPixel-12px.ttf", 7316996, "OFL 1.1", "none"),
+      ];
+      return JSON.stringify({ ok: true, items: items });
+    },
+    fontProgressJson: () => JSON.stringify(window.__e2e.fontProgressOverride || { active: false }),
+    fontDownloadAsync: (payload, cbName) => {
+      window.__e2e.fontDownloadCalls = (window.__e2e.fontDownloadCalls || 0) + 1;
+      try { window.__e2e.lastFontDownload = JSON.parse(payload); } catch (e) {}
+      setTimeout(() => window.__netCb(cbName, { ok: true, queued: true }), 0);
+    },
+    fontDelete: () => JSON.stringify({ ok: true }),
     whitelistAdd: () => ({ ok: true }),
     whitelistRemove: () => ({ ok: true }),
     energyStats: () => '{"events":0,"scans":0}',
-    deviceInfo: () => JSON.stringify({ brand: "E2E", model: "E2E-Device", os: "Android 16", sdk: 36, version: "v2.1.2", versionCode: 89700 }),
+    deviceInfo: () => JSON.stringify({ brand: "E2E", model: "E2E-Device", os: "Android 17", sdk: 37, version: "v2.1.26", versionCode: 93000 }),
     appIconDataUrls: () => "{}",
     keepAliveItems: () => "[]",
     engineLogDetailJson: () => "null",
