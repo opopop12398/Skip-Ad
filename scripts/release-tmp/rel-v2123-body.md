@@ -28,5 +28,5 @@ versionCode: 91800
 | 加速镜像（大陆免 VPN） | https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.23/adshield-v2.1.23.apk |
 | CDN 通道 | https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.23.apk |
 
-- SHA-256：`PENDING_FILL`（PENDING_SIZE 字节）
+- SHA-256：`b6b57965abc76553ac0ed3cc929e0c622902afb0b71f8a55665bb70d6ef73f51`（3,721,736 字节）
 - 任何在用版本（v7.x / v8.x / v2.1.x）**直接覆盖安装即升级**，签名证书与历史全部正式版一致；应用内下载八通道自动重试断点续传
