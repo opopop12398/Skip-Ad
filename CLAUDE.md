@@ -944,3 +944,34 @@ v2.1.20 保持未发布态累积：豆瓣 v5（12-08 晨）+ 功耗第二刀 + �
 - **GITEE_TOKEN 形态**：必须裸 token（~/.gitee-token 单行/环境变量）；整条凭据 URL 传入 = credential store 文件畸形 → 匿名推送 fatal。
 - **R8 daemon OOM 处置定型**（v2.1.20 同款复发）：SIGKILL next-server + `-Xmx1150m -XX:+UseSerialGC` 单 worker 重跑 + 构建完即重启 dev server（本轮实测一次过）。
 - **test_update_manifest expect 表**：dist 轮换**每轮必须加当版行**——v2.1.21 已漏一次（本轮补）；发布清单含「夹具已同步」自证。
+
+## 五十、v2.1.24 召回与同码闸自愈定案（2026-12-09 · 用户指令「24版本召回，同步修复action的推送问题，还有首页立即同步那个按钮有点丑，优化提速和功耗问题」）
+
+### 1. 召回事故全链（工作流 #91-94 四连 exit 4 根因——三轮时间戳对齐全修错方向）
+
+- **预置清单双缺陷**：v2.1.23/v2.1.24 手工预置 update/latest.json 的 `apkUrl: ""`（空串）+ `apkMirrors` 七通道**整体缺失** → 客户端 UpdateClient 通道解析（镜像列表 + apkUrl 拼接）得**空列表** = 零下载通道——用户「看到更新提示但下载必失败」。v2.1.22 及以前由工作流生成的清单恒带全通道，从未暴露。
+- **旧同码闸误杀**：陈旧守卫第 9 条幂等比对三字段（apkSha256/versionName/apkUrl）要求**字节级全等**——预置清单 apkUrl 恒空 ≠ 资产 browser_download_url → 同码即误判「versionCode 复用」exit 4。**publishedAt 根本不在比对面**（此前 cf3dbf9 前三轮「时间戳对齐」全是误诊——修错方向的教训：先读闸的比对面再动手）。
+- **处置**：v2.1.24 Release+tag 删除召回（APK 本体无缺陷，FontCatalog 大字体分道修复并入 v2.1.25 继承）；主清单即刻切 v2.1.23 自愈版（工作流从 Release API 真实数据再生——同码同 APK 自动补全通道）；GitHub cdn 分支自 v2.1.23 断更两版一并补齐（孤儿分支只留当版 APK 的纪律重申）。
+
+### 2. 同码闸新语义（scripts/update_manifest.py §9 重构 + 测试钉死）
+
+- **APK 身份 = SHA-256 + versionName**；URL/镜像/时间戳是可再生的渠道元数据：同码同 APK = 同一 Release 重发布 → **放行自愈再生**（Release API 权威数据覆盖预置清单任何渠道字段缺陷，工作流照常提交）；同码不同 APK = 真·复用 → exit 4 保留。
+- 幂等 SKIP 收紧为「APK 同源**且渠道面完整**」（apkUrl 匹配 + apkMirrors 在场）——渠道不完整的同码清单不再 SKIP 而是**再生成**（自愈优于跳过）。
+- 测试三路径钉死：test_same_release_repush_self_heals_channels（缺陷清单→exit 0 补全 7 通道）/ 复用拒绝（不同 SHA→exit 4）/ 幂等（完整→exit 3）；make_repo_manifest 补 apkMirrors（真实线上清单形态——极简夹具在新闸下会误走自愈）。**工作流 #95 实弹验证：v2.1.25 发布走幂等 SKIP 路径全绿。**
+
+### 3. Git Data API 推送 v2（github.com git 端口间歇封锁期）
+
+- 首版坑：diff 基点用远端 API 提交 SHA（本地无此对象 → git diff 报 bad object）——**API 谱系与本地谱系树等价时，用本地等价提交作 diff 基点**（本轮 5b08ab0^{tree} == cf3dbf9^{tree} 实证后 diff 5b08ab0 main）。
+- **二进制支持**：dist APK 走 blobs API `"encoding": "base64"`；**删除文件**（dist 轮换移除旧版）走 trees API `"sha": null`——首版两处皆炸。
+- 谱系管理纪律：API 单提交（parent=远端 HEAD）推送后，本地/远端 SHA 永久分叉但树等价——**发布链一切判断以树为准**（git diff origin/main 恒失真）；git 端口恢复后一次性 `git fetch origin && git reset --hard origin/main`（树等价零内容损失）对齐。
+
+### 4. Gitee 镜像谱系分叉处置（分支保护拒强推）
+
+- Gitee main 分支保护拒绝 force push（历史推送全是快进从未暴露）；本地谱系与 Gitee 谱系分叉时（本轮：Gitee 停 v2.1.24 谱系 e080d92，GitHub 在对齐谱系）→ **merge 合流**：本地 main merge gitee/main，冲突（双处清单）取本地自愈版 → 双端都快进。合并提交双亲结构 Gitee 侧保留；GitHub 侧走 API 单提交无合并结构（树等价即可）。
+- push-gitee-mirror.sh --apk 失败残留坑（新增）：main 同步失败退出时 cdn-gitee 分支 + mktemp worktree 双残留——重跑前 `git branch -D cdn-gitee && git worktree prune`（与 push-cdn-branch.sh 残留态坑同族，§四十九.4 已录）。
+
+### 5. v2.1.25 性能与 UI 定案
+
+- **首页 5s 轮询脏检查四件**（「守护中」稳态零 DOM 写入）：renderHero 三元组（mascot.innerHTML 每拍重建=图片重解码归零；**离页推送路径必须 heroRendered=false 失效**——否则回页首拍被误跳过 DOM 陈旧）、applyHomeState setTxtIf/setChkIf 元素级写前比对、renderKeepAlive 签名（三项体检+ack 映射；ack 变更入签名保「重新体检」直调重渲染）、refreshBattery display 比对。乐观渲染与推送纠偏语义零变化。
+- **「立即同步」按钮体系**：df-use 通用小药丸退役（文案与行标题重复=信息冗余）；整宽品牌色动作钮 `.sync-btn`（渐变面+顶部内高光+弹簧按压）；**含 SVG 图标的按钮改文案必须走内层 label 元素**（textContent 整覆杀图标）；.syncing 旋转/.ok 亮绿 1.6s/prefers-reduced-motion/深色变体全套。
+- **dist 轮换纪律回归**：一进一出（+2.1.25/-2.1.20）；expect 表「表=在场全量」每轮同步（§四十九.4 既有规约的执行回归）。
