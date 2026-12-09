@@ -1316,10 +1316,47 @@ html[data-theme="dark"] .df-sample {
 }
 
 .df-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-/* v2.1.23 订阅手动同步行（反馈 #2363）：按钮右对齐 + 结果行自动换行 */
+/* v2.1.23 订阅手动同步行（反馈 #2363）+ v2.1.25 按钮重设计（用户指令
+   「首页立即同步那个按钮有点丑」）：df-use 小药丸退役，升格整宽品牌色
+   动作钮——渐变面 + 内高光 + 弹簧按压（与液态玻璃体系同语言）；
+   同步中图标旋转（transform 合成器动画，零重排）。 */
 .subs-sync-row { align-items: flex-start; }
-.subs-sync-row .df-use { margin-top: 2px; }
 #subs-sync-note { white-space: pre-line; line-height: 1.5; }
+.sync-btn {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  width: 100%; min-height: 46px; margin: 2px 0 12px;
+  border: none; border-radius: 14px;
+  background: linear-gradient(160deg, var(--brand) 0%, var(--brand-deep) 100%);
+  color: #fff; font-size: 15px; font-weight: 700; font-family: inherit;
+  cursor: pointer; position: relative; overflow: hidden;
+  box-shadow: 0 6px 16px -6px rgba(16, 185, 129, .45), inset 0 1px 0 rgba(255, 255, 255, .28);
+  transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), box-shadow .18s ease;
+}
+.sync-btn::after {
+  /* 顶部内高光——液态玻璃卡面渐变三停的按钮面微缩版 */
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 46%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0));
+  pointer-events: none; border-radius: 14px 14px 0 0;
+}
+.sync-btn:active {
+  transform: scale(.965);
+  box-shadow: 0 3px 10px -5px rgba(16, 185, 129, .4), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+.sync-btn[disabled] { opacity: .62; cursor: default; }
+.sync-btn-ic { flex: none; transition: transform .2s ease; }
+.sync-btn.syncing .sync-btn-ic { animation: syncSpin 0.9s linear infinite; }
+.sync-btn.syncing { opacity: .9; }
+.sync-btn.ok { background: linear-gradient(160deg, #10b981, #0a8f66); }
+@keyframes syncSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sync-btn { transition: none; }
+  .sync-btn:active { transform: none; }
+  .sync-btn.syncing .sync-btn-ic { animation: none; }
+}
+html[data-theme="dark"] .sync-btn {
+  background: linear-gradient(160deg, #12b981 0%, #0c8f64 100%);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .16);
+}
 .df-chip {
   border: 1.5px solid var(--line); background: #fff; color: var(--ink);
   border-radius: 12px; padding: 9px 14px;

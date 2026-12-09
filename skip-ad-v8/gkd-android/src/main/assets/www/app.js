@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.24"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "91900"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.25"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "92000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -716,26 +716,29 @@ applyDisplayPrefs();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.24",
-  versionCode: 91900,
+  version: "2.1.25",
+  versionCode: 92000,
   date: "2026-12-09",
-  title: "大字体下载通道修复（Gitee 10MB 登录墙规避）",
-  /* v2.1.24（v2.1.23 发布核验时实锤的补充修复）：Gitee raw 匿名访问对
-   * >10MB 文件返回 403「large file require login」——霞鹜文楷 Lite
-   * （13.9MB）与汇文明朝体（24.9MB）首道即死，仅剩 GitHub raw 兜底在
-   * 大陆基本不可达 = 两款大字体事实性失败。修正：>10MB 字体走「GitHub
-   * raw 代理链前置（gh-proxy/ghfast 实测 206 Range 全量可达）→ GitHub
-   * raw 直连 → Gitee 殿后（登录态用户仍可用）」；≤10MB 三款维持 Gitee
-   * 首道不变。功能条目保持一句话短条目（v8.1.6 简约化规约）。 */
+  title: "召回修复 + 提速降耗 + 同步按钮重设计",
+  /* v2.1.25（用户指令 2026-12-09「24版本召回，同步修复action的推送
+   * 问题，还有首页立即同步那个按钮有点丑，优化提速和功耗问题」）：
+   * ①v2.1.24 召回（发布清单双缺陷：apkUrl 空 + apkMirrors 整体缺失
+   * → 客户端零下载通道）；②同码闸重构（工作流 #91-94 四连 exit 4
+   * 根治——同码同 APK 自愈再生）；③首页 5s 轮询脏检查（稳态零 DOM
+   * 写入：hero 内屏重建/10 处开关文本/保活列表 innerHTML 全部写前
+   * 比对——「守护中」常驻页面每 5 秒白付的样式失效与图片重解码归零）；
+   * ④「立即同步」按钮重设计（df-use 小药丸 → 整宽品牌色动作钮：
+   * 图标旋转同步态 + 成功亮绿闪烁 + 弹簧按压）。功能条目保持一句话
+   * 短条目（v8.1.6 简约化规约）。 */
   features: [
-    "修复：两款大字体（文楷 Lite/汇文明朝体）下载失败",
-    "大字体改走代理通道序（Gitee 10MB 登录墙规避）",
-    "小字体（≤10MB 三款）Gitee 国内直连首道不变",
-    "v2.1.23 全部修复继承（字体上线/下载重试/开屏优先等）",
-    "通道序测试：大字体四通道/小字体双通道契约钉死",
+    "性能：首页 5s 轮询脏检查——稳态零 DOM 写入",
+    "性能：守护头像/开关/保活列表不再每拍重建（省电）",
+    "首页「立即同步」按钮重设计（整宽渐变 + 旋转图标）",
+    "大字体代理通道序（v2.1.24 召回版修复继承）",
+    "更新清单自愈闸（服务端 #91-94 四连失败根治）",
   ],
-  summary: "v2.1.24：大字体下载通道补修。v2.1.23 发布核验时实锤：Gitee raw 对超过 10MB 的文件要求登录（匿名 403）——霞鹜文楷 Lite（13.9MB）与汇文明朝体·修正版（24.9MB）在首选通道直接被拒，仅剩的 GitHub raw 兜底在大陆网络基本不可达，两款大字体事实性下载失败。v2.1.24 通道序按体积分道：大字体走 gh-proxy/ghfast 代理链前置（实测 206 断点续传全量可达）→ GitHub 直连 → Gitee 殿后；三款小字体（≤10MB）维持 Gitee 国内直连首道不变。连同 v2.1.23 的全部修复（五款字体重新上线、首次下载必失败双根因修复、开屏优先、订阅手动同步、经典提示样式）一次到位。建议全量升级",
-  notes: "v2.1.24 为 v2.1.23 发布链六通道核验环节实锤发现的补充修复（发布后 40 分钟内接续发布——用户更新波刚开始，一步直达最新版语义下直接拿到 .24）：①根因——Gitee raw 匿名访问策略：>10MB 文件返回 403 \"large file require login for access\"（实测 8.1MB 思源黑体通过、13.9MB 霞鹜文楷 Lite 被拒）；②FontCatalog.Entry.channels 按体积分道——>10MB：gh-proxy(https://gh-proxy.com/)+ghfast(https://ghfast.top/) 代理 GitHub raw 前置（两代理实测 206 Range + 首兆字节与本地逐字节一致）→ GitHub raw 直连 → Gitee 殿后（登录态用户仍可达）；≤10MB：Gitee 首道 → GitHub raw 兜底（原序不变）；③FontStore.downloadAsync 改通道序循环（任一成功即止，.part 断点/SHA-256 完整性闸语义零变化——跨通道续传由 200-重来/206-续写状态码分派天然安全）；④FontCatalogTest 新增 channels 契约测试（小字体双通道 Gitee 首位/大字体四通道代理首位+Gitee 殿后/目录内恰两款 >10MB）；⑤extras 分支内容零变化（五款字体已在位——v2.1.23 已上线同 SHA 4ebcead，本轮纯客户端通道序修复）；⑥全量 jvmTest 分批与 E2E 结论继承 v2.1.23（本轮改动域=FontCatalog 纯数据+FontStore 循环序，FontCatalogTest 5/5 全绿 + compileAndroidMain 过）",
+  summary: "v2.1.25：召回修复 + 提速降耗。v2.1.24 因发布清单缺陷召回（apkUrl 空 + 七通道镜像缺失 → 用户「看到更新但下载必失败」）；本版继承其大字体代理通道修复，并完成三项优化：①首页 5 秒轮询全链脏检查——「守护中」稳态下头像/统计/开关/保活列表零重建（旧版每拍 innerHTML 重写 + 图片重解码，常驻页面持续耗电）；②「立即同步」按钮重设计为整宽品牌色动作钮（同步图标旋转、成功亮绿、弹簧按压，与液态玻璃体系同语言）；③服务端更新清单同码闸重构（同码同 APK 自愈再生——工作流四连失败根治，更新通道可靠性恢复）。建议全量升级",
+  notes: "v2.1.25 三面：①召回——v2.1.24 发布清单双缺陷（apkUrl 空串 + apkMirrors 七通道整体缺失 → UpdateClient 通道解析为空列表 = 零通道），Release+tag 已删，主清单回退 v2.1.23 自愈版（七通道补全）；其 FontCatalog 大字体分道修复（>10MB 走 gh-proxy/ghfast 代理前置）在本版继承生效；②性能（用户指令「优化提速和功耗」）——renderHero 三元组脏检查（mascot.innerHTML 每拍重建=图片重解码归零；离页推送 heroRendered 失效防陈旧）、applyHomeState 元素级写前比对（setTxtIf/setChkIf 十目标）、renderKeepAlive 签名检查（三项体检实况+ack 映射，未变零 innerHTML 重建）、refreshBattery display 脏检查；乐观渲染与原生推送纠偏语义零变化；③UI——「立即同步」df-use 小药丸退役（文案与行标题重复、贴边局促），整宽品牌色动作钮：线性渐变面+顶部内高光+弹簧按压（cubic-bezier(.34,1.56,.64,1) 与 v2.1.22 丝滑体系同语言）、同步中 .syncing 图标旋转（transform 合成器动画）、成功 .ok 亮绿 1.6s、prefers-reduced-motion 守卫、深色模式变体；文案改行标题「手动同步」消重。服务端：update_manifest.py 陈旧守卫重构（同码同 APK=同一 Release 重发布→自愈再生补全渠道字段；同码不同 APK→exit 4 保留；三路径本地实测 0/3/4 全对）",
 };
 
 
@@ -1009,6 +1012,7 @@ function restoreLastPage() {
  * （__srvStateCb：running/masterOn 任一变化即时到达重渲染）；③拉取兑底
  * （轮询/点击后回读，桥侧已全部非阻塞）。 */
 let heroLast = { running: false, enabled: false, masterOn: true };
+let heroRendered = false; // v2.1.25 脏检查：首帧渲染后稳态零写入
 let lastRealState = null; // 最近一次非 minimal 真实 state（minimal 占位时沿用）
 
 function getRealState() {
@@ -1030,6 +1034,8 @@ window.__srvStateCb = (s) => {
       refreshBattery(running);
     } else {
       heroLast = { running: running, enabled: heroLast.enabled, masterOn: masterOn };
+      heroRendered = false; /* v2.1.25 脏检查配套：离页推送只改内存不渲染——
+       回页后首拍必须真渲染（否则三元组与 heroLast 相同被误跳过，DOM 陈旧） */
     }
   } catch (e) {}
 };
@@ -1093,44 +1099,53 @@ function refreshHome() {
 }
 
 /* v8.2.8：首页 state 应用收口（轮询路径与 __stateCb 推送路径共用） */
+/* v2.1.25 性能（用户指令「优化提速和功耗」）：元素级脏检查——值未变不写
+ * DOM（textContent/checked 同值重写也走样式失效链；5s 一拍 × 10 处目标
+ * 稳态下全是白付，写前比对让稳态归零）。 */
+function setTxtIf(el, v) { if (el && el.textContent !== v) el.textContent = v; }
+function setChkIf(el, v) { const c = v === true; if (el && el.checked !== c) el.checked = c; }
 function applyHomeState(st) {
   const s = st.stats || {};
-  $("#st-auto").textContent = s.auto || 0;
-  $("#st-popup").textContent = s.popup || 0;
-  $("#st-manual").textContent = s.byApp ? Object.keys(s.byApp).length : 0;
+  setTxtIf($("#st-auto"), String(s.auto || 0));
+  setTxtIf($("#st-popup"), String(s.popup || 0));
+  setTxtIf($("#st-manual"), String(s.byApp ? Object.keys(s.byApp).length : 0));
   /* v2.1.15：弹窗广告屏蔽开关迁入功能模块（用户指令「功能移入功能模块
    * 且内置默认开启」）——默认开；state.popupShield 来自设置本体
    * enableMatch（旧版 state 无此键时默认开）。首页不再显示该开关。 */
-  const ppEl = $("#toggle-popup");
-  if (ppEl) ppEl.checked = st.popupShield !== false;
-  $("#toggle-learning").checked = st.learning !== false;
+  setChkIf($("#toggle-popup"), st.popupShield !== false);
+  setChkIf($("#toggle-learning"), st.learning !== false);
   /* v8.2.7 后台隐藏：与真实设置同步（state 快照来自 SettingsRepository——
    * 唯一数据源，H5 永不自行缓存防回弹）。 */
-  const hrEl = $("#toggle-hide-recent");
-  if (hrEl) hrEl.checked = st.hideRecents === true;
+  setChkIf($("#toggle-hide-recent"), st.hideRecents === true);
   /* v2.1.1 跳过触发提示（toastWhenClick）：与真实设置同步；
    * 旧版 state 无此键时默认开（设置本体默认即 true）。 */
-  const atEl = $("#toggle-action-toast");
-  if (atEl) atEl.checked = st.actionToast !== false;
+  setChkIf($("#toggle-action-toast"), st.actionToast !== false);
   /* v2.1.15 精简小气泡（反馈 #2195 后续）：默认关（保持默认触发提示
    * 样式）；state 下发字段 actionToastCompact 由原生侧并行实现，
    * 缺失时恒为关。 */
-  const tcEl = $("#toggle-toast-compact");
-  if (tcEl) tcEl.checked = st.actionToastCompact === true;
+  setChkIf($("#toggle-toast-compact"), st.actionToastCompact === true);
   /* v2.1.23 经典提示样式（反馈 #2365「跳过弹窗没以前好看，能不能加个开关
    * 自主选择」）：开启后触发提示弃用液态玻璃材质、回经典纯色底——默认关
    * （保持玻璃观感）；state 下发字段 actionToastClassic，缺失时恒为关。 */
-  const tkEl = $("#toggle-toast-classic");
-  if (tkEl) tkEl.checked = st.actionToastClassic === true;
+  setChkIf($("#toggle-toast-classic"), st.actionToastClassic === true);
   /* v2.1.19 仅名单内生效（反馈 #2242）：白名单页开关勾选态 + 三处文案
    * 随 state 同步（旧版 state 无此键时默认关——设置本体默认即 false）。 */
-  const waEl = $("#toggle-wl-allow");
-  if (waEl) waEl.checked = st.matchAllowMode === true;
+  setChkIf($("#toggle-wl-allow"), st.matchAllowMode === true);
   applyWlModeCopy();
 }
 
 function renderHero(running, enabledInSettings, masterOn) {
+  /* v2.1.25 性能（用户指令「优化提速和功耗」）：5s 轮询脏检查——三元组
+   * （服务态/系统登记/总开关）未变时零 DOM 写入。旧版每拍无条件重写
+   * mascot.innerHTML（<img> 重建=图片重解码）+ 8 处文本/显隐——首页是
+   * 停留最久的页面，稳态下这笔开销每 5 秒白付一次。乐观渲染路径
+   * （暂停/恢复点击）先改 heroLast 再等推送纠偏：原生未生效时下一拍
+   * 三元组回摆 → changed → 重渲染纠偏，语义不变。 */
+  const changed = (running !== heroLast.running || enabledInSettings !== heroLast.enabled
+    || masterOn !== heroLast.masterOn);
   heroLast = { running: running, enabled: enabledInSettings, masterOn: masterOn };
+  if (!changed && heroRendered) return;
+  heroRendered = true;
   const card = $("#hero-card");
   const mascot = $("#hero-mascot");
   const title = $("#hero-title");
@@ -1393,10 +1408,19 @@ if (!document.hidden) autoReviveWatchStart(); // 装载时已可见（隐藏装�
 
 function refreshBattery(running) {
   const banner = $("#battery-banner");
-  if (!HAS_BRIDGE || !running) { banner.style.display = "none"; return; }
+  /* v2.1.25 性能：display 写前比对（同值重写也触发样式失效）——
+   * dataset.b 记忆上次态，稳态零写入。 */
+  const apply = (show) => {
+    const want = show ? "show" : "hide";
+    if (banner.dataset.b !== want) {
+      banner.style.display = show ? "" : "none";
+      banner.dataset.b = want;
+    }
+  };
+  if (!HAS_BRIDGE || !running) { apply(false); return; }
   let ok = false;
   try { ok = !!AndroidApp.isBatteryWhitelisted(); } catch (e) {}
-  banner.style.display = ok ? "none" : "";
+  apply(!ok);
 }
 
 $("#btn-battery").addEventListener("click", () => {
@@ -1417,6 +1441,7 @@ $("#btn-battery").addEventListener("click", () => {
  *  · 现在点过「去设置」直达即视为已处理（kv 持久化，重启不丢），不再列为
  *    待处理；全部通过时附「重新体检」小按钮一键复位（想再核对/再直达时用）。 */
 let kaItemsCache = null;
+let kaSigLast = ""; // v2.1.25 脏检查：保活体检签名（未变零重建）
 function kaOemAckMap() {
   const m = store.get("kaOemAck", {});
   return (m && typeof m === "object") ? m : {};
@@ -1434,6 +1459,15 @@ function renderKeepAlive() {
     try { d = JSON.parse(AndroidApp.keepAliveItems()); kaItemsCache = d; } catch (e) { d = null; }
   }
   const ack = kaOemAckMap();
+  /* v2.1.25 性能（用户指令「优化提速和功耗」）：签名脏检查——旧版每 5s
+   * 无条件重建列表 innerHTML + 重挂事件（稳态下纯属 DOM 抖动/GC 压力）；
+   * 签名 = 三项体检实况 + 厂商项已处理映射（ack 变化即「重新体检」路径，
+   * 直调本函数也能正确重渲染）。签名未变 → 零 DOM 写入。 */
+  const sig = (running ? 1 : 0) + "" + (notif ? 1 : 0) + "" + (batt ? 1 : 0)
+    + "|" + JSON.stringify(ack)
+    + "|" + (d && d.items ? d.items.map((it) => it.id).join(",") : "");
+  if (sig === kaSigLast) return;
+  kaSigLast = sig;
   const pend = [];
   if (!running) pend.push({ label: "服务绑定", desc: "点「一键恢复」即可", action: null });
   if (!notif) pend.push({ label: "通知权限", desc: "恢复提醒收不到", action: "notif" });
@@ -1515,11 +1549,29 @@ bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅
  * 新规则上线后用户最长要等一个节拍才拿到。本按钮立即拉起一次原生
  * SubscriptionRepository.refresh()（异步桥 subscriptionRefreshAsync），
  * 结果就地反馈（同步中/已最新/已更新 N 条规则/失败原因）；与自动同步
- * 互不干扰（原生侧 Busy 语义——自动同步在途时按钮如实提示稍候）。 ── */
+ * 互不干扰（原生侧 Busy 语义——自动同步在途时按钮如实提示稍候）。
+ * v2.1.25 按钮重设计（用户指令「首页立即同步那个按钮有点丑」）：
+ * 整宽品牌色动作钮——图标随 .syncing 旋转（transform 合成器动画）、
+ * 文案只改 .sync-btn-label（textContent 整覆会杀掉 SVG 图标）、
+ * 成功态 .ok 短暂亮绿 1.6s 后回落（状态可感知、不常驻）。 ── */
 (function () {
   var btn = document.getElementById("subs-sync-btn");
   var note = document.getElementById("subs-sync-note");
   if (!btn) return;
+  var label = btn.querySelector(".sync-btn-label") || btn;
+  var okTimer = 0;
+  function setLabel(t) { label.textContent = t; }
+  function finish(ok) {
+    busy = false;
+    btn.disabled = false;
+    btn.classList.remove("syncing");
+    if (ok) {
+      btn.classList.add("ok");
+      clearTimeout(okTimer);
+      okTimer = setTimeout(function () { btn.classList.remove("ok"); }, 1600);
+    }
+    setLabel("立即同步");
+  }
   var busy = false;
   btn.addEventListener("click", function () {
     if (busy) return;
@@ -1529,13 +1581,13 @@ bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅
     }
     busy = true;
     btn.disabled = true;
-    btn.textContent = "同步中…";
+    btn.classList.add("syncing");
+    btn.classList.remove("ok");
+    setLabel("同步中…");
     if (note) { note.style.display = ""; note.textContent = "正在同步社区订阅规则（通常几秒完成）…"; }
     netCall("subscriptionRefreshAsync").then(function (r) {
       r = r || {};
-      busy = false;
-      btn.disabled = false;
-      btn.textContent = "立即同步";
+      finish(!!r.ok);
       var msg = r.ok
         ? (r.updated > 0 ? "订阅已更新（" + r.updated + " 条规则）" : "已是最新——社区订阅无新版本")
         : (r.error || "同步失败，请稍后重试");
@@ -1546,9 +1598,7 @@ bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅
           : "同步失败：" + (r.error || "网络异常，请稍后重试");
       }
     }).catch(function () {
-      busy = false;
-      btn.disabled = false;
-      btn.textContent = "立即同步";
+      finish(false);
       if (note) note.textContent = "同步失败：桥调用异常，请稍后重试";
       toast("同步失败，请稍后重试");
     });
