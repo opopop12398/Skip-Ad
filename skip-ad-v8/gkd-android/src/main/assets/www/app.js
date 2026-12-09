@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.26"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "93000"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.27"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "94000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -173,6 +173,66 @@ function dfSolar(now) {
     return { rise: one(true), set: one(false) };
   } catch (e) { return { rise: null, set: null }; }
 }
+/* ═══ v2.1.27 日出日落气象源动态同步（用户指令「获取用户手机天气同步
+ * 日出日落的时间，一定要动态实现，不能保持不变时间」）═══
+ * 三层动态链：① Open-Meteo 免费无 key 气象 API（服务端完整天文计算
+ * 含大气折射修正——与手机天气 App 同源量级）按锚点坐标请求，当日结果
+ * kv 缓存（次日自动失效重取——每天动态变化）；② 请求中/失败回落本地
+ * USNO 算法（离线兜底，本就逐日变化）；③ 异步刷新完成后写缓存并在下
+ * 一拍生效 + 深色页就地亮数据源（「气象源动态同步」/「算法估算」）。
+ * 去重：内存 in-flight 闸防重复请求（60s 节拍 + 回前台只发一次）。 */
+var dfSunApiBusy = false;
+function dfSolarDyn(now) {
+  var todayKey = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
+  /* ① 当日缓存直读 */
+  try {
+    var c = store.get("dkSunApi", null);
+    if (c && c.date === todayKey && c.rise != null) {
+      dfSolarDyn.note = "气象源动态同步";
+      return { rise: c.rise, set: c.set, src: "api" };
+    }
+  } catch (e) {}
+  /* ② 异步刷新（回落值先行返回，成功后下拍生效） */
+  dfSolarDynFetch(todayKey, now);
+  var algo = dfSolar(now);
+  dfSolarDyn.note = "算法估算（气象源同步中…）";
+  return { rise: algo.rise, set: algo.set, src: "algo" };
+}
+function dfSolarDynFetch(todayKey, now) {
+  if (dfSunApiBusy || !window.fetch) return;
+  dfSunApiBusy = true;
+  try {
+    var tz = "";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    var lat = 35.0, lon = 116.4;
+    if (DF_TZ_ANCHORS[tz]) { lat = DF_TZ_ANCHORS[tz][0]; lon = DF_TZ_ANCHORS[tz][1]; }
+    else { lon = Math.max(-180, Math.min(180, Math.round(-now.getTimezoneOffset() / 60 * 15 * 10) / 10)); }
+    var ctl = (typeof AbortController === "function") ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 8000) : null;
+    fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat.toFixed(2)
+      + "&longitude=" + lon.toFixed(2) + "&daily=sunrise,sunset&timezone=auto", ctl ? { signal: ctl.signal } : {})
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var sr = d && d.daily && d.daily.sunrise && d.daily.sunrise[0];
+        var ss = d && d.daily && d.daily.sunset && d.daily.sunset[0];
+        if (!sr || !ss) return;
+        function hm(iso) {
+          var m = /T(\d{1,2}):(\d{2})/.exec(iso);
+          return m ? (+m[1] * 60 + +m[2]) : null;
+        }
+        var rise = hm(sr), set = hm(ss);
+        if (rise == null || set == null) return;
+        try { store.set("dkSunApi", { date: todayKey, rise: rise, set: set }); } catch (e) {}
+        /* 立即生效：重算深色 + 刷新 note（不等下拍） */
+        try { dfDarkTick(); } catch (e) {}
+      })
+      .catch(function () {})
+      .finally(function () {
+        dfSunApiBusy = false;
+        if (timer) clearTimeout(timer);
+      });
+  } catch (e) { dfSunApiBusy = false; }
+}
 function dfHm(mins) {
   if (mins == null || isNaN(mins)) return "--:--";
   var h = Math.floor(mins / 60) % 24, m = Math.round(mins % 60);
@@ -195,7 +255,7 @@ function dfDarkNow(now) {
     return f <= t ? (mins >= f && mins < t) : (mins >= f || mins < t);
   }
   if (p.dark === "sun") {
-    var s = dfSolar(now);
+    var s = dfSolarDyn(now);
     if (s.rise == null || s.set == null) {
       /* 极昼极夜兜底：估不出就 19:00–07:00（与自定义默认一致） */
       return mins >= 19 * 60 || mins < 7 * 60;
@@ -268,13 +328,14 @@ setInterval(function () {
   try { if (!document.hidden) dfDarkTick(); } catch (e) {}
 }, 60000);
 
-/* ── 深色页同步（日出日落估算值就地亮牌）── */
+/* ── 深色页同步（日出日落值就地亮牌——v2.1.27 加数据源标注）── */
 function dfSyncDarkNote() {
   var note = document.getElementById("dk-sun-note");
   if (!note) return;
-  var s = dfSolar(new Date());
+  var s = dfSolarDyn(new Date());
+  var srcTag = dfSolarDyn.note || "";
   note.textContent = (s.rise != null && s.set != null)
-    ? "（今日日出 " + dfHm(s.rise) + " · 日落 " + dfHm(s.set) + "）" : "";
+    ? "（今日日出 " + dfHm(s.rise) + " · 日落 " + dfHm(s.set) + "）· " + srcTag : "";
 }
 function syncDisplayToggles() {
   var p = dfReadPrefs();
@@ -786,8 +847,44 @@ function dfResetFontPrefs() {
   });
 })();
 
+/* ═══ v2.1.27 开关动态层注入器（用户指令「苹果按钮和白昼按钮都需要
+ * 继续优化，要 100% 复刻其效果；昼夜穹顶切换夜间会有流星划过和星星
+ * 闪闪的，那种效果一定要实现」）═══
+ * 渐进增强：CSS 基础态（note-25 原片同源渐变/光晕）已完整，本注入器
+ * 只追加纯动画层（零布局、全合成器属性）：
+ *  · 穹顶 .switch.sky：注入 .sky-day（三团白云椭圆）+ .sky-night
+ *    （7 颗独立闪烁星——各自 --t 周期 1.7~2.8s / --d 相位 0~2.2s，
+ *    「呼吸式眨眼」+ .sky-meteor 流星 5.2s 一轮从右上划向左下 46px）；
+ *  · 极简苹果 .switch（非 sky）：注入 .sw-fx 触点涟漪（active 时
+ *    44px 光环 .55→1.5 扩散渐隐——原片 drawTouchRipple 同构；
+ *    涟漪中心跟随球钮两态 14px/34px 弹簧过渡）。
+ * 静态 DOM（index.html 声明）→ 启动一次即可；动态插入的开关无（当前
+ * 全部开关为静态声明）。 */
+function injectSwitchFx() {
+  /* 穹顶两处：星×7 + 流星 + 云×3 */
+  var stars = [[13, 18, 2.2, 0], [26, 30, 1.7, .4], [38, 12, 2.8, .9],
+    [52, 26, 2.0, 1.3], [64, 10, 2.4, .6], [76, 30, 1.9, 1.8], [45, 40, 2.6, 2.2]]
+    .map(function (a) {
+      return '<i class="sky-star" style="left:' + a[0] + '%;top:' + a[1] + '%;--t:' + a[2] + 's;--d:' + a[3] + 's"></i>';
+    }).join("");
+  document.querySelectorAll(".switch.sky .slider").forEach(function (sl) {
+    if (sl.querySelector(".sky-night")) return;
+    sl.insertAdjacentHTML("beforeend",
+      '<i class="sky-day" aria-hidden="true"><i class="scl sc1"></i><i class="scl sc2"></i><i class="scl sc3"></i></i>'
+      + '<i class="sky-night" aria-hidden="true">' + stars + '<i class="sky-meteor"></i></i>');
+  });
+  /* 极简苹果触点涟漪（非穹顶的全部开关） */
+  document.querySelectorAll(".switch:not(.sky) .slider").forEach(function (sl) {
+    if (!sl.querySelector(".sw-fx")) {
+      sl.insertAdjacentHTML("beforeend", '<i class="sw-fx" aria-hidden="true"></i>');
+    }
+  });
+}
+
 /* 早期应用（首帧即正确材质/主题/字号/字族） */
 applyDisplayPrefs();
+/* v2.1.27 开关动态层注入（穹顶星/流星/云 + 苹果涟漪——静态 DOM 一次） */
+injectSwitchFx();
 /* 引动期字体清单一次同步短查（仅当选中了自定义字体时——@font-face 需要
  * 就绪字体清单才能注入；无选中 = 默认字族零开销跳过。fontListJson 是
  * fonts/ 目录 listing + 内存目录合并，微秒级，不违桥线程纪律） */
@@ -816,36 +913,39 @@ applyDisplayPrefs();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.26",
-  versionCode: 93000,
+  version: "2.1.27",
+  versionCode: 94000,
   date: "2026-12-09",
-  title: "字体库 17 款 + 反馈双通道 + 开关全换新",
-  /* v2.1.26（用户指令 2026-12-09/10「字体根据 wordshub/free-font 引入
-   * 可多展示几个；反馈两个选项页：遇到问题/使用建议，去掉图片视频和
-   * 手机号；开关组件按 xiaxia-motion-library 统一：极简苹果 + 深色模式
-   * 两处昼夜穹顶；开屏提示 12h→24h（注：v2.1.23 已完成）+ 增加默认只
-   * 开跳过开屏广告的醒目提示；字体大小/粗细调节条 xiaxia 样式；新版本
-   * 提醒提速；整体提亮；字体可增加 10-20 个样式不要类似」）：
-   * ①字体库 7→17 款七分类折叠（黑体2/圆体1/宋体4/楷体2/手写3/标题3/
-   * 特色2——朱雀仿宋/站酷小薇/975圆体/马善政楷书/龙藏/志莽行书/柳建
-   * 毛草/庆科黄油/站酷快乐/缝合像素，全 OFL 可再分发）；
-   * ②反馈页双 Tab（遇到问题=类型+时间+应用；使用建议=模块+描述；
-   * 图片视频/手机号退役）；③开关全换极简苹果（弹簧回弹+按压微拉伸+
-   * 状态图标），深色模式日出日落/直接开启两处昼夜穹顶（白天云朵太阳/
-   * 夜晚星空月亮）；④字体大小/粗细滑杆 note-07 双向刻度（零点金线+
-   * 9 段刻度+金环 thumb）；⑤开屏提示新增琥珀金醒目条（默认只开跳过
-   * 开屏广告，针对性拦截去订阅规则分类自行开启）；⑥新版本弹窗提速
-   * （检查 120ms→60ms + 入场 .34s→.22s）；⑦整体提亮（浅色 bg/line/
-   * brand-soft 三变量 + 深色底/卡/线三档各提一阶）。 */
+  title: "召回修复：字体页 + 昼夜穹顶重制",
+  /* v2.1.27 召回修复（用户实锤 2026-12-10「26 版本召回，有很大问题，
+   * 字体展出出现重大 bug；深色模式两个白昼按钮没有完美复刻，太阳月亮
+   * 一定要展示出来；日出日落要动态实现不能保持不变；反馈类型/时间/
+   * 模块增加层级；苹果按钮和白昼按钮 100% 复刻——夜间流星划过和星星
+   * 闪闪的动态一定要实现」）：
+   * ①字体页重大 bug 根治——.df-cat 六件套样式整体缺失（组头 svg 无
+   *   尺寸约束渲染成 234×234px 巨型黑箭头挤爆卡片），补全组头/箭头/
+   *   名称/描述/计数/深色七项；
+   * ②昼夜穹顶 100% 重制——太阳球钮三层径向（#FFF7C2→#FFD84D→#F59B1F）
+   *   + 双层暖金光晕；月亮球钮冷色径向 + 三处陨石坑暗斑 + 双层冷蓝光晕；
+   *   白天三团白云（0.95/0.88/0.5）/夜晚 7 颗星独立闪烁（1.7~2.8s 各
+   *   周期相位差）+ 流星 5.2s 一轮从右上划向左下 46px；checked 26px
+   *   位移 + 陨石坑月亮；切换云层沉降 18px 淡出星空 0.55s 淡入；
+   * ③极简苹果触点涟漪注入（.sw-fx：active 44px 光环 .55→1.5 扩散
+   *   渐隐，涟漪中心跟随球钮两态 14px/34px 弹簧过渡）；
+   * ④日出日落气象源动态同步——Open-Meteo 免费无 key API（含大气折射
+   *   修正，与手机天气同源量级），当日 kv 缓存次日失效重取，算法估算
+   *   离线兜底，深色页就地亮数据源；
+   * ⑤反馈三字段二级下钻——chips 平铺退役 → fb-dig 三行入口 → 通用
+   *   选择页单选 → 选中自动返回表单；类型提示联动保留。 */
   features: [
-    "字体库扩到 17 款（七分类折叠，风格全不同）",
-    "反馈页双通道：遇到问题 / 使用建议（无图片视频/手机号）",
-    "开关全换极简苹果款 + 深色模式两处昼夜穹顶（云朵↔星空）",
-    "字体大小/粗细滑杆换双向刻度金线款（零点基准）",
-    "开屏提示醒目条 + 版本弹窗提速 + 整体界面提亮",
+    "修复字体页重大 bug（巨型黑箭头挤爆卡片）",
+    "昼夜穹顶 100% 重制（立体太阳/月亮+星闪+流星）",
+    "极简苹果加触点涟漪（按压光环扩散）",
+    "日出日落接气象源动态同步（Open-Meteo）",
+    "反馈类型/时间/模块改二级选择页",
   ],
-  summary: "v2.1.26：字体库大扩容 + 交互全换新。①内置字体 7→17 款，按黑体/圆体/宋体/楷体/手写/标题/特色七分类折叠展示，每款带描述与真实字形预览（新增朱雀仿宋、站酷小薇、975 圆体、马善政楷书、龙藏、志莽行书、柳建毛草、站酷庆科黄油、站酷快乐、缝合像素——全部 OFL 开源可再分发，风格无一重复）；②反馈页改双通道（遇到问题/使用建议——按类型选填，提交更短更快）；③全部开关换为极简苹果款（高阻尼弹簧回弹 + 按压微拉伸），深色模式「日出日落/直接开启」两处换昼夜穹顶开关（白天云朵暖阳、夜晚星空月亮）；④字体大小/粗细调节条换相机曝光尺双向刻度款（零点金线 + 精细刻度）；⑤开屏提示新增醒目说明：默认只开启「跳过 App 开屏广告」，弹窗/信息流等针对性拦截请到订阅规则分类自行开启；⑥新版本提醒弹窗进场提速一倍；⑦整体界面提亮。建议全量升级",
-  notes: "v2.1.26 八面（用户指令 2026-12-09/10 批量）：①字体扩容——FontCatalog 7→17 款（google/fonts 完整版 7 款 + 朱雀仿宋 TrionesType/zhuque v0.212 + 缝合像素 fusion-pixel 12px zh_hans + 975 圆体 lxgw/975Yuan 400W，全部 OFL 1.1；>10MB 走代理链通道序继承 v2.1.24）；H5 折叠分组 DF_CAT_ORDER 七分类 + 组头计数 + kv 持久化折叠态；②反馈双 Tab——fbTab/fbSwitchTab/fbActiveChip/fbPickChip/fbPickType 五函数补完（前会话中断遗留的引用未定义修复），遇到问题面板（类型/发生时间/标题/描述/应用）+ 使用建议面板（模块/描述），提交链路后端零改动（建议走「功能建议」类型兼容）；图片视频上传与手机号输入框按指令不实现；③开关统一——.slider 全局换极简苹果（note-25 Canvas 原片同源：关灰渐变/开 iOS 绿三段渐变 + 白高光内描边 + 球钮三段白渐变 + cubic-bezier(.34,1.56,.64,1) 弹簧 + active scaleX(1.12) 微拉伸 + 关圆环/开竖条图标），.switch.sky 昼夜穹顶（白天 #2C94F6→#B2E4FF 天蓝三段 + 六团白云 radial + 太阳径向暖光晕；夜晚 #0C163E→#223A7A 深蓝三段 + 六颗 #FFFDF0 星点 + 月亮冷蓝光晕；0.5s 丝滑切换；仅 toggle-dark-sun/toggle-dark-on 两处）；④滑杆 note-07——data-zero 双向刻度（--za 零点基准线 2px 亮金 + 9 段白刻度 repeating + --za↔--zb 琥珀金读数线 + 金环 thumb + 金底读数徽标；玻璃页单向滑杆不受影响）；⑤开屏提示 tip-scope 琥珀金醒目条（默认只开跳过开屏广告 + 订阅规则分类自行开启指引，下划线强调 + 深色变体）；⑥版本弹窗提速（silentUpdateCheck 120ms→60ms + .upd-dlg-card 动画 .34s→.22s）；⑦提亮（:root --bg #f2f7f3→#f7fbf8 / --line #e3ede6→#eaf2ec / --brand-soft #dff3e7→#e2f5ea + shadow 减淡；深色 --bg #0c120f→#101713 / --card #131b17→#17211c / --line #22302a→#26352e + 38 处硬编码深色同步）；⑧字体样式芯片点击修复继承（data-font 事件委托 v2.1.26 批次一）",
+  summary: "v2.1.27：召回修复。①字体页重大 bug 根治（分类组头样式缺失致巨型黑箭头挤爆卡片——补全组头全套样式）；②昼夜穹顶开关 100% 重制：太阳球钮三层径向暖金光晕、月亮球钮冷色+陨石坑暗斑、白天三团白云、夜晚 7 颗星独立闪烁 + 流星每 5.2s 划过，切换时云层沉降淡出星空亮起；③极简苹果开关加触点涟漪（按压光环扩散、中心跟随球钮）；④日出日落接入 Open-Meteo 气象源动态同步（当日缓存次日重取，算法估算兜底，数据源就地亮牌）；⑤反馈类型/时间/模块改为二级选择页（选中后自动返回表单）。建议全量升级",
+  notes: "v2.1.27 五面（召回修复）：①.df-cat/.df-cat-chev/.df-cat-name/.df-cat-desc/.df-cat-count/.df-cat-body 六件套整体缺失→组头 svg 渲染 234×234px 巨型箭头（用户实锤图1）——补全 flex 组头 44px/18px 箭头 collapsed 旋转/计数徽标/深色四项；②穹顶重制（用户实锤图2/图3）——太阳/月亮立体球钮（三层径向+双层光晕+内暗缘）、月亮三处陨石坑多重 radial、白天 .sky-day 三团白云 0.95/0.88/0.5、夜晚 .sky-night 7 星闪烁（--t 1.7~2.8s/--d 相位差，skyTwinkle scale .6↔1.2+opacity .15↔1）+ .sky-meteor 流星（42px 尾迹 rotate(24°)，skyMeteor 5.2s 一轮 translate(-46px,21px)），checked translateX(26px)（display:none 容器 transition 冻结为测试环境特性已实锤——非 bug）；③.sw-fx 触点涟漪（active 44px 环 .55→1.5 扩散渐隐，left 14px/34px 跟随球钮）；④dfSolarDyn 三层链（Open-Meteo 当日 kv 缓存→USNO 兜底→in-flight 去重，dfSyncDarkNote 亮数据源）；⑤fb-dig/fb-pick 二级下钻（fbPickState 三键+FB_PICK_FIELDS/fbOpenPicker/picker 委托选中 featBack 自动返回，fbActiveChip/fbPickChip 旧 API 兼容零改提交链）",
 };
 
 
@@ -4970,19 +5070,61 @@ function fbSwitchTab(tab) {
   if (ps) ps.hidden = want !== "suggest";
   store.set("fbTabCur", want);
 }
+/* ═══ v2.1.27 反馈二级下钻（用户指令「问题反馈中的问题类型和问题发生
+ * 时间以及功能模块可以增加个层级，然后可以进入后选择完成后再回此页面
+ * 输入问题」）：chips 平铺退役 → 三行下钻入口（fb-dig：标签+当前值+›），
+ * 点击进入通用选择页（#page-fb-picker）单选，选中后自动返回表单；
+ * 数据层 fbPickState 三键（type/time/module）——fbActiveChip/fbPickChip
+ * 旧 API 保留兼容（fbSaveDraft/submit/fbRestoreDraft 零改动）。 */
+var fbPickState = { type: "", time: "", module: "" };
+var FB_PICK_FIELDS = {
+  type: { title: "选择问题类型", opts: "FB_PROBLEM_TYPES", dig: "fb-dig-type", val: "fb-val-type" },
+  time: { title: "问题发生时间", opts: "FB_TIME_OPTS", dig: "fb-dig-time", val: "fb-val-time" },
+  module: { title: "选择功能模块", opts: "FB_SUGGEST_MODULES", dig: "fb-dig-module", val: "fb-val-module" },
+};
+function fbPickOpts(field) {
+  if (field === "type") return FB_PROBLEM_TYPES;
+  if (field === "time") return FB_TIME_OPTS;
+  return FB_SUGGEST_MODULES;
+}
+function fbDigRefresh() {
+  var jobs = [["type", "fb-val-type", FB_PROBLEM_TYPES[0]], ["time", "fb-val-time", FB_TIME_OPTS[0]], ["module", "fb-val-module", FB_SUGGEST_MODULES[0]]];
+  jobs.forEach(function (j) {
+    var el = document.getElementById(j[1]);
+    if (!el) return;
+    var v = fbPickState[j[0]] || j[2];
+    el.textContent = v;
+    el.classList.remove("pending");
+  });
+}
+function fbOpenPicker(field) {
+  var cfg = FB_PICK_FIELDS[field];
+  if (!cfg) return;
+  var list = document.getElementById("fb-pick-list");
+  var title = document.getElementById("fb-picker-title");
+  if (title) title.textContent = cfg.title;
+  var cur = fbPickState[field] || fbPickOpts(field)[0];
+  if (list) {
+    list.innerHTML = fbPickOpts(field).map(function (t) {
+      return '<button type="button" class="fb-pick-item' + (t === cur ? " on" : "") + '" data-fb-opt="' + esc(t) + '">'
+        + '<i class="fp-dot" aria-hidden="true"></i><span>' + esc(t) + "</span></button>";
+    }).join("");
+  }
+  store.set("fbPickerField", field);
+  navFeat("page-fb-picker");
+}
 function fbActiveChip(sel) {
-  const c = document.querySelector(sel + " .fb-chip.active");
-  return c ? String(c.textContent).trim() : "";
+  if (sel === "#fb-type-chips") return fbPickState.type;
+  if (sel === "#fb-time-chips") return fbPickState.time;
+  if (sel === "#fb-module-chips") return fbPickState.module;
+  return "";
 }
 function fbPickChip(sel, text) {
-  const box = document.querySelector(sel);
-  if (!box) return;
-  let hit = false;
-  box.querySelectorAll(".fb-chip").forEach(c => {
-    const on = !hit && c.textContent.trim() === text;
-    if (on) hit = true;
-    c.classList.toggle("active", on);
-  });
+  if (!text) return;
+  if (sel === "#fb-type-chips") fbPickState.type = text;
+  else if (sel === "#fb-time-chips") fbPickState.time = text;
+  else if (sel === "#fb-module-chips") fbPickState.module = text;
+  fbDigRefresh();
 }
 /* 类型即提示（v8.3.0 口径不变）：选中问题类型后就地亮最对口引导 */
 function fbPickType(text) {
@@ -4996,6 +5138,24 @@ function fbPickType(text) {
     hint.style.display = "none";
   }
 }
+/* v2.1.27 选择页点击委托（静态 section——全局一次绑定）：选中 →
+ * 写 fbPickState → 类型联动提示 → 存草稿 → 自动返回表单。 */
+(function () {
+  var list = document.getElementById("fb-pick-list");
+  if (!list) return;
+  list.addEventListener("click", function (ev) {
+    var b = ev.target.closest ? ev.target.closest(".fb-pick-item") : null;
+    if (!b) return;
+    var v = b.getAttribute("data-fb-opt") || "";
+    if (!v) return;
+    var field = store.get("fbPickerField", "type");
+    fbPickState[field] = v;
+    fbDigRefresh();
+    if (field === "type") fbPickType(v);
+    fbSaveDraft();
+    try { featBack(); } catch (e) { navFeat("page-feedback"); }
+  });
+})();
 
 function fbDraft() {
   try { return store.get(FB_DRAFT_KEY, {}) || {}; } catch (e) { return {}; }
@@ -5051,30 +5211,23 @@ function fbFillAppList() {
 function initFeedbackPage() {
   if (!fbInited) {
     fbInited = true;
-    /* v2.1.26 双 Tab：问题类型（遇问题面板）+ 发生时间 + 功能模块（建议面板）
-     * 三组 chips 静态渲染（与后端 TYPES 兼容——建议走「功能建议」类型） */
-    $("#fb-type-chips").innerHTML = FB_PROBLEM_TYPES.map((t, i) =>
-      '<button type="button" class="fb-chip' + (i === 0 ? " active" : "") + '">' + t + '</button>').join("");
-    $("#fb-time-chips").innerHTML = FB_TIME_OPTS.map((t, i) =>
-      '<button type="button" class="fb-chip' + (i === 0 ? " active" : "") + '">' + t + '</button>').join("");
-    $("#fb-module-chips").innerHTML = FB_SUGGEST_MODULES.map((t, i) =>
-      '<button type="button" class="fb-chip' + (i === 0 ? " active" : "") + '">' + t + '</button>').join("");
+    /* v2.1.27 三行下钻入口（fb-dig）：进入选择页 → 单选 → 返回表单；
+     * 问题类型选中后就地亮最对口引导（v8.3.0 口径不变）。 */
+    [["fb-dig-type", "type"], ["fb-dig-time", "time"], ["fb-dig-module", "module"]].forEach(([id, field]) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("click", () => fbOpenPicker(field));
+    });
     /* 双 Tab 切换（草稿恢复可能先切 Tab——绑定先于恢复） */
     document.querySelectorAll(".fb-tab").forEach(b => {
       b.addEventListener("click", () => { fbSwitchTab(b.getAttribute("data-fb-tab")); fbSaveDraft(); });
     });
-    /* chips 事件委托：问题类型带提示，其余纯选中 */
-    [["#fb-type-chips", true], ["#fb-time-chips", false], ["#fb-module-chips", false]].forEach(([sel, isType]) => {
-      const box = $(sel);
-      if (!box) return;
-      box.addEventListener("click", (ev) => {
-        const c = ev.target.closest(".fb-chip");
-        if (!c) return;
-        fbPickChip(sel, c.textContent.trim());
-        if (isType) fbPickType(c.textContent.trim());
-        fbSaveDraft();
-      });
-    });
+    /* 首帧：默认值亮牌 + 默认类型提示在场 */
+    if (!fbPickState.type) fbPickState.type = FB_PROBLEM_TYPES[0];
+    if (!fbPickState.time) fbPickState.time = FB_TIME_OPTS[0];
+    if (!fbPickState.module) fbPickState.module = FB_SUGGEST_MODULES[0];
+    fbDigRefresh();
+    fbRestoreDraft();
+    fbPickType(fbPickState.type);
     /* 输入即存草稿（双面板两描述 + 标题 + 应用） */
     ["#fb-title", "#fb-desc", "#fb-desc-s", "#fb-app"].forEach(sel => {
       const el = $(sel);

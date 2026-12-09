@@ -150,7 +150,7 @@
     whitelistAdd: () => ({ ok: true }),
     whitelistRemove: () => ({ ok: true }),
     energyStats: () => '{"events":0,"scans":0}',
-    deviceInfo: () => JSON.stringify({ brand: "E2E", model: "E2E-Device", os: "Android 16", sdk: 36, version: "v2.1.2", versionCode: 89700 }),
+    deviceInfo: () => JSON.stringify({ brand: "E2E", model: "E2E-Device", os: "Android 17", sdk: 37, version: "v2.1.26", versionCode: 93000 }),
     appIconDataUrls: () => "{}",
     keepAliveItems: () => "[]",
     engineLogDetailJson: () => "null",
