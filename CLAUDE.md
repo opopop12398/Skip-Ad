@@ -88,21 +88,33 @@
 
 ## 五、APK 签名与版本一致性铁律（用户明令 2026-11-30 永久记录：「这个错误你都做多少次了…签名还不一样，永久记录这个问题」）
 
-### 5.1 签名铁律（v8.1.8 错签事故，用户手机实锤「安装失败 -7 与已安装应用签名不同」）
+### 5.1 签名铁律（v8.1.8 错签事故 → v2.1.31 复发 → v2.1.32 机制化根治）
 
-**事故回放**：8.1.8 首发两版 APK 均为 debug 签名（证书 f475f9f0… ≠ 官方 05ada6e3…）——构建时未注入 GKD_* 属性，`GkdSigning.resolveSigningConfig` 静默回退 debug 配置。update-manifest 工作流签名闸五连红拦截（闸门全对，错在构建输入）；用户从镜像拿到错签 APK 覆盖安装失败。
+**事故回放（第 1 次 · v8.1.8）**：构建时未注入 GKD_* 属性，`GkdSigning.resolveSigningConfig` 静默回退 debug 配置 → APK debug 签名 → 用户覆盖安装失败 -7。
 
-**铁律**：
-1. 构建 APK **必须**注入签名属性（凭据沿 v7 build.sh 既有）：
-   ```
-   cd skip-ad-v8 && GKD_STORE_FILE=../../android-app/keystore/adshield.keystore \
-     GKD_STORE_PASSWORD=adshield2026 GKD_KEY_ALIAS=adshield GKD_KEY_PASSWORD=adshield2026 \
-     ./gradlew :gkd-android:assembleGkdRelease -Dorg.gradle.workers.max=1
-   ```
-2. **上传资产前必须验签**：`python3 scripts/apk_cert.py <apk>` 输出必须等于
-   `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（官方证书，与历史全部正式版一致）。
-   任何不等 → 立即停止发布，重建。
-3. 验签不过的 APK 绝不上传 Release / dist / 清单。
+**复发实录（第 2 次 · v2.1.31 · 2026-12-10 用户手机 MIUI 实锤）**：
+「安装失败(-7) 与已安装应用签名不同，版本 2.1.30 -> 2.1.31-7b632e7」——
+上轮会话构建时同样未注入 GKD_*（CLAUDE.md 本节纪律**没有被执行**——纯纪律在会话
+中断/上下文压缩后失效），且构建发生在**脏树无 tag** 提交上 → versionName 带
+`-7b632e7` 后缀。双重缺陷 → v2.1.31 全量召回（GitHub Release/tag 删除）。
+**结论：人工纪律版铁律已被实证不可靠，v2.1.32 起机制化（下述 1/2/3 为硬闸，
+不再依赖会话记忆）。**
+
+**机制化根治（v2.1.32 落地 · 用户明令「永久记录此问题，不要再出现」）**：
+1. **构建期签名铁闸**（skip-ad-v8/gkd-android/build.gradle.kts afterEvaluate）：
+   release 变体 storeFile 必须指向 android-app/keystore/adshield.keystore，
+   否则 GradleException **配置阶段直接失败**——不存在任何静默回退路径。
+   官方证书基线：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`。
+2. **唯一发布构建入口**：`scripts/release-build.sh <ver> [out.apk]`——四闸缺一
+   失败：①干净树；②HEAD 精确命中 tag（消 versionName 后缀）；③GKD_* 四属性
+   注入；④产物验证（apksigner 证书 == 基线 + versionName 无 -hash 后缀 +
+   versionCode > dist 历史）。**禁止手敲 ./gradlew 直接构建发布物**——那正是
+   两次事故的形态。
+3. **验签仍保留**：`python3 scripts/apk_cert.py <apk>` 或
+   `apksigner verify --print-certs` == 基线；不等 → 立即停止发布。
+4. 凭据（keystore=android-app/keystore/adshield.keystore · alias adshield ·
+   密码 adshield2026——随 git 分发，完整克隆即在位）已内置于
+   release-build.sh，无需手敲。
 
 ### 5.2 版本一致性铁律（同轮事故另一面：8.1.8-4dc70c6 后缀 + 元数据行格式）
 
