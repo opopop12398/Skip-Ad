@@ -178,6 +178,15 @@
             <span class="feat-txt"><span class="feat-name">跳过广告触发提示</span><span class="feat-desc">跳过成功后的底部提示，可开关、可自定义</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
+          <!-- ⑦ 触摸优化（特权服务）（v2.1.29 新增（#2434 大麦开屏实锤：
+               无障碍手势点击成功但广告不消失——GKD 同场景需特权通道注入
+               真实触摸）点击进入原生特权服务连接页：ADB 无线配对/Shizuku/
+               脚本三通道；连接后全部坐标点击自动走特权通道） -->
+          <button type="button" class="feat-row" id="feat-privilege-row">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M13.5 3.2 5 13.6h5.2L9.9 20.8 18.5 10h-5.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">触摸优化（特权服务）</span><span class="feat-desc" id="priv-desc">大麦等顽固开屏点不动？连接特权服务注入真实触摸</span></span>
+            <span class="feat-arrow" aria-hidden="true">›</span>
+          </button>
         </div>
       </div>
     </section>
@@ -432,18 +441,33 @@
       </div>
 
       <!-- 按应用精确开关（v2.1.14 置顶 + 搜索行 flex 容器规则（v2.1.13
-           遗漏 .subs-cat-search-row 样式定义修复）） -->
+           遗漏 .subs-cat-search-row 样式定义修复）；
+           v2.1.29（#2431 HONOR AAP-AN00「按照类别打开全部软件都会打开，
+           又要一个一个软件去搜索关闭——能不能分出来一个按应用列表」）：
+           双视图——搜索（知道名字）/ 全部应用（分页浏览 + 应用级总开关
+           一键关停单应用全部规则组）） -->
       <div class="card" id="subs-app-card">
         <div class="row-between">
           <div>
             <div class="card-title">按应用精确开关</div>
-            <div class="sub-note" style="margin-top:4px">搜应用名或包名（如：哔哩哔哩 / 微信 / douyin）——精确到单个规则组</div>
+            <div class="sub-note" style="margin-top:4px" id="subs-app-note">搜应用名或包名（如：哔哩哔哩 / 微信 / douyin）——精确到单个规则组</div>
           </div>
         </div>
-        <div class="subs-cat-search-row" style="margin-top:8px">
+        <div class="sa-tabs" role="tablist" aria-label="按应用开关视图">
+          <button type="button" class="sa-tab active" id="sa-tab-search" role="tab" aria-selected="true">搜索</button>
+          <button type="button" class="sa-tab" id="sa-tab-browse" role="tab" aria-selected="false">全部应用</button>
+        </div>
+        <div class="subs-cat-search-row" style="margin-top:8px" id="sa-search-row">
           <input type="search" id="subs-app-search" class="wl-search" placeholder="搜索应用（如：哔哩哔哩 / 微信 / douyin）" aria-label="按应用搜索订阅规则" autocomplete="off">
         </div>
         <div id="subs-app-body"></div>
+        <!-- v2.1.29 全部应用分页浏览（#2431）：应用行 = 名称 + 包名 + 组统计 +
+             应用级总开关；点行展开该应用全部规则组（组级三态开关同搜索视图） -->
+        <div id="sa-browse-body" hidden>
+          <div class="sub-note" id="sa-browse-count" style="margin:2px 0 6px"></div>
+          <div id="sa-list-rows"></div>
+          <button type="button" class="btn btn-ghost btn-block" id="sa-list-more" style="display:none">加载更多应用</button>
+        </div>
       </div>
 
       <!-- 订阅规则分类（v2.1.13 分组容器 + 两行制；功耗挂钩描述 v2.1.14） -->

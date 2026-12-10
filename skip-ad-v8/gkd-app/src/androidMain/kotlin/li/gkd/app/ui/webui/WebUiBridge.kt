@@ -447,6 +447,36 @@ class WebUiBridge(activity: MainActivity) {
         return if (ok) "{\"ok\":true}" else "{\"ok\":false}"
     }
 
+    /* ───────── v2.1.29 特权服务（触摸优化通道，#2434 大麦开屏实锤驱动）─────────
+     * 大麦等顽固开屏：无障碍手势点击「成功」但广告不消失（App 侧忽略注入
+     * 手势）；GKD 同场景需开「触摸优化/特权服务」——由特权服务以 shell
+     * 身份注入真实输入（InputManager.tap）。本产品引擎 ClickCenter 早已
+     * 内建特权优先链（privilege.tap → a11y 手势回退，ActionPerformer 原样），
+     * 缺的只是连接入口：①状态查询（privilegeServiceStatusFlow 三态）；
+     * ②打开原生特权服务页（PrivilegeScaffold——ADB 无线配对/Shizuku/脚本
+     * 三通道，与 GKD 同一 priv-kit 组件）。连接后全部坐标类动作自动走特权
+     * 通道，无需任何规则改动。 */
+
+    /** 特权服务状态查询：{ok,connected,status:"connected"|"disconnected"|
+     *  "disconnected_desired"}——desired=用户曾连接但当前掉线（会自动重连）。 */
+    @JavascriptInterface
+    fun privilegeStatusJson(): String =
+        runBridge("{\"ok\":false,\"error\":\"状态查询超时\"}") {
+            val status = li.gkd.app.priv.privilegeServiceStatusFlow.value
+            "{\"ok\":true,\"connected\":" + (status == li.gkd.app.priv.PrivilegeServiceStatus.Connected) +
+                ",\"status\":\"" + status.name.lowercase() + "\"}"
+        }
+
+    /** 打开原生特权服务连接页（返回 {ok}——活动启动结果，连接进度在原生页内）。 */
+    @JavascriptInterface
+    fun openPrivilegeService(): String {
+        val ok =
+            startActivitySafe(
+                Intent(activityRef.get(), li.gkd.app.ui.PrivilegeServiceActivity::class.java),
+            )
+        return if (ok) "{\"ok\":true}" else "{\"ok\":false}"
+    }
+
     /** 同步版一键恢复（旧版兼容兜底，页面主路径走 tryAutoReviveDeep） */
     @JavascriptInterface
     fun tryAutoRevive(): String {
@@ -1241,6 +1271,68 @@ class WebUiBridge(activity: MainActivity) {
                         t.action,
                         t.groupType,
                     )
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /**
+     * v2.1.29（#2431 按应用列表浏览）：分页拉取启用中订阅的应用清单
+     * （payload：{offset?:number, limit?:number}——默认 0/30；返回
+     * total/hasMore/apps[]，每应用含组统计 total/effective 与应用级
+     * 覆写态 appOverride）。
+     */
+    @JavascriptInterface
+    fun subsAppListJson(payloadJson: String?): String =
+        runBridge("{\"ok\":false,\"error\":\"查询超时，请重试\"}") {
+            val offset: Int
+            val limit: Int
+            try {
+                val obj = org.json.JSONObject(payloadJson.orEmpty())
+                offset = obj.optInt("offset", 0).coerceAtLeast(0)
+                limit = obj.optInt("limit", li.gkd.app.subscription.SubsCategoryControls.APP_LIST_PAGE_SIZE)
+            } catch (_: Throwable) {
+                return@runBridge "{\"ok\":false,\"error\":\"参数解析失败\"}"
+            }
+            li.gkd.app.subscription.SubsCategoryControls.appListJson(offset, limit)
+        }
+
+    /**
+     * v2.1.29（#2431 应用级总开关）：整应用一键停用/启用/恢复默认
+     * （payload：{subsId, appId, action:"on"|"off"|"follow"}——底层
+     * RuleSwitchTarget.App，停用后该应用全部规则组即刻退出引擎评估）。
+     */
+    @JavascriptInterface
+    fun subsAppSetAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        data class AppTarget(
+            val subsId: Long,
+            val appId: String,
+            val action: String,
+        )
+
+        val parsed =
+            try {
+                val obj = org.json.JSONObject(payloadJson.orEmpty())
+                AppTarget(
+                    obj.optLong("subsId", 0L),
+                    obj.optString("appId"),
+                    obj.optString("action"),
+                )
+            } catch (_: Throwable) {
+                null
+            }
+        if (parsed == null || parsed.subsId == 0L || parsed.appId.isBlank()) {
+            netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            return
+        }
+        val t = parsed
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.subscription.SubsCategoryControls.setAppJson(t.subsId, t.appId, t.action)
                 } catch (e: Throwable) {
                     "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
                 }

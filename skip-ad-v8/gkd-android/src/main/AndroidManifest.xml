@@ -78,6 +78,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- v2.1.29 特权服务连接页（#2434 大麦开屏实锤：无障碍手势被忽略的
+             顽固开屏需特权通道注入真实触摸）——priv-kit PrivilegeScaffold
+             原生页，H5「触摸优化（特权服务）」卡片经 openPrivilegeService
+             拉起；exported=false（仅应用内入口）。 -->
+        <activity
+            android:name="li.gkd.app.ui.PrivilegeServiceActivity"
+            android:exported="false"
+            android:label="@string/privilege_service_page"
+            android:theme="@style/AppTheme" />
         <activity
             android:name="li.gkd.app.entry.OpenSchemeActivity"
             android:exported="true"

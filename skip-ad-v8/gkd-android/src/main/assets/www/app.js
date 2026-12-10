@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.28"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "95000"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.29"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -973,49 +973,34 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.28",
-  versionCode: 95000,
-  date: "2026-12-09",
-  title: "字体双根治 + 昼夜穹顶源码级重制",
-  /* v2.1.28（用户实锤 2026-12-10「字体模块虽然应用了，只显示应用按钮
-   * 打开了但卫士里的字体并没有改变；还有就是好多字体下载时错误，不能
-   * 成功下载；继续优化昼夜穹顶开关，把按钮上的显示细节都做出来，现在
-   * 都堆在一起了，源码 100% 拿过来进行优化测试」）：
-   * ①字体应用不生效根治——MainActivity.shouldInterceptRequest 的
-   *   localfont 判别按「host == android_asset」匹配，而
-   *   file:///android_asset/...（三斜杠）的 Uri.host 恒为 null、
-   *   pathSegments 首段是 "android_asset"——条件从不命中 → @font-face
-   *   的 localfont 请求全 404 → 点「使用」仅按钮翻转、字体永远不变。
-   *   改为 path 前缀判别（/www/localfont/<file>）；
-   * ②大字体下载失败根治——通道序重排：ghfast.top 实测对 >12MB 文件
-   *   返回 200 + 截断体（13.9MB→12.09MB、24.9MB→12.30MB 断流，SHA
-   *   永不过）＝静默毒通道，移除；>10MB 字体改走 Gitee release 附件
-   *   首道（fonts-store，匿名 200 全量 + SHA 实测吻合，国内直连）；
-   *   ≤10MB 保留 Gitee raw 首道 + release 二道；gh-proxy 保留为代理
-   *   兜底；
-   * ③昼夜穹顶 100% 源码级重制（note-25 sw-sky.js drawSw_sky 布局
-   *   全量移植，600×286 原片等比折算 56×30）——14 颗四角辉光星（原
-   *   7 圆点，位置逐一对应 + 1.4s 周期 i·1.7s 相位闪烁 + 入夜垂落）、
-   *   双层 10 团云（原 3 团挤球钮位——远 .48/近 .95 沿底缘全宽散布 +
-   *   入夜沉降 18/22px + 7s 慢漂移）、一次性流星（原 5.2s 循环——
-   *   切夜 0.14s 后 0.58s 划过 + 6.5s 环境复划）、晨昏光切换闪现、
-   *   5 陨石坑双圈暗斑随月滚入、日月三层径向 + 三层同心光圈交叉淡化、
-   *   按压 nudge + 球钮触点涟漪；
- * ④#2419：拍屏后打开卫士直达自定义规则页（15 分钟窗口内的新快照
- *   ——boot 400ms 检查直达 + toast 说明；进过规则页即记已见不重复
- *   触发；在途下载/版本页让路）+ 保存规则成功后同页停留；
- * ⑤#2370：快照自动限量——保留最新 12 张（音量下键拍屏无上限累积
-   *   实锤），更早的自动清理。 */
+  version: "2.1.29",
+  versionCode: 96000,
+  date: "2026-12-10",
+  title: "按应用管规则 + 触摸优化（特权服务）",
+  /* v2.1.29（12h 反馈扫描三连修 · #2431 / #2434 / #2449）：
+   * ①#2431（HONOR AAP-AN00「按类别打开全部软件都会打开，又要一个一个
+   *   搜索关闭——能不能分出来一个按应用列表」）：订阅规则「按应用精确
+   *   开关」新增「全部应用」浏览视图——分页列出全部有规则的应用（每页
+   *   30，加载更多），每行应用级总开关一键关停单应用全部规则组（GKD
+   *   原生 RuleSwitchTarget.App——appConfig.enable 引擎级过滤，压过任何
+   *   分类/组开关），点行展开逐组精调（组级三态开关与搜索视图同一链）；
+   * ②#2434（大麦开屏「显示点击但实际无法跳过，gkd 开触摸优化/特权服务
+   *   就可以」）：功能页新增「触摸优化（特权服务）」——无障碍手势对
+   *   部分顽固开屏「成功但不跳」（App 忽略注入手势），特权服务以 shell
+   *   身份注入真实触摸。引擎 ClickCenter 早已内建特权优先链，本版补上
+   *   连接入口（原生特权服务页：ADB 无线配对/Shizuku/脚本三通道，与
+   *   GKD 同组件）；连接后全部坐标点击自动走特权通道，规则零改动；
+   * ③#2449（自定义规则不触发排查指引）：自定义规则列表本就显示绑定
+   *   应用与包名——回复给出三步自查（规则绑定的应用对不对/试一试/
+   *   拍快照建规则）；此类「点了没反应」的顽固弹窗同样受益于特权通道。 */
   features: [
-    "根治字体应用不生效（点使用后全界面真换字体）",
-    "根治大字体下载失败（Gitee 直连新通道，去毒源）",
-    "昼夜穹顶源码级重制（14 星 10 云流星晨昏光）",
-    "保存规则后直达自定义规则页",
-    "拍屏后打开卫士直达自定义规则页（#2419）",
-    "快照自动限量（保留最新 12 张）",
+    "按应用列表浏览订阅规则（#2431）",
+    "应用级总开关一键关停单应用全部规则",
+    "触摸优化·特权服务入口（大麦类顽固开屏）",
+    "连接后点击走真实触摸通道，规则零改动",
   ],
-  summary: "v2.1.28：字体双根治 + 昼夜穹顶源码级重制。①字体应用不生效根治（WebView 拦截器 URI host 判别 bug——localfont 请求全 404，点「使用」仅按钮翻转字体不变；改为 path 前缀判别）；②大字体下载失败根治（ghfast.top 对 >12MB 文件 200+截断体＝静默毒通道已移除；>10MB 字体改 Gitee release 附件首道，实测匿名全量 + SHA 吻合）；③昼夜穹顶开关 100% 源码级重制：14 颗四角辉光星（相位闪烁+入夜垂落）、双层 10 团云（全宽散布+沉降+慢漂移）、切夜一次性流星+6.5s 环境复划、晨昏光闪现、5 陨石坑随月滚入、日月交叉淡化；④拍屏后直达：拍屏 15 分钟内打开卫士自动落到自定义规则页并 toast 说明（保存规则后同页停留；#2419）；⑤快照自动限量保留 12 张（#2370 音量键拍屏无上限累积）。建议全量升级",
-  notes: "v2.1.28 五面：①MainActivity.shouldInterceptRequest 的 localfont 判别 url.host==\"android_asset\"（file:/// 三斜杠空 authority → host 恒 null + segs[0]==\"android_asset\"）从不命中→@font-face 全 404——改 path lastIndexOf(\"/www/localfont/\") 前缀判别；②FontCatalog 通道重排（>10MB：giteeReleaseUrl→gh-proxy→github raw；≤10MB：gitee raw→release→github raw；ghfast.top 实测 12.09/12.30MB 截断 200 移除；Gitee release fonts-store 附件匿名 200 全量 SHA 吻合不支持 Range——200-重来分支天然兼容）；③穹顶重制（SKY_STARS 14 位 [x%,y%,spike,delay]、SKY_CLOUDS_BACK/FRONT 各 5 团、sky-base 交叉淡化、sky-sunset skySunsetFlash .55s 峰值、skyMeteorShot .58s@.14s+skyMeteorAmbient 6.5s、sky-orbwrap 29px 行程+日月 orb-sun/orb-moon 渐变交叉+三层光圈 box-shadow 过渡+5 陨石坑 10 radial+11px 滚入+pressBump nudge+swRipple 涟漪、sky-play change 重触发）；④snapDeepLinkCheck（boot 400ms · snapshotListAsync · id>1e12 时间戳闸 · 15 分钟窗口 · updDlActive/version 页让路 · store crSnapLastSeen 已见钉 · onPageShow page-feat-crules 即 snapMarkSeen）+ submitCrRule 成功分支 navFeat(\"page-feat-crules\")（已在页不重复入栈）；⑤SnapshotStore.save 后 pruneOverCapacity（MAX_SNAPSHOTS=12，queryAll DESC drop(12) 逐张 delete，失败仅记日志）",
+  summary: "v2.1.29：按应用管规则 + 触摸优化（特权服务）。①订阅规则新增「全部应用」浏览视图（#2431）：分页列出全部有规则的应用，每行「应用级总开关」一键关停单应用的全部规则组（底层 GKD 原生应用开关，压过分类/组开关），点应用行展开逐组精调；②功能页新增「触摸优化（特权服务）」（#2434 大麦开屏实锤：无障碍手势点击成功但广告不跳）：连接特权服务后全部坐标点击改走 shell 身份真实触摸注入（与 GKD 触摸优化同源方案），大麦等顽固开屏可跳，规则零改动；连接页支持 ADB 无线配对/Shizuku/脚本三通道；③#2449 自定义规则排查指引已回复（规则绑定应用/试一试/拍快照）。建议 v2.1.28 及以下全量升级",
+  notes: "v2.1.29 四面：①SubsCategoryControls.appListJson/setAppJson（#2431）——分页浏览（offset/limit 每页 30，应用名稳定序，effective 计数直调 RuleGroupPolicy.getGroupEnabled）+ 应用级覆写（RuleSwitchTarget.App→SubsAppConfig，RuleGroupSummaryBuilder 以 appConfig.enable 过滤应用组快照=引擎级退出评估；off 压过一切，on=未装也生效，follow=清覆写）；桥 subsAppListJson（runBridge 3s）/subsAppSetAsync（netCb 异步）；②H5 浏览视图（sa-tabs 双 tab/sa-app 行/saBrowseLoad 分页/saFillGroups 展开复用 sgSet 链/saMasterSet 总开关 off=follow 语义/sa-chev 旋转/同刻一展开）+ 搜索视图原样保留；③特权服务（#2434）：PrivilegeServiceActivity（ComponentActivity+setContent 承载 priv-kit PrivilegeScaffold 0.20.0——ShieldPrivilegeViewModel(application,gkdPrivilegeUiConfig)；默认顶栏 back→dispatchBackClick false→系统 back finish；manifest exported=false + label 资源化）+ 桥 privilegeStatusJson（privilegeServiceStatusFlow 三态 connected/disconnected/disconnected_desired）/openPrivilegeService + 功能页第 7 行（syncPrivilegeCard 进页亮牌/priv-on 已连接点亮态/暗色适配）+ AndroidManifest 注册 + strings 资源（privilege_service_page 中英）；④ActionPerformer.ClickCenter 特权优先链原样（privilegeContextFlow.value?.tap→a11y dispatchGesture 回退）——连接即生效零改动",
 };
 
 
@@ -1158,10 +1143,10 @@ function onPageShow(id) {
   if (id === "page-me") { renderHelpDynamic(); renderLog(); renderReport(); }
   /* v2.1.15：进入功能页同步行内开关键勾选态（弹窗广告屏蔽——state.popupShield；
    * applyHomeState 内含全部开关同步，元素不在当前页时无害） */
-  if (id === "page-features") applyHomeState(getRealState());
+  if (id === "page-features") { applyHomeState(getRealState()); syncPrivilegeCard(); }
   if (id === "page-feat-whitelist") renderWhitelist(true);
   if (id === "page-feat-toast") syncToastFeaturePage();
-  if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）
+  if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); bindSubsAppTabs(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）；v2.1.29 全部应用浏览视图（#2431）
   if (id === "page-feat-crules") { renderCustomRules(); crFillAppList(); snapMarkSeen(); }
   if (id === "page-feedback") initFeedbackPage();
   /* v2.1.20：反馈回复页——进页拉取（含本地已发合并），手动刷新可强制 */
@@ -1210,6 +1195,56 @@ $$(".feat-back").forEach(b => b.addEventListener("click", featBack));
     if (ev.target.closest && ev.target.closest(".switch")) return;
     const t = $("#toggle-popup");
     if (t) t.click();
+  });
+})();
+
+/* ═══ v2.1.29 触摸优化（特权服务）行（#2434 大麦开屏实锤）═══
+ * 无障碍手势点击对大麦等顽固开屏「成功但不跳」——需特权服务以 shell
+ * 身份注入真实触摸（GKD「触摸优化/特权服务」同源方案）。本行：
+ * · 进功能页即查状态（privilegeStatusJson 三态）就地亮牌；
+ * · 点击 → openPrivilegeService 拉起原生特权服务页（ADB 无线配对 /
+ *   Shizuku / 脚本三通道，priv-kit PrivilegeScaffold——与 GKD 同组件）；
+ * · 连接成功后引擎坐标类动作自动走特权通道（ClickCenter 特权优先链
+ *   原样），规则零改动；回前台（onResume 重新进页）自动刷新状态。 */
+let privStatusCache = "unknown";
+function syncPrivilegeCard() {
+  const desc = $("#priv-desc");
+  if (!desc) return;
+  if (!HAS_BRIDGE) {
+    desc.textContent = "仅 APK 内可用——连接后顽固开屏走真实触摸";
+    return;
+  }
+  let d = null;
+  try { d = JSON.parse(AndroidApp.privilegeStatusJson()); } catch (e) {}
+  if (!d || !d.ok) {
+    desc.textContent = "大麦等顽固开屏点不动？连接特权服务注入真实触摸";
+    privStatusCache = "unknown";
+    return;
+  }
+  privStatusCache = d.status || "unknown";
+  const row = $("#feat-privilege-row");
+  if (d.connected) {
+    desc.textContent = "已连接——全部坐标点击走特权通道（真实触摸），顽固开屏可跳";
+    if (row) row.classList.add("priv-on");
+  } else if (privStatusCache === "disconnected_desired") {
+    desc.textContent = "曾连接过，当前掉线（会自动重连）——点进来重新连接";
+    if (row) row.classList.remove("priv-on");
+  } else {
+    desc.textContent = "大麦等顽固开屏点不动？连接特权服务注入真实触摸";
+    if (row) row.classList.remove("priv-on");
+  }
+}
+(function () {
+  const row = $("#feat-privilege-row");
+  if (!row) return;
+  row.addEventListener("click", () => {
+    if (!HAS_BRIDGE) { toast("仅 APK 内可连接特权服务"); return; }
+    try {
+      const r = JSON.parse(AndroidApp.openPrivilegeService());
+      if (!r || !r.ok) toast("打开特权服务页失败，请重试");
+    } catch (e) {
+      toast("打开特权服务页失败，请重试");
+    }
   });
 })();
 
@@ -2757,7 +2792,272 @@ function sgSet(item, action, okMsg) {
     if (box2) box2.dataset.loaded = "";
     renderSubsAppSearch();
     renderSubsCategories();
+    /* v2.1.29：浏览视图整段重置（组覆写改变 effective 计数与展开态回显） */
+    saBrowseReset();
   });
+}
+
+/* ══════════ v2.1.29 按应用列表浏览 + 应用级总开关（#2431）══════════
+ * 用户诉求（HONOR AAP-AN00 原话）：「按照类别打开，全部软件都会打开，又要
+ * 一个一个软件去搜索关闭自己不想要的，能不能分出来一个按应用列表，自己
+ * 按需开启关闭规则？」——搜索要知道名字才能搜；浏览视图让用户看到全部
+ * 有规则的应用（分页 30/页），每行带「应用级总开关」：
+ * · 关 = 整应用全部规则组即刻退出引擎评估（底层 GKD 原生 RuleSwitchTarget
+ *   .App——appConfig.enable 过滤应用组快照，覆写 off 压过任何分类/组级开启）
+ * · 开 = 恢复默认（清覆写——回到「分类开关与组开关共同决定」的常规态）
+ * · 点应用行本体 → 展开该应用全部规则组（组级三态开关复用搜索视图同一
+ *   渲染与 sgSet 写入链）。
+ * 徽标三态：appOverride=false「已停用本应用」/ true「强制启用（未装也
+ * 生效）」/ null 无徽标（常规态）。 */
+let saBrowseOffset = 0;
+let saBrowseTotal = -1;
+let saBrowseBusy = false;
+let saBrowseExpanded = null; // data-subs|data-app 展开键（null=全部收起）
+function saAppKey(subsId, appId) { return subsId + "|" + appId; }
+function saBadge(a) {
+  if (a.appOverride === false) return '<span class="sc-badge sc-badge-off">已停用本应用</span>';
+  if (a.appOverride === true) return '<span class="sc-badge sc-badge-on">强制启用</span>';
+  return "";
+}
+function saBrowseReset() {
+  saBrowseOffset = 0;
+  saBrowseTotal = -1;
+  const rows = $("#sa-list-rows");
+  if (rows) rows.innerHTML = "";
+  const more = $("#sa-list-more");
+  if (more) more.style.display = "none";
+  /* 规则页在场且当前是浏览视图——就地重拉首页（展开键 saBrowseExpanded
+   * 保留，重拉后该应用自动重新展开填充） */
+  const pg = document.getElementById("page-rules");
+  const tab = $("#sa-tab-browse");
+  if (pg && pg.classList.contains("active") && tab && tab.classList.contains("active")) {
+    saBrowseLoad();
+  }
+}
+function saBrowseLoad() {
+  const rows = $("#sa-list-rows");
+  const more = $("#sa-list-more");
+  const countEl = $("#sa-browse-count");
+  if (!rows || !more) return;
+  if (!HAS_BRIDGE) {
+    rows.innerHTML = '<div class="empty">仅 APK 内可管理</div>';
+    more.style.display = "none";
+    return;
+  }
+  if (saBrowseBusy) return;
+  saBrowseBusy = true;
+  const btnLabel = more.textContent;
+  more.textContent = "加载中…";
+  let d = null;
+  try {
+    d = JSON.parse(AndroidApp.subsAppListJson(JSON.stringify({ offset: saBrowseOffset })));
+  } catch (e) {}
+  saBrowseBusy = false;
+  more.textContent = btnLabel;
+  if (!d || !d.ok) {
+    if (saBrowseOffset === 0) rows.innerHTML = '<div class="empty">' + esc((d && d.error) || "应用列表加载中，稍后自动刷新") + "</div>";
+    more.style.display = "none";
+    return;
+  }
+  saBrowseTotal = d.total;
+  if (saBrowseOffset === 0) rows.innerHTML = "";
+  (d.apps || []).forEach(a => {
+    const div = document.createElement("div");
+    div.className = "sa-app" + (a.appOverride === false ? " off" : "");
+    div.dataset.subs = a.subsId;
+    div.dataset.app = a.appId;
+    const expanded = saBrowseExpanded === saAppKey(a.subsId, a.appId);
+    div.innerHTML =
+      '<div class="sa-app-hd cr-card" data-sa-expand role="button" tabindex="0" aria-expanded="' + expanded + '" aria-label="展开 ' + esc(a.appName) + ' 的规则组">' +
+        '<div class="cr-main">' +
+          '<div class="sc-line1"><span class="cr-name">' + esc(a.appName) + '</span>' + saBadge(a) + ' <span class="sa-chev' + (expanded ? " open" : "") + '" aria-hidden="true">›</span></div>' +
+          '<div class="cr-meta">' + esc(a.appId) + " · " + a.total + " 组规则 · " + a.effective + " 组生效</div>" +
+        "</div>" +
+        '<div class="cr-ops">' +
+          '<label class="switch" data-sa-stop><input type="checkbox" data-sa-master ' + (a.appOverride === false ? "" : "checked") +
+            ' aria-label="本应用全部规则总开关"><span class="slider"></span></label>' +
+        "</div>" +
+      "</div>" +
+      '<div class="sa-groups"' + (expanded ? "" : " hidden") + "></div>";
+    rows.appendChild(div);
+    if (expanded) saFillGroups(div.querySelector(".sa-groups"), a);
+  });
+  saBrowseOffset += (d.apps || []).length;
+  more.style.display = d.hasMore ? "" : "none";
+  if (countEl) {
+    countEl.textContent = "共 " + d.total + " 款应用有订阅规则" +
+      (d.hasMore ? " · 已载 " + saBrowseOffset : "") +
+      "——总开关一键关停单应用，点应用行展开逐组精调";
+  }
+}
+/* 展开区填充：复用搜索视图的组渲染（subsAppGroupsJson 按包名精确命中）。 */
+function saFillGroups(container, a) {
+  if (!container) return;
+  let d = null;
+  try { d = JSON.parse(AndroidApp.subsAppGroupsJson(a.appId)); } catch (e) {}
+  if (!d || !d.ok || !(d.apps || []).length) {
+    container.innerHTML = '<div class="empty">规则组加载失败，收起重展开试试</div>';
+    return;
+  }
+  let html = "";
+  d.apps.forEach(app => {
+    (app.groups || []).forEach(g => {
+      const overridden = g.wasOverridden === true;
+      const meta = [];
+      if (g.categoryName) meta.push("分类：" + g.categoryName);
+      if (g.desc) meta.push(esc(g.desc).slice(0, 40));
+      if (!g.valid) meta.push("规则无效（订阅格式问题）");
+      let badge = "";
+      if (g.override === true) badge = '<span class="sc-badge sc-badge-on">已手动开启</span>';
+      else if (g.override === false) badge = '<span class="sc-badge sc-badge-off">已手动关闭</span>';
+      else if (g.authorDefault === false) badge = '<span class="sc-badge sc-badge-author-off">作者组级默认关</span>';
+      html += '<div class="cr-item sg-row' + (g.effective ? "" : " off") +
+        '" data-subs="' + app.subsId + '" data-app="' + esc(app.appId) + '" data-gkey="' + g.groupKey + '">' +
+        '<div class="cr-main">' +
+          '<div class="sc-line1"><span class="cr-name">' + esc(g.name) + "</span>" + badge + "</div>" +
+          '<div class="cr-meta">' + meta.join(" · ") + "</div>" +
+        "</div>" +
+        '<div class="cr-ops">' +
+          (overridden ? '<button type="button" class="sc-reset" data-sg-reset aria-label="恢复作者默认">恢复默认</button>' : "") +
+          '<label class="switch"><input type="checkbox" data-sg-toggle ' + (g.effective ? "checked" : "") +
+            ' aria-label="启停规则组「' + esc(g.name) + '」"><span class="slider"></span></label>' +
+        "</div>" +
+      "</div>";
+    });
+  });
+  container.innerHTML = html || '<div class="empty">本应用在启用订阅中没有规则组</div>';
+}
+function saMasterSet(item, enable) {
+  const subsId = +item.dataset.subs, appId = item.dataset.app;
+  netCall("subsAppSetAsync", JSON.stringify({
+    subsId: subsId, appId: appId, action: enable ? "follow" : "off",
+  })).then(r => {
+    if (r && r.ok) {
+      toast(enable
+        ? "已恢复默认——本应用规则回到分类与组开关的常规控制"
+        : "本应用全部规则已停用（任何分类/组开关都不再对该应用生效，随时可再开）");
+    } else {
+      toast((r && r.error) || "操作失败");
+    }
+    /* 应用级覆写影响分类/搜索/浏览三视图口径——全量刷新（浏览视图整段
+     * 重置保展开态记忆：展开键不变，重拉后自动重新填充） */
+    saBrowseReset();
+    renderSubsCategories();
+    subsAppLastQuery = "";
+    const box2 = $("#subs-app-body");
+    if (box2) box2.dataset.loaded = "";
+    renderSubsAppSearch();
+  });
+}
+/* 视图切换 + 事件绑定（幂等：dataset.bound 守卫） */
+function bindSubsAppTabs() {
+  const tabSearch = $("#sa-tab-search");
+  const tabBrowse = $("#sa-tab-browse");
+  if (!tabSearch || !tabBrowse || tabSearch.dataset.bound) return;
+  tabSearch.dataset.bound = "1";
+  tabBrowse.dataset.bound = "1";
+  const rows = $("#sa-list-rows");
+  const more = $("#sa-list-more");
+  tabSearch.addEventListener("click", () => {
+    tabSearch.classList.add("active");
+    tabBrowse.classList.remove("active");
+    tabSearch.setAttribute("aria-selected", "true");
+    tabBrowse.setAttribute("aria-selected", "false");
+    $("#sa-search-row").style.display = "";
+    $("#subs-app-body").style.display = "";
+    $("#sa-browse-body").hidden = true;
+    const note = $("#subs-app-note");
+    if (note) note.textContent = "搜应用名或包名（如：哔哩哔哩 / 微信 / douyin）——精确到单个规则组";
+  });
+  tabBrowse.addEventListener("click", () => {
+    tabBrowse.classList.add("active");
+    tabSearch.classList.remove("active");
+    tabBrowse.setAttribute("aria-selected", "true");
+    tabSearch.setAttribute("aria-selected", "false");
+    $("#sa-search-row").style.display = "none";
+    $("#subs-app-body").style.display = "none";
+    $("#sa-browse-body").hidden = false;
+    const note = $("#subs-app-note");
+    if (note) note.textContent = "逐应用浏览全部订阅规则——总开关一键关停单应用，点行展开精调";
+    saBrowseOffset = 0;
+    saBrowseTotal = -1;
+    saBrowseLoad();
+  });
+  if (more) {
+    more.addEventListener("click", () => saBrowseLoad());
+  }
+  if (rows) {
+    /* 应用级总开关（change 委托） */
+    rows.addEventListener("change", ev => {
+      const t = ev.target.closest("[data-sa-master]");
+      if (!t) return;
+      const item = t.closest(".sa-app");
+      if (!item) return;
+      ev.stopPropagation();
+      saMasterSet(item, t.checked);
+    });
+    /* 展开行（点击头行——总开关点击由 data-sa-stop 拦停不冒泡） */
+    rows.addEventListener("click", ev => {
+      if (ev.target.closest("[data-sa-stop]")) return;
+      const hd = ev.target.closest("[data-sa-expand]");
+      if (!hd) return;
+      const item = hd.closest(".sa-app");
+      if (!item) return;
+      const key = saAppKey(+item.dataset.subs, item.dataset.app);
+      const grp = item.querySelector(".sa-groups");
+      const chev = item.querySelector(".sa-chev");
+      if (saBrowseExpanded === key) {
+        saBrowseExpanded = null;
+        if (grp) grp.hidden = true;
+        if (chev) chev.classList.remove("open");
+        hd.setAttribute("aria-expanded", "false");
+      } else {
+        /* 同刻至多一应用展开（列表长——多展开滚丢） */
+        saBrowseExpanded = key;
+        $$("#sa-list-rows .sa-app").forEach(x => {
+          const g2 = x.querySelector(".sa-groups");
+          const h2 = x.querySelector("[data-sa-expand]");
+          const c2 = x.querySelector(".sa-chev");
+          if (g2) g2.hidden = true;
+          if (h2) h2.setAttribute("aria-expanded", "false");
+          if (c2) c2.classList.remove("open");
+        });
+        if (grp) grp.hidden = false;
+        if (chev) chev.classList.add("open");
+        hd.setAttribute("aria-expanded", "true");
+        if (grp && !grp.innerHTML) {
+          saFillGroups(grp, { subsId: +item.dataset.subs, appId: item.dataset.app, appName: item.querySelector(".cr-name").textContent });
+        }
+      }
+    });
+    /* 键盘可达性：头行 role=button 的 Enter/Space 激活 */
+    rows.addEventListener("keydown", ev => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      const hd = ev.target.closest ? ev.target.closest("[data-sa-expand]") : null;
+      if (!hd) return;
+      ev.preventDefault();
+      hd.click();
+    });
+    /* 展开区组级开关委托（与搜索视图同一 sgSet 链） */
+    rows.addEventListener("change", ev => {
+      const t = ev.target.closest("[data-sg-toggle]");
+      if (!t) return;
+      const item = t.closest(".sg-row");
+      if (!item) return;
+      const enable = t.checked;
+      sgSet(item, enable ? "on" : "off", enable
+        ? "规则组已开启（组级覆写，最高优先级）"
+        : "规则组已停用（规则保留，随时可再开）");
+    });
+    rows.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-sg-reset]");
+      if (!btn) return;
+      const item = btn.closest(".sg-row");
+      if (!item) return;
+      uiConfirm("恢复默认？", "该规则组将回到订阅作者的默认设定（分类开关与组自身默认共同决定，可能变为关闭）。",
+        () => { sgSet(item, "follow", "已恢复作者默认设定"); }, "恢复默认");
+    });
+  }
 }
 
 /* v2.1.18 自定义规则页服务未运行警示（#2234「自定义规则跳过无效」根因
