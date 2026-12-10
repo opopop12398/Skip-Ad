@@ -54,10 +54,14 @@ echo "✓ 闸2：HEAD == tag $TAG（versionNameSuffix=null）"
 echo "✓ 闸3：keystore 在位，注入 GKD_* 四属性"
 
 # ── 构建（低内存配方 · keystore 相对路径基准 = gkd-android/，与历史发布一致）──
+# v2.1.32 调优：daemon -Xmx1300m（1500m 在 4GB 沙箱 OOM 实测）；构建前清
+# 残留 daemon 保干净内存面（同配方历史上限实测 1300-1400m 稳定）。
+pkill -9 -f "GradleDaemon|KotlinCompileDaemon" 2>/dev/null || true
+sleep 2
 mkdir -p "$(dirname "$OUT")"
 ./gradlew :gkd-android:assembleGkdRelease -Dorg.gradle.workers.max=1 \
   "-Dkotlin.compiler.execution.strategy=in-process" \
-  "-Dorg.gradle.jvmargs=-Xmx1500m -XX:MaxMetaspaceSize=420m" \
+  "-Dorg.gradle.jvmargs=-Xmx1300m -XX:MaxMetaspaceSize=400m" \
   -PGKD_STORE_FILE=../../android-app/keystore/adshield.keystore \
   -PGKD_STORE_PASSWORD=adshield2026 \
   -PGKD_KEY_ALIAS=adshield \
