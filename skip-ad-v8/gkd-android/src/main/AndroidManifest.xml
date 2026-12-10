@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- v2.1.30 日出日落按用户实际位置：粗略定位（约 3km 精度已足够天文
+         计算；仅用户在深色设置页主动点「使用我的位置精算」时才弹授权，
+         读系统最近已知位置——不主动发起定位请求，零后台耗电） -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission
@@ -78,15 +82,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- v2.1.29 特权服务连接页（#2434 大麦开屏实锤：无障碍手势被忽略的
-             顽固开屏需特权通道注入真实触摸）——priv-kit PrivilegeScaffold
-             原生页，H5「触摸优化（特权服务）」卡片经 openPrivilegeService
-             拉起；exported=false（仅应用内入口）。 -->
-        <activity
-            android:name="li.gkd.app.ui.PrivilegeServiceActivity"
-            android:exported="false"
-            android:label="@string/privilege_service_page"
-            android:theme="@style/AppTheme" />
+        <!-- v2.1.30：PrivilegeServiceActivity（特权服务连接页）已随触摸优化
+             特权模块整体下架（用户指令取消）——不再注册。 -->
         <activity
             android:name="li.gkd.app.entry.OpenSchemeActivity"
             android:exported="true"

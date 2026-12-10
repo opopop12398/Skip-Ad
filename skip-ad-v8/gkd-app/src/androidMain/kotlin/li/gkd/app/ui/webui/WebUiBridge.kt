@@ -447,35 +447,11 @@ class WebUiBridge(activity: MainActivity) {
         return if (ok) "{\"ok\":true}" else "{\"ok\":false}"
     }
 
-    /* ───────── v2.1.29 特权服务（触摸优化通道，#2434 大麦开屏实锤驱动）─────────
-     * 大麦等顽固开屏：无障碍手势点击「成功」但广告不消失（App 侧忽略注入
-     * 手势）；GKD 同场景需开「触摸优化/特权服务」——由特权服务以 shell
-     * 身份注入真实输入（InputManager.tap）。本产品引擎 ClickCenter 早已
-     * 内建特权优先链（privilege.tap → a11y 手势回退，ActionPerformer 原样），
-     * 缺的只是连接入口：①状态查询（privilegeServiceStatusFlow 三态）；
-     * ②打开原生特权服务页（PrivilegeScaffold——ADB 无线配对/Shizuku/脚本
-     * 三通道，与 GKD 同一 priv-kit 组件）。连接后全部坐标类动作自动走特权
-     * 通道，无需任何规则改动。 */
-
-    /** 特权服务状态查询：{ok,connected,status:"connected"|"disconnected"|
-     *  "disconnected_desired"}——desired=用户曾连接但当前掉线（会自动重连）。 */
-    @JavascriptInterface
-    fun privilegeStatusJson(): String =
-        runBridge("{\"ok\":false,\"error\":\"状态查询超时\"}") {
-            val status = li.gkd.app.priv.privilegeServiceStatusFlow.value
-            "{\"ok\":true,\"connected\":" + (status == li.gkd.app.priv.PrivilegeServiceStatus.Connected) +
-                ",\"status\":\"" + status.name.lowercase() + "\"}"
-        }
-
-    /** 打开原生特权服务连接页（返回 {ok}——活动启动结果，连接进度在原生页内）。 */
-    @JavascriptInterface
-    fun openPrivilegeService(): String {
-        val ok =
-            startActivitySafe(
-                Intent(activityRef.get(), li.gkd.app.ui.PrivilegeServiceActivity::class.java),
-            )
-        return if (ok) "{\"ok\":true}" else "{\"ok\":false}"
-    }
+    /* ───────── v2.1.30 触摸优化（特权服务）模块取消 ─────────
+     * v2.1.29 引入的连接入口（privilegeStatusJson / openPrivilegeService /
+     * PrivilegeServiceActivity / 清单注册 / strings）按用户指令整体下架。
+     * 引擎 ClickCenter 的特权优先链（privilege.tap → a11y 手势回退，
+     * ActionPerformer）为 v2.1.29 之前既有基础设施，原样保留不受影响。 */
 
     /** 同步版一键恢复（旧版兼容兜底，页面主路径走 tryAutoReviveDeep） */
     @JavascriptInterface
@@ -953,6 +929,75 @@ class WebUiBridge(activity: MainActivity) {
             netCb(cbName, json)
         }
     }
+
+    /* ───────── v2.1.30 日出日落按用户实际位置（用户指令「实现识别到每个
+     * 用户日出日落模式具体时间，现在这个时间还是定死的」）─────────
+     * 旧实现：时区 → 锚点城市坐标（Asia/Shanghai 统一=北京 116.4°E）——
+     * 同时区用户日出日落差可达 2h+（喀什 vs 哈尔滨）。新三层：
+     * ① lastLocationJson：已授权定位时读系统最近已知位置（LocationManager
+     *    各 provider 取最新一条——零定位请求零耗电；未授权返回 no_permission）；
+     * ② requestLocationPermission：H5「使用我的位置精算」按钮主动触发系统
+     *    授权弹窗（Activity.requestPermissions 直连——不接 Compose 权限流；
+     *    拒绝后 H5 不再骚扰，回时区锚点）；
+     * ③ 未授权/无定位记录 → 时区锚点照旧（每日动态不变，兜底完整）。 */
+
+    @JavascriptInterface
+    fun lastLocationJson(): String =
+        runBridge("{\"ok\":false,\"reason\":\"timeout\"}") {
+            try {
+                if (!hasLocationPermission()) {
+                    return@runBridge "{\"ok\":false,\"reason\":\"no_permission\"}"
+                }
+                val lm =
+                    app.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+                        ?: return@runBridge "{\"ok\":false,\"reason\":\"no_service\"}"
+                var best: android.location.Location? = null
+                for (p in listOf(
+                        android.location.LocationManager.NETWORK_PROVIDER,
+                        android.location.LocationManager.PASSIVE_PROVIDER,
+                        android.location.LocationManager.GPS_PROVIDER,
+                    )) {
+                    val l =
+                        try {
+                            lm.getLastKnownLocation(p)
+                        } catch (_: Exception) {
+                            null
+                        } ?: continue
+                    if (best == null || l.time > best!!.time) best = l
+                }
+                val b = best ?: return@runBridge "{\"ok\":false,\"reason\":\"no_fix\"}"
+                val ageMin = (System.currentTimeMillis() - b.time) / 60000L
+                "{\"ok\":true,\"lat\":" + b.latitude + ",\"lon\":" + b.longitude +
+                    ",\"ageMin\":" + ageMin + "}"
+            } catch (_: Exception) {
+                "{\"ok\":false,\"reason\":\"error\"}"
+            }
+        }
+
+    @JavascriptInterface
+    fun requestLocationPermission(): String {
+        val a = activityRef.get() ?: return "{\"ok\":false}"
+        return try {
+            if (hasLocationPermission()) return "{\"ok\":true,\"already\":true}"
+            a.requestPermissions(
+                arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION),
+                47301,
+            )
+            "{\"ok\":true,\"requested\":true}"
+        } catch (_: Exception) {
+            "{\"ok\":false}"
+        }
+    }
+
+    private fun hasLocationPermission(): Boolean =
+        androidx.core.content.ContextCompat.checkSelfPermission(
+            app,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                app,
+                android.Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     /** 导入字体（系统文件选择器——MainActivity activityResults.openDocument；
      *  魔数闸 + 导入名脱敏；仅存本机）。 */

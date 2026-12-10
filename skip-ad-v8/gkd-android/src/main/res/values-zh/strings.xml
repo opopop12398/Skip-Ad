@@ -13,5 +13,4 @@
     <string name="rule_match">规则匹配</string>
     <string name="record_activity">界面服务</string>
     <string name="record_a11y_event">事件服务</string>
-    <string name="privilege_service_page">特权服务</string>
 </resources>

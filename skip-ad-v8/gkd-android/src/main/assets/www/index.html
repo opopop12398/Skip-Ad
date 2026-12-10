@@ -178,15 +178,8 @@
             <span class="feat-txt"><span class="feat-name">跳过广告触发提示</span><span class="feat-desc">跳过成功后的底部提示，可开关、可自定义</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
-          <!-- ⑦ 触摸优化（特权服务）（v2.1.29 新增（#2434 大麦开屏实锤：
-               无障碍手势点击成功但广告不消失——GKD 同场景需特权通道注入
-               真实触摸）点击进入原生特权服务连接页：ADB 无线配对/Shizuku/
-               脚本三通道；连接后全部坐标点击自动走特权通道） -->
-          <button type="button" class="feat-row" id="feat-privilege-row">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M13.5 3.2 5 13.6h5.2L9.9 20.8 18.5 10h-5.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">触摸优化（特权服务）</span><span class="feat-desc" id="priv-desc">大麦等顽固开屏点不动？连接特权服务注入真实触摸</span></span>
-            <span class="feat-arrow" aria-hidden="true">›</span>
-          </button>
+          <!-- ⑦ 触摸优化（特权服务）——v2.1.30 按用户指令取消（v2.1.29 引入的
+               连接入口整体下架；引擎内建特权优先链保持原样不受影响） -->
         </div>
       </div>
     </section>
@@ -716,9 +709,15 @@
         <div class="switch-row">
           <div>
             <span class="sw-name">日出日落模式</span>
-            <div class="sub-note" style="margin:2px 0 0">智能识别当地日出日落时间，<b class="hl">日落后自动变暗、日出后自动恢复</b>；无需定位权限（按时区估算）<span id="dk-sun-note"></span></div>
+            <div class="sub-note" style="margin:2px 0 0">智能识别当地日出日落时间，<b class="hl">日落后自动变暗、日出后自动恢复</b>；按你的实际位置精算（未定位时按时区估算）<span id="dk-sun-note"></span></div>
           </div>
           <label class="switch sky"><input type="checkbox" id="toggle-dark-sun"><span class="slider"></span></label>
+        </div>
+        <!-- v2.1.30 按用户实际位置精算（用户指令「实现识别到每个用户日出日落
+             模式具体时间」）：已定位时隐藏；未定位时提供主动授权入口 -->
+        <div class="dk-loc-row" id="dk-loc-row" style="display:none">
+          <button type="button" class="btn btn-ghost btn-sm" id="dk-loc-btn">使用我的位置精算（更准）</button>
+          <span class="sub-note" style="margin:6px 0 0">仅授权读取系统最近一次位置（不发起定位、不后台耗电）；不授权也可用时区估算，每日动态更新</span>
         </div>
         <div class="switch-row">
           <div>
@@ -747,7 +746,7 @@
         <div class="card-title">说明</div>
         <div class="sub-note" style="line-height:1.9;margin:0">
           · 深色模式只改变<b class="hl">卫士自身界面</b>（更暗、更适合夜晚），不修改系统设置<br>
-          · 日出日落模式无需任何权限：按设备<b class="hl">时区推算大致经纬度</b>后用天文算法估算（与真实位置可能有十几分钟偏差）<br>
+          · 日出日落模式：授权定位后按<b class="hl">你的实际位置</b>每日精算（气象源动态同步）；未授权时按时区推算大致经纬度后用天文算法估算（与真实位置可能有十几分钟偏差）<br>
           · 三个开关互斥：打开任意一个会自动关掉其余两个；全部关闭 = 始终浅色
         </div>
       </div>

@@ -10,12 +10,16 @@ import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import li.gkd.app.MainActivity
 import li.gkd.app.app
 import li.gkd.app.appScope
 import li.gkd.app.error.displayMessage
 import li.gkd.app.logging.LogUtils
 import li.gkd.app.matching.input.currentTopActivity
+import li.gkd.app.settings.SettingsRepository
 import li.gkd.app.settings.SettingsRepository.settings
 import li.gkd.app.util.ScreenUtils
 import li.gkd.app.util.ToastUtils
@@ -177,12 +181,81 @@ object VolumeKeySnapshotTrigger {
             try {
                 SnapshotCaptureHost.capture()
                 LogUtils.i("快照触发成功（$source）")
+                /* v2.1.30 拍屏自动回流（用户指令「拍照成功之后自动切回卫士的
+                 * 新增规则这里，且 1 分钟后自动把音量下键拍照关闭」）：
+                 * ①拉回卫士并直达自定义规则页（拍屏时卫士必在后台——
+                 * isSelfForeground 放行闸保证）；②60 秒窗口自动关闸。 */
+                try {
+                    VolumeCaptureFlow.onCaptured()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    LogUtils.e("拍屏自动回流处理失败", e)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 LogUtils.e("快照触发失败（$source）", e)
                 ToastUtils.show("拍屏失败：${e.displayMessage()}", forced = true)
             }
+        }
+    }
+}
+
+/* ═══ v2.1.30 拍屏自动回流 + 60 秒自动关 ═══
+ * 用户指令：音量下键拍照成功之后——①自动切回卫士的「新增规则」；
+ * ②1 分钟后自动把音量下键拍照关闭（防用户忘记导致无法正常减音量）。
+ *  · 回流：拉起 MainActivity（singleTask → onNewIntent）带
+ *    EXTRA_SNAP_TO_RULES → MainActivity 推 window.__snapToRules 给 H5
+ *    （幂等导航自定义规则页 + 自动展开快照选择器）。
+ *    后台启动限制：本应用无障碍服务为系统绑定服务（BAL 豁免清单内），
+ *    绝大多数 ROM 可直接拉起；个别 ROM 拒绝时快照已保存 + 系统通知
+ *    （snapshotSaved）在场指路，toast 兜底。
+ *  · 自动关：每次拍屏成功重置 60s 窗口；到点仍开启（未被用户手动关闭、
+ *    无更新拍屏）→ 写设置关闭 + toast 说明（音量键即刻恢复正常）。 */
+object VolumeCaptureFlow {
+    const val EXTRA_SNAP_TO_RULES = "snap_to_rules_at"
+    private const val AUTO_OFF_MS = 60_000L
+
+    @Volatile private var lastCaptureAt = 0L
+    private var autoOffJob: Job? = null
+
+    fun onCaptured() {
+        val at = System.currentTimeMillis()
+        lastCaptureAt = at
+        autoOffJob?.cancel()
+        autoOffJob =
+            appScope.launch {
+                delay(AUTO_OFF_MS)
+                /* 窗口内又有新拍屏（job 已被 cancel——此处为防御性复核） */
+                if (System.currentTimeMillis() - lastCaptureAt < AUTO_OFF_MS - 200) return@launch
+                if (!settings.value.captureVolumeChange) return@launch
+                try {
+                    SettingsRepository.updateSettings { it.copy(captureVolumeChange = false) }
+                    ToastUtils.show("音量下键拍屏已自动关闭（1 分钟未再拍照，音量键恢复正常）", forced = true)
+                    LogUtils.i("音量下键拍屏 60s 自动关闭（防忘记——音量键恢复）")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    LogUtils.e("音量下键拍屏自动关闭失败", e)
+                }
+            }
+        bringShieldToFront(at)
+    }
+
+    private fun bringShieldToFront(at: Long) {
+        try {
+            val intent =
+                Intent(app, MainActivity::class.java)
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                    ).putExtra(EXTRA_SNAP_TO_RULES, at)
+            app.startActivity(intent)
+        } catch (e: Exception) {
+            LogUtils.w("拍屏后拉起卫士失败（快照已保存，系统通知在场指路）", e)
+            ToastUtils.show("快照已拍好——打开卫士即可选按钮建规则", forced = true)
         }
     }
 }

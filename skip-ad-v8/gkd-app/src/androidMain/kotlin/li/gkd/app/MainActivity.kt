@@ -50,6 +50,8 @@ import li.gkd.app.ui.createMainViewModel
 import li.gkd.app.ui.share.ActivityImeController
 import li.gkd.app.ui.share.ActivityResultRequests
 import li.gkd.app.ui.theme.installThemedSplashScreen
+import li.gkd.app.ui.webui.WebUiPush
+import li.gkd.app.snapshot.VolumeCaptureFlow
 import li.gkd.app.ui.webui.WebUiBoot
 import li.gkd.app.ui.webui.WebUiBridge
 import li.gkd.app.ui.webui.WebViewRelease
@@ -112,6 +114,28 @@ class MainActivity : ComponentActivity() {
     /** JS 桥入口（WebUiBridge.setH5CanBack）：H5 导航/弹窗状态变化时同步旗标 */
     fun h5BackFlag(can: Boolean) {
         h5BackCallback.isEnabled = can
+    }
+
+    /* ═══ v2.1.30 拍屏自动回流（用户指令「音量下键拍照成功之后，自动切回
+     * 卫士的新增规则这里」）═══
+     * VolumeCaptureFlow.onCaptured（音量键拍屏成功）拉起本活动（singleTask
+     * → onNewIntent）带 EXTRA_SNAP_TO_RULES → 本方法把「回新增规则页」
+     * 指令推给 H5（WebUiPush → window.__snapToRules，幂等导航自定义规则页
+     * + 自动展开快照选择器）。双发（即时 + 800ms 重试）——WebView 恰在
+     * 重建窗口时首推可能被旧实例吞掉；H5 侧幂等闸保证重发不叠加导航。 */
+    private fun handleSnapToRules(intent: Intent?) {
+        if (intent?.getBooleanExtra(VolumeCaptureFlow.EXTRA_SNAP_TO_RULES, false) != true) return
+        try {
+            intent.removeExtra(VolumeCaptureFlow.EXTRA_SNAP_TO_RULES)
+        } catch (_: Throwable) {
+        }
+        fun push() =
+            try {
+                WebUiPush.push("window.__snapToRules && window.__snapToRules()")
+            } catch (_: Throwable) {
+            }
+        push()
+        android.os.Handler(mainLooper).postDelayed({ push() }, 800)
     }
 
     init {
@@ -181,6 +205,7 @@ class MainActivity : ComponentActivity() {
         addOnNewIntentListener {
             if (!DesktopProfileExport.handle(this@MainActivity, it))
                 mainVm.androidState.handleIntent(it)
+            handleSnapToRules(it) // v2.1.30 拍屏自动回流
             MainActivityIntents.consume(this)
         }
         StatusService.autoStart()
@@ -409,6 +434,7 @@ class MainActivity : ComponentActivity() {
                 MainActivityIntents.pending(intent)?.let {
                     if (!DesktopProfileExport.handle(this@MainActivity, it))
                         mainVm.androidState.handleIntent(it)
+                    handleSnapToRules(it) // v2.1.30 拍屏自动回流（冷启动路径）
                     MainActivityIntents.consume(this@MainActivity)
                 }
             }

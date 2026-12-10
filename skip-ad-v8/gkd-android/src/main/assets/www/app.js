@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.29"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96000"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.30"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96100"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -121,7 +121,7 @@ function dfApplyGlassTune() {
   r.style.setProperty("--lg-dlg", rgba("255,255,255", Math.min(.95, a * 1.42)));
   r.style.setProperty("--lg-topd", rgba("12,18,15", Math.min(.94, a * 1.42)));
   r.style.setProperty("--lg-tabd", rgba("14,21,17", Math.min(.94, a * 1.45)));
-  r.style.setProperty("--lg-dlgd", rgba("26,38,32", Math.min(.95, a * 1.55)));
+  r.style.setProperty("--lg-dlgd", rgba("40,56,47", Math.min(.95, a * 1.55)));
 }
 
 /* ── 深色模式 ──
@@ -181,32 +181,115 @@ function dfSolar(now) {
  * USNO 算法（离线兜底，本就逐日变化）；③ 异步刷新完成后写缓存并在下
  * 一拍生效 + 深色页就地亮数据源（「气象源动态同步」/「算法估算」）。
  * 去重：内存 in-flight 闸防重复请求（60s 节拍 + 回前台只发一次）。 */
+/* ═══ v2.1.30 用户实际位置解析（用户指令「实现识别到每个用户日出日落
+ * 模式具体时间，现在这个时间还是定死的」——旧实现同时区统一锚点城市
+ * 坐标，喀什与哈尔滨差 2h+）═══
+ * 三层：①已授权定位 → 原生 lastLocationJson 读系统最近已知位置（零
+ * 请求零耗电，当日 kv 缓存 dkSunLoc）；②未授权 → 时区锚点（每日动态
+ * 不变，兜底完整）＋深色页提供「使用我的位置精算」主动授权入口；
+ * ③气象源请求按解析坐标发起，缓存 dkSunApi 带坐标——位移 >0.25°
+ * （约 25km，日出日落分钟级可感）自动重取。 */
+var dfLocBusy = false;
+function dfTodayKey(now) {
+  return now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
+}
+function dfLocCached(todayKey) {
+  try {
+    var c = store.get("dkSunLoc", null);
+    if (c && c.date === todayKey && c.lat != null && c.lon != null) return c;
+  } catch (e) {}
+  return null;
+}
+/* 坐标解析：同步返回当前可用坐标（已定位缓存优先，否则时区锚点）；
+ * 未命中时后台异步刷新定位缓存（成功后下拍生效，不阻塞当前计算）。 */
+function dfResolveCoords(now) {
+  var tk = dfTodayKey(now);
+  var c = dfLocCached(tk);
+  if (c) return { lat: +c.lat, lon: +c.lon, src: "loc" };
+  dfLocRefresh(tk);
+  var tz = "";
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+  if (DF_TZ_ANCHORS[tz]) return { lat: DF_TZ_ANCHORS[tz][0], lon: DF_TZ_ANCHORS[tz][1], src: "tz" };
+  var lon = Math.max(-180, Math.min(180, Math.round(-now.getTimezoneOffset() / 60 * 15 * 10) / 10));
+  return { lat: 35.0, lon: lon, src: "tz" };
+}
+function dfLocRefresh(todayKey) {
+  if (dfLocBusy || !HAS_BRIDGE || !AndroidApp.lastLocationJson) return;
+  dfLocBusy = true;
+  try {
+    var r = null;
+    try { r = JSON.parse(AndroidApp.lastLocationJson()); } catch (e) {}
+    if (r && r.ok && isFinite(+r.lat) && isFinite(+r.lon)) {
+      store.set("dkSunLoc", { date: todayKey, lat: +r.lat, lon: +r.lon, at: Date.now() });
+    }
+  } catch (e) {}
+  dfLocBusy = false;
+}
+/* 「使用我的位置精算」主动授权：仅按钮触发（不骚扰）；授权弹窗后轮询
+ * 读取定位（系统弹窗关闭时机不可知），读到即缓存 + 立即重算生效。 */
+var dfLocReqTries = 0;
+function dfRequestLocationFlow() {
+  if (!HAS_BRIDGE || !AndroidApp.requestLocationPermission) { toast("仅 APK 内可用"); return; }
+  var r = null;
+  try { r = JSON.parse(AndroidApp.requestLocationPermission()); } catch (e) {}
+  if (!r || !r.ok) { toast("拉起授权失败，请重试"); return; }
+  if (r.already) { dfLocPickupNow(); return; }
+  toast("已弹出定位授权——允许后自动按你的位置精算日出日落");
+  dfLocReqTries = 0;
+  dfLocPoll();
+}
+function dfLocPoll() {
+  if (dfLocReqTries >= 15) return;
+  dfLocReqTries++;
+  setTimeout(function () {
+    var got = dfLocPickupNow();
+    if (!got) dfLocPoll();
+  }, 2000);
+}
+function dfLocPickupNow() {
+  var tk = dfTodayKey(new Date());
+  var before = dfLocCached(tk);
+  dfLocRefresh(tk);
+  var after = dfLocCached(tk);
+  if (after && !before) {
+    /* 新定位到手：坐标位移大则作废气象缓存，立即重算 */
+    try {
+      var c = store.get("dkSunApi", null);
+      if (c && (Math.abs((+c.lat) - after.lat) > .25 || Math.abs((+c.lon) - after.lon) > .25)) {
+        store.set("dkSunApi", "");
+      }
+    } catch (e) {}
+    try { dfDarkTick(); } catch (e) {}
+    try { dfSyncDarkNote(); } catch (e) {}
+    try { toast("已按你的位置精算日出日落（今日日出 " + dfHm(dfSolarDyn(new Date()).rise) + "）"); } catch (e) {}
+    return true;
+  }
+  return false;
+}
 var dfSunApiBusy = false;
 function dfSolarDyn(now) {
-  var todayKey = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
-  /* ① 当日缓存直读 */
+  var todayKey = dfTodayKey(now);
+  var co = dfResolveCoords(now);
+  /* ① 当日缓存直读（带坐标——位移 >0.25° 视为陈旧重取） */
   try {
     var c = store.get("dkSunApi", null);
-    if (c && c.date === todayKey && c.rise != null) {
-      dfSolarDyn.note = "气象源动态同步";
+    if (c && c.date === todayKey && c.rise != null &&
+        Math.abs((+c.lat) - co.lat) <= .25 && Math.abs((+c.lon) - co.lon) <= .25) {
+      dfSolarDyn.note = co.src === "loc" ? "已定位 · 气象源动态同步" : "时区估算 · 气象源动态同步";
       return { rise: c.rise, set: c.set, src: "api" };
     }
   } catch (e) {}
   /* ② 异步刷新（回落值先行返回，成功后下拍生效） */
-  dfSolarDynFetch(todayKey, now);
+  dfSolarDynFetch(todayKey, now, co);
   var algo = dfSolar(now);
-  dfSolarDyn.note = "算法估算（气象源同步中…）";
+  dfSolarDyn.note = (co.src === "loc" ? "已定位 · " : "时区估算 · ") + "算法估算（气象源同步中…）";
   return { rise: algo.rise, set: algo.set, src: "algo" };
 }
-function dfSolarDynFetch(todayKey, now) {
+function dfSolarDynFetch(todayKey, now, co) {
   if (dfSunApiBusy || !window.fetch) return;
   dfSunApiBusy = true;
   try {
-    var tz = "";
-    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
-    var lat = 35.0, lon = 116.4;
-    if (DF_TZ_ANCHORS[tz]) { lat = DF_TZ_ANCHORS[tz][0]; lon = DF_TZ_ANCHORS[tz][1]; }
-    else { lon = Math.max(-180, Math.min(180, Math.round(-now.getTimezoneOffset() / 60 * 15 * 10) / 10)); }
+    var lat = co ? co.lat : 35.0, lon = co ? co.lon : 116.4;
     var ctl = (typeof AbortController === "function") ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 8000) : null;
     fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat.toFixed(2)
@@ -222,7 +305,7 @@ function dfSolarDynFetch(todayKey, now) {
         }
         var rise = hm(sr), set = hm(ss);
         if (rise == null || set == null) return;
-        try { store.set("dkSunApi", { date: todayKey, rise: rise, set: set }); } catch (e) {}
+        try { store.set("dkSunApi", { date: todayKey, rise: rise, set: set, lat: lat, lon: lon }); } catch (e) {}
         /* 立即生效：重算深色 + 刷新 note（不等下拍） */
         try { dfDarkTick(); } catch (e) {}
       })
@@ -328,14 +411,20 @@ setInterval(function () {
   try { if (!document.hidden) dfDarkTick(); } catch (e) {}
 }, 60000);
 
-/* ── 深色页同步（日出日落值就地亮牌——v2.1.27 加数据源标注）── */
+/* ── 深色页同步（日出日落值就地亮牌——v2.1.27 加数据源标注；v2.1.30
+ * 加定位状态与「使用我的位置精算」入口显隐）── */
 function dfSyncDarkNote() {
   var note = document.getElementById("dk-sun-note");
-  if (!note) return;
-  var s = dfSolarDyn(new Date());
-  var srcTag = dfSolarDyn.note || "";
-  note.textContent = (s.rise != null && s.set != null)
-    ? "（今日日出 " + dfHm(s.rise) + " · 日落 " + dfHm(s.set) + "）· " + srcTag : "";
+  if (note) {
+    var s = dfSolarDyn(new Date());
+    var srcTag = dfSolarDyn.note || "";
+    note.textContent = (s.rise != null && s.set != null)
+      ? "（今日日出 " + dfHm(s.rise) + " · 日落 " + dfHm(s.set) + "）· " + srcTag : "";
+  }
+  /* v2.1.30 位置入口：已定位隐藏；未定位时展示（授权后 dfLocPickupNow
+   * 重刷本函数自动隐藏） */
+  var locRow = document.getElementById("dk-loc-row");
+  if (locRow) locRow.style.display = dfLocCached(dfTodayKey(new Date())) ? "none" : "";
 }
 function syncDisplayToggles() {
   var p = dfReadPrefs();
@@ -740,6 +829,10 @@ function dfResetFontPrefs() {
   }
   if (from) from.addEventListener("change", saveTimes);
   if (to) to.addEventListener("change", saveTimes);
+  /* v2.1.30 日出日落按用户实际位置：主动授权入口（dfRequestLocationFlow
+   * 内含授权弹窗 → 轮询读取 → 缓存 + 立即重算 + 就地亮牌全链） */
+  var locBtn = document.getElementById("dk-loc-btn");
+  if (locBtn) locBtn.addEventListener("click", dfRequestLocationFlow);
 })();
 /* 字体清单事件委托：分类折叠 / 下载 / 使用 / 删除 / 导入 */
 (function () {
@@ -973,34 +1066,34 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.29",
-  versionCode: 96000,
+  version: "2.1.30",
+  versionCode: 96100,
   date: "2026-12-10",
-  title: "按应用管规则 + 触摸优化（特权服务）",
-  /* v2.1.29（12h 反馈扫描三连修 · #2431 / #2434 / #2449）：
-   * ①#2431（HONOR AAP-AN00「按类别打开全部软件都会打开，又要一个一个
-   *   搜索关闭——能不能分出来一个按应用列表」）：订阅规则「按应用精确
-   *   开关」新增「全部应用」浏览视图——分页列出全部有规则的应用（每页
-   *   30，加载更多），每行应用级总开关一键关停单应用全部规则组（GKD
-   *   原生 RuleSwitchTarget.App——appConfig.enable 引擎级过滤，压过任何
-   *   分类/组开关），点行展开逐组精调（组级三态开关与搜索视图同一链）；
-   * ②#2434（大麦开屏「显示点击但实际无法跳过，gkd 开触摸优化/特权服务
-   *   就可以」）：功能页新增「触摸优化（特权服务）」——无障碍手势对
-   *   部分顽固开屏「成功但不跳」（App 忽略注入手势），特权服务以 shell
-   *   身份注入真实触摸。引擎 ClickCenter 早已内建特权优先链，本版补上
-   *   连接入口（原生特权服务页：ADB 无线配对/Shizuku/脚本三通道，与
-   *   GKD 同组件）；连接后全部坐标点击自动走特权通道，规则零改动；
-   * ③#2449（自定义规则不触发排查指引）：自定义规则列表本就显示绑定
-   *   应用与包名——回复给出三步自查（规则绑定的应用对不对/试一试/
-   *   拍快照建规则）；此类「点了没反应」的顽固弹窗同样受益于特权通道。 */
+  title: "召回修复 + 拍屏直达 + 全面流畅优化",
+  /* v2.1.30（v2.1.29 召回 + 用户八项指令）：
+   * ①v2.1.29 召回（触摸优化·特权服务模块整体下架——用户指令取消）；
+   * ②拍照选按钮自动回流：音量下键拍屏成功 → 自动切回卫士「新增规则」
+   *   页并展开快照选择器（点一下要跳的按钮即建规则），且 1 分钟未再拍
+   *   自动关闭音量下键拍屏（防忘记导致无法正常减音量）；
+   * ③弹出消息框提亮（暗色弹窗面板整体抬两阶 + toast 由近黑改深翠绿）；
+   * ④输入框键盘/底栏掉帧根治（vv 守卫 rAF 批处理 + 键盘在场临时实底
+   *   替代 backdrop-filter 模糊——每帧重算模糊是掉帧主源）；
+   * ⑤昼夜穹顶按钮顿挫根治（辉光固化为静态层交叉淡化 + 快起曲线 +
+   *   星辉去 filter 逐帧重绘 + 按压 nudge 退役）；
+   * ⑥日出日落按用户实际位置精算（授权后读系统最近位置，气象源按实际
+   *   坐标动态同步；未授权回时区估算）；
+   * ⑦版本通知可靠性（排队弹窗保底释放 + 检查失败会话内退避重试——
+   *   「经常性不弹出」双根因根治）；
+   * ⑧整体流畅度专项（键盘/开关/弹窗三处帧预算重分配）。 */
   features: [
-    "按应用列表浏览订阅规则（#2431）",
-    "应用级总开关一键关停单应用全部规则",
-    "触摸优化·特权服务入口（大麦类顽固开屏）",
-    "连接后点击走真实触摸通道，规则零改动",
+    "拍屏后自动回到新增规则页选按钮",
+    "音量下键拍屏 1 分钟自动关闭",
+    "取消触摸优化（特权服务）模块",
+    "昼夜按钮顿挫根治，弹窗提亮",
+    "键盘弹出掉帧修复，日出日落按实际位置",
   ],
-  summary: "v2.1.29：按应用管规则 + 触摸优化（特权服务）。①订阅规则新增「全部应用」浏览视图（#2431）：分页列出全部有规则的应用，每行「应用级总开关」一键关停单应用的全部规则组（底层 GKD 原生应用开关，压过分类/组开关），点应用行展开逐组精调；②功能页新增「触摸优化（特权服务）」（#2434 大麦开屏实锤：无障碍手势点击成功但广告不跳）：连接特权服务后全部坐标点击改走 shell 身份真实触摸注入（与 GKD 触摸优化同源方案），大麦等顽固开屏可跳，规则零改动；连接页支持 ADB 无线配对/Shizuku/脚本三通道；③#2449 自定义规则排查指引已回复（规则绑定应用/试一试/拍快照）。建议 v2.1.28 及以下全量升级",
-  notes: "v2.1.29 四面：①SubsCategoryControls.appListJson/setAppJson（#2431）——分页浏览（offset/limit 每页 30，应用名稳定序，effective 计数直调 RuleGroupPolicy.getGroupEnabled）+ 应用级覆写（RuleSwitchTarget.App→SubsAppConfig，RuleGroupSummaryBuilder 以 appConfig.enable 过滤应用组快照=引擎级退出评估；off 压过一切，on=未装也生效，follow=清覆写）；桥 subsAppListJson（runBridge 3s）/subsAppSetAsync（netCb 异步）；②H5 浏览视图（sa-tabs 双 tab/sa-app 行/saBrowseLoad 分页/saFillGroups 展开复用 sgSet 链/saMasterSet 总开关 off=follow 语义/sa-chev 旋转/同刻一展开）+ 搜索视图原样保留；③特权服务（#2434）：PrivilegeServiceActivity（ComponentActivity+setContent 承载 priv-kit PrivilegeScaffold 0.20.0——ShieldPrivilegeViewModel(application,gkdPrivilegeUiConfig)；默认顶栏 back→dispatchBackClick false→系统 back finish；manifest exported=false + label 资源化）+ 桥 privilegeStatusJson（privilegeServiceStatusFlow 三态 connected/disconnected/disconnected_desired）/openPrivilegeService + 功能页第 7 行（syncPrivilegeCard 进页亮牌/priv-on 已连接点亮态/暗色适配）+ AndroidManifest 注册 + strings 资源（privilege_service_page 中英）；④ActionPerformer.ClickCenter 特权优先链原样（privilegeContextFlow.value?.tap→a11y dispatchGesture 回退）——连接即生效零改动",
+  summary: "v2.1.30：v2.1.29 召回版（特权服务模块下架）。①音量下键拍屏成功后自动切回卫士「新增规则」页并展开快照选择器，1 分钟未再拍自动关闭拍屏（音量键恢复正常）；②取消「触摸优化（特权服务）」模块；③弹出消息框整体提亮；④输入框键盘弹出/底栏掉帧根治；⑤两个昼夜按钮点击顿挫根治；⑥日出日落按你的实际位置精算（可选授权，气象源每日动态）；⑦版本通知经常不弹出的双根因根治。建议 v2.1.29 用户立即升级",
+  notes: "v2.1.30 八面：①VolumeCaptureFlow（拍屏成功→拉起 MainActivity 带 snap_to_rules_at extra→onNewIntent→WebUiPush 推 window.__snapToRules→幂等导航自定义规则页+自动展开快照选择器；60s 自动关闸写设置+toast）；②特权模块下架（PrivilegeServiceActivity/清单注册/strings/桥 privilegeStatusJson+openPrivilegeService/H5 行+syncPrivilegeCard 全链移除；ActionPerformer 特权优先链为既有基础设施原样保留）；③暗色弹窗面板抬两阶（dlg-card/tip-card/dlg-foot/@supports 兜底 + --lg-dlgd 基色 26,38,32→40,56,47；toast #0c2015→#0f5c45）；④dlgFitToViewport rAF 批处理+变更检测 + html.kb 键盘在场降载（顶/底栏/弹窗卡 backdrop-filter 临时实底）；⑤穹顶顿挫（辉光固化 .orb-sun/.orb-moon 静态阴影随 opacity 交叉淡化/球钮纯 transform translate3d+will-change/快起曲线 cubic-bezier(.32,.94,.35,1)/星辉 drop-shadow 退役改 .sky-star 静态径向柔光/按压 nudge 退役）；⑥日出日落三层（lastLocationJson 读系统最近已知位置+requestLocationPermission 主动授权入口+dkSunLoc 当日缓存/坐标位移>0.25° 重取气象源/深色页就地亮「已定位·气象源动态同步」）；⑦版本通知（updShowOrDefer 排队 1.6s 保底释放——开屏未弹/被拦时排队弹窗不再悬死 + updRetryKick 会话内 12s/30s 退避重试+前台配额 3→5）；⑧ACCESS_COARSE_LOCATION 清单声明（仅用户主动点按钮才弹授权）",
 };
 
 
@@ -1143,7 +1236,8 @@ function onPageShow(id) {
   if (id === "page-me") { renderHelpDynamic(); renderLog(); renderReport(); }
   /* v2.1.15：进入功能页同步行内开关键勾选态（弹窗广告屏蔽——state.popupShield；
    * applyHomeState 内含全部开关同步，元素不在当前页时无害） */
-  if (id === "page-features") { applyHomeState(getRealState()); syncPrivilegeCard(); }
+  /* v2.1.30：触摸优化（特权服务）行已按用户指令取消——syncPrivilegeCard 随行退役 */
+  if (id === "page-features") applyHomeState(getRealState());
   if (id === "page-feat-whitelist") renderWhitelist(true);
   if (id === "page-feat-toast") syncToastFeaturePage();
   if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); bindSubsAppTabs(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）；v2.1.29 全部应用浏览视图（#2431）
@@ -1198,55 +1292,11 @@ $$(".feat-back").forEach(b => b.addEventListener("click", featBack));
   });
 })();
 
-/* ═══ v2.1.29 触摸优化（特权服务）行（#2434 大麦开屏实锤）═══
- * 无障碍手势点击对大麦等顽固开屏「成功但不跳」——需特权服务以 shell
- * 身份注入真实触摸（GKD「触摸优化/特权服务」同源方案）。本行：
- * · 进功能页即查状态（privilegeStatusJson 三态）就地亮牌；
- * · 点击 → openPrivilegeService 拉起原生特权服务页（ADB 无线配对 /
- *   Shizuku / 脚本三通道，priv-kit PrivilegeScaffold——与 GKD 同组件）；
- * · 连接成功后引擎坐标类动作自动走特权通道（ClickCenter 特权优先链
- *   原样），规则零改动；回前台（onResume 重新进页）自动刷新状态。 */
-let privStatusCache = "unknown";
-function syncPrivilegeCard() {
-  const desc = $("#priv-desc");
-  if (!desc) return;
-  if (!HAS_BRIDGE) {
-    desc.textContent = "仅 APK 内可用——连接后顽固开屏走真实触摸";
-    return;
-  }
-  let d = null;
-  try { d = JSON.parse(AndroidApp.privilegeStatusJson()); } catch (e) {}
-  if (!d || !d.ok) {
-    desc.textContent = "大麦等顽固开屏点不动？连接特权服务注入真实触摸";
-    privStatusCache = "unknown";
-    return;
-  }
-  privStatusCache = d.status || "unknown";
-  const row = $("#feat-privilege-row");
-  if (d.connected) {
-    desc.textContent = "已连接——全部坐标点击走特权通道（真实触摸），顽固开屏可跳";
-    if (row) row.classList.add("priv-on");
-  } else if (privStatusCache === "disconnected_desired") {
-    desc.textContent = "曾连接过，当前掉线（会自动重连）——点进来重新连接";
-    if (row) row.classList.remove("priv-on");
-  } else {
-    desc.textContent = "大麦等顽固开屏点不动？连接特权服务注入真实触摸";
-    if (row) row.classList.remove("priv-on");
-  }
-}
-(function () {
-  const row = $("#feat-privilege-row");
-  if (!row) return;
-  row.addEventListener("click", () => {
-    if (!HAS_BRIDGE) { toast("仅 APK 内可连接特权服务"); return; }
-    try {
-      const r = JSON.parse(AndroidApp.openPrivilegeService());
-      if (!r || !r.ok) toast("打开特权服务页失败，请重试");
-    } catch (e) {
-      toast("打开特权服务页失败，请重试");
-    }
-  });
-})();
+/* v2.1.30：触摸优化（特权服务）模块已按用户指令取消——H5 行/状态卡/点击
+ * 拉起（syncPrivilegeCard + openPrivilegeService 链）与原生
+ * PrivilegeServiceActivity/清单注册/桥方法整体下架；引擎 ClickCenter 的
+ * 特权优先链（privilege.tap → a11y 手势回退）为 v2.1.29 之前既有基础设施，
+ * 原样保留不受影响。 */
 
 /* ══════════ v2.1.16 侧边返回手势（全面屏习惯迁移）══════════
  * 用户指令：全面屏手机都习惯侧边返回——此前侧滑/返回键直接退出卫士，
@@ -3298,6 +3348,14 @@ function crUpdatePreview() {
  * （参考用户晒图 FuckAds「新增自定义规则」对话框形态）+ 类选择器共用样式 +
  * visualViewport 键盘守卫；原生侧配套 adjustResize + imePadding 双保险）═══ */
 let dlgGuardVV = null;
+/* v2.1.30 键盘/底栏掉帧根治（用户实锤「部分输入框点击后从底部弹出键盘和
+ * 底栏会掉帧」）——两处结构性修复：
+ * ① rAF 批处理 + 变更检测：vv resize/scroll 在键盘动画期每帧连发，旧实现
+ *   同步读 offsetTop/offsetLeft（强制布局）+ 写四条样式 = 每帧布局抖动。
+ *   现在同一帧内多次事件合并为一次 rAF 写入，且四值与上次相同则零写入。
+ * ② html.kb 类联动（配合 style.css）：键盘在场时顶/底栏与弹窗卡暂时以
+ *   实底替代 backdrop-filter 模糊——模糊在 WebView 内按帧重算 backdrop，
+ *   是键盘动画与打字滚动掉帧的最大 GPU 开销源。 */
 function dlgFitToViewport(wrap) {
   /* 键盘守卫：mask 的 top/left/width/height 显式对齐 visualViewport（键盘弹出
    * 时 Chromium 的 vv 高度即时收缩，而 vh/fixed 元素可能不重排——v2.1.5 病灶②
@@ -3307,11 +3365,54 @@ function dlgFitToViewport(wrap) {
   const h = Math.round(vv && vv.height ? vv.height : window.innerHeight);
   const t = Math.round(vv && vv.offsetTop ? vv.offsetTop : 0);
   const l = Math.round(vv && vv.offsetLeft ? vv.offsetLeft : 0);
+  const key = t + "|" + l + "|" + w + "|" + h;
+  if (wrap.dataset.vvFit === key) return;
+  wrap.dataset.vvFit = key;
   wrap.style.top = t + "px";
   wrap.style.left = l + "px";
   wrap.style.width = w + "px";
   wrap.style.height = h + "px";
 }
+function dlgFitToViewportRaf(wrap) {
+  if (wrap.dataset.vvRaf) return;
+  wrap.dataset.vvRaf = "1";
+  (window.requestAnimationFrame || setTimeout)(function () {
+    try { delete wrap.dataset.vvRaf; } catch (e) { wrap.dataset.vvRaf = ""; }
+    try { dlgFitToViewport(wrap); } catch (e) {}
+  });
+}
+/* v2.1.30 html.kb 类管理：输入焦点在场 → html.kb（style.css 把顶/底栏与
+ * 弹窗卡的 backdrop-filter 临时换实底）；焦点离开且无其他输入聚焦即移除。
+ * 视口兜底：vv 高度显著小于布局视口（键盘在场但焦点事件丢失的奇异 ROM）
+ * 同样挂类；键盘收起后由 vv 恢复事件摘除。 */
+function kbAnyInputFocused() {
+  const a = document.activeElement;
+  return !!(a && a.closest && (a.closest("input,textarea,select,[contenteditable='']") || a.isContentEditable));
+}
+function kbSyncClass() {
+  const on = kbAnyInputFocused();
+  const root = document.documentElement;
+  if (on) root.classList.add("kb");
+  else if (root.classList.contains("kb") && !kbVvSqueezed()) root.classList.remove("kb");
+}
+function kbVvSqueezed() {
+  const vv = window.visualViewport;
+  if (!vv) return false;
+  return (window.innerHeight - (vv.height + vv.offsetTop)) > 120;
+}
+function kbInstallGlobalWatch() {
+  document.addEventListener("focusin", kbSyncClass, true);
+  document.addEventListener("focusout", function () {
+    /* focusout 先于新目标的 focusin——下一拍复核（焦点转移场景不闪断） */
+    setTimeout(kbSyncClass, 60);
+  }, true);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", function () {
+      if (!kbAnyInputFocused()) kbSyncClass();
+    });
+  }
+}
+kbInstallGlobalWatch();
 function dlgOpen(id, cardHtml) {
   dlgClose();
   const wrap = document.createElement("div");
@@ -3321,9 +3422,10 @@ function dlgOpen(id, cardHtml) {
   wrap.setAttribute("aria-modal", "true");
   wrap.innerHTML = cardHtml;
   document.body.appendChild(wrap);
-  /* 键盘弹出/收起 → mask 即刻贴合可视区；输入框始终滚动到可视中心 */
+  /* 键盘弹出/收起 → mask 即刻贴合可视区；输入框始终滚动到可视中心
+   * v2.1.30：守卫回调改 rAF 批处理（键盘动画期每帧连发 → 合并 + 变更检测） */
   dlgFitToViewport(wrap);
-  const onVvResize = () => dlgFitToViewport(wrap);
+  const onVvResize = () => dlgFitToViewportRaf(wrap);
   if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", onVvResize);
     window.visualViewport.addEventListener("scroll", onVvResize);
@@ -3580,8 +3682,10 @@ function renderSnapCapRow() {
   const row = $("#snap-cap-row");
   if (!row) return;
   const on = snapCaptureOn();
+  /* v2.1.30 文案更新（自动回流 + 60s 自动关上线）：拍完自动回卫士选按钮；
+   * 1 分钟未再拍自动关闸（音量键恢复正常）——防忘记导致无法减音量。 */
   row.innerHTML = '<span class="sub-note">音量下键拍屏：' +
-    (on ? '<b style="color:#1B4332">已开启——广告页按音量下键即拍快照，音量不再减小</b>' : "未开启（拍不了屏）") + "</span>" +
+    (on ? '<b style="color:#1B4332">已开启——拍完自动回到这里选按钮；1 分钟未再拍自动关闭</b>' : "未开启（拍不了屏）") + "</span>" +
     '<button type="button" class="btn btn-ghost btn-sm" data-act="cap">' + (on ? "关闭" : "一键开启") + "</button>";
 }
 function fmtSnapTime(ms) {
@@ -3629,6 +3733,28 @@ function snapDeepLinkCheck() {
     } catch (e) {}
   });
 }
+/* ═══ v2.1.30 拍屏自动回流 H5 落点（用户指令「拍照成功之后，自动切回
+ * 卫士的新增规则这里」）═══
+ * 原生 VolumeCaptureFlow.onCaptured（音量下键拍屏成功）→ 拉起 MainActivity
+ * （singleTask → onNewIntent）→ WebUiPush 推 window.__snapToRules() →
+ * 本函数：幂等导航自定义规则页（已在页/在栈顶不重入——原生 800ms 重发
+ * 与连拍场景不叠加导航栈）+ 记已见 + 自动展开快照选择器（拍完的下一步
+ * 永远是「选按钮」，直达省一拍）。下载中让路不打断（与开屏提示同纪律）。 */
+window.__snapToRules = function () {
+  try {
+    if (typeof updDlActive !== "undefined" && updDlActive) return; // 下载让路
+    if (featStack[featStack.length - 1] !== "page-feat-crules") {
+      navFeat("page-feat-crules");
+    }
+    try { snapMarkSeen(); } catch (e) {}
+    toast("快照已拍好——点一下要跳的按钮建规则（1 分钟未再拍，音量下键拍屏自动关闭）");
+    setTimeout(function () {
+      try {
+        if (!document.getElementById("snap-dialog")) openSnapPicker();
+      } catch (e) {}
+    }, 260);
+  } catch (e) {}
+};
 function loadSnapList() {
   const box = $("#snap-list");
   if (!box) return;
@@ -5120,7 +5246,7 @@ function toast(msg) {
   if (!t) {
     t = document.createElement("div");
     t.id = "toast";
-    t.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#0c2015;color:#fff;padding:9px 20px;border-radius:999px;font-size:13.5px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none;max-width:80vw;";
+    t.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#0f5c45;color:#fff;padding:9px 20px;border-radius:999px;font-size:13.5px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none;max-width:80vw;box-shadow:0 4px 14px rgba(6,60,42,.28);";
     document.body.appendChild(t);
   }
   /* v8.0.9：新一轮 toast 复用节点前撤销上轮待执行的移除（防复用中被移除） */
@@ -5225,8 +5351,29 @@ function splashTipOccupying() {
   if ($("#splash-tip-modal")) return true;
   return tipDue() && !updDlActive && activePage() !== "version";
 }
+/* v2.1.30 排队保底释放（用户实锤「版本通知经常性的不弹出提醒」结构性
+ * 补丁）：旧 updShowOrDefer 只在 closeSplashTip 收尾时释放排队弹窗——
+ * 并把任何「开屏将弹而未弹」的窗口（tipDue 真、800ms 定时器在途）也
+ * 视为占用。若开屏提示最终被让路闸拦下（下载中/版本页前台）或因
+ * reload/退出根本没弹，排队弹窗就悬死在内存里，本会话永不弹。
+ * 现排队即挂 1.6s 保底定时器：到点开屏弹窗仍不在场（未弹/被拦）且
+ * 不再占用 → 重过四闸立即弹出；开屏在场/仍将弹 → 继续等 closeSplashTip
+ * （开屏优先语义不变）。 */
 function updShowOrDefer(d, latest) {
-  if (splashTipOccupying()) { updPendingAfterTip = { d: d, latest: latest }; return; }
+  if (splashTipOccupying()) {
+    updPendingAfterTip = { d: d, latest: latest };
+    setTimeout(function () {
+      try {
+        if (!updPendingAfterTip) return;
+        if (document.getElementById("splash-tip-modal")) return; // 开屏在场：等它关
+        if (splashTipOccupying()) return; // 开屏仍将弹（下一拍触发）：继续等
+        var p = updPendingAfterTip;
+        updPendingAfterTip = null;
+        if (updAutoAllowed(p.d)) showUpdateBanner(p.d, p.latest);
+      } catch (e) {}
+    }, 1600);
+    return;
+  }
   showUpdateBanner(d, latest);
 }
 
@@ -5307,12 +5454,23 @@ async function silentUpdateCheck() {
   } catch (e) { updRetryKick(); }
 }
 
-/* 检查失败重试：回前台时再试（≤3 次）——解锁瞬间网络未就绪等瞬态故障
- * 不再让本次会话永久错过更新通知。 */
+/* 检查失败重试：双通道（v2.1.30 加固——用户实锤「版本通知经常性的不
+ * 弹出提醒」的另一半根因：冷启动网络未就绪/弱网检查失败后，旧版只能
+ * 等回前台才重试，用户常驻前台则本会话永久错过）。
+ * ① 会话内退避重试：失败后 12s / 30s 再试（共两轮，不占前台重试配额）
+ *   ——冷启动网络就绪窗口内自愈；
+ * ② 回前台重试（原有）：≤5 次（旧 3 次），解锁瞬间网络未就绪等瞬态
+ *   故障不再永久错过。 */
 function updRetryKick() {
-  if (entryUpdateChecked || updRetryCount >= 3) return;
+  if (entryUpdateChecked) return;
+  if (updRetryCount >= 5) return;
   updRetryCount++;
   entryUpdateChecked = false; // 允许下次 silentUpdateCheck 再跑
+  if (updRetryCount <= 2) {
+    setTimeout(function () {
+      try { if (!entryUpdateChecked) silentUpdateCheck(); } catch (e) {}
+    }, updRetryCount === 1 ? 12000 : 30000);
+  }
 }
 
 /* v2.1.2 横幅单按钮重设计（历史归档——v2.1.22 横幅形态整体退役为居中

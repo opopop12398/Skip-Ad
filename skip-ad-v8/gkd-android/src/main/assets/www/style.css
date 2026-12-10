@@ -284,9 +284,10 @@ body {
  *    6.5s 环境复划；
  *  · 晨昏光（sunset=sin(night·π) 过程中点峰值，两方向都有）：对角
  *    橙粉紫闪现，sky-play 类由 JS change 重触发；
- *  · 按压 nudge（pressBump 16px→1.5px 朝行进方向）+ 球钮触点涟漪
- *    （暖金/冷蓝随态）；
- *  · 全部动画合成器属性（transform/opacity）——零重排。 */
+ *  · 球钮触点涟漪（暖金/冷蓝随态；v2.1.30 按压 nudge 退役——触点涟漪
+ *    独扛按压反馈，不再中断行进中的过渡）；
+ *  · 全部动画合成器属性（transform/opacity）——零重排。v2.1.30 起辉光
+ *    固化为静态阴影随 opacity 交叉淡化（顿挫根治，见球钮段注释）。 */
 .switch.sky { width: 56px; height: 30px; }
 .switch.sky .slider {
   overflow: hidden;
@@ -353,8 +354,14 @@ body {
   display: block; width: 100%; height: 100%;
   background: #FFFDF0;
   clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
-  filter: drop-shadow(0 0 1.2px rgba(255, 253, 240, .95));
   animation: skyTwinkle 1.4s ease-in-out var(--d, 0s) infinite;
+}
+/* v2.1.30 顿挫修复：星辉辉光退役 filter:drop-shadow（逐帧重绘 GPU 大
+ * 头——夜间 14 星常驻动画把整个开关的帧预算吃光，点击切换必掉帧）；
+ * 改为 .sky-star 外层静态柔光（径向渐变，一次性绘制，闪烁只动 transform
+ * 合成器层）——小尺寸下视觉与原片辉光等效。 */
+.sky-star {
+  background: radial-gradient(circle, rgba(255, 253, 240, .55) 0%, rgba(255, 253, 240, 0) 72%);
 }
 @keyframes skyTwinkle {
   0% { transform: scale(.55); }
@@ -423,38 +430,46 @@ body {
 .sclayer.front .scl { opacity: .95; }
 
 /* ── 日月球钮（24px = 原片 224/286；左 1.5px = 原片 13.3px 心位；
- *    行程 29px = 原片 ±157px 心距）── */
+ *    行程 29px = 原片 ±157px 心距）──
+ * v2.1.30 顿挫感根治（用户实锤「两个昼夜按钮点击会有顿挫感」）：
+ *  · 旧：transform + box-shadow 四层辉光一起 .55s 过渡——阴影逐帧重绘
+ *    （非合成器属性）+ 慢起步曲线（cubic-bezier(.45,0,.25,1) 前 40% 几乎
+ *    不动）+ 按压 nudge 抢跑中途重定向 = 点击后先慢爬再突进；
+ *  · 新：辉光全部固化到 .orb-sun/.orb-moon 静态阴影（随日月交叉淡化
+ *    ——纯 opacity 合成器层，零逐帧重绘）；球钮只过渡 transform，
+ *    translate3d + will-change 独占合成层；快起缓收曲线（前 15% 即走
+ *    25%+ 路程）；按压 nudge 退役（触点涟漪保留——不再中断行进中的
+ *    过渡）。 */
 .sky-orbwrap {
   position: absolute; left: 1.5px; top: 3px; width: 24px; height: 24px;
   border-radius: 50%; pointer-events: none; z-index: 6;
-  transform: translateX(0);
-  transition: transform .55s cubic-bezier(.45, 0, .25, 1), box-shadow .55s ease;
+  transform: translate3d(0, 0, 0);
+  transition: transform .5s cubic-bezier(.32, .94, .35, 1);
+  will-change: transform;
+}
+.switch.sky input:checked + .slider .sky-orbwrap {
+  transform: translate3d(29px, 0, 0);
+}
+.orb-sun, .orb-moon, .sky-orbcraters { position: absolute; inset: 0; border-radius: 50%; }
+/* 辉光固化在日月两球上（静态阴影——随交叉淡化零重绘） */
+.orb-sun {
+  background: radial-gradient(circle at 36% 36%, #FFF6B2 0%, #FFCE3E 60%, #F29818 100%);
+  transition: opacity .5s ease;
   box-shadow:
     0 0 4px 1px rgba(255, 245, 200, .27),
     0 0 9px 4px rgba(255, 245, 200, .18),
     0 0 15px 7px rgba(255, 245, 200, .10),
     0 0 8px 2px rgba(255, 188, 42, .55);
 }
-.switch.sky input:checked + .slider .sky-orbwrap {
-  transform: translateX(29px);
+.orb-moon {
+  background: radial-gradient(circle at 36% 36%, #F8FAFF 0%, #DAE0EE 60%, #9AA6C0 100%);
+  opacity: 0;
+  transition: opacity .5s ease;
   box-shadow:
     0 0 4px 1px rgba(170, 206, 255, .30),
     0 0 9px 4px rgba(170, 206, 255, .20),
     0 0 15px 7px rgba(170, 206, 255, .11),
     0 0 8px 2px rgba(130, 185, 255, .50);
-}
-/* 按压 nudge（pressBump 16px→1.5px，朝行进方向） */
-.switch.sky:active input:not(:checked) + .slider .sky-orbwrap { transform: translateX(1.5px); }
-.switch.sky:active input:checked + .slider .sky-orbwrap { transform: translateX(27.5px); }
-.orb-sun, .orb-moon, .sky-orbcraters { position: absolute; inset: 0; border-radius: 50%; }
-.orb-sun {
-  background: radial-gradient(circle at 36% 36%, #FFF6B2 0%, #FFCE3E 60%, #F29818 100%);
-  transition: opacity .55s ease;
-}
-.orb-moon {
-  background: radial-gradient(circle at 36% 36%, #F8FAFF 0%, #DAE0EE 60%, #9AA6C0 100%);
-  opacity: 0;
-  transition: opacity .55s ease;
 }
 .switch.sky input:checked + .slider .orb-sun { opacity: 0; }
 .switch.sky input:checked + .slider .orb-moon { opacity: 1; }
@@ -713,6 +728,31 @@ html[data-theme="dark"] .fb-pick-item .fp-dot { border-color: #3a4a40; }
   z-index: 10;
 }
 
+/* ═══ v2.1.30 键盘在场降载（html.kb——app.js 焦点/vv 守卫挂类）═══
+ * 用户实锤「部分输入框点击后从底部弹出键盘和底栏会掉帧」：键盘动画与
+ * 打字滚动期，顶/底栏/弹窗卡的 backdrop-filter 每帧重算 backdrop 模糊
+ * （WebView 内 GPU 大头），叠加 vv 守卫同步布局 = 掉帧。键盘在场期间
+ * 以同色系实底临时替代模糊（视觉差近无——键盘收起即恢复玻璃）。 */
+html.kb .tabbar,
+html.kb .topbar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.kb .tabbar { background: #f7fbf8; }
+html.kb .topbar { background: #f2f7f3; }
+html.kb .dlg-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(255, 255, 255, .97);
+}
+html[data-glass="off"].kb .tabbar, html[data-glass="off"].kb .topbar { background: #f7fbf8; }
+html[data-theme="dark"].kb .tabbar { background: #182219; }
+html[data-theme="dark"].kb .topbar { background: #121a15; }
+html[data-theme="dark"].kb .dlg-card { background: #26332c; }
+html[data-glass="off"][data-theme="dark"].kb .tabbar { background: #182219; }
+html[data-glass="off"][data-theme="dark"].kb .topbar { background: #121a15; }
+html[data-glass="off"][data-theme="dark"].kb .dlg-card { background: #26332c; }
+
 .tabbtn {
   flex: 1;
   display: flex;
@@ -964,13 +1004,7 @@ html[data-theme="dark"] .tab-unread { box-shadow: 0 0 0 2px rgba(18, 27, 22, .95
 }
 .sa-groups .cr-item { border-bottom: 1px solid rgba(16, 185, 129, 0.07); }
 .sa-groups .cr-item:last-child { border-bottom: none; }
-/* v2.1.29 触摸优化（特权服务）行——已连接态：品牌色描边点亮（功能页状态即视） */
-.feat-row.priv-on {
-  background: rgba(16, 185, 129, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35);
-}
-.feat-row.priv-on .feat-name { color: var(--brand-deep); }
-
+/* v2.1.30 触摸优化（特权服务）行样式随模块整体下架（用户指令取消） */
 /* ══════════ v5.2.0 保活体检（issue#56：防清理后台/覆盖安装吊销无障碍）══════════ */
 .ka-row {
   display: flex;
@@ -1761,6 +1795,12 @@ html[data-theme="dark"] .dk-time input[type="time"] {
   background: #1a2620; border-color: #2a3a32; color: var(--ink); color-scheme: dark;
 }
 .dk-arrow { color: #a9bcb0; font-size: 16px; font-weight: 700; flex: none; }
+/* v2.1.30 日出日落按用户实际位置：主动授权入口行（已定位时 JS 隐藏） */
+.dk-loc-row {
+  padding: 10px 0 12px; border-top: 1px dashed rgba(16, 185, 129, .18);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.dk-loc-row .btn { align-self: flex-start; }
 
 /* ───────── 字体页：示例文本 / 芯片 / 滑杆 / 字体管理 ───────── */
 .df-sample {
@@ -2234,7 +2274,7 @@ html[data-glass="off"][data-theme="dark"] .tabbar {
   border-color: rgba(255, 255, 255, .07);
 }
 html[data-glass="off"][data-theme="dark"] .dlg-card {
-  background: rgba(22, 32, 27, .92);
+  background: rgba(34, 48, 41, .92);
   box-shadow: 0 18px 50px rgba(0, 0, 0, .6);
 }
 
@@ -2287,12 +2327,15 @@ html[data-theme="dark"] .tabbar {
   border-top-color: transparent;
 }
 html[data-theme="dark"] .tabbtn { color: #6b7f74; }
+/* v2.1.30 弹窗提亮（用户实锤「部分弹出的消息框都比较暗」）：暗色弹窗
+ * 面板整体抬两阶（#1a2620 系 → #263329 系 / 玻璃变体同步抬亮），
+ * 文字对比度不变——夜间弹窗更易读。 */
 html[data-theme="dark"] .dlg-card {
-  background: linear-gradient(135deg, var(--lg-dlgd) 0%, rgba(18, 27, 22, calc(var(--lg-a) * 1.1)) 100%);
+  background: linear-gradient(135deg, var(--lg-dlgd) 0%, rgba(34, 48, 41, calc(var(--lg-a) * 1.1)) 100%);
   box-shadow: 0 18px 50px rgba(0, 0, 0, .6);
 }
-html[data-theme="dark"] .dlg-foot { background: rgba(18, 27, 22, .8); border-top-color: #22302a; }
-html[data-theme="dark"] .dlg-mask { background: rgba(0, 0, 0, .66); }
+html[data-theme="dark"] .dlg-foot { background: rgba(33, 47, 40, .9); border-top-color: #2f3f36; }
+html[data-theme="dark"] .dlg-mask { background: rgba(0, 0, 0, .6); }
 /* 首页 hero / 战绩 / 开关 */
 html[data-theme="dark"] .hero-card { background: linear-gradient(160deg, #1a2620 0%, #121b16 100%); border-color: #26352c; }
 html[data-theme="dark"] .hero-card.on { background: linear-gradient(160deg, #182a20 0%, #10231a 100%); border-color: #1f4a36; }
@@ -2375,14 +2418,15 @@ html[data-theme="dark"] .sa-app-hd:active { background: rgba(16, 185, 129, .07);
 html[data-theme="dark"] .sa-chev { color: #8ba397; }
 html[data-theme="dark"] .sa-groups { background: #17211c; border-top-color: #2a3a32; }
 html[data-theme="dark"] .sa-groups .cr-item { border-bottom-color: rgba(255, 255, 255, .05); }
-html[data-theme="dark"] .feat-row.priv-on { background: rgba(16, 185, 129, .1); box-shadow: inset 0 0 0 1px rgba(16, 185, 129, .4); }
+/* v2.1.30：html[data-theme="dark"] .feat-row.priv-on 随特权模块下架移除 */
 html[data-theme="dark"] .rp-tiles-6 .rp-tile { background: linear-gradient(155deg, rgba(30, 44, 36, .55) 0%, rgba(18, 28, 23, .35) 100%); border-color: rgba(255, 255, 255, .08); }
 html[data-theme="dark"] .rp-tile { background: rgba(16, 185, 129, .07); border-color: rgba(16, 185, 129, .16); }
 html[data-theme="dark"] .rp-tile-num { color: #4ade80; }
 /* 弹窗 / 说明 / 其他 */
-html[data-theme="dark"] .tip-card { background: #1a2620; box-shadow: 0 18px 50px rgba(0, 0, 0, .6); }
-html[data-theme="dark"] .tip-btn-mute { background: #1d2822; color: #93a89b; }
-html[data-theme="dark"] .tip-btn-go { background: #1a2620; }
+/* v2.1.30 弹窗提亮：开屏提示卡暗色同步抬两阶（#1a2620 → #26332c 系） */
+html[data-theme="dark"] .tip-card { background: #26332c; box-shadow: 0 18px 50px rgba(0, 0, 0, .6); }
+html[data-theme="dark"] .tip-btn-mute { background: #2c3a32; color: #a9bcb1; }
+html[data-theme="dark"] .tip-btn-go { background: #26332c; }
 html[data-theme="dark"] .tip-weekly { background: rgba(16, 185, 129, .1); border-color: #1f4a36; }
 html[data-theme="dark"] .gd-power { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .3); color: #f5c069; }
 html[data-theme="dark"] .gd-cat-list::-webkit-scrollbar-thumb { background: #2c3b33; }
@@ -2402,8 +2446,8 @@ html[data-theme="dark"] .fbr-link a, html[data-theme="dark"] .fbr-link button { 
 /* @supports 老设备回退块联动（实底暗卡） */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html[data-theme="dark"] .card { background: #17211c; }
-  html[data-theme="dark"] .dlg-card { background: #1a2620; }
-  html[data-theme="dark"] .dlg-foot { background: #1a2620; }
+  html[data-theme="dark"] .dlg-card { background: #26332c; }
+  html[data-theme="dark"] .dlg-foot { background: #26332c; }
 }
 
 /* ───────── v2.1.21 字体大小全局缩放变量（JS 写入 --dfz/--dfw/--dff）─────────
@@ -2468,5 +2512,5 @@ html[data-theme="dark"] .fbr-reply .fbr-txt { color: #d9e7dd; }
   html[data-theme="dark"] .tabbar,
   html[data-glass="off"][data-theme="dark"] .tabbar { background: #141d18; }
   html[data-theme="dark"] .dlg-card,
-  html[data-glass="off"][data-theme="dark"] .dlg-card { background: #1a2620; }
+  html[data-glass="off"][data-theme="dark"] .dlg-card { background: #26332c; } /* v2.1.30 弹窗提亮 */
 }
