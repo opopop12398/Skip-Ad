@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.30"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96100"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.32"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96300"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -1066,34 +1066,33 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.30",
-  versionCode: 96100,
+  version: "2.1.32",
+  versionCode: 96300,
   date: "2026-12-10",
-  title: "召回修复 + 拍屏直达 + 全面流畅优化",
-  /* v2.1.30（v2.1.29 召回 + 用户八项指令）：
-   * ①v2.1.29 召回（触摸优化·特权服务模块整体下架——用户指令取消）；
-   * ②拍照选按钮自动回流：音量下键拍屏成功 → 自动切回卫士「新增规则」
-   *   页并展开快照选择器（点一下要跳的按钮即建规则），且 1 分钟未再拍
-   *   自动关闭音量下键拍屏（防忘记导致无法正常减音量）；
-   * ③弹出消息框提亮（暗色弹窗面板整体抬两阶 + toast 由近黑改深翠绿）；
-   * ④输入框键盘/底栏掉帧根治（vv 守卫 rAF 批处理 + 键盘在场临时实底
-   *   替代 backdrop-filter 模糊——每帧重算模糊是掉帧主源）；
-   * ⑤昼夜穹顶按钮顿挫根治（辉光固化为静态层交叉淡化 + 快起曲线 +
-   *   星辉去 filter 逐帧重绘 + 按压 nudge 退役）；
-   * ⑥日出日落按用户实际位置精算（授权后读系统最近位置，气象源按实际
-   *   坐标动态同步；未授权回时区估算）；
-   * ⑦版本通知可靠性（排队弹窗保底释放 + 检查失败会话内退避重试——
-   *   「经常性不弹出」双根因根治）；
-   * ⑧整体流畅度专项（键盘/开关/弹窗三处帧预算重分配）。 */
+  title: "官方签名修复版（v2.1.31 召回重发）",
+  /* v2.1.32：v2.1.31 因签名事故召回后重发（功能同 v2.1.31 全量保留）。
+   * 事故（永久记录）：v2.1.31 构建时 GKD_STORE_FILE 属性未注入 →
+   * GkdSigning 静默回退 debug keystore → APK 以 CN=Android Debug 签名
+   * 发布，versionName 还带脏树后缀 2.1.31-7b632e7 → 全体用户覆盖安装
+   * INSTALL_FAILED_UPDATE_INCOMPATIBLE(-7)。v8.1.8 同型事故第 2 次
+   * 复发，本次三层根治：
+   * ① gkd-android 构建期签名铁闸（release 变体 storeFile 必须指向
+   *   android-app/keystore/adshield.keystore，否则 GradleException）；
+   * ② scripts/release-build.sh 唯一发布构建入口（四闸：干净树 /
+   *   精确tag / GKD_* 注入 / 产物证书+无后缀+versionCode 递增验证）；
+   * ③ 构建后官方证书基线比对（SHA-256
+   *   05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79）。
+   * 功能面（v2.1.31 内容原样）：反馈回复双根因修复 + 订阅规则看本机 +
+   * 弹窗提亮 + 键盘掉帧二次根治 + 拍屏自动关 30s。 */
   features: [
-    "拍屏后自动回到新增规则页选按钮",
-    "音量下键拍屏 1 分钟自动关闭",
-    "取消触摸优化（特权服务）模块",
-    "昼夜按钮顿挫根治，弹窗提亮",
-    "键盘弹出掉帧修复，日出日落按实际位置",
+    "修复 v2.1.31 覆盖安装失败（签名事故）",
+    "反馈回复页刷新修复，App 内即时看到答复",
+    "订阅规则默认只看本机已装应用",
+    "弹窗提亮 + 键盘掉帧二次根治",
+    "拍屏自动关闸 60 秒收紧到 30 秒",
   ],
-  summary: "v2.1.30：v2.1.29 召回版（特权服务模块下架）。①音量下键拍屏成功后自动切回卫士「新增规则」页并展开快照选择器，1 分钟未再拍自动关闭拍屏（音量键恢复正常）；②取消「触摸优化（特权服务）」模块；③弹出消息框整体提亮；④输入框键盘弹出/底栏掉帧根治；⑤两个昼夜按钮点击顿挫根治；⑥日出日落按你的实际位置精算（可选授权，气象源每日动态）；⑦版本通知经常不弹出的双根因根治。建议 v2.1.29 用户立即升级",
-  notes: "v2.1.30 八面：①VolumeCaptureFlow（拍屏成功→拉起 MainActivity 带 snap_to_rules_at extra→onNewIntent→WebUiPush 推 window.__snapToRules→幂等导航自定义规则页+自动展开快照选择器；60s 自动关闸写设置+toast）；②特权模块下架（PrivilegeServiceActivity/清单注册/strings/桥 privilegeStatusJson+openPrivilegeService/H5 行+syncPrivilegeCard 全链移除；ActionPerformer 特权优先链为既有基础设施原样保留）；③暗色弹窗面板抬两阶（dlg-card/tip-card/dlg-foot/@supports 兜底 + --lg-dlgd 基色 26,38,32→40,56,47；toast #0c2015→#0f5c45）；④dlgFitToViewport rAF 批处理+变更检测 + html.kb 键盘在场降载（顶/底栏/弹窗卡 backdrop-filter 临时实底）；⑤穹顶顿挫（辉光固化 .orb-sun/.orb-moon 静态阴影随 opacity 交叉淡化/球钮纯 transform translate3d+will-change/快起曲线 cubic-bezier(.32,.94,.35,1)/星辉 drop-shadow 退役改 .sky-star 静态径向柔光/按压 nudge 退役）；⑥日出日落三层（lastLocationJson 读系统最近已知位置+requestLocationPermission 主动授权入口+dkSunLoc 当日缓存/坐标位移>0.25° 重取气象源/深色页就地亮「已定位·气象源动态同步」）；⑦版本通知（updShowOrDefer 排队 1.6s 保底释放——开屏未弹/被拦时排队弹窗不再悬死 + updRetryKick 会话内 12s/30s 退避重试+前台配额 3→5）；⑧ACCESS_COARSE_LOCATION 清单声明（仅用户主动点按钮才弹授权）",
+  summary: "v2.1.32：v2.1.31 召回重发版（功能全量保留）。v2.1.31 因构建签名事故召回（APK 误用 debug 签名，覆盖安装失败 -7）——本版以官方证书重新构建，构建链加三层硬闸根治（签名铁闸/唯一发布入口/证书基线比对），永久防复发。功能：①反馈回复页刷新双根因修复（App 内即时看到答复）；②订阅规则默认只看本机已装应用；③弹窗灰白混杂根治；④键盘掉帧二次根治；⑤拍屏自动关 60s→30s。**已装 v2.1.30 直接覆盖安装；误装过 v2.1.31 的用户需先卸载再装本版（v2.1.31 无法覆盖任何版本）**",
+  notes: "v2.1.32 双面：【签名事故根治】gkd-android afterEvaluate 签名铁闸（GKD_STORE_FILE 缺失不再静默回退 debug——release 变体 storeFile 必须等于 android-app/keystore/adshield.keystore）+ scripts/release-build.sh 四闸唯一发布入口（干净树/精确tag消后缀/GKD_*四属性注入/apksigner 证书 SHA-256==05ada6e3... 官方基线 + versionName 无 -hash 后缀 + versionCode>dist 历史）；【功能（v2.1.31 内容原样）】extras 数据面同步 + netCall 20s 超时兜底；subsAppListJson installedOnly；弹窗三版本 .88→.96；html.kb 纳入 .card；VolumeCaptureFlow 30s",
 };
 
 
@@ -2863,6 +2862,21 @@ let saBrowseOffset = 0;
 let saBrowseTotal = -1;
 let saBrowseBusy = false;
 let saBrowseExpanded = null; // data-subs|data-app 展开键（null=全部收起）
+/* v2.1.31（#2466）：只看本机应用——默认开（用户原话「显示的是订阅规则所有
+ * 的应用，而不是本机的应用，导致寻找困难」）；store 持久化，关闭后下次
+ * 仍记住选全量。 */
+function saInstalledOnly() {
+  let v = true;
+  try { v = store.get("saInstalledOnly", "1") !== "0"; } catch (e) {}
+  return v;
+}
+function saInstalledOnlySet(on) {
+  try { store.set("saInstalledOnly", on ? "1" : "0"); } catch (e) {}
+  const cb = document.getElementById("sa-installed-only");
+  if (cb) cb.checked = on;
+  const lb = document.getElementById("sa-installed-label");
+  if (lb) lb.textContent = on ? "（开）" : "（关，显示全部）";
+}
 function saAppKey(subsId, appId) { return subsId + "|" + appId; }
 function saBadge(a) {
   if (a.appOverride === false) return '<span class="sc-badge sc-badge-off">已停用本应用</span>';
@@ -2900,7 +2914,12 @@ function saBrowseLoad() {
   more.textContent = "加载中…";
   let d = null;
   try {
-    d = JSON.parse(AndroidApp.subsAppListJson(JSON.stringify({ offset: saBrowseOffset })));
+    /* v2.1.31（#2466）：installedOnly 随页携带——原生侧按本机已装包名
+     * 过滤（另保留强制启用行）；关闭开关则全量。 */
+    d = JSON.parse(AndroidApp.subsAppListJson(JSON.stringify({
+      offset: saBrowseOffset,
+      installedOnly: saInstalledOnly(),
+    })));
   } catch (e) {}
   saBrowseBusy = false;
   more.textContent = btnLabel;
@@ -2935,7 +2954,10 @@ function saBrowseLoad() {
   saBrowseOffset += (d.apps || []).length;
   more.style.display = d.hasMore ? "" : "none";
   if (countEl) {
-    countEl.textContent = "共 " + d.total + " 款应用有订阅规则" +
+    /* v2.1.31：计数文案随过滤口径说明（本机已装 / 全量） */
+    const only = saInstalledOnly();
+    countEl.textContent = "共 " + d.total + " 款应用有规则" +
+      (only ? "（本机已装）" : "（全部，含未安装）") +
       (d.hasMore ? " · 已载 " + saBrowseOffset : "") +
       "——总开关一键关停单应用，点应用行展开逐组精调";
   }
@@ -3028,11 +3050,26 @@ function bindSubsAppTabs() {
     $("#subs-app-body").style.display = "none";
     $("#sa-browse-body").hidden = false;
     const note = $("#subs-app-note");
-    if (note) note.textContent = "逐应用浏览全部订阅规则——总开关一键关停单应用，点行展开精调";
+    if (note) note.textContent = "逐应用浏览订阅规则——总开关一键关停单应用，点行展开精调";
+    /* v2.1.31（#2466）：进浏览视图同步「只看本机应用」开关回显 */
+    saInstalledOnlySet(saInstalledOnly());
     saBrowseOffset = 0;
     saBrowseTotal = -1;
     saBrowseLoad();
   });
+  /* v2.1.31（#2466）：本机过滤开关——切换即整段重置重拉（total/分页口径
+   * 随过滤变化，不能只改文案）。 */
+  const installedSw = document.getElementById("sa-installed-only");
+  if (installedSw && !installedSw.dataset.bound) {
+    installedSw.dataset.bound = "1";
+    installedSw.addEventListener("change", () => {
+      saInstalledOnlySet(installedSw.checked);
+      saBrowseReset();
+      toast(installedSw.checked
+        ? "已切换为只看本机已安装应用"
+        : "已显示全部应用（含未安装）");
+    });
+  }
   if (more) {
     more.addEventListener("click", () => saBrowseLoad());
   }
@@ -3682,10 +3719,11 @@ function renderSnapCapRow() {
   const row = $("#snap-cap-row");
   if (!row) return;
   const on = snapCaptureOn();
-  /* v2.1.30 文案更新（自动回流 + 60s 自动关上线）：拍完自动回卫士选按钮；
-   * 1 分钟未再拍自动关闸（音量键恢复正常）——防忘记导致无法减音量。 */
+  /* v2.1.30 文案更新（自动回流 + 自动关上线）：拍完自动回卫士选按钮；
+   * v2.1.31 窗口收紧 60s→30s：30 秒未再拍自动关闸（音量键恢复正常）
+   * ——防忘记导致无法减音量，更短窗口恢复更快。 */
   row.innerHTML = '<span class="sub-note">音量下键拍屏：' +
-    (on ? '<b style="color:#1B4332">已开启——拍完自动回到这里选按钮；1 分钟未再拍自动关闭</b>' : "未开启（拍不了屏）") + "</span>" +
+    (on ? '<b style="color:#1B4332">已开启——拍完自动回到这里选按钮；30 秒未再拍自动关闭</b>' : "未开启（拍不了屏）") + "</span>" +
     '<button type="button" class="btn btn-ghost btn-sm" data-act="cap">' + (on ? "关闭" : "一键开启") + "</button>";
 }
 function fmtSnapTime(ms) {
@@ -3747,7 +3785,7 @@ window.__snapToRules = function () {
       navFeat("page-feat-crules");
     }
     try { snapMarkSeen(); } catch (e) {}
-    toast("快照已拍好——点一下要跳的按钮建规则（1 分钟未再拍，音量下键拍屏自动关闭）");
+    toast("快照已拍好——点一下要跳的按钮建规则（30 秒未再拍，音量下键拍屏自动关闭）");
     setTimeout(function () {
       try {
         if (!document.getElementById("snap-dialog")) openSnapPicker();
@@ -6153,7 +6191,13 @@ async function initFeedbackReplies(force) {
     body.innerHTML = '<div class="empty">正在拉取…</div>';
   }
   try {
-    const r = await netCall("feedbackRepliesAsync", JSON.stringify({ force: !!force }));
+    /* v2.1.31：netCall 为纯回调式 promise——原生侧异常不回调时永不 resolve，
+     * fbrBusy 永久锁死（用户实锤「刷新按钮不能用」第二根因）。外层 20s
+     * 超时兜底：到点按失败处理，按钮恢复可用，稍后可再点重试。 */
+    const r = await Promise.race([
+      netCall("feedbackRepliesAsync", JSON.stringify({ force: !!force })),
+      new Promise(resolve => setTimeout(() => resolve({ ok: false, error: "拉取超时（20 秒）" }), 20000)),
+    ]);
     if (r && r.ok) {
       fbrLastData = r;
       fbrRenderList(fbrMergeItems(r.items || [], fbSentLog()));

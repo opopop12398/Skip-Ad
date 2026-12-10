@@ -182,9 +182,11 @@ object VolumeKeySnapshotTrigger {
                 SnapshotCaptureHost.capture()
                 LogUtils.i("快照触发成功（$source）")
                 /* v2.1.30 拍屏自动回流（用户指令「拍照成功之后自动切回卫士的
-                 * 新增规则这里，且 1 分钟后自动把音量下键拍照关闭」）：
+                 * 新增规则这里，且 30 秒后自动把音量下键拍照关闭」）：
                  * ①拉回卫士并直达自定义规则页（拍屏时卫士必在后台——
-                 * isSelfForeground 放行闸保证）；②60 秒窗口自动关闸。 */
+                 * isSelfForeground 放行闸保证）；②30 秒窗口自动关闸
+                 *（v2.1.31 由 60s 收紧为 30s——防忘记窗口更短，音量键
+                 * 更快恢复正常）。 */
                 try {
                     VolumeCaptureFlow.onCaptured()
                 } catch (e: CancellationException) {
@@ -202,20 +204,22 @@ object VolumeKeySnapshotTrigger {
     }
 }
 
-/* ═══ v2.1.30 拍屏自动回流 + 60 秒自动关 ═══
+/* ═══ v2.1.30 拍屏自动回流 + 30 秒自动关（v2.1.31 由 60s 收紧） ═══
  * 用户指令：音量下键拍照成功之后——①自动切回卫士的「新增规则」；
- * ②1 分钟后自动把音量下键拍照关闭（防用户忘记导致无法正常减音量）。
+ * ②30 秒后自动把音量下键拍照关闭（防用户忘记导致无法正常减音量）。
  *  · 回流：拉起 MainActivity（singleTask → onNewIntent）带
  *    EXTRA_SNAP_TO_RULES → MainActivity 推 window.__snapToRules 给 H5
  *    （幂等导航自定义规则页 + 自动展开快照选择器）。
  *    后台启动限制：本应用无障碍服务为系统绑定服务（BAL 豁免清单内），
  *    绝大多数 ROM 可直接拉起；个别 ROM 拒绝时快照已保存 + 系统通知
  *    （snapshotSaved）在场指路，toast 兜底。
- *  · 自动关：每次拍屏成功重置 60s 窗口；到点仍开启（未被用户手动关闭、
+ *  · 自动关：每次拍屏成功重置 30s 窗口；到点仍开启（未被用户手动关闭、
  *    无更新拍屏）→ 写设置关闭 + toast 说明（音量键即刻恢复正常）。 */
 object VolumeCaptureFlow {
     const val EXTRA_SNAP_TO_RULES = "snap_to_rules_at"
-    private const val AUTO_OFF_MS = 60_000L
+    /* v2.1.31：60s → 30s（用户指令「30 秒不触发音量减键就自动关闭，
+     * 以防忘记关闭影响正常减音量」——窗口更短恢复更快） */
+    private const val AUTO_OFF_MS = 30_000L
 
     @Volatile private var lastCaptureAt = 0L
     private var autoOffJob: Job? = null
@@ -232,8 +236,8 @@ object VolumeCaptureFlow {
                 if (!settings.value.captureVolumeChange) return@launch
                 try {
                     SettingsRepository.updateSettings { it.copy(captureVolumeChange = false) }
-                    ToastUtils.show("音量下键拍屏已自动关闭（1 分钟未再拍照，音量键恢复正常）", forced = true)
-                    LogUtils.i("音量下键拍屏 60s 自动关闭（防忘记——音量键恢复）")
+                    ToastUtils.show("音量下键拍屏已自动关闭（30 秒未再拍照，音量键恢复正常）", forced = true)
+                    LogUtils.i("音量下键拍屏 30s 自动关闭（防忘记——音量键恢复）")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

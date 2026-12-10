@@ -732,26 +732,38 @@ html[data-theme="dark"] .fb-pick-item .fp-dot { border-color: #3a4a40; }
  * 用户实锤「部分输入框点击后从底部弹出键盘和底栏会掉帧」：键盘动画与
  * 打字滚动期，顶/底栏/弹窗卡的 backdrop-filter 每帧重算 backdrop 模糊
  * （WebView 内 GPU 大头），叠加 vv 守卫同步布局 = 掉帧。键盘在场期间
- * 以同色系实底临时替代模糊（视觉差近无——键盘收起即恢复玻璃）。 */
+ * 以同色系实底临时替代模糊（视觉差近无——键盘收起即恢复玻璃）。
+ *
+ * ───────── v2.1.31 二次根治（用户实锤 v2.1.30 后仍有掉帧）─────────
+ * ① .card 纳入降载：v2.1.30 只盖了 tabbar/topbar/dlg-card，页面主体
+ *   .card（反馈页一屏 5-6 张）在键盘动画与打字滚动期每帧重采样 backdrop
+ *   ——普通页面（非弹窗）输入场景的最大残留源。现一并实底化。
+ * ② 全部规则加 !important 并补齐液态玻璃变体：v2.1.30 版 background 无
+ *   !important，被 `html[data-glass="on"] .card/.tabbar/.topbar`（特异性
+ *   更高）覆盖——结果是模糊虽关但半透明背景直接透出滚动内容（近实底
+ *   失效，视觉怪且底下重绘照旧）。现在 background 同 !important，实底
+ *   真正生效。 */
 html.kb .tabbar,
-html.kb .topbar {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-html.kb .tabbar { background: #f7fbf8; }
-html.kb .topbar { background: #f2f7f3; }
+html.kb .topbar,
+html.kb .card,
 html.kb .dlg-card {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  background: rgba(255, 255, 255, .97);
 }
-html[data-glass="off"].kb .tabbar, html[data-glass="off"].kb .topbar { background: #f7fbf8; }
-html[data-theme="dark"].kb .tabbar { background: #182219; }
-html[data-theme="dark"].kb .topbar { background: #121a15; }
-html[data-theme="dark"].kb .dlg-card { background: #26332c; }
-html[data-glass="off"][data-theme="dark"].kb .tabbar { background: #182219; }
-html[data-glass="off"][data-theme="dark"].kb .topbar { background: #121a15; }
-html[data-glass="off"][data-theme="dark"].kb .dlg-card { background: #26332c; }
+html.kb .tabbar { background: #f7fbf8 !important; }
+html.kb .topbar { background: #f2f7f3 !important; }
+html.kb .card { background: #fdfefd !important; }
+html.kb .dlg-card { background: rgba(255, 255, 255, .97) !important; }
+html[data-glass="off"].kb .tabbar, html[data-glass="off"].kb .topbar { background: #f7fbf8 !important; }
+html[data-glass="off"].kb .card { background: #fdfefd !important; }
+html[data-theme="dark"].kb .tabbar { background: #182219 !important; }
+html[data-theme="dark"].kb .topbar { background: #121a15 !important; }
+html[data-theme="dark"].kb .card { background: #1a231d !important; }
+html[data-theme="dark"].kb .dlg-card { background: #26332c !important; }
+html[data-glass="off"][data-theme="dark"].kb .tabbar { background: #182219 !important; }
+html[data-glass="off"][data-theme="dark"].kb .topbar { background: #121a15 !important; }
+html[data-glass="off"][data-theme="dark"].kb .card { background: #1a231d !important; }
+html[data-glass="off"][data-theme="dark"].kb .dlg-card { background: #26332c !important; }
 
 .tabbtn {
   flex: 1;
@@ -1446,8 +1458,12 @@ html[data-theme="dark"] .ud-note { color: #cfe0d6; }
 .dlg-card {
   width: 100%; max-width: 400px;
   /* v2.1.15 毛玻璃弹窗：高不透白（深色遮罩上保对比度）+ 模糊；
-   * @supports 回退见文件尾 */
-  background: rgba(255, 255, 255, .88);
+   * @supports 回退见文件尾。
+   * v2.1.31 提亮（用户实锤「弹窗有灰有白看起来很暗」）：.88 → .96——
+   * 弹窗叠在 .dlg-mask 深色遮罩上，半透卡面的高透区透出遮罩暗色，
+   * 形成灰白混杂斑驳（尤其 135° 渐变低不透端）；拉高到 .96 后遮罩
+   * 几乎透不出来，弹窗本体均匀亮白，模糊只作用于边缘细节层。 */
+  background: rgba(255, 255, 255, .96);
   border: 1px solid rgba(255, 255, 255, .6);
   border-radius: 20px;
   box-shadow: 0 18px 50px rgba(12, 32, 21, .25);
@@ -1469,7 +1485,9 @@ html[data-theme="dark"] .ud-note { color: #cfe0d6; }
 .dlg-foot {
   display: flex; gap: 10px; flex: none;
   padding: 10px 18px calc(12px + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--line); background: rgba(255, 255, 255, .65);
+  /* v2.1.31 提亮：.65 → .92——底条旧值透出暗遮罩发灰（图实锤「灰白
+   混杂」底部带）。与卡面 .96 同族，仅留 4% 透叠层次。 */
+  border-top: 1px solid var(--line); background: rgba(255, 255, 255, .92);
 }
 .dlg-foot .btn { flex: 1; }
 /* 旧 .cr-sheet 底部抽屉样式退役（v2.1.6 居中化；保留 .cr-item/.cr-chip 等
@@ -2180,7 +2198,9 @@ html {
   --lg-c3d: rgba(22, 32, 27, .52);
   --lg-top: rgba(242, 247, 243, .72);
   --lg-tab: rgba(255, 255, 255, .74);
-  --lg-dlg: rgba(255, 255, 255, .78);
+  /* v2.1.31 弹窗提亮：.78 → .93——弹窗叠深色遮罩，低不透端透出遮罩
+   * 暗色成「灰白混杂偏暗」（用户实锤图2/图3）；.93 起遮罩基本不可见。 */
+  --lg-dlg: rgba(255, 255, 255, .93);
   --lg-topd: rgba(12, 18, 15, .78);
   --lg-tabd: rgba(14, 21, 17, .8);
   --lg-dlgd: rgba(26, 38, 32, .92);
@@ -2221,9 +2241,14 @@ html {
     mask-composite: exclude;
   }
 }
-/* 弹窗/顶栏/底栏同步液态玻璃化（弹窗模糊 +4px 拉开层次） */
+/* 弹窗/顶栏/底栏同步液态玻璃化（弹窗模糊 +4px 拉开层次）。
+ * v2.1.31 弹窗渐变第二停提亮：旧 calc(var(--lg-a) * .9) 在默认 --lg-a=.55
+ * 时仅 .495 不透——135° 对角低不透端大量透出 .dlg-mask 深色遮罩，
+ * 形成用户实锤的「上部白亮、中部灰绿斑驳、明暗混杂」。弹窗不跟随
+ * 通透滑杆（卡面可透、弹窗不可透——弹窗叠深遮罩，透=暗）；第二停
+ * 固定 .88，与首停 .93 同族拉平。 */
 .dlg-card {
-  background: linear-gradient(135deg, var(--lg-dlg) 0%, rgba(255, 255, 255, calc(var(--lg-a) * .9)) 100%);
+  background: linear-gradient(135deg, var(--lg-dlg) 0%, rgba(255, 255, 255, .88) 100%);
   backdrop-filter: blur(calc(var(--lg-blur) + 4px)) saturate(1.6);
   -webkit-backdrop-filter: blur(calc(var(--lg-blur) + 4px)) saturate(1.6);
 }
@@ -2258,7 +2283,8 @@ html[data-glass="off"] .tabbar {
   -webkit-backdrop-filter: blur(14px) saturate(1.35);
 }
 html[data-glass="off"] .dlg-card {
-  background: rgba(255, 255, 255, .88);
+  /* v2.1.31 提亮：.88 → .96（同基础版口径——遮罩透出即暗斑） */
+  background: rgba(255, 255, 255, .96);
   backdrop-filter: blur(18px) saturate(1.3);
   -webkit-backdrop-filter: blur(18px) saturate(1.3);
 }

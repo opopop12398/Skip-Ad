@@ -1329,19 +1329,47 @@ class WebUiBridge(activity: MainActivity) {
      * total/hasMore/apps[]，每应用含组统计 total/effective 与应用级
      * 覆写态 appOverride）。
      */
+    /**
+     * v2.1.31（#2466）：installedOnly=true 时只返回本机已安装应用（另保留
+     * 强制启用行）。已安装包名快照 30s 缓存（2000+ 应用查询毫秒级，避免
+     * 连点加载更多重复扫包）。旧版本 payload 不带 installedOnly——默认
+     * false 全量，向后兼容。
+     */
+    @Volatile private var installedPkgsCache: Pair<Long, Set<String>>? = null
+    private fun installedPackageIds(): Set<String> {
+        val cached = installedPkgsCache
+        val now = System.currentTimeMillis()
+        if (cached != null && now - cached.first < 30_000L) return cached.second
+        val ids =
+            try {
+                app.packageManager.getInstalledPackages(0).mapNotNull { it?.packageName }.toSet()
+            } catch (_: Throwable) {
+                emptySet()
+            }
+        installedPkgsCache = now to ids
+        return ids
+    }
+
     @JavascriptInterface
     fun subsAppListJson(payloadJson: String?): String =
         runBridge("{\"ok\":false,\"error\":\"查询超时，请重试\"}") {
             val offset: Int
             val limit: Int
+            val installedOnly: Boolean
             try {
                 val obj = org.json.JSONObject(payloadJson.orEmpty())
                 offset = obj.optInt("offset", 0).coerceAtLeast(0)
                 limit = obj.optInt("limit", li.gkd.app.subscription.SubsCategoryControls.APP_LIST_PAGE_SIZE)
+                installedOnly = obj.optBoolean("installedOnly", false)
             } catch (_: Throwable) {
                 return@runBridge "{\"ok\":false,\"error\":\"参数解析失败\"}"
             }
-            li.gkd.app.subscription.SubsCategoryControls.appListJson(offset, limit)
+            li.gkd.app.subscription.SubsCategoryControls.appListJson(
+                offset,
+                limit,
+                installedOnly,
+                if (installedOnly) installedPackageIds() else emptySet(),
+            )
         }
 
     /**

@@ -455,9 +455,18 @@
         </div>
         <div id="subs-app-body"></div>
         <!-- v2.1.29 全部应用分页浏览（#2431）：应用行 = 名称 + 包名 + 组统计 +
-             应用级总开关；点行展开该应用全部规则组（组级三态开关同搜索视图） -->
+             应用级总开关；点行展开该应用全部规则组（组级三态开关同搜索视图）。
+             v2.1.31（#2466）「只看本机应用」开关默认开——订阅全量应用几百款
+             寻找困难，本机已装才是引擎实际触达面；关闭开关看全量。 -->
         <div id="sa-browse-body" hidden>
-          <div class="sub-note" id="sa-browse-count" style="margin:2px 0 6px"></div>
+          <div class="row-between" style="margin:2px 0 6px;align-items:center">
+            <div class="sub-note" id="sa-browse-count"></div>
+            <label class="switch" style="flex:none" data-sa-installed-stop>
+              <input type="checkbox" id="sa-installed-only" checked aria-label="只看本机已安装应用">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="sub-note" style="margin:0 0 6px">只看本机应用<span id="sa-installed-label"></span>——关掉开关显示全部（含未安装）</div>
           <div id="sa-list-rows"></div>
           <button type="button" class="btn btn-ghost btn-block" id="sa-list-more" style="display:none">加载更多应用</button>
         </div>

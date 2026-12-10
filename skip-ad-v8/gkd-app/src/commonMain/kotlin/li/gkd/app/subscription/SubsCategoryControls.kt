@@ -198,7 +198,12 @@ object SubsCategoryControls {
      * 与 [buildAppGroupEntry] 同一生效判定。纯函数核心在
      * [buildAppListJson]（jvmTest 直测）。
      */
-    suspend fun appListJson(offset: Int, limit: Int): String =
+    suspend fun appListJson(
+        offset: Int,
+        limit: Int,
+        installedOnly: Boolean = false,
+        installedIds: Set<String> = emptySet(),
+    ): String =
         withContext(Dispatchers.IO) {
             val loaded = SubscriptionRepository.snapshotFlow.value
             val snapshot = (loaded as? Loadable.Ready)?.value
@@ -226,6 +231,7 @@ object SubsCategoryControls {
                 categoryConfigs = configs?.categoryConfigs.orEmpty(),
                 offset = offset,
                 limit = limit,
+                installedFilter = if (installedOnly) installedIds else null,
             )
         }
 
@@ -350,6 +356,7 @@ object SubsCategoryControls {
         categoryConfigs: List<li.gkd.db.SubsCategoryConfig>,
         offset: Int,
         limit: Int,
+        installedFilter: Set<String>? = null,
     ): String {
         data class AppRow(
             val subsId: Long,
@@ -369,6 +376,14 @@ object SubsCategoryControls {
         for ((subsId, sub) in subscriptions) {
             for (app in sub.apps) {
                 if (app.groups.isEmpty()) continue
+                /* v2.1.31（#2466）本机过滤在行组装前——未安装且非强制启用
+                 * 的应用整行不进清单（分组统计同样不参与）。 */
+                if (installedFilter != null &&
+                    app.id !in installedFilter &&
+                    appConfigIndex[subsId to app.id]?.enable != true
+                ) {
+                    continue
+                }
                 var effective = 0
                 app.groups.forEach { g ->
                     val config = groupConfigIndex[Triple(subsId, app.id, g.key)]
