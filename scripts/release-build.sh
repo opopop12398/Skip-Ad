@@ -28,6 +28,7 @@ BT="${ANDROID_BUILD_TOOLS:-/home/z/android-sdk/build-tools/37.0.0}"
 AAPT="$BT/aapt"; APKSIGNER="$BT/apksigner"
 EXPECT_VER="${1:?用法: release-build.sh <期望versionName> [输出.apk]}"
 OUT="${2:-$ROOT/dist/adshield-v$EXPECT_VER.apk}"
+case "$OUT" in /*) ;; *) OUT="$ROOT/$OUT";; esac  # v2.1.32 修复：OUT 一律锚定仓库根（相对路径曾被解析进 skip-ad-v8/dist/）
 OFFICIAL_CERT="05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79"
 KS="$ROOT/android-app/keystore/adshield.keystore"
 
