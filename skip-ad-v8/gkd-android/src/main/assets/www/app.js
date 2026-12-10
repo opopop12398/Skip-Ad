@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.27"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "94000"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.28"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "95000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -847,31 +847,91 @@ function dfResetFontPrefs() {
   });
 })();
 
-/* ═══ v2.1.27 开关动态层注入器（用户指令「苹果按钮和白昼按钮都需要
- * 继续优化，要 100% 复刻其效果；昼夜穹顶切换夜间会有流星划过和星星
- * 闪闪的，那种效果一定要实现」）═══
- * 渐进增强：CSS 基础态（note-25 原片同源渐变/光晕）已完整，本注入器
- * 只追加纯动画层（零布局、全合成器属性）：
- *  · 穹顶 .switch.sky：注入 .sky-day（三团白云椭圆）+ .sky-night
- *    （7 颗独立闪烁星——各自 --t 周期 1.7~2.8s / --d 相位 0~2.2s，
- *    「呼吸式眨眼」+ .sky-meteor 流星 5.2s 一轮从右上划向左下 46px）；
- *  · 极简苹果 .switch（非 sky）：注入 .sw-fx 触点涟漪（active 时
- *    44px 光环 .55→1.5 扩散渐隐——原片 drawTouchRipple 同构；
- *    涟漪中心跟随球钮两态 14px/34px 弹簧过渡）。
+/* ═══ v2.1.27 开关动态层注入器 → v2.1.28 昼夜穹顶 100% 源码级重制 ═══
+ * 用户指令（v2.1.27）「苹果按钮和白昼按钮都需要继续优化，要 100% 复刻其
+ * 效果；昼夜穹顶切换夜间会有流星划过和星星闪闪的」+（v2.1.28 实锤）
+ * 「把按钮上的显示细节都做出来，现在都堆在一起了」——v2.1.27 病灶：三团
+ * 云全挤在左下球钮位（left 6~24px × bottom 3~11px 与太阳完全重叠）、
+ * 7 颗圆点星无四角辉光、流星 42px 超出轨道 75%。
+ *
+ * note-25 sw-sky.js drawSw_sky() 布局全量移植（原片 600×286 → 开关
+ * 56×30，x 缩放 .0933 / y 缩放 .1049；星与流星按 2.2× 明细放大系数
+ * 保证小尺寸可见，位置与相对大小严格同源）：
+ *  · 星×14（原片 14 颗四角辉光星——非 7 颗圆点）：位置/大小逐一对应，
+ *    各自相位 twk=.55+.45·sin(t·4.5+i·1.7)（周期 1.4s、相位 i·1.7s
+ *    折算 CSS 延迟）、入夜自 -3.8px 垂落（原片 dropY lerp(-36,0)）；
+ *  · 云×10（原片双层各 5 团圆——远层 .48 / 近层 .95，沿轨道底缘散布
+ *    全宽——非三团挤一角）：入夜整体沉降 18/22px 淡出（cloudSink
+ *    210px·.85/1.0），另有 7s 慢漂移（cloudDrift sin(t·.9)·14px）；
+ *  · 流星：一次性（原片仅切换瞬间 mDt 0.14~0.72s 触发）——从左上
+ *    (6.5,4) 划向右下 (28.9,16.9)，9px 尾迹 27.6° 倾角 + 头部亮点，
+ *    .58s ease-out；此后每 6.5s 环境复划一轮；
+ *  · 晨昏光：切换瞬间对角橙粉紫渐变闪现（原片 sunset=sin(night·π)
+ *    过程中点峰值——两个方向切换都有）；
+ *  · 月球陨石坑×5（原片 5 处双圈暗斑——非 3 处）：暗圈 + 右下错位
+ *    亮圈（rgba(132,145,174,.46)/(182,192,214,.28)），随月滚入
+ *    （rollShift lerp(110,0)→11px 平移）；
+ *  · 日月球钮：三层径向（#FFF6B2→#FFCE3E→#F29818 日 / #F8FAFF→
+ *    #DAE0EE→#9AA6C0 月，高光心 36%/36%）+ 三层同心环境光圈
+ *    （原片 orbR+42k 三圈）+ 主辉光（32px blur 等比）。
  * 静态 DOM（index.html 声明）→ 启动一次即可；动态插入的开关无（当前
  * 全部开关为静态声明）。 */
 function injectSwitchFx() {
-  /* 穹顶两处：星×7 + 流星 + 云×3 */
-  var stars = [[13, 18, 2.2, 0], [26, 30, 1.7, .4], [38, 12, 2.8, .9],
-    [52, 26, 2.0, 1.3], [64, 10, 2.4, .6], [76, 30, 1.9, 1.8], [45, 40, 2.6, 2.2]]
-    .map(function (a) {
-      return '<i class="sky-star" style="left:' + a[0] + '%;top:' + a[1] + '%;--t:' + a[2] + 's;--d:' + a[3] + 's"></i>';
+  /* 穹顶两处：全层注入（夜基底/晨昏光/星空/云层/球钮——CSS 已含无 JS
+   * 降级基础态，本注入只追加细节动画层，零布局、全合成器属性） */
+  var SKY_STARS = [
+    /* [x%, y%, 辉光外径 px, 闪烁延迟 s]——原片 14 星位 (sx+300)/600·100、
+     * (sy+143)/286·100；spike=r·1.4·.0933·2.2（2.2× 明细放大） */
+    [15.0, 22.7, 2.0, 0], [25.0, 38.1, 1.4, .3], [34.7, 19.2, 2.3, .6],
+    [44.7, 33.9, 1.4, .9], [20.8, 64.8, 1.7, 1.2], [30.8, 73.8, 1.3, .1],
+    [42.3, 57.5, 1.9, .8], [52.3, 23.5, 1.6, .5], [10.8, 53.5, 1.2, .2],
+    [38.7, 45.8, 1.2, 1.3], [56.7, 69.6, 1.3, .2], [28.0, 54.2, 1.6, .5],
+    [53.7, 42.3, 1.2, .8], [47.0, 77.6, 1.4, 1.1],
+  ];
+  var SKY_CLOUDS_BACK = [
+    /* 原片 backClouds [[20,105,86]…] → x=(cx+300)/600·56px, y=(cy+143)/286·30px, d=cr·.1049·2px */
+    [29.9, 26.1, 18], [38.8, 24.6, 20.6], [48.4, 21.8, 21.8],
+    [21.0, 27.4, 16], [54.6, 16.6, 18.8],
+  ];
+  var SKY_CLOUDS_FRONT = [
+    /* 原片 frontClouds [[-40,138,78]…] 同上折算 */
+    [24.3, 29.5, 16.4], [33.1, 28.4, 18], [42.4, 27.4, 19.3],
+    [51.1, 23.6, 20.1], [55.5, 19.0, 16.4],
+  ];
+  function skyClouds(list) {
+    return list.map(function (c) {
+      return '<i class="scl" style="left:' + (c[0] - c[2] / 2) + 'px;top:' + (c[1] - c[2] / 2)
+        + 'px;width:' + c[2] + 'px;height:' + c[2] + 'px"></i>';
     }).join("");
+  }
+  var starHtml = SKY_STARS.map(function (s) {
+    return '<i class="sky-star" style="--x:' + s[0] + '%;--y:' + s[1] + '%;--s:' + s[2]
+      + 'px;--d:' + s[3] + 's"><i></i></i>';
+  }).join("");
   document.querySelectorAll(".switch.sky .slider").forEach(function (sl) {
-    if (sl.querySelector(".sky-night")) return;
+    if (sl.querySelector(".sky-orbwrap")) return;
     sl.insertAdjacentHTML("beforeend",
-      '<i class="sky-day" aria-hidden="true"><i class="scl sc1"></i><i class="scl sc2"></i><i class="scl sc3"></i></i>'
-      + '<i class="sky-night" aria-hidden="true">' + stars + '<i class="sky-meteor"></i></i>');
+      '<i class="sky-base" aria-hidden="true"></i>'
+      + '<i class="sky-sunset" aria-hidden="true"></i>'
+      + '<i class="sky-nightfx" aria-hidden="true">' + starHtml + '<i class="sky-meteor"></i></i>'
+      + '<i class="sky-clouds" aria-hidden="true">'
+      + '<i class="sclayer back"><i class="scdrift">' + skyClouds(SKY_CLOUDS_BACK) + "</i></i>"
+      + '<i class="sclayer front"><i class="scdrift">' + skyClouds(SKY_CLOUDS_FRONT) + "</i></i>"
+      + "</i>"
+      + '<i class="sky-orbwrap" aria-hidden="true"><i class="orb-sun"></i><i class="orb-moon"></i><i class="sky-orbcraters"></i></i>');
+  });
+  /* v2.1.28 一次性动画重触发：切换瞬间（两方向）重放晨昏光；切入夜间
+   * 加映一次性流星（原片 isFinalSkyNight 语义——CSS 选择器挂在
+   * :checked 上，白天方向自动不触发）。classList 移除→强制 reflow→
+   * 加回 = 标准 CSS 动画重启手法。 */
+  document.querySelectorAll(".switch.sky input").forEach(function (inp) {
+    inp.addEventListener("change", function () {
+      var sw = inp.closest(".switch.sky");
+      if (!sw) return;
+      sw.classList.remove("sky-play");
+      void sw.offsetWidth;
+      sw.classList.add("sky-play");
+    });
   });
   /* 极简苹果触点涟漪（非穹顶的全部开关） */
   document.querySelectorAll(".switch:not(.sky) .slider").forEach(function (sl) {
@@ -913,39 +973,49 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.27",
-  versionCode: 94000,
+  version: "2.1.28",
+  versionCode: 95000,
   date: "2026-12-09",
-  title: "召回修复：字体页 + 昼夜穹顶重制",
-  /* v2.1.27 召回修复（用户实锤 2026-12-10「26 版本召回，有很大问题，
-   * 字体展出出现重大 bug；深色模式两个白昼按钮没有完美复刻，太阳月亮
-   * 一定要展示出来；日出日落要动态实现不能保持不变；反馈类型/时间/
-   * 模块增加层级；苹果按钮和白昼按钮 100% 复刻——夜间流星划过和星星
-   * 闪闪的动态一定要实现」）：
-   * ①字体页重大 bug 根治——.df-cat 六件套样式整体缺失（组头 svg 无
-   *   尺寸约束渲染成 234×234px 巨型黑箭头挤爆卡片），补全组头/箭头/
-   *   名称/描述/计数/深色七项；
-   * ②昼夜穹顶 100% 重制——太阳球钮三层径向（#FFF7C2→#FFD84D→#F59B1F）
-   *   + 双层暖金光晕；月亮球钮冷色径向 + 三处陨石坑暗斑 + 双层冷蓝光晕；
-   *   白天三团白云（0.95/0.88/0.5）/夜晚 7 颗星独立闪烁（1.7~2.8s 各
-   *   周期相位差）+ 流星 5.2s 一轮从右上划向左下 46px；checked 26px
-   *   位移 + 陨石坑月亮；切换云层沉降 18px 淡出星空 0.55s 淡入；
-   * ③极简苹果触点涟漪注入（.sw-fx：active 44px 光环 .55→1.5 扩散
-   *   渐隐，涟漪中心跟随球钮两态 14px/34px 弹簧过渡）；
-   * ④日出日落气象源动态同步——Open-Meteo 免费无 key API（含大气折射
-   *   修正，与手机天气同源量级），当日 kv 缓存次日失效重取，算法估算
-   *   离线兜底，深色页就地亮数据源；
-   * ⑤反馈三字段二级下钻——chips 平铺退役 → fb-dig 三行入口 → 通用
-   *   选择页单选 → 选中自动返回表单；类型提示联动保留。 */
+  title: "字体双根治 + 昼夜穹顶源码级重制",
+  /* v2.1.28（用户实锤 2026-12-10「字体模块虽然应用了，只显示应用按钮
+   * 打开了但卫士里的字体并没有改变；还有就是好多字体下载时错误，不能
+   * 成功下载；继续优化昼夜穹顶开关，把按钮上的显示细节都做出来，现在
+   * 都堆在一起了，源码 100% 拿过来进行优化测试」）：
+   * ①字体应用不生效根治——MainActivity.shouldInterceptRequest 的
+   *   localfont 判别按「host == android_asset」匹配，而
+   *   file:///android_asset/...（三斜杠）的 Uri.host 恒为 null、
+   *   pathSegments 首段是 "android_asset"——条件从不命中 → @font-face
+   *   的 localfont 请求全 404 → 点「使用」仅按钮翻转、字体永远不变。
+   *   改为 path 前缀判别（/www/localfont/<file>）；
+   * ②大字体下载失败根治——通道序重排：ghfast.top 实测对 >12MB 文件
+   *   返回 200 + 截断体（13.9MB→12.09MB、24.9MB→12.30MB 断流，SHA
+   *   永不过）＝静默毒通道，移除；>10MB 字体改走 Gitee release 附件
+   *   首道（fonts-store，匿名 200 全量 + SHA 实测吻合，国内直连）；
+   *   ≤10MB 保留 Gitee raw 首道 + release 二道；gh-proxy 保留为代理
+   *   兜底；
+   * ③昼夜穹顶 100% 源码级重制（note-25 sw-sky.js drawSw_sky 布局
+   *   全量移植，600×286 原片等比折算 56×30）——14 颗四角辉光星（原
+   *   7 圆点，位置逐一对应 + 1.4s 周期 i·1.7s 相位闪烁 + 入夜垂落）、
+   *   双层 10 团云（原 3 团挤球钮位——远 .48/近 .95 沿底缘全宽散布 +
+   *   入夜沉降 18/22px + 7s 慢漂移）、一次性流星（原 5.2s 循环——
+   *   切夜 0.14s 后 0.58s 划过 + 6.5s 环境复划）、晨昏光切换闪现、
+   *   5 陨石坑双圈暗斑随月滚入、日月三层径向 + 三层同心光圈交叉淡化、
+   *   按压 nudge + 球钮触点涟漪；
+ * ④#2419：拍屏后打开卫士直达自定义规则页（15 分钟窗口内的新快照
+ *   ——boot 400ms 检查直达 + toast 说明；进过规则页即记已见不重复
+ *   触发；在途下载/版本页让路）+ 保存规则成功后同页停留；
+ * ⑤#2370：快照自动限量——保留最新 12 张（音量下键拍屏无上限累积
+   *   实锤），更早的自动清理。 */
   features: [
-    "修复字体页重大 bug（巨型黑箭头挤爆卡片）",
-    "昼夜穹顶 100% 重制（立体太阳/月亮+星闪+流星）",
-    "极简苹果加触点涟漪（按压光环扩散）",
-    "日出日落接气象源动态同步（Open-Meteo）",
-    "反馈类型/时间/模块改二级选择页",
+    "根治字体应用不生效（点使用后全界面真换字体）",
+    "根治大字体下载失败（Gitee 直连新通道，去毒源）",
+    "昼夜穹顶源码级重制（14 星 10 云流星晨昏光）",
+    "保存规则后直达自定义规则页",
+    "拍屏后打开卫士直达自定义规则页（#2419）",
+    "快照自动限量（保留最新 12 张）",
   ],
-  summary: "v2.1.27：召回修复。①字体页重大 bug 根治（分类组头样式缺失致巨型黑箭头挤爆卡片——补全组头全套样式）；②昼夜穹顶开关 100% 重制：太阳球钮三层径向暖金光晕、月亮球钮冷色+陨石坑暗斑、白天三团白云、夜晚 7 颗星独立闪烁 + 流星每 5.2s 划过，切换时云层沉降淡出星空亮起；③极简苹果开关加触点涟漪（按压光环扩散、中心跟随球钮）；④日出日落接入 Open-Meteo 气象源动态同步（当日缓存次日重取，算法估算兜底，数据源就地亮牌）；⑤反馈类型/时间/模块改为二级选择页（选中后自动返回表单）。建议全量升级",
-  notes: "v2.1.27 五面（召回修复）：①.df-cat/.df-cat-chev/.df-cat-name/.df-cat-desc/.df-cat-count/.df-cat-body 六件套整体缺失→组头 svg 渲染 234×234px 巨型箭头（用户实锤图1）——补全 flex 组头 44px/18px 箭头 collapsed 旋转/计数徽标/深色四项；②穹顶重制（用户实锤图2/图3）——太阳/月亮立体球钮（三层径向+双层光晕+内暗缘）、月亮三处陨石坑多重 radial、白天 .sky-day 三团白云 0.95/0.88/0.5、夜晚 .sky-night 7 星闪烁（--t 1.7~2.8s/--d 相位差，skyTwinkle scale .6↔1.2+opacity .15↔1）+ .sky-meteor 流星（42px 尾迹 rotate(24°)，skyMeteor 5.2s 一轮 translate(-46px,21px)），checked translateX(26px)（display:none 容器 transition 冻结为测试环境特性已实锤——非 bug）；③.sw-fx 触点涟漪（active 44px 环 .55→1.5 扩散渐隐，left 14px/34px 跟随球钮）；④dfSolarDyn 三层链（Open-Meteo 当日 kv 缓存→USNO 兜底→in-flight 去重，dfSyncDarkNote 亮数据源）；⑤fb-dig/fb-pick 二级下钻（fbPickState 三键+FB_PICK_FIELDS/fbOpenPicker/picker 委托选中 featBack 自动返回，fbActiveChip/fbPickChip 旧 API 兼容零改提交链）",
+  summary: "v2.1.28：字体双根治 + 昼夜穹顶源码级重制。①字体应用不生效根治（WebView 拦截器 URI host 判别 bug——localfont 请求全 404，点「使用」仅按钮翻转字体不变；改为 path 前缀判别）；②大字体下载失败根治（ghfast.top 对 >12MB 文件 200+截断体＝静默毒通道已移除；>10MB 字体改 Gitee release 附件首道，实测匿名全量 + SHA 吻合）；③昼夜穹顶开关 100% 源码级重制：14 颗四角辉光星（相位闪烁+入夜垂落）、双层 10 团云（全宽散布+沉降+慢漂移）、切夜一次性流星+6.5s 环境复划、晨昏光闪现、5 陨石坑随月滚入、日月交叉淡化；④拍屏后直达：拍屏 15 分钟内打开卫士自动落到自定义规则页并 toast 说明（保存规则后同页停留；#2419）；⑤快照自动限量保留 12 张（#2370 音量键拍屏无上限累积）。建议全量升级",
+  notes: "v2.1.28 五面：①MainActivity.shouldInterceptRequest 的 localfont 判别 url.host==\"android_asset\"（file:/// 三斜杠空 authority → host 恒 null + segs[0]==\"android_asset\"）从不命中→@font-face 全 404——改 path lastIndexOf(\"/www/localfont/\") 前缀判别；②FontCatalog 通道重排（>10MB：giteeReleaseUrl→gh-proxy→github raw；≤10MB：gitee raw→release→github raw；ghfast.top 实测 12.09/12.30MB 截断 200 移除；Gitee release fonts-store 附件匿名 200 全量 SHA 吻合不支持 Range——200-重来分支天然兼容）；③穹顶重制（SKY_STARS 14 位 [x%,y%,spike,delay]、SKY_CLOUDS_BACK/FRONT 各 5 团、sky-base 交叉淡化、sky-sunset skySunsetFlash .55s 峰值、skyMeteorShot .58s@.14s+skyMeteorAmbient 6.5s、sky-orbwrap 29px 行程+日月 orb-sun/orb-moon 渐变交叉+三层光圈 box-shadow 过渡+5 陨石坑 10 radial+11px 滚入+pressBump nudge+swRipple 涟漪、sky-play change 重触发）；④snapDeepLinkCheck（boot 400ms · snapshotListAsync · id>1e12 时间戳闸 · 15 分钟窗口 · updDlActive/version 页让路 · store crSnapLastSeen 已见钉 · onPageShow page-feat-crules 即 snapMarkSeen）+ submitCrRule 成功分支 navFeat(\"page-feat-crules\")（已在页不重复入栈）；⑤SnapshotStore.save 后 pruneOverCapacity（MAX_SNAPSHOTS=12，queryAll DESC drop(12) 逐张 delete，失败仅记日志）",
 };
 
 
@@ -1092,7 +1162,7 @@ function onPageShow(id) {
   if (id === "page-feat-whitelist") renderWhitelist(true);
   if (id === "page-feat-toast") syncToastFeaturePage();
   if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）
-  if (id === "page-feat-crules") { renderCustomRules(); crFillAppList(); }
+  if (id === "page-feat-crules") { renderCustomRules(); crFillAppList(); snapMarkSeen(); }
   if (id === "page-feedback") initFeedbackPage();
   /* v2.1.20：反馈回复页——进页拉取（含本地已发合并），手动刷新可强制 */
   if (id === "page-feedback-replies") initFeedbackReplies();
@@ -3219,6 +3289,46 @@ function fmtSnapTime(ms) {
   const p = n => String(n).padStart(2, "0");
   return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
 }
+/* ═══ v2.1.28 #2419：拍屏后打开卫士直达自定义规则页 ═══
+ * 用户反馈（realme RMX3700）「自定义规则截图后，能直接进自定义规则里
+ * 面吗？每次都要点进去」——音量下键拍屏的下一步永远是「打开卫士 →
+ * 功能 → 自定义规则 → 点快照」，前三步每张都快照都要重复走。
+ * 现在拍屏后 15 分钟内打开卫士：自动落到自定义规则页并 toast 说明
+ * （跳过让路规则：在途下载/版本页前台——与开屏提示同纪律，不打断
+ * 用户正在进行的更新操作）。已见过/超 15 分钟的快照不触发（防陈年
+ * 快照每次冷启动都劫持首页）。进过一次规则页即记「已见」。 */
+const SNAP_DEEPLINK_MS = 15 * 60 * 1000;
+function snapMarkSeen() {
+  if (!HAS_BRIDGE || !AndroidApp.snapshotListAsync) return;
+  netCall("snapshotListAsync").then(d => {
+    try {
+      if (d && d.ok && (d.items || []).length && d.items[0].id > 1e12) {
+        store.set("crSnapLastSeen", d.items[0].id);
+      }
+    } catch (e) {}
+  });
+}
+function snapDeepLinkCheck() {
+  if (!HAS_BRIDGE || !AndroidApp.snapshotListAsync) return;
+  netCall("snapshotListAsync").then(d => {
+    try {
+      if (!d || !d.ok || !(d.items || []).length) return;
+      const newest = d.items[0];
+      if (!(newest.id > 1e12)) return;               // 旧格式 id：判不了新旧，不直达
+      const lastSeen = Number(store.get("crSnapLastSeen", 0) || 0);
+      if (newest.id <= lastSeen) return;              // 已见过：不重复直达
+      if (Date.now() - newest.id > SNAP_DEEPLINK_MS) { // 陈年快照：只记已见
+        store.set("crSnapLastSeen", newest.id);
+        return;
+      }
+      store.set("crSnapLastSeen", newest.id);
+      if (typeof updDlActive !== "undefined" && updDlActive) return; // 下载让路
+      if (activePage() === "version") return;         // 版本页前台让路
+      navFeat("page-feat-crules");
+      toast("已拍到「" + (newest.appLabel || newest.appId || "新快照") + "」快照——直接到自定义规则页，点快照选要跳的按钮");
+    } catch (e) {}
+  });
+}
 function loadSnapList() {
   const box = $("#snap-list");
   if (!box) return;
@@ -3434,6 +3544,13 @@ async function submitCrRule() {
       closeCrDialog();
       toast(crEditing ? "已更新并生效" : "已保存并生效：屏幕出现目标即执行（GKD 引擎统一调度）");
       renderCustomRules();
+      /* v2.1.28 #2419（用户实锤「自定义规则截图后，能直接进自定义规则
+       * 里面吗？每次都要点进去」）：保存成功即直达自定义规则页——
+       * 已在该页时不重复入栈（renderCustomRules 已就地刷新）。 */
+      var crPage = document.getElementById("page-feat-crules");
+      if (crPage && !crPage.classList.contains("active")) {
+        navFeat("page-feat-crules");
+      }
     } else {
       showErr((r && r.error) || "保存失败，请重试");
     }
@@ -5751,6 +5868,9 @@ async function initFeedbackReplies(force) {
   // v2.1.2 tab 记忆读侧：看门狗 reload / 退出重进后回到用户最后所在页
   // （「一直往首页跳」根治——下载中 reload 直接回到版本页+进度接续）。
   try { restoreLastPage(); } catch (e) {}
+  // v2.1.28 #2419：拍屏后打开卫士直达自定义规则页（15 分钟窗口内的新
+  // 快照；tab 记忆恢复之后执行——若用户上次就在某子页，新快照直达优先）
+  setTimeout(() => { try { snapDeepLinkCheck(); } catch (e) {} }, 400);
   // v2.1.16 侧边返回：初始旗标同步（tab 记忆恢复后即为终态——根页 false；
   // WebView 重建/看门狗 reload 后 init 重跑本行即恢复正确旗标）
   h5BackSync();

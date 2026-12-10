@@ -59,7 +59,7 @@ object SnapshotStore {
         return mutationMutex.withLock { block() }
     }
 
-    suspend fun save(snapshot: ComplexSnapshot, screenshot: ByteArray) =
+    suspend fun save(snapshot: ComplexSnapshot, screenshot: ByteArray) {
         save(
             snapshot.id,
             write = { files ->
@@ -71,6 +71,28 @@ object SnapshotStore {
             },
             publish = { Db.snapshotDao.insert(snapshot.toSnapshot()) },
         )
+        /* v2.1.28 #2370：快照自动限量（用户实锤「在我摁下音量键时增加了一
+         * 大堆，逐步排查后确定是这个应用的问题」——音量下键拍屏开启后每按
+         * 一次落一张，无上限累积）。保留最新 MAX_SNAPSHOTS 张，更早的连库
+         * 记录带目录一起清掉；失败仅记日志（限量是尽力而为的整理，绝不
+         * 阻断保存主链路）。 */
+        runCatching { pruneOverCapacity() }
+            .onFailure { LogUtils.w("快照自动限量失败（不影响保存）", it.toString()) }
+    }
+
+    /* v2.1.28 #2370：本地快照保留上限（GKD 同量级——拍屏建规则只需最近
+     * 几张；诊断上传走 markUploaded 的存量记录清掉不影响 GitHub 侧附件）。 */
+    const val MAX_SNAPSHOTS = 12
+
+    private suspend fun pruneOverCapacity() {
+        val all = Db.snapshotDao.queryAll() // id DESC——最新在前
+        if (all.size <= MAX_SNAPSHOTS) return
+        all.drop(MAX_SNAPSHOTS).forEach { old ->
+            runCatching { delete(old) }
+                .onFailure { LogUtils.w("快照限量清理单张失败", old.id.toString()) }
+        }
+        LogUtils.i("快照自动限量：${all.size} → $MAX_SNAPSHOTS 张")
+    }
 
     fun snapshotFile(id: Long): File = fileLayout.committed(id).snapshotFile
 

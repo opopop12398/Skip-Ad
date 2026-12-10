@@ -1,3 +1,0 @@
-.env
-.zscripts/dev.pid
-tool-results/bash_1794894794634_0bca1ae7931b.txt
