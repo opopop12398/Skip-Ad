@@ -117,6 +117,42 @@ echo "▶ 推送 extras → Gitee …"
 cd "$REPO_ROOT"
 git worktree remove --force "$WORK" 2>/dev/null || true
 
+# ── v2.1.28 Gitee release 附件同步（fonts-store 大字体根治通道）──
+# >10MB 字体在 Gitee raw 匿名 403（login wall），FontCatalog 通道序以
+# release 附件（releases/download/fonts-store/<file>）为首道。附件与
+# extras 分支同源同哈希——本节把 fonts-dist/fonts 的 ttf/otf 全量对账：
+# 缺的补传（POST attach_files），多余的非目录件报警（人工核对，不自动删
+# ——防误删）。RELEASE_ID 与 tag 名单见 FontCatalog.GiteeReleaseBase。
+GITEE_RELEASE_ID="${GITEE_RELEASE_ID:-1429688}"
+GITEE_RELEASE_TAG="fonts-store"
+if [ -n "$SKIP_FONTS" ]; then
+  echo "▶ --skip-fonts：跳过 release 附件对账（快速通道）"
+else
+  echo "▶ Gitee release（$GITEE_RELEASE_TAG · id=$GITEE_RELEASE_ID）附件对账 …"
+  ATT_JSON="$(mktemp)"
+  curl -sf --max-time 30 "https://gitee.com/api/v5/repos/zhao-zhao-lu123/skid-ad/releases/$GITEE_RELEASE_ID/attach_files?access_token=$TOKEN" -o "$ATT_JSON" \
+    || { echo "⚠ release 附件清单拉取失败——跳过对账（不阻断主流程）" >&2; ATT_JSON=""; }
+  if [ -n "$ATT_JSON" ]; then
+    for f in "$FONTS_DIST"/fonts/*.ttf "$FONTS_DIST"/fonts/*.otf; do
+      [ -f "$f" ] || continue
+      BASE="$(basename "$f")"
+      # 同名同大小即在位（字体 SHA 由 FontCatalog 钉死，extras 分支核验链覆盖）
+      PRESENT="$(bun -e "
+        try { const a = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')); const sz = require('fs').statSync(process.argv[2]).size; console.log(a.some(x => x.name === process.argv[3] && x.size === sz) ? '1' : '0'); }
+        catch (e) { console.log('0'); }
+      " "$ATT_JSON" "$f" "$BASE" 2>/dev/null || echo 0)"
+      if [ "$PRESENT" = "1" ]; then
+        echo "  · $BASE 在位"
+      else
+        echo "  ↑ 补传 $BASE …"
+        curl -s -X POST --max-time 300 "https://gitee.com/api/v5/repos/zhao-zhao-lu123/skid-ad/releases/$GITEE_RELEASE_ID/attach_files" \
+          -F "access_token=$TOKEN" -F "file=@$f" | head -c 200; echo
+      fi
+    done
+    rm -f "$ATT_JSON"
+  fi
+fi
+
 # ── 匿名可达性核验（客户端首道 = Gitee）──
 FAIL=0
 PROBE_DEV="$(ls "$EXTRAS_SRC/replies" | head -1)"
@@ -146,4 +182,13 @@ else
   echo "⚠ GitHub 字体通道异常（HTTP $CODE）" >&2
   FAIL=1
 fi
+# v2.1.28：Gitee release 附件通道探活（大字体首道——匿名全量 + SHA 闸上游）
+CODE="$(curl -s -o /dev/null -w '%{http_code} %{size_download}' -L --max-time 90 'https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/fonts-store/LXGWWenKaiLite-Regular.ttf' || echo '000 0')"
+if [ "${CODE%% *}" = "200" ] && [ "${CODE##* }" = "13949472" ]; then
+  echo "OK: Gitee release 字体通道（HTTP 200 · 全量 13949472B）"
+else
+  echo "⚠ Gitee release 字体通道异常（$CODE）" >&2
+  FAIL=1
+fi
 exit "$FAIL"
+

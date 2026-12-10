@@ -70,26 +70,42 @@ class FontCatalogTest {
         assertTrue(name != null && name.length <= "imported-${now}-".length + 24 + 4, "基名截 24")
     }
 
-    /* v2.1.24 大字体通道序（Gitee raw 匿名 10MB login wall 规避）：≤10MB
-     * Gitee 首道（国内直连）→ GitHub raw 兜底；>10MB 代理链前置 → GitHub
-     * raw 直连 → Gitee 殿后。 */
+    /* v2.1.28 通道序（ghfast.top 200+截断体毒源移除 + Gitee release 附件
+     * 首道根治大字体）：≤10MB = Gitee raw 首道 → Gitee release 附件 →
+     * GitHub raw 兜底；>10MB = Gitee release 附件首道（匿名 200 全量，
+     * 不支持 Range——FontStore 200-重来分支天然兼容）→ gh-proxy 代理 →
+     * GitHub raw 直连。Gitee raw 对 >10MB 匿名恒 403（含 Range）——大字体
+     * 序中移除；ghfast.top 对 >12MB 文件 200+截断体（12.09/12.30MB 断流
+     * 实测）永远过不了 SHA 闸——整体移除。 */
     @Test
-    fun `channels - 按体积分道（Gitee raw 匿名 10MB login wall 规避）`() {
+    fun `channels - 按体积分道（Gitee release 首道 + 毒源移除）`() {
         for (e in FontCatalog.FONTS) {
             val ch = e.channels
-            assertTrue(ch.size >= 2, "${e.id} 至少双通道")
+            assertTrue(ch.size >= 3, "${e.id} 至少三通道")
             assertTrue(ch.all { it.startsWith("https://") }, "${e.id} 全 https")
             assertTrue(ch.contains(e.githubUrl), "${e.id} GitHub raw 直连恒在列")
+            assertTrue(ch.contains(e.giteeReleaseUrl), "${e.id} Gitee release 附件通道恒在列")
+            assertTrue(
+                e.giteeReleaseUrl.startsWith(FontCatalog.GiteeReleaseBase + "/") && e.giteeReleaseUrl.endsWith(e.file),
+                "${e.id} release URL 形状（fonts-store tag + 文件名）",
+            )
+            assertTrue(ch.none { it.contains("ghfast") }, "${e.id} ghfast.top 毒源（200+截断体）必须移除")
             if (e.size <= FontCatalog.GITEE_RAW_ANON_MAX_BYTES) {
-                assertEquals(e.giteeUrl, ch.first(), "${e.id}（${e.size}B ≤ 10MB）Gitee 首道不变")
-                assertEquals(2, ch.size, "${e.id} 小字体双通道（Gitee → GitHub）")
+                assertEquals(e.giteeUrl, ch.first(), "${e.id}（${e.size}B ≤ 10MB）Gitee raw 首道不变")
+                assertEquals(e.giteeReleaseUrl, ch[1], "${e.id} release 附件二道")
+                assertEquals(3, ch.size, "${e.id} 小字体三通道（Gitee raw → release → GitHub）")
             } else {
-                assertTrue(
-                    ch.first().startsWith(FontCatalog.GH_PROXY_1) && ch.first().endsWith(e.file),
-                    "${e.id}（${e.size}B > 10MB）代理链首位（gh-proxy + GitHub raw 源）",
+                assertEquals(
+                    e.giteeReleaseUrl, ch.first(),
+                    "${e.id}（${e.size}B > 10MB）Gitee release 附件首道（匿名全量 + 国内直连）",
                 )
-                assertEquals(e.giteeUrl, ch.last(), "${e.id} Gitee 殿后（登录态用户仍可用）")
-                assertEquals(4, ch.size, "${e.id} 大字体四通道（代理×2 → GitHub → Gitee）")
+                assertTrue(
+                    ch[1].startsWith(FontCatalog.GH_PROXY_1) && ch[1].endsWith(e.file),
+                    "${e.id} gh-proxy 代理二道（gh-proxy + GitHub raw 源）",
+                )
+                assertEquals(e.githubUrl, ch.last(), "${e.id} GitHub raw 殿后（海外直连）")
+                assertEquals(3, ch.size, "${e.id} 大字体三通道（release → gh-proxy → GitHub）")
+                assertFalse(ch.contains(e.giteeUrl), "${e.id} > 10MB 不走 Gitee raw（匿名 403 login wall）")
             }
         }
         // 目录内恰有四款 >10MB（LXGWWenKaiLite 13.9MB / HuiwenMingchao 24.9MB / SourceHanSerifCN-Bold 14.6MB / LXGW975YuanSC 14.5MB）

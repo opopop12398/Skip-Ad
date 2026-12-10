@@ -178,6 +178,8 @@
             <span class="feat-txt"><span class="feat-name">跳过广告触发提示</span><span class="feat-desc">跳过成功后的底部提示，可开关、可自定义</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
+          <!-- ⑦ 触摸优化（特权服务）——v2.1.30 按用户指令取消（v2.1.29 引入的
+               连接入口整体下架；引擎内建特权优先链保持原样不受影响） -->
         </div>
       </div>
     </section>
@@ -436,18 +438,42 @@
       </div>
 
       <!-- 按应用精确开关（v2.1.14 置顶 + 搜索行 flex 容器规则（v2.1.13
-           遗漏 .subs-cat-search-row 样式定义修复）） -->
+           遗漏 .subs-cat-search-row 样式定义修复）；
+           v2.1.29（#2431 HONOR AAP-AN00「按照类别打开全部软件都会打开，
+           又要一个一个软件去搜索关闭——能不能分出来一个按应用列表」）：
+           双视图——搜索（知道名字）/ 全部应用（分页浏览 + 应用级总开关
+           一键关停单应用全部规则组）） -->
       <div class="card" id="subs-app-card">
         <div class="row-between">
           <div>
             <div class="card-title">按应用精确开关</div>
-            <div class="sub-note" style="margin-top:4px">搜应用名或包名（如：哔哩哔哩 / 微信 / douyin）——精确到单个规则组</div>
+            <div class="sub-note" style="margin-top:4px" id="subs-app-note">搜应用名或包名（如：哔哩哔哩 / 微信 / douyin）——精确到单个规则组</div>
           </div>
         </div>
-        <div class="subs-cat-search-row" style="margin-top:8px">
+        <div class="sa-tabs" role="tablist" aria-label="按应用开关视图">
+          <button type="button" class="sa-tab active" id="sa-tab-search" role="tab" aria-selected="true">搜索</button>
+          <button type="button" class="sa-tab" id="sa-tab-browse" role="tab" aria-selected="false">全部应用</button>
+        </div>
+        <div class="subs-cat-search-row" style="margin-top:8px" id="sa-search-row">
           <input type="search" id="subs-app-search" class="wl-search" placeholder="搜索应用（如：哔哩哔哩 / 微信 / douyin）" aria-label="按应用搜索订阅规则" autocomplete="off">
         </div>
         <div id="subs-app-body"></div>
+        <!-- v2.1.29 全部应用分页浏览（#2431）：应用行 = 名称 + 包名 + 组统计 +
+             应用级总开关；点行展开该应用全部规则组（组级三态开关同搜索视图）。
+             v2.1.31（#2466）「只看本机应用」开关默认开——订阅全量应用几百款
+             寻找困难，本机已装才是引擎实际触达面；关闭开关看全量。 -->
+        <div id="sa-browse-body" hidden>
+          <div class="row-between" style="margin:2px 0 6px;align-items:center">
+            <div class="sub-note" id="sa-browse-count"></div>
+            <label class="switch" style="flex:none" data-sa-installed-stop>
+              <input type="checkbox" id="sa-installed-only" checked aria-label="只看本机已安装应用">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="sub-note" style="margin:0 0 6px">只看本机应用<span id="sa-installed-label"></span>——关掉开关显示全部（含未安装）</div>
+          <div id="sa-list-rows"></div>
+          <button type="button" class="btn btn-ghost btn-block" id="sa-list-more" style="display:none">加载更多应用</button>
+        </div>
       </div>
 
       <!-- 订阅规则分类（v2.1.13 分组容器 + 两行制；功耗挂钩描述 v2.1.14） -->
@@ -696,9 +722,15 @@
         <div class="switch-row">
           <div>
             <span class="sw-name">日出日落模式</span>
-            <div class="sub-note" style="margin:2px 0 0">智能识别当地日出日落时间，<b class="hl">日落后自动变暗、日出后自动恢复</b>；无需定位权限（按时区估算）<span id="dk-sun-note"></span></div>
+            <div class="sub-note" style="margin:2px 0 0">智能识别当地日出日落时间，<b class="hl">日落后自动变暗、日出后自动恢复</b>；按你的实际位置精算（未定位时按时区估算）<span id="dk-sun-note"></span></div>
           </div>
           <label class="switch sky"><input type="checkbox" id="toggle-dark-sun"><span class="slider"></span></label>
+        </div>
+        <!-- v2.1.30 按用户实际位置精算（用户指令「实现识别到每个用户日出日落
+             模式具体时间」）：已定位时隐藏；未定位时提供主动授权入口 -->
+        <div class="dk-loc-row" id="dk-loc-row" style="display:none">
+          <button type="button" class="btn btn-ghost btn-sm" id="dk-loc-btn">使用我的位置精算（更准）</button>
+          <span class="sub-note" style="margin:6px 0 0">仅授权读取系统最近一次位置（不发起定位、不后台耗电）；不授权也可用时区估算，每日动态更新</span>
         </div>
         <div class="switch-row">
           <div>
@@ -727,7 +759,7 @@
         <div class="card-title">说明</div>
         <div class="sub-note" style="line-height:1.9;margin:0">
           · 深色模式只改变<b class="hl">卫士自身界面</b>（更暗、更适合夜晚），不修改系统设置<br>
-          · 日出日落模式无需任何权限：按设备<b class="hl">时区推算大致经纬度</b>后用天文算法估算（与真实位置可能有十几分钟偏差）<br>
+          · 日出日落模式：授权定位后按<b class="hl">你的实际位置</b>每日精算（气象源动态同步）；未授权时按时区推算大致经纬度后用天文算法估算（与真实位置可能有十几分钟偏差）<br>
           · 三个开关互斥：打开任意一个会自动关掉其余两个；全部关闭 = 始终浅色
         </div>
       </div>

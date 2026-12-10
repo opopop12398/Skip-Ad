@@ -481,6 +481,12 @@ class WebUiBridge(activity: MainActivity) {
         return if (ok) "{\"ok\":true}" else "{\"ok\":false}"
     }
 
+    /* ───────── v2.1.30 触摸优化（特权服务）模块取消 ─────────
+     * v2.1.29 引入的连接入口（privilegeStatusJson / openPrivilegeService /
+     * PrivilegeServiceActivity / 清单注册 / strings）按用户指令整体下架。
+     * 引擎 ClickCenter 的特权优先链（privilege.tap → a11y 手势回退，
+     * ActionPerformer）为 v2.1.29 之前既有基础设施，原样保留不受影响。 */
+
     /** 同步版一键恢复（旧版兼容兜底，页面主路径走 tryAutoReviveDeep） */
     @JavascriptInterface
     fun tryAutoRevive(): String {
@@ -958,6 +964,75 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
+    /* ───────── v2.1.30 日出日落按用户实际位置（用户指令「实现识别到每个
+     * 用户日出日落模式具体时间，现在这个时间还是定死的」）─────────
+     * 旧实现：时区 → 锚点城市坐标（Asia/Shanghai 统一=北京 116.4°E）——
+     * 同时区用户日出日落差可达 2h+（喀什 vs 哈尔滨）。新三层：
+     * ① lastLocationJson：已授权定位时读系统最近已知位置（LocationManager
+     *    各 provider 取最新一条——零定位请求零耗电；未授权返回 no_permission）；
+     * ② requestLocationPermission：H5「使用我的位置精算」按钮主动触发系统
+     *    授权弹窗（Activity.requestPermissions 直连——不接 Compose 权限流；
+     *    拒绝后 H5 不再骚扰，回时区锚点）；
+     * ③ 未授权/无定位记录 → 时区锚点照旧（每日动态不变，兜底完整）。 */
+
+    @JavascriptInterface
+    fun lastLocationJson(): String =
+        runBridge("{\"ok\":false,\"reason\":\"timeout\"}") {
+            try {
+                if (!hasLocationPermission()) {
+                    return@runBridge "{\"ok\":false,\"reason\":\"no_permission\"}"
+                }
+                val lm =
+                    app.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+                        ?: return@runBridge "{\"ok\":false,\"reason\":\"no_service\"}"
+                var best: android.location.Location? = null
+                for (p in listOf(
+                        android.location.LocationManager.NETWORK_PROVIDER,
+                        android.location.LocationManager.PASSIVE_PROVIDER,
+                        android.location.LocationManager.GPS_PROVIDER,
+                    )) {
+                    val l =
+                        try {
+                            lm.getLastKnownLocation(p)
+                        } catch (_: Exception) {
+                            null
+                        } ?: continue
+                    if (best == null || l.time > best!!.time) best = l
+                }
+                val b = best ?: return@runBridge "{\"ok\":false,\"reason\":\"no_fix\"}"
+                val ageMin = (System.currentTimeMillis() - b.time) / 60000L
+                "{\"ok\":true,\"lat\":" + b.latitude + ",\"lon\":" + b.longitude +
+                    ",\"ageMin\":" + ageMin + "}"
+            } catch (_: Exception) {
+                "{\"ok\":false,\"reason\":\"error\"}"
+            }
+        }
+
+    @JavascriptInterface
+    fun requestLocationPermission(): String {
+        val a = activityRef.get() ?: return "{\"ok\":false}"
+        return try {
+            if (hasLocationPermission()) return "{\"ok\":true,\"already\":true}"
+            a.requestPermissions(
+                arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION),
+                47301,
+            )
+            "{\"ok\":true,\"requested\":true}"
+        } catch (_: Exception) {
+            "{\"ok\":false}"
+        }
+    }
+
+    private fun hasLocationPermission(): Boolean =
+        androidx.core.content.ContextCompat.checkSelfPermission(
+            app,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                app,
+                android.Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
     /** 导入字体（系统文件选择器——MainActivity activityResults.openDocument；
      *  魔数闸 + 导入名脱敏；仅存本机）。 */
     @JavascriptInterface
@@ -1275,6 +1350,96 @@ class WebUiBridge(activity: MainActivity) {
                         t.action,
                         t.groupType,
                     )
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /**
+     * v2.1.29（#2431 按应用列表浏览）：分页拉取启用中订阅的应用清单
+     * （payload：{offset?:number, limit?:number}——默认 0/30；返回
+     * total/hasMore/apps[]，每应用含组统计 total/effective 与应用级
+     * 覆写态 appOverride）。
+     */
+    /**
+     * v2.1.31（#2466）：installedOnly=true 时只返回本机已安装应用（另保留
+     * 强制启用行）。已安装包名快照 30s 缓存（2000+ 应用查询毫秒级，避免
+     * 连点加载更多重复扫包）。旧版本 payload 不带 installedOnly——默认
+     * false 全量，向后兼容。
+     */
+    @Volatile private var installedPkgsCache: Pair<Long, Set<String>>? = null
+    private fun installedPackageIds(): Set<String> {
+        val cached = installedPkgsCache
+        val now = System.currentTimeMillis()
+        if (cached != null && now - cached.first < 30_000L) return cached.second
+        val ids =
+            try {
+                app.packageManager.getInstalledPackages(0).mapNotNull { it?.packageName }.toSet()
+            } catch (_: Throwable) {
+                emptySet()
+            }
+        installedPkgsCache = now to ids
+        return ids
+    }
+
+    @JavascriptInterface
+    fun subsAppListJson(payloadJson: String?): String =
+        runBridge("{\"ok\":false,\"error\":\"查询超时，请重试\"}") {
+            val offset: Int
+            val limit: Int
+            val installedOnly: Boolean
+            try {
+                val obj = org.json.JSONObject(payloadJson.orEmpty())
+                offset = obj.optInt("offset", 0).coerceAtLeast(0)
+                limit = obj.optInt("limit", li.gkd.app.subscription.SubsCategoryControls.APP_LIST_PAGE_SIZE)
+                installedOnly = obj.optBoolean("installedOnly", false)
+            } catch (_: Throwable) {
+                return@runBridge "{\"ok\":false,\"error\":\"参数解析失败\"}"
+            }
+            li.gkd.app.subscription.SubsCategoryControls.appListJson(
+                offset,
+                limit,
+                installedOnly,
+                if (installedOnly) installedPackageIds() else emptySet(),
+            )
+        }
+
+    /**
+     * v2.1.29（#2431 应用级总开关）：整应用一键停用/启用/恢复默认
+     * （payload：{subsId, appId, action:"on"|"off"|"follow"}——底层
+     * RuleSwitchTarget.App，停用后该应用全部规则组即刻退出引擎评估）。
+     */
+    @JavascriptInterface
+    fun subsAppSetAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        data class AppTarget(
+            val subsId: Long,
+            val appId: String,
+            val action: String,
+        )
+
+        val parsed =
+            try {
+                val obj = org.json.JSONObject(payloadJson.orEmpty())
+                AppTarget(
+                    obj.optLong("subsId", 0L),
+                    obj.optString("appId"),
+                    obj.optString("action"),
+                )
+            } catch (_: Throwable) {
+                null
+            }
+        if (parsed == null || parsed.subsId == 0L || parsed.appId.isBlank()) {
+            netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            return
+        }
+        val t = parsed
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.subscription.SubsCategoryControls.setAppJson(t.subsId, t.appId, t.action)
                 } catch (e: Throwable) {
                     "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
                 }

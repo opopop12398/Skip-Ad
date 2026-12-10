@@ -46,6 +46,12 @@ object SubsCategoryControls {
     /** 应用搜索结果上限（667 级订阅 2000+ 应用——搜索命中也需封顶防撑爆）。 */
     private const val MAX_SEARCH_APPS = 8
 
+    /* v2.1.29（#2431 按应用列表浏览 + 应用级总开关）：分页浏览页大小——
+     * 667 级订阅 2000+ 应用整表下发会撑爆 H5 列表与 JSON 体，走
+     * offset/limit 分页（每页 30 应用 + hasMore 续拉），与搜索的
+     * MAX_SEARCH_APPS 封顶同一防御口径。 */
+    internal const val APP_LIST_PAGE_SIZE = 30
+
     /** 全部启用中的远程订阅 + 分类开关状态（H5「订阅规则分类」卡片数据源）。 */
     suspend fun listJson(): String =
         withContext(Dispatchers.IO) {
@@ -180,6 +186,97 @@ object SubsCategoryControls {
         }
 
     /**
+     * v2.1.29（#2431 按应用列表浏览）：全部启用中远程订阅的应用分页清单。
+     *
+     * 用户诉求（HONOR AAP-AN00 原话）：「按照类别打开，全部软件都会打开，
+     * 又要一个一个软件去搜索关闭自己不想要的，能不能分出来一个按应用列表」
+     * ——搜索要知道名字才能搜，浏览列表让用户看到哪些应用有规则、哪些已
+     * 停用，配合应用级总开关一键关停。
+     *
+     * 条目：应用名/包名/所属订阅 + 组统计（total/effective）+ 应用级覆写态
+     * （null=跟随默认 / true=强制启用 / false=整应用停用）。effective 计数
+     * 与 [buildAppGroupEntry] 同一生效判定。纯函数核心在
+     * [buildAppListJson]（jvmTest 直测）。
+     */
+    suspend fun appListJson(
+        offset: Int,
+        limit: Int,
+        installedOnly: Boolean = false,
+        installedIds: Set<String> = emptySet(),
+    ): String =
+        withContext(Dispatchers.IO) {
+            val loaded = SubscriptionRepository.snapshotFlow.value
+            val snapshot = (loaded as? Loadable.Ready)?.value
+            if (snapshot == null) {
+                return@withContext "{\"ok\":false,\"error\":\"订阅库未就绪，请稍后重试\"}"
+            }
+            val items =
+                try {
+                    Db.subsItemDao.queryAll().filter { it.enable && SubscriptionIds.isRemote(it.id) }
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            val configs =
+                try {
+                    SubscriptionConfigStore.capture()
+                } catch (_: Throwable) {
+                    null
+                }
+            buildAppListJson(
+                subscriptions = items.mapNotNull { item ->
+                    snapshot.subscriptions[item.id]?.let { item.id to it }
+                },
+                appConfigs = configs?.appConfigs.orEmpty(),
+                groupConfigs = configs?.appGroupConfigs.orEmpty(),
+                categoryConfigs = configs?.categoryConfigs.orEmpty(),
+                offset = offset,
+                limit = limit,
+                installedFilter = if (installedOnly) installedIds else null,
+            )
+        }
+
+    /**
+     * v2.1.29（#2431 应用级总开关）：整应用一键停用/启用/恢复默认。
+     *
+     * 底层走 GKD 原生 [RuleSwitchTarget.App]（SubsAppConfig 表——引擎侧
+     * RuleGroupSummaryBuilder 直接以 appConfig.enable 过滤应用组快照，
+     * 停用后该应用全部规则组即刻退出评估，与 GKD「订阅详情 → 应用开关」
+     * 同一链路；覆写 off 压过任何分类/组级开启，覆写 on = 未安装也保留，
+     * follow = 清覆写回到「装了才生效」默认）。
+     */
+    suspend fun setAppJson(subsId: Long, appId: String, action: String): String =
+        withContext(Dispatchers.IO) {
+            if (action !in setOf(ACTION_ON, ACTION_OFF, ACTION_FOLLOW)) {
+                return@withContext "{\"ok\":false,\"error\":\"未知操作：$action\"}"
+            }
+            if (appId.isBlank()) {
+                return@withContext "{\"ok\":false,\"error\":\"应用包名为空\"}"
+            }
+            val setting =
+                when (action) {
+                    ACTION_ON -> li.gkd.app.rule.RuleSetting.Enabled
+                    ACTION_OFF -> li.gkd.app.rule.RuleSetting.Disabled
+                    else -> li.gkd.app.rule.RuleSetting.FollowDefault
+                }
+            try {
+                li.gkd.app.rule.RuleGroupConfigService.setSetting(
+                    li.gkd.app.rule.RuleSwitchTarget.App(subsId, appId),
+                    setting,
+                )
+                val override =
+                    SubscriptionConfigStore.capture().appConfigs
+                        .find { it.subsId == subsId && it.appId == appId }?.enable
+                "{\"ok\":true,\"override\":" +
+                    (override?.toString() ?: "null") +
+                    ",\"action\":" + jsonStr(action) + "}"
+            } catch (e: SubscriptionException) {
+                "{\"ok\":false,\"error\":" + jsonStr(e.reason.h5Message()) + "}"
+            } catch (e: Throwable) {
+                "{\"ok\":false,\"error\":" + jsonStr(e.message ?: "操作异常") + "}"
+            }
+        }
+
+    /**
      * 设置单个规则组开关（on=强制开 / off=强制关 / follow=恢复默认）。
      * 底层走 GKD 原生 [RuleGroupConfigService.setSetting]（AppGroup 目标，
      * 事务 + 快照校验 + 引擎响应式刷新全复用）。组级覆写优先级最高——
@@ -236,6 +333,99 @@ object SubsCategoryControls {
         }
 
     /* ───────── 纯函数核心（jvmTest 直测——不触 Db/仓库）───────── */
+
+    /**
+     * v2.1.29（#2431）：[appListJson] 的纯函数核心——分页组装应用清单 JSON。
+     *
+     * 契约：
+     * · 行序 = 应用名字典序（同名字包名兜底）跨页稳定——「加载更多」翻页
+     *   不得出现重复/跳变；
+     * · effective 计数 = [li.gkd.app.rule.RuleGroupPolicy.getGroupEnabled]
+     *   同一判定（覆写 > 分类 > 组 enable > true 且组 valid），与
+     *   [buildAppGroupEntry] 的 effective 字段完全同源；
+     * · appOverride 三态：null=无覆写 / true=强制启用 / false=整应用停用
+     *   （引擎侧 RuleGroupSummaryBuilder 以 appConfig.enable 过滤——false
+     *   即该应用全部组退出评估）；
+     * · 分页闸：offset∈[0,total] 钳制、limit∈[1, APP_LIST_PAGE_SIZE*2] 钳制、
+     *   hasMore = 下一页存在。空组应用不计入（无规则组无开关意义）。
+     */
+    internal fun buildAppListJson(
+        subscriptions: List<Pair<Long, RawSubscription>>,
+        appConfigs: List<li.gkd.db.SubsAppConfig>,
+        groupConfigs: List<li.gkd.db.SubsAppGroupConfig>,
+        categoryConfigs: List<li.gkd.db.SubsCategoryConfig>,
+        offset: Int,
+        limit: Int,
+        installedFilter: Set<String>? = null,
+    ): String {
+        data class AppRow(
+            val subsId: Long,
+            val subsName: String,
+            val appId: String,
+            val appName: String,
+            val total: Int,
+            val effective: Int,
+            val appOverride: Boolean?,
+        )
+
+        val appConfigIndex = appConfigs.associateBy { it.subsId to it.appId }
+        val groupConfigIndex = groupConfigs.associateBy { Triple(it.subsId, it.appId, it.groupKey) }
+        val categoryConfigByKey = categoryConfigs.associateBy { it.subsId to it.categoryKey }
+
+        val rows = mutableListOf<AppRow>()
+        for ((subsId, sub) in subscriptions) {
+            for (app in sub.apps) {
+                if (app.groups.isEmpty()) continue
+                /* v2.1.31（#2466）本机过滤在行组装前——未安装且非强制启用
+                 * 的应用整行不进清单（分组统计同样不参与）。 */
+                if (installedFilter != null &&
+                    app.id !in installedFilter &&
+                    appConfigIndex[subsId to app.id]?.enable != true
+                ) {
+                    continue
+                }
+                var effective = 0
+                app.groups.forEach { g ->
+                    val config = groupConfigIndex[Triple(subsId, app.id, g.key)]
+                    val category = sub.getCategory(g.name)
+                    val categoryConfig = category?.let { categoryConfigByKey[subsId to it.key] }
+                    if (li.gkd.app.rule.RuleGroupPolicy.getGroupEnabled(g, config, category, categoryConfig)) {
+                        effective++
+                    }
+                }
+                rows +=
+                    AppRow(
+                        subsId = subsId,
+                        subsName = sub.name,
+                        appId = app.id,
+                        appName = app.name ?: app.id,
+                        total = app.groups.size,
+                        effective = effective,
+                        appOverride = appConfigIndex[subsId to app.id]?.enable,
+                    )
+            }
+        }
+        // 应用名稳定序（同名字典序兜底包名）——分页浏览要求顺序跨页稳定
+        rows.sortWith(compareBy({ it.appName }, { it.appId }))
+        val total = rows.size
+        val from = offset.coerceIn(0, total)
+        val pageSize = limit.coerceIn(1, APP_LIST_PAGE_SIZE * 2)
+        val page = rows.subList(from, (from + pageSize).coerceAtMost(total))
+        val entries =
+            page.joinToString(",") { r ->
+                "{\"subsId\":${r.subsId}" +
+                    ",\"subsName\":" + jsonStr(r.subsName) +
+                    ",\"appId\":" + jsonStr(r.appId) +
+                    ",\"appName\":" + jsonStr(r.appName) +
+                    ",\"total\":${r.total}" +
+                    ",\"effective\":${r.effective}" +
+                    ",\"appOverride\":" + (r.appOverride?.toString() ?: "null") +
+                    "}"
+            }
+        return "{\"ok\":true,\"total\":$total,\"offset\":$from" +
+            ",\"hasMore\":" + ((from + page.size) < total) +
+            ",\"apps\":[$entries]}"
+    }
 
     /**
      * 组装单订阅条目：分类清单（作者默认/用户覆写/生效态）+ 每类组数与应用数。

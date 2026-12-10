@@ -42,30 +42,47 @@ object FontCatalog {
         val giteeUrl: String get() = "$GiteeBase/$file"
         val githubUrl: String get() = "$GithubBase/$file"
 
-        /** v2.1.24 下载通道序（按体积分道）：≤10MB = Gitee 首道（国内直连）
-         *  → GitHub raw 兜底；>10MB = 代理链前置 → GitHub raw → Gitee 殿后
-         *  （Gitee raw 匿名 10MB login wall 规避——见常量区注释）。 */
+        /** v2.1.28 Gitee release 附件通道（全部字体匿名全量直连——国内
+         * * 可达且无 raw 分支 >10MB 的匿名 403 登录墙；不支持 Range（返
+         * * 200 全量），FontStore 的 200-重来分支天然兼容）。 */
+        val giteeReleaseUrl: String get() = "$GiteeReleaseBase/$file"
+
+        /** v2.1.28 下载通道序（按体积分道）：
+         *  · ≤10MB = Gitee raw 首道（国内直连最快）→ Gitee release 附件 →
+         *    GitHub raw 兜底；
+         *  · >10MB = Gitee release 附件首道（匿名 200 全量 + SHA 实测吻合，
+         *    国内直连——根治 v2.1.25~27 大字体事实性失败）→ gh-proxy 代理
+         *    → GitHub raw 直连（海外用户）。
+         *  ghfast.top 已移除：实测对 >12MB 文件 200 + 截断体（12.1~12.3MB
+         *  断流，永远过不了 SHA 闸）＝静默毒通道——「好多字体下载时错误」
+         *  的主成因；Gitee raw 对 >10MB 匿名恒 403（含 Range），大字体序
+         *  一并移除。 */
         val channels: List<String>
             get() =
                 if (size <= GITEE_RAW_ANON_MAX_BYTES) {
-                    listOf(giteeUrl, githubUrl)
+                    listOf(giteeUrl, giteeReleaseUrl, githubUrl)
                 } else {
-                    listOf(GH_PROXY_1 + githubUrl, GH_PROXY_2 + githubUrl, githubUrl, giteeUrl)
+                    listOf(giteeReleaseUrl, GH_PROXY_1 + githubUrl, githubUrl)
                 }
     }
 
     const val GiteeBase = "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/extras/fonts"
     const val GithubBase = "https://raw.githubusercontent.com/xiaobaiba999/Skip-Ad/extras/fonts"
 
-    /* v2.1.24 大字体通道序（实测根因：Gitee raw 匿名访问对 >10MB 文件返回
-     * 403 "large file require login"——LXGWWenKaiLite 13.9MB / HuiwenMingchao
-     * 24.9MB 两个大字体首道即死，仅 GitHub raw 兜底在大陆基本不可达 = 大字体
-     * 事实性失败）。修正：>10MB 字体走「GitHub raw 代理链前置（gh-proxy/
-     * ghfast 实测 206 Range 全量可达）→ GitHub raw 直连 → Gitee 殿后（登录
-     * 态用户仍可用）」；≤10MB 维持 Gitee 首道（国内直连最快）不变。 */
+    /* v2.1.24→2.1.28 大字体通道排查史：v2.1.24 定案 Gitee raw 匿名对
+ * >10MB 文件 403 "large file require login"（大字体首道即死）；v2.1.28
+ * 根治＝Gitee release 附件首道（见 GiteeReleaseBase 注释）。 */
+    const val GiteeReleaseBase =
+        "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/fonts-store"
+
+    /* v2.1.28 通道排查实锤存档（防回退）：Gitee raw 匿名对 >10MB 恒 403
+     * （含 Range）；ghfast.top 对 >12MB 文件 200 + 截断体（13.9MB→12.09MB、
+     * 24.9MB→12.30MB 均断流，永远过不了 SHA 闸）＝静默毒通道，已从通道序
+     * 移除（截断前缀与原文件一致，跨通道续传无脏字节）；gh-proxy.com
+     * 200 全量 + 206 Range 正常，保留；jsDelivr 全域对 extras 分支 200 +
+     * ~600KB 截断体（24.9MB 直接 403）——从未入序，存档防误加。 */
     const val GITEE_RAW_ANON_MAX_BYTES = 10L * 1024 * 1024
     const val GH_PROXY_1 = "https://gh-proxy.com/"
-    const val GH_PROXY_2 = "https://ghfast.top/"
 
     /* v2.1.26 目录扩容 7 → 17 款（用户指令 2026-12-09「字体根据 wordshub/
      * free-font 项目进行引入，可以多展示几个字体」+ 12-10「字体可以增加

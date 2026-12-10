@@ -50,6 +50,8 @@ import li.gkd.app.ui.createMainViewModel
 import li.gkd.app.ui.share.ActivityImeController
 import li.gkd.app.ui.share.ActivityResultRequests
 import li.gkd.app.ui.theme.installThemedSplashScreen
+import li.gkd.app.ui.webui.WebUiPush
+import li.gkd.app.snapshot.VolumeCaptureFlow
 import li.gkd.app.ui.webui.WebUiBoot
 import li.gkd.app.ui.webui.WebUiBridge
 import li.gkd.app.ui.webui.WebViewRelease
@@ -112,6 +114,28 @@ class MainActivity : ComponentActivity() {
     /** JS 桥入口（WebUiBridge.setH5CanBack）：H5 导航/弹窗状态变化时同步旗标 */
     fun h5BackFlag(can: Boolean) {
         h5BackCallback.isEnabled = can
+    }
+
+    /* ═══ v2.1.30 拍屏自动回流（用户指令「音量下键拍照成功之后，自动切回
+     * 卫士的新增规则这里」）═══
+     * VolumeCaptureFlow.onCaptured（音量键拍屏成功）拉起本活动（singleTask
+     * → onNewIntent）带 EXTRA_SNAP_TO_RULES → 本方法把「回新增规则页」
+     * 指令推给 H5（WebUiPush → window.__snapToRules，幂等导航自定义规则页
+     * + 自动展开快照选择器）。双发（即时 + 800ms 重试）——WebView 恰在
+     * 重建窗口时首推可能被旧实例吞掉；H5 侧幂等闸保证重发不叠加导航。 */
+    private fun handleSnapToRules(intent: Intent?) {
+        if (intent?.getBooleanExtra(VolumeCaptureFlow.EXTRA_SNAP_TO_RULES, false) != true) return
+        try {
+            intent.removeExtra(VolumeCaptureFlow.EXTRA_SNAP_TO_RULES)
+        } catch (_: Throwable) {
+        }
+        fun push() =
+            try {
+                WebUiPush.push("window.__snapToRules && window.__snapToRules()")
+            } catch (_: Throwable) {
+            }
+        push()
+        android.os.Handler(mainLooper).postDelayed({ push() }, 800)
     }
 
     init {
@@ -181,6 +205,7 @@ class MainActivity : ComponentActivity() {
         addOnNewIntentListener {
             if (!DesktopProfileExport.handle(this@MainActivity, it))
                 mainVm.androidState.handleIntent(it)
+            handleSnapToRules(it) // v2.1.30 拍屏自动回流
             MainActivityIntents.consume(this)
         }
         StatusService.autoStart()
@@ -349,15 +374,32 @@ class MainActivity : ComponentActivity() {
                                 // file:///android_asset 请求走默认 asset 装载。
                                 // shouldInterceptRequest 在 WebView 后台线程执行
                                 // ——文件 IO 合法。
+                                //
+                                // v2.1.28 根因修复（用户实锤「应用了但卫士里的
+                                // 字体并没有改变」）：页面 URL 是
+                                // file:///android_asset/www/index.html（三斜杠），
+                                // Android Uri 对空 authority 的 host 恒返回 null、
+                                // pathSegments 首段是 "android_asset"——旧判别
+                                // 「url.host == "android_asset" && segs.size == 3
+                                // && segs[0] == "www"」从不命中 → @font-face 的
+                                // localfont 请求全部 404 → 字体应用永远不生效
+                                // （仅按钮状态翻转到「使用中」）。改为 path 前缀
+                                // 判别（对 file://android_asset/... 双斜杠写法也
+                                // 兼容），文件名段禁再含路径分隔符。
                                 override fun shouldInterceptRequest(
                                     view: WebView,
                                     request: WebResourceRequest,
                                 ): WebResourceResponse? {
                                     val url = request.url
-                                    if (url.scheme == "file" && url.host == "android_asset") {
-                                        val segs = url.pathSegments
-                                        if (segs.size == 3 && segs[0] == "www" && segs[1] == "localfont") {
-                                            return li.gkd.app.font.FontStore.serve(segs[2])
+                                    if (url.scheme == "file") {
+                                        val path = url.path ?: ""
+                                        val marker = "/www/localfont/"
+                                        val idx = path.lastIndexOf(marker)
+                                        if (idx >= 0) {
+                                            val name = path.substring(idx + marker.length)
+                                            if (name.isNotEmpty() && !name.contains('/')) {
+                                                return li.gkd.app.font.FontStore.serve(name)
+                                            }
                                         }
                                     }
                                     return null
@@ -430,6 +472,7 @@ class MainActivity : ComponentActivity() {
                 MainActivityIntents.pending(intent)?.let {
                     if (!DesktopProfileExport.handle(this@MainActivity, it))
                         mainVm.androidState.handleIntent(it)
+                    handleSnapToRules(it) // v2.1.30 拍屏自动回流（冷启动路径）
                     MainActivityIntents.consume(this@MainActivity)
                 }
             }

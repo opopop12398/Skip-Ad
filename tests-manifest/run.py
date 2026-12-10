@@ -56,25 +56,29 @@ def run_gen(release, apk, repo_manifest=None, out=None, expect_pkg="com.zai.adsh
 
 
 def real_release():
-    """真实 v7.9.9 正式 Release JSON（id=454424925 · 资产 digest 与工作流核验一致）。"""
-    # v7.9.9 正式 Release 真实数据（Release id=454424925 · 资产 digest 实测核验）
+    """真实 v2.1.28 正式 Release JSON（资产 digest 与工作流核验一致）。
+
+    v2.1.29 轮（2026-12-10）：原 v7.9.9 夹具 Release 已被远端删除（资产
+    404，探活实证）——换用当前在库真实 Release v2.1.28（dist/
+    adshield-v2.1.28.apk 与 update/latest.json 同源双在库），生成器逻辑
+    覆盖面不变。"""
     return {
-        "tag_name": "v7.9.9",
-        "name": "Skip-Ad v7.9.9",
+        "tag_name": "v2.1.28",
+        "name": "v2.1.28 · 字体双根治 + 昼夜穹顶源码级重制",
         "draft": False,
         "prerelease": False,
-        "published_at": "2026-11-22T12:15:29Z",
-        "body": "versionCode: 79900\n\n# 开屏卫士 v7.9.9\n\n1. 更新检查源链重构（jsDelivr 四接入点）\n2. 日志上传超时阶段化\n3. 发布链路 purge 与端到端验证",
+        "published_at": "2026-12-09T15:09:34Z",
+        "body": "versionCode: 95000\n\n## v2.1.28 · 字体双根治 + 昼夜穹顶源码级重制",
         "assets": [{
-            "name": "adshield-v7.9.9.apk",
-            "size": 894518,
-            "digest": "sha256:2a16970e7151234c7b69aca9a9977154a946bd46803fc4ba6d5c08d5437d18be",
-            "browser_download_url": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v7.9.9/adshield-v7.9.9.apk",
+            "name": "adshield-v2.1.28.apk",
+            "size": 3744608,
+            "digest": "sha256:fa533ed9ea592d3d60345c9f6eacb2b0c2557c6ec943b1c8a4b3b5c3b6a27ca6",
+            "browser_download_url": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.28/adshield-v2.1.28.apk",
         }],
     }
 
 
-REAL_APK = "/tmp/adshield-v7.9.9.apk"  # 真实 Release 资产（本轮从 6930aef 构建，工作流已核验 digest）
+REAL_APK = os.path.join(ROOT, "dist/adshield-v2.1.28.apk")  # 真实 Release 资产（dist 归档与 Release 同字节同源）
 
 
 def write_json(obj, path):
@@ -94,17 +98,17 @@ def main():
     print("═══ S1 真实 Release + 真实 APK → 清单生成 ═══")
     rc, out = run_gen(rel_path, REAL_APK, out=out_path)
     A("S1a 生成成功（exit 0）", rc == 0)
-    A("S1b 输出含真实 versionName/versionCode", "versionName 7.9.9" in out and "versionCode 79900" in out)
+    A("S1b 输出含真实 versionName/versionCode", "versionName 2.1.28" in out and "versionCode 95000" in out)
     with open(out_path, encoding="utf-8") as f:
         m = json.load(f)
     repo_manifest = json.load(open(os.path.join(ROOT, "update/latest.json"), encoding="utf-8"))
     A("S1c schemaVersion=1", m["schemaVersion"] == 1)
-    A("S1d 真实字段：tag/publishedAt/apkUrl", m["releaseTag"] == "v7.9.9"
-      and m["publishedAt"] == "2026-11-22T12:15:29Z"
-      and m["apkUrl"].endswith("/v7.9.9/adshield-v7.9.9.apk"))
+    A("S1d 真实字段：tag/publishedAt/apkUrl", m["releaseTag"] == "v2.1.28"
+      and m["publishedAt"] == "2026-12-09T15:09:34Z"
+      and m["apkUrl"].endswith("/v2.1.28/adshield-v2.1.28.apk"))
     A("S1e 真实 SHA256（实算=API digest）",
-      m["apkSha256"] == "2a16970e7151234c7b69aca9a9977154a946bd46803fc4ba6d5c08d5437d18be")
-    A("S1f 真实大小 894518", m["apkSize"] == 894518)
+      m["apkSha256"] == "fa533ed9ea592d3d60345c9f6eacb2b0c2557c6ec943b1c8a4b3b5c3b6a27ca6")
+    A("S1f 真实大小 3744608", m["apkSize"] == 3744608)
     A("S1g packageName 真实", m["packageName"] == "com.zai.adshield")
     A("S1h mandatoryUpdate=false / minSupported=0", m["mandatoryUpdate"] is False and m["minSupportedVersionCode"] == 0)
     A("S1i 与仓库 update/latest.json 同源一致（versionCode/SHA/URL）",
@@ -115,8 +119,8 @@ def main():
     r = subprocess.run([sys.executable, META, "--json", REAL_APK], capture_output=True, text=True)
     meta = json.loads(r.stdout)
     A("S2a 包名", meta.get("package") == "com.zai.adshield")
-    A("S2b versionName", meta.get("versionName") == "7.9.9")
-    A("S2c versionCode", meta.get("versionCode") == 79900)
+    A("S2b versionName", meta.get("versionName") == "2.1.28")
+    A("S2c versionCode", meta.get("versionCode") == 95000)
 
     print("═══ S3 校验链拒绝面 ═══")
 
@@ -146,9 +150,9 @@ def main():
     rc, out = run_gen(p, REAL_APK)
     A("S3e tag≠APK versionName/公式 → 拒绝", rc == 2 and ("versionName" in out or "versionCode" in out))
 
-    p = bad_release(lambda r: r.update(body="versionCode: 79800\n正文"))
+    p = bad_release(lambda r: r.update(body="versionCode: 94900\n正文"))
     rc, out = run_gen(p, REAL_APK)
-    A("S3f 正文 versionCode 不一致 → 拒绝", rc == 2 and "正文 versionCode" in out)
+    A("S3f 正文 versionCode 不一致 → 拒绝（抬码路径文案）", rc == 2 and "元数据行" in out and "94900" in out)
 
     # v7.10.0 统一规则：非三段 tag（历史 plus 系）一律硬失败——绝不从正文
     # versionCode 元数据行回退定码（客户端侧同名回退链已删，两面同步）
@@ -173,7 +177,7 @@ def main():
 
     print("═══ S4 陈旧守卫 ═══")
     newer_repo = os.path.join(tmp, "repo_newer.json")
-    write_json({"schemaVersion": 1, "versionName": "7.9.10", "versionCode": 79910,
+    write_json({"schemaVersion": 1, "versionName": "2.1.29", "versionCode": 96000,
                 "apkSha256": "0" * 64}, newer_repo)
     rc, out = run_gen(rel_path, REAL_APK, repo_manifest=newer_repo)
     A("S4a 旧 Release 不覆盖新清单 → SKIP(3)", rc == 3 and "不覆盖" in out)
@@ -188,7 +192,7 @@ def main():
     bad["apkSha256"] = "9" * 64
     write_json(bad, conflict_repo)
     rc, out = run_gen(rel_path, REAL_APK, repo_manifest=conflict_repo)
-    A("S4c 同码不同内容 → versionCode 冲突(4)", rc == 4 and "冲突" in out)
+    A("S4c 同码不同 APK → versionCode 复用拒绝(4)（§五十.2 新文案）", rc == 4 and "不得复用" in out)
 
     older_repo = os.path.join(tmp, "repo_older.json")
     write_json({"schemaVersion": 1, "versionName": "7.9.6", "versionCode": 79600,
@@ -247,9 +251,12 @@ def main():
       "jsDelivr 备用链" in yml and "JSDELIVR_OK" in yml)
     # 网络链路 E2E 验证工作流在场（清单五源 + Worker /healthz + 真实上传
     # + batchId 幂等 + Issue 核验清理——真实 HTTP 请求记录状态码/耗时）
+    # v2.1.29 轮：net-verify.yml 已退役（log-relay Worker 上游凭据链断裂——
+    # GitHub App 已删、真实上传持续 503，工作流三连败后移除；恢复条件见
+    # my-project/HANDOFF-V8.0-WORKER.md）。断言翻转为「不在场」，防误加回。
     nv_path = os.path.join(ROOT, ".github/workflows/net-verify.yml")
-    A("S6m network-link-verify 工作流在场（Worker E2E + 清单五源核验）",
-      os.path.isfile(nv_path))
+    A("S6m net-verify 工作流已退役（Worker 上游断裂期——在场反而异常）",
+      not os.path.isfile(nv_path))
     if os.path.isfile(nv_path):
         nv = open(nv_path, encoding="utf-8").read()
         A("S6m2 net-verify 含 /healthz 健康检查", "/healthz" in nv)

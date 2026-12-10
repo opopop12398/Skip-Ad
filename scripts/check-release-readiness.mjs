@@ -29,7 +29,7 @@ import { execSync } from "child_process";
 import { join } from "path";
 import { getGhToken, ENV_STORE_PATH } from "./gh-token.mjs";
 
-const REPO_ROOT = "/home/z/skip-ad-repo";
+const REPO_ROOT = "/home/z/work/skip-ad-repo";
 const REPO = "xiaobaiba999/Skip-Ad";
 const VAULT_REL = "scripts/release-token-vault.mjs";
 const VAULT_ABS = join(REPO_ROOT, VAULT_REL);

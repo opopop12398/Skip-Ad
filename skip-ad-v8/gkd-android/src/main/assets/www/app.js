@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.27"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "94000"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.32"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96300"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -121,7 +121,7 @@ function dfApplyGlassTune() {
   r.style.setProperty("--lg-dlg", rgba("255,255,255", Math.min(.95, a * 1.42)));
   r.style.setProperty("--lg-topd", rgba("12,18,15", Math.min(.94, a * 1.42)));
   r.style.setProperty("--lg-tabd", rgba("14,21,17", Math.min(.94, a * 1.45)));
-  r.style.setProperty("--lg-dlgd", rgba("26,38,32", Math.min(.95, a * 1.55)));
+  r.style.setProperty("--lg-dlgd", rgba("40,56,47", Math.min(.95, a * 1.55)));
 }
 
 /* ── 深色模式 ──
@@ -181,32 +181,115 @@ function dfSolar(now) {
  * USNO 算法（离线兜底，本就逐日变化）；③ 异步刷新完成后写缓存并在下
  * 一拍生效 + 深色页就地亮数据源（「气象源动态同步」/「算法估算」）。
  * 去重：内存 in-flight 闸防重复请求（60s 节拍 + 回前台只发一次）。 */
+/* ═══ v2.1.30 用户实际位置解析（用户指令「实现识别到每个用户日出日落
+ * 模式具体时间，现在这个时间还是定死的」——旧实现同时区统一锚点城市
+ * 坐标，喀什与哈尔滨差 2h+）═══
+ * 三层：①已授权定位 → 原生 lastLocationJson 读系统最近已知位置（零
+ * 请求零耗电，当日 kv 缓存 dkSunLoc）；②未授权 → 时区锚点（每日动态
+ * 不变，兜底完整）＋深色页提供「使用我的位置精算」主动授权入口；
+ * ③气象源请求按解析坐标发起，缓存 dkSunApi 带坐标——位移 >0.25°
+ * （约 25km，日出日落分钟级可感）自动重取。 */
+var dfLocBusy = false;
+function dfTodayKey(now) {
+  return now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
+}
+function dfLocCached(todayKey) {
+  try {
+    var c = store.get("dkSunLoc", null);
+    if (c && c.date === todayKey && c.lat != null && c.lon != null) return c;
+  } catch (e) {}
+  return null;
+}
+/* 坐标解析：同步返回当前可用坐标（已定位缓存优先，否则时区锚点）；
+ * 未命中时后台异步刷新定位缓存（成功后下拍生效，不阻塞当前计算）。 */
+function dfResolveCoords(now) {
+  var tk = dfTodayKey(now);
+  var c = dfLocCached(tk);
+  if (c) return { lat: +c.lat, lon: +c.lon, src: "loc" };
+  dfLocRefresh(tk);
+  var tz = "";
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+  if (DF_TZ_ANCHORS[tz]) return { lat: DF_TZ_ANCHORS[tz][0], lon: DF_TZ_ANCHORS[tz][1], src: "tz" };
+  var lon = Math.max(-180, Math.min(180, Math.round(-now.getTimezoneOffset() / 60 * 15 * 10) / 10));
+  return { lat: 35.0, lon: lon, src: "tz" };
+}
+function dfLocRefresh(todayKey) {
+  if (dfLocBusy || !HAS_BRIDGE || !AndroidApp.lastLocationJson) return;
+  dfLocBusy = true;
+  try {
+    var r = null;
+    try { r = JSON.parse(AndroidApp.lastLocationJson()); } catch (e) {}
+    if (r && r.ok && isFinite(+r.lat) && isFinite(+r.lon)) {
+      store.set("dkSunLoc", { date: todayKey, lat: +r.lat, lon: +r.lon, at: Date.now() });
+    }
+  } catch (e) {}
+  dfLocBusy = false;
+}
+/* 「使用我的位置精算」主动授权：仅按钮触发（不骚扰）；授权弹窗后轮询
+ * 读取定位（系统弹窗关闭时机不可知），读到即缓存 + 立即重算生效。 */
+var dfLocReqTries = 0;
+function dfRequestLocationFlow() {
+  if (!HAS_BRIDGE || !AndroidApp.requestLocationPermission) { toast("仅 APK 内可用"); return; }
+  var r = null;
+  try { r = JSON.parse(AndroidApp.requestLocationPermission()); } catch (e) {}
+  if (!r || !r.ok) { toast("拉起授权失败，请重试"); return; }
+  if (r.already) { dfLocPickupNow(); return; }
+  toast("已弹出定位授权——允许后自动按你的位置精算日出日落");
+  dfLocReqTries = 0;
+  dfLocPoll();
+}
+function dfLocPoll() {
+  if (dfLocReqTries >= 15) return;
+  dfLocReqTries++;
+  setTimeout(function () {
+    var got = dfLocPickupNow();
+    if (!got) dfLocPoll();
+  }, 2000);
+}
+function dfLocPickupNow() {
+  var tk = dfTodayKey(new Date());
+  var before = dfLocCached(tk);
+  dfLocRefresh(tk);
+  var after = dfLocCached(tk);
+  if (after && !before) {
+    /* 新定位到手：坐标位移大则作废气象缓存，立即重算 */
+    try {
+      var c = store.get("dkSunApi", null);
+      if (c && (Math.abs((+c.lat) - after.lat) > .25 || Math.abs((+c.lon) - after.lon) > .25)) {
+        store.set("dkSunApi", "");
+      }
+    } catch (e) {}
+    try { dfDarkTick(); } catch (e) {}
+    try { dfSyncDarkNote(); } catch (e) {}
+    try { toast("已按你的位置精算日出日落（今日日出 " + dfHm(dfSolarDyn(new Date()).rise) + "）"); } catch (e) {}
+    return true;
+  }
+  return false;
+}
 var dfSunApiBusy = false;
 function dfSolarDyn(now) {
-  var todayKey = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
-  /* ① 当日缓存直读 */
+  var todayKey = dfTodayKey(now);
+  var co = dfResolveCoords(now);
+  /* ① 当日缓存直读（带坐标——位移 >0.25° 视为陈旧重取） */
   try {
     var c = store.get("dkSunApi", null);
-    if (c && c.date === todayKey && c.rise != null) {
-      dfSolarDyn.note = "气象源动态同步";
+    if (c && c.date === todayKey && c.rise != null &&
+        Math.abs((+c.lat) - co.lat) <= .25 && Math.abs((+c.lon) - co.lon) <= .25) {
+      dfSolarDyn.note = co.src === "loc" ? "已定位 · 气象源动态同步" : "时区估算 · 气象源动态同步";
       return { rise: c.rise, set: c.set, src: "api" };
     }
   } catch (e) {}
   /* ② 异步刷新（回落值先行返回，成功后下拍生效） */
-  dfSolarDynFetch(todayKey, now);
+  dfSolarDynFetch(todayKey, now, co);
   var algo = dfSolar(now);
-  dfSolarDyn.note = "算法估算（气象源同步中…）";
+  dfSolarDyn.note = (co.src === "loc" ? "已定位 · " : "时区估算 · ") + "算法估算（气象源同步中…）";
   return { rise: algo.rise, set: algo.set, src: "algo" };
 }
-function dfSolarDynFetch(todayKey, now) {
+function dfSolarDynFetch(todayKey, now, co) {
   if (dfSunApiBusy || !window.fetch) return;
   dfSunApiBusy = true;
   try {
-    var tz = "";
-    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
-    var lat = 35.0, lon = 116.4;
-    if (DF_TZ_ANCHORS[tz]) { lat = DF_TZ_ANCHORS[tz][0]; lon = DF_TZ_ANCHORS[tz][1]; }
-    else { lon = Math.max(-180, Math.min(180, Math.round(-now.getTimezoneOffset() / 60 * 15 * 10) / 10)); }
+    var lat = co ? co.lat : 35.0, lon = co ? co.lon : 116.4;
     var ctl = (typeof AbortController === "function") ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 8000) : null;
     fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat.toFixed(2)
@@ -222,7 +305,7 @@ function dfSolarDynFetch(todayKey, now) {
         }
         var rise = hm(sr), set = hm(ss);
         if (rise == null || set == null) return;
-        try { store.set("dkSunApi", { date: todayKey, rise: rise, set: set }); } catch (e) {}
+        try { store.set("dkSunApi", { date: todayKey, rise: rise, set: set, lat: lat, lon: lon }); } catch (e) {}
         /* 立即生效：重算深色 + 刷新 note（不等下拍） */
         try { dfDarkTick(); } catch (e) {}
       })
@@ -328,14 +411,20 @@ setInterval(function () {
   try { if (!document.hidden) dfDarkTick(); } catch (e) {}
 }, 60000);
 
-/* ── 深色页同步（日出日落值就地亮牌——v2.1.27 加数据源标注）── */
+/* ── 深色页同步（日出日落值就地亮牌——v2.1.27 加数据源标注；v2.1.30
+ * 加定位状态与「使用我的位置精算」入口显隐）── */
 function dfSyncDarkNote() {
   var note = document.getElementById("dk-sun-note");
-  if (!note) return;
-  var s = dfSolarDyn(new Date());
-  var srcTag = dfSolarDyn.note || "";
-  note.textContent = (s.rise != null && s.set != null)
-    ? "（今日日出 " + dfHm(s.rise) + " · 日落 " + dfHm(s.set) + "）· " + srcTag : "";
+  if (note) {
+    var s = dfSolarDyn(new Date());
+    var srcTag = dfSolarDyn.note || "";
+    note.textContent = (s.rise != null && s.set != null)
+      ? "（今日日出 " + dfHm(s.rise) + " · 日落 " + dfHm(s.set) + "）· " + srcTag : "";
+  }
+  /* v2.1.30 位置入口：已定位隐藏；未定位时展示（授权后 dfLocPickupNow
+   * 重刷本函数自动隐藏） */
+  var locRow = document.getElementById("dk-loc-row");
+  if (locRow) locRow.style.display = dfLocCached(dfTodayKey(new Date())) ? "none" : "";
 }
 function syncDisplayToggles() {
   var p = dfReadPrefs();
@@ -740,6 +829,10 @@ function dfResetFontPrefs() {
   }
   if (from) from.addEventListener("change", saveTimes);
   if (to) to.addEventListener("change", saveTimes);
+  /* v2.1.30 日出日落按用户实际位置：主动授权入口（dfRequestLocationFlow
+   * 内含授权弹窗 → 轮询读取 → 缓存 + 立即重算 + 就地亮牌全链） */
+  var locBtn = document.getElementById("dk-loc-btn");
+  if (locBtn) locBtn.addEventListener("click", dfRequestLocationFlow);
 })();
 /* 字体清单事件委托：分类折叠 / 下载 / 使用 / 删除 / 导入 */
 (function () {
@@ -847,31 +940,91 @@ function dfResetFontPrefs() {
   });
 })();
 
-/* ═══ v2.1.27 开关动态层注入器（用户指令「苹果按钮和白昼按钮都需要
- * 继续优化，要 100% 复刻其效果；昼夜穹顶切换夜间会有流星划过和星星
- * 闪闪的，那种效果一定要实现」）═══
- * 渐进增强：CSS 基础态（note-25 原片同源渐变/光晕）已完整，本注入器
- * 只追加纯动画层（零布局、全合成器属性）：
- *  · 穹顶 .switch.sky：注入 .sky-day（三团白云椭圆）+ .sky-night
- *    （7 颗独立闪烁星——各自 --t 周期 1.7~2.8s / --d 相位 0~2.2s，
- *    「呼吸式眨眼」+ .sky-meteor 流星 5.2s 一轮从右上划向左下 46px）；
- *  · 极简苹果 .switch（非 sky）：注入 .sw-fx 触点涟漪（active 时
- *    44px 光环 .55→1.5 扩散渐隐——原片 drawTouchRipple 同构；
- *    涟漪中心跟随球钮两态 14px/34px 弹簧过渡）。
+/* ═══ v2.1.27 开关动态层注入器 → v2.1.28 昼夜穹顶 100% 源码级重制 ═══
+ * 用户指令（v2.1.27）「苹果按钮和白昼按钮都需要继续优化，要 100% 复刻其
+ * 效果；昼夜穹顶切换夜间会有流星划过和星星闪闪的」+（v2.1.28 实锤）
+ * 「把按钮上的显示细节都做出来，现在都堆在一起了」——v2.1.27 病灶：三团
+ * 云全挤在左下球钮位（left 6~24px × bottom 3~11px 与太阳完全重叠）、
+ * 7 颗圆点星无四角辉光、流星 42px 超出轨道 75%。
+ *
+ * note-25 sw-sky.js drawSw_sky() 布局全量移植（原片 600×286 → 开关
+ * 56×30，x 缩放 .0933 / y 缩放 .1049；星与流星按 2.2× 明细放大系数
+ * 保证小尺寸可见，位置与相对大小严格同源）：
+ *  · 星×14（原片 14 颗四角辉光星——非 7 颗圆点）：位置/大小逐一对应，
+ *    各自相位 twk=.55+.45·sin(t·4.5+i·1.7)（周期 1.4s、相位 i·1.7s
+ *    折算 CSS 延迟）、入夜自 -3.8px 垂落（原片 dropY lerp(-36,0)）；
+ *  · 云×10（原片双层各 5 团圆——远层 .48 / 近层 .95，沿轨道底缘散布
+ *    全宽——非三团挤一角）：入夜整体沉降 18/22px 淡出（cloudSink
+ *    210px·.85/1.0），另有 7s 慢漂移（cloudDrift sin(t·.9)·14px）；
+ *  · 流星：一次性（原片仅切换瞬间 mDt 0.14~0.72s 触发）——从左上
+ *    (6.5,4) 划向右下 (28.9,16.9)，9px 尾迹 27.6° 倾角 + 头部亮点，
+ *    .58s ease-out；此后每 6.5s 环境复划一轮；
+ *  · 晨昏光：切换瞬间对角橙粉紫渐变闪现（原片 sunset=sin(night·π)
+ *    过程中点峰值——两个方向切换都有）；
+ *  · 月球陨石坑×5（原片 5 处双圈暗斑——非 3 处）：暗圈 + 右下错位
+ *    亮圈（rgba(132,145,174,.46)/(182,192,214,.28)），随月滚入
+ *    （rollShift lerp(110,0)→11px 平移）；
+ *  · 日月球钮：三层径向（#FFF6B2→#FFCE3E→#F29818 日 / #F8FAFF→
+ *    #DAE0EE→#9AA6C0 月，高光心 36%/36%）+ 三层同心环境光圈
+ *    （原片 orbR+42k 三圈）+ 主辉光（32px blur 等比）。
  * 静态 DOM（index.html 声明）→ 启动一次即可；动态插入的开关无（当前
  * 全部开关为静态声明）。 */
 function injectSwitchFx() {
-  /* 穹顶两处：星×7 + 流星 + 云×3 */
-  var stars = [[13, 18, 2.2, 0], [26, 30, 1.7, .4], [38, 12, 2.8, .9],
-    [52, 26, 2.0, 1.3], [64, 10, 2.4, .6], [76, 30, 1.9, 1.8], [45, 40, 2.6, 2.2]]
-    .map(function (a) {
-      return '<i class="sky-star" style="left:' + a[0] + '%;top:' + a[1] + '%;--t:' + a[2] + 's;--d:' + a[3] + 's"></i>';
+  /* 穹顶两处：全层注入（夜基底/晨昏光/星空/云层/球钮——CSS 已含无 JS
+   * 降级基础态，本注入只追加细节动画层，零布局、全合成器属性） */
+  var SKY_STARS = [
+    /* [x%, y%, 辉光外径 px, 闪烁延迟 s]——原片 14 星位 (sx+300)/600·100、
+     * (sy+143)/286·100；spike=r·1.4·.0933·2.2（2.2× 明细放大） */
+    [15.0, 22.7, 2.0, 0], [25.0, 38.1, 1.4, .3], [34.7, 19.2, 2.3, .6],
+    [44.7, 33.9, 1.4, .9], [20.8, 64.8, 1.7, 1.2], [30.8, 73.8, 1.3, .1],
+    [42.3, 57.5, 1.9, .8], [52.3, 23.5, 1.6, .5], [10.8, 53.5, 1.2, .2],
+    [38.7, 45.8, 1.2, 1.3], [56.7, 69.6, 1.3, .2], [28.0, 54.2, 1.6, .5],
+    [53.7, 42.3, 1.2, .8], [47.0, 77.6, 1.4, 1.1],
+  ];
+  var SKY_CLOUDS_BACK = [
+    /* 原片 backClouds [[20,105,86]…] → x=(cx+300)/600·56px, y=(cy+143)/286·30px, d=cr·.1049·2px */
+    [29.9, 26.1, 18], [38.8, 24.6, 20.6], [48.4, 21.8, 21.8],
+    [21.0, 27.4, 16], [54.6, 16.6, 18.8],
+  ];
+  var SKY_CLOUDS_FRONT = [
+    /* 原片 frontClouds [[-40,138,78]…] 同上折算 */
+    [24.3, 29.5, 16.4], [33.1, 28.4, 18], [42.4, 27.4, 19.3],
+    [51.1, 23.6, 20.1], [55.5, 19.0, 16.4],
+  ];
+  function skyClouds(list) {
+    return list.map(function (c) {
+      return '<i class="scl" style="left:' + (c[0] - c[2] / 2) + 'px;top:' + (c[1] - c[2] / 2)
+        + 'px;width:' + c[2] + 'px;height:' + c[2] + 'px"></i>';
     }).join("");
+  }
+  var starHtml = SKY_STARS.map(function (s) {
+    return '<i class="sky-star" style="--x:' + s[0] + '%;--y:' + s[1] + '%;--s:' + s[2]
+      + 'px;--d:' + s[3] + 's"><i></i></i>';
+  }).join("");
   document.querySelectorAll(".switch.sky .slider").forEach(function (sl) {
-    if (sl.querySelector(".sky-night")) return;
+    if (sl.querySelector(".sky-orbwrap")) return;
     sl.insertAdjacentHTML("beforeend",
-      '<i class="sky-day" aria-hidden="true"><i class="scl sc1"></i><i class="scl sc2"></i><i class="scl sc3"></i></i>'
-      + '<i class="sky-night" aria-hidden="true">' + stars + '<i class="sky-meteor"></i></i>');
+      '<i class="sky-base" aria-hidden="true"></i>'
+      + '<i class="sky-sunset" aria-hidden="true"></i>'
+      + '<i class="sky-nightfx" aria-hidden="true">' + starHtml + '<i class="sky-meteor"></i></i>'
+      + '<i class="sky-clouds" aria-hidden="true">'
+      + '<i class="sclayer back"><i class="scdrift">' + skyClouds(SKY_CLOUDS_BACK) + "</i></i>"
+      + '<i class="sclayer front"><i class="scdrift">' + skyClouds(SKY_CLOUDS_FRONT) + "</i></i>"
+      + "</i>"
+      + '<i class="sky-orbwrap" aria-hidden="true"><i class="orb-sun"></i><i class="orb-moon"></i><i class="sky-orbcraters"></i></i>');
+  });
+  /* v2.1.28 一次性动画重触发：切换瞬间（两方向）重放晨昏光；切入夜间
+   * 加映一次性流星（原片 isFinalSkyNight 语义——CSS 选择器挂在
+   * :checked 上，白天方向自动不触发）。classList 移除→强制 reflow→
+   * 加回 = 标准 CSS 动画重启手法。 */
+  document.querySelectorAll(".switch.sky input").forEach(function (inp) {
+    inp.addEventListener("change", function () {
+      var sw = inp.closest(".switch.sky");
+      if (!sw) return;
+      sw.classList.remove("sky-play");
+      void sw.offsetWidth;
+      sw.classList.add("sky-play");
+    });
   });
   /* 极简苹果触点涟漪（非穹顶的全部开关） */
   document.querySelectorAll(".switch:not(.sky) .slider").forEach(function (sl) {
@@ -913,39 +1066,33 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.27",
-  versionCode: 94000,
-  date: "2026-12-09",
-  title: "召回修复：字体页 + 昼夜穹顶重制",
-  /* v2.1.27 召回修复（用户实锤 2026-12-10「26 版本召回，有很大问题，
-   * 字体展出出现重大 bug；深色模式两个白昼按钮没有完美复刻，太阳月亮
-   * 一定要展示出来；日出日落要动态实现不能保持不变；反馈类型/时间/
-   * 模块增加层级；苹果按钮和白昼按钮 100% 复刻——夜间流星划过和星星
-   * 闪闪的动态一定要实现」）：
-   * ①字体页重大 bug 根治——.df-cat 六件套样式整体缺失（组头 svg 无
-   *   尺寸约束渲染成 234×234px 巨型黑箭头挤爆卡片），补全组头/箭头/
-   *   名称/描述/计数/深色七项；
-   * ②昼夜穹顶 100% 重制——太阳球钮三层径向（#FFF7C2→#FFD84D→#F59B1F）
-   *   + 双层暖金光晕；月亮球钮冷色径向 + 三处陨石坑暗斑 + 双层冷蓝光晕；
-   *   白天三团白云（0.95/0.88/0.5）/夜晚 7 颗星独立闪烁（1.7~2.8s 各
-   *   周期相位差）+ 流星 5.2s 一轮从右上划向左下 46px；checked 26px
-   *   位移 + 陨石坑月亮；切换云层沉降 18px 淡出星空 0.55s 淡入；
-   * ③极简苹果触点涟漪注入（.sw-fx：active 44px 光环 .55→1.5 扩散
-   *   渐隐，涟漪中心跟随球钮两态 14px/34px 弹簧过渡）；
-   * ④日出日落气象源动态同步——Open-Meteo 免费无 key API（含大气折射
-   *   修正，与手机天气同源量级），当日 kv 缓存次日失效重取，算法估算
-   *   离线兜底，深色页就地亮数据源；
-   * ⑤反馈三字段二级下钻——chips 平铺退役 → fb-dig 三行入口 → 通用
-   *   选择页单选 → 选中自动返回表单；类型提示联动保留。 */
+  version: "2.1.32",
+  versionCode: 96300,
+  date: "2026-12-10",
+  title: "官方签名修复版（v2.1.31 召回重发）",
+  /* v2.1.32：v2.1.31 因签名事故召回后重发（功能同 v2.1.31 全量保留）。
+   * 事故（永久记录）：v2.1.31 构建时 GKD_STORE_FILE 属性未注入 →
+   * GkdSigning 静默回退 debug keystore → APK 以 CN=Android Debug 签名
+   * 发布，versionName 还带脏树后缀 2.1.31-7b632e7 → 全体用户覆盖安装
+   * INSTALL_FAILED_UPDATE_INCOMPATIBLE(-7)。v8.1.8 同型事故第 2 次
+   * 复发，本次三层根治：
+   * ① gkd-android 构建期签名铁闸（release 变体 storeFile 必须指向
+   *   android-app/keystore/adshield.keystore，否则 GradleException）；
+   * ② scripts/release-build.sh 唯一发布构建入口（四闸：干净树 /
+   *   精确tag / GKD_* 注入 / 产物证书+无后缀+versionCode 递增验证）；
+   * ③ 构建后官方证书基线比对（SHA-256
+   *   05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79）。
+   * 功能面（v2.1.31 内容原样）：反馈回复双根因修复 + 订阅规则看本机 +
+   * 弹窗提亮 + 键盘掉帧二次根治 + 拍屏自动关 30s。 */
   features: [
-    "修复字体页重大 bug（巨型黑箭头挤爆卡片）",
-    "昼夜穹顶 100% 重制（立体太阳/月亮+星闪+流星）",
-    "极简苹果加触点涟漪（按压光环扩散）",
-    "日出日落接气象源动态同步（Open-Meteo）",
-    "反馈类型/时间/模块改二级选择页",
+    "修复 v2.1.31 覆盖安装失败（签名事故）",
+    "反馈回复页刷新修复，App 内即时看到答复",
+    "订阅规则默认只看本机已装应用",
+    "弹窗提亮 + 键盘掉帧二次根治",
+    "拍屏自动关闸 60 秒收紧到 30 秒",
   ],
-  summary: "v2.1.27：召回修复。①字体页重大 bug 根治（分类组头样式缺失致巨型黑箭头挤爆卡片——补全组头全套样式）；②昼夜穹顶开关 100% 重制：太阳球钮三层径向暖金光晕、月亮球钮冷色+陨石坑暗斑、白天三团白云、夜晚 7 颗星独立闪烁 + 流星每 5.2s 划过，切换时云层沉降淡出星空亮起；③极简苹果开关加触点涟漪（按压光环扩散、中心跟随球钮）；④日出日落接入 Open-Meteo 气象源动态同步（当日缓存次日重取，算法估算兜底，数据源就地亮牌）；⑤反馈类型/时间/模块改为二级选择页（选中后自动返回表单）。建议全量升级",
-  notes: "v2.1.27 五面（召回修复）：①.df-cat/.df-cat-chev/.df-cat-name/.df-cat-desc/.df-cat-count/.df-cat-body 六件套整体缺失→组头 svg 渲染 234×234px 巨型箭头（用户实锤图1）——补全 flex 组头 44px/18px 箭头 collapsed 旋转/计数徽标/深色四项；②穹顶重制（用户实锤图2/图3）——太阳/月亮立体球钮（三层径向+双层光晕+内暗缘）、月亮三处陨石坑多重 radial、白天 .sky-day 三团白云 0.95/0.88/0.5、夜晚 .sky-night 7 星闪烁（--t 1.7~2.8s/--d 相位差，skyTwinkle scale .6↔1.2+opacity .15↔1）+ .sky-meteor 流星（42px 尾迹 rotate(24°)，skyMeteor 5.2s 一轮 translate(-46px,21px)），checked translateX(26px)（display:none 容器 transition 冻结为测试环境特性已实锤——非 bug）；③.sw-fx 触点涟漪（active 44px 环 .55→1.5 扩散渐隐，left 14px/34px 跟随球钮）；④dfSolarDyn 三层链（Open-Meteo 当日 kv 缓存→USNO 兜底→in-flight 去重，dfSyncDarkNote 亮数据源）；⑤fb-dig/fb-pick 二级下钻（fbPickState 三键+FB_PICK_FIELDS/fbOpenPicker/picker 委托选中 featBack 自动返回，fbActiveChip/fbPickChip 旧 API 兼容零改提交链）",
+  summary: "v2.1.32：v2.1.31 召回重发版（功能全量保留）。v2.1.31 因构建签名事故召回（APK 误用 debug 签名，覆盖安装失败 -7）——本版以官方证书重新构建，构建链加三层硬闸根治（签名铁闸/唯一发布入口/证书基线比对），永久防复发。功能：①反馈回复页刷新双根因修复（App 内即时看到答复）；②订阅规则默认只看本机已装应用；③弹窗灰白混杂根治；④键盘掉帧二次根治；⑤拍屏自动关 60s→30s。**已装 v2.1.30 直接覆盖安装；误装过 v2.1.31 的用户需先卸载再装本版（v2.1.31 无法覆盖任何版本）**",
+  notes: "v2.1.32 双面：【签名事故根治】gkd-android afterEvaluate 签名铁闸（GKD_STORE_FILE 缺失不再静默回退 debug——release 变体 storeFile 必须等于 android-app/keystore/adshield.keystore）+ scripts/release-build.sh 四闸唯一发布入口（干净树/精确tag消后缀/GKD_*四属性注入/apksigner 证书 SHA-256==05ada6e3... 官方基线 + versionName 无 -hash 后缀 + versionCode>dist 历史）；【功能（v2.1.31 内容原样）】extras 数据面同步 + netCall 20s 超时兜底；subsAppListJson installedOnly；弹窗三版本 .88→.96；html.kb 纳入 .card；VolumeCaptureFlow 30s",
 };
 
 
@@ -1088,11 +1235,12 @@ function onPageShow(id) {
   if (id === "page-me") { renderHelpDynamic(); renderLog(); renderReport(); }
   /* v2.1.15：进入功能页同步行内开关键勾选态（弹窗广告屏蔽——state.popupShield；
    * applyHomeState 内含全部开关同步，元素不在当前页时无害） */
+  /* v2.1.30：触摸优化（特权服务）行已按用户指令取消——syncPrivilegeCard 随行退役 */
   if (id === "page-features") applyHomeState(getRealState());
   if (id === "page-feat-whitelist") renderWhitelist(true);
   if (id === "page-feat-toast") syncToastFeaturePage();
-  if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）
-  if (id === "page-feat-crules") { renderCustomRules(); crFillAppList(); }
+  if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); bindSubsAppTabs(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）；v2.1.29 全部应用浏览视图（#2431）
+  if (id === "page-feat-crules") { renderCustomRules(); crFillAppList(); snapMarkSeen(); }
   if (id === "page-feedback") initFeedbackPage();
   /* v2.1.20：反馈回复页——进页拉取（含本地已发合并），手动刷新可强制 */
   if (id === "page-feedback-replies") initFeedbackReplies();
@@ -1142,6 +1290,12 @@ $$(".feat-back").forEach(b => b.addEventListener("click", featBack));
     if (t) t.click();
   });
 })();
+
+/* v2.1.30：触摸优化（特权服务）模块已按用户指令取消——H5 行/状态卡/点击
+ * 拉起（syncPrivilegeCard + openPrivilegeService 链）与原生
+ * PrivilegeServiceActivity/清单注册/桥方法整体下架；引擎 ClickCenter 的
+ * 特权优先链（privilege.tap → a11y 手势回退）为 v2.1.29 之前既有基础设施，
+ * 原样保留不受影响。 */
 
 /* ══════════ v2.1.16 侧边返回手势（全面屏习惯迁移）══════════
  * 用户指令：全面屏手机都习惯侧边返回——此前侧滑/返回键直接退出卫士，
@@ -2687,7 +2841,310 @@ function sgSet(item, action, okMsg) {
     if (box2) box2.dataset.loaded = "";
     renderSubsAppSearch();
     renderSubsCategories();
+    /* v2.1.29：浏览视图整段重置（组覆写改变 effective 计数与展开态回显） */
+    saBrowseReset();
   });
+}
+
+/* ══════════ v2.1.29 按应用列表浏览 + 应用级总开关（#2431）══════════
+ * 用户诉求（HONOR AAP-AN00 原话）：「按照类别打开，全部软件都会打开，又要
+ * 一个一个软件去搜索关闭自己不想要的，能不能分出来一个按应用列表，自己
+ * 按需开启关闭规则？」——搜索要知道名字才能搜；浏览视图让用户看到全部
+ * 有规则的应用（分页 30/页），每行带「应用级总开关」：
+ * · 关 = 整应用全部规则组即刻退出引擎评估（底层 GKD 原生 RuleSwitchTarget
+ *   .App——appConfig.enable 过滤应用组快照，覆写 off 压过任何分类/组级开启）
+ * · 开 = 恢复默认（清覆写——回到「分类开关与组开关共同决定」的常规态）
+ * · 点应用行本体 → 展开该应用全部规则组（组级三态开关复用搜索视图同一
+ *   渲染与 sgSet 写入链）。
+ * 徽标三态：appOverride=false「已停用本应用」/ true「强制启用（未装也
+ * 生效）」/ null 无徽标（常规态）。 */
+let saBrowseOffset = 0;
+let saBrowseTotal = -1;
+let saBrowseBusy = false;
+let saBrowseExpanded = null; // data-subs|data-app 展开键（null=全部收起）
+/* v2.1.31（#2466）：只看本机应用——默认开（用户原话「显示的是订阅规则所有
+ * 的应用，而不是本机的应用，导致寻找困难」）；store 持久化，关闭后下次
+ * 仍记住选全量。 */
+function saInstalledOnly() {
+  let v = true;
+  try { v = store.get("saInstalledOnly", "1") !== "0"; } catch (e) {}
+  return v;
+}
+function saInstalledOnlySet(on) {
+  try { store.set("saInstalledOnly", on ? "1" : "0"); } catch (e) {}
+  const cb = document.getElementById("sa-installed-only");
+  if (cb) cb.checked = on;
+  const lb = document.getElementById("sa-installed-label");
+  if (lb) lb.textContent = on ? "（开）" : "（关，显示全部）";
+}
+function saAppKey(subsId, appId) { return subsId + "|" + appId; }
+function saBadge(a) {
+  if (a.appOverride === false) return '<span class="sc-badge sc-badge-off">已停用本应用</span>';
+  if (a.appOverride === true) return '<span class="sc-badge sc-badge-on">强制启用</span>';
+  return "";
+}
+function saBrowseReset() {
+  saBrowseOffset = 0;
+  saBrowseTotal = -1;
+  const rows = $("#sa-list-rows");
+  if (rows) rows.innerHTML = "";
+  const more = $("#sa-list-more");
+  if (more) more.style.display = "none";
+  /* 规则页在场且当前是浏览视图——就地重拉首页（展开键 saBrowseExpanded
+   * 保留，重拉后该应用自动重新展开填充） */
+  const pg = document.getElementById("page-rules");
+  const tab = $("#sa-tab-browse");
+  if (pg && pg.classList.contains("active") && tab && tab.classList.contains("active")) {
+    saBrowseLoad();
+  }
+}
+function saBrowseLoad() {
+  const rows = $("#sa-list-rows");
+  const more = $("#sa-list-more");
+  const countEl = $("#sa-browse-count");
+  if (!rows || !more) return;
+  if (!HAS_BRIDGE) {
+    rows.innerHTML = '<div class="empty">仅 APK 内可管理</div>';
+    more.style.display = "none";
+    return;
+  }
+  if (saBrowseBusy) return;
+  saBrowseBusy = true;
+  const btnLabel = more.textContent;
+  more.textContent = "加载中…";
+  let d = null;
+  try {
+    /* v2.1.31（#2466）：installedOnly 随页携带——原生侧按本机已装包名
+     * 过滤（另保留强制启用行）；关闭开关则全量。 */
+    d = JSON.parse(AndroidApp.subsAppListJson(JSON.stringify({
+      offset: saBrowseOffset,
+      installedOnly: saInstalledOnly(),
+    })));
+  } catch (e) {}
+  saBrowseBusy = false;
+  more.textContent = btnLabel;
+  if (!d || !d.ok) {
+    if (saBrowseOffset === 0) rows.innerHTML = '<div class="empty">' + esc((d && d.error) || "应用列表加载中，稍后自动刷新") + "</div>";
+    more.style.display = "none";
+    return;
+  }
+  saBrowseTotal = d.total;
+  if (saBrowseOffset === 0) rows.innerHTML = "";
+  (d.apps || []).forEach(a => {
+    const div = document.createElement("div");
+    div.className = "sa-app" + (a.appOverride === false ? " off" : "");
+    div.dataset.subs = a.subsId;
+    div.dataset.app = a.appId;
+    const expanded = saBrowseExpanded === saAppKey(a.subsId, a.appId);
+    div.innerHTML =
+      '<div class="sa-app-hd cr-card" data-sa-expand role="button" tabindex="0" aria-expanded="' + expanded + '" aria-label="展开 ' + esc(a.appName) + ' 的规则组">' +
+        '<div class="cr-main">' +
+          '<div class="sc-line1"><span class="cr-name">' + esc(a.appName) + '</span>' + saBadge(a) + ' <span class="sa-chev' + (expanded ? " open" : "") + '" aria-hidden="true">›</span></div>' +
+          '<div class="cr-meta">' + esc(a.appId) + " · " + a.total + " 组规则 · " + a.effective + " 组生效</div>" +
+        "</div>" +
+        '<div class="cr-ops">' +
+          '<label class="switch" data-sa-stop><input type="checkbox" data-sa-master ' + (a.appOverride === false ? "" : "checked") +
+            ' aria-label="本应用全部规则总开关"><span class="slider"></span></label>' +
+        "</div>" +
+      "</div>" +
+      '<div class="sa-groups"' + (expanded ? "" : " hidden") + "></div>";
+    rows.appendChild(div);
+    if (expanded) saFillGroups(div.querySelector(".sa-groups"), a);
+  });
+  saBrowseOffset += (d.apps || []).length;
+  more.style.display = d.hasMore ? "" : "none";
+  if (countEl) {
+    /* v2.1.31：计数文案随过滤口径说明（本机已装 / 全量） */
+    const only = saInstalledOnly();
+    countEl.textContent = "共 " + d.total + " 款应用有规则" +
+      (only ? "（本机已装）" : "（全部，含未安装）") +
+      (d.hasMore ? " · 已载 " + saBrowseOffset : "") +
+      "——总开关一键关停单应用，点应用行展开逐组精调";
+  }
+}
+/* 展开区填充：复用搜索视图的组渲染（subsAppGroupsJson 按包名精确命中）。 */
+function saFillGroups(container, a) {
+  if (!container) return;
+  let d = null;
+  try { d = JSON.parse(AndroidApp.subsAppGroupsJson(a.appId)); } catch (e) {}
+  if (!d || !d.ok || !(d.apps || []).length) {
+    container.innerHTML = '<div class="empty">规则组加载失败，收起重展开试试</div>';
+    return;
+  }
+  let html = "";
+  d.apps.forEach(app => {
+    (app.groups || []).forEach(g => {
+      const overridden = g.wasOverridden === true;
+      const meta = [];
+      if (g.categoryName) meta.push("分类：" + g.categoryName);
+      if (g.desc) meta.push(esc(g.desc).slice(0, 40));
+      if (!g.valid) meta.push("规则无效（订阅格式问题）");
+      let badge = "";
+      if (g.override === true) badge = '<span class="sc-badge sc-badge-on">已手动开启</span>';
+      else if (g.override === false) badge = '<span class="sc-badge sc-badge-off">已手动关闭</span>';
+      else if (g.authorDefault === false) badge = '<span class="sc-badge sc-badge-author-off">作者组级默认关</span>';
+      html += '<div class="cr-item sg-row' + (g.effective ? "" : " off") +
+        '" data-subs="' + app.subsId + '" data-app="' + esc(app.appId) + '" data-gkey="' + g.groupKey + '">' +
+        '<div class="cr-main">' +
+          '<div class="sc-line1"><span class="cr-name">' + esc(g.name) + "</span>" + badge + "</div>" +
+          '<div class="cr-meta">' + meta.join(" · ") + "</div>" +
+        "</div>" +
+        '<div class="cr-ops">' +
+          (overridden ? '<button type="button" class="sc-reset" data-sg-reset aria-label="恢复作者默认">恢复默认</button>' : "") +
+          '<label class="switch"><input type="checkbox" data-sg-toggle ' + (g.effective ? "checked" : "") +
+            ' aria-label="启停规则组「' + esc(g.name) + '」"><span class="slider"></span></label>' +
+        "</div>" +
+      "</div>";
+    });
+  });
+  container.innerHTML = html || '<div class="empty">本应用在启用订阅中没有规则组</div>';
+}
+function saMasterSet(item, enable) {
+  const subsId = +item.dataset.subs, appId = item.dataset.app;
+  netCall("subsAppSetAsync", JSON.stringify({
+    subsId: subsId, appId: appId, action: enable ? "follow" : "off",
+  })).then(r => {
+    if (r && r.ok) {
+      toast(enable
+        ? "已恢复默认——本应用规则回到分类与组开关的常规控制"
+        : "本应用全部规则已停用（任何分类/组开关都不再对该应用生效，随时可再开）");
+    } else {
+      toast((r && r.error) || "操作失败");
+    }
+    /* 应用级覆写影响分类/搜索/浏览三视图口径——全量刷新（浏览视图整段
+     * 重置保展开态记忆：展开键不变，重拉后自动重新填充） */
+    saBrowseReset();
+    renderSubsCategories();
+    subsAppLastQuery = "";
+    const box2 = $("#subs-app-body");
+    if (box2) box2.dataset.loaded = "";
+    renderSubsAppSearch();
+  });
+}
+/* 视图切换 + 事件绑定（幂等：dataset.bound 守卫） */
+function bindSubsAppTabs() {
+  const tabSearch = $("#sa-tab-search");
+  const tabBrowse = $("#sa-tab-browse");
+  if (!tabSearch || !tabBrowse || tabSearch.dataset.bound) return;
+  tabSearch.dataset.bound = "1";
+  tabBrowse.dataset.bound = "1";
+  const rows = $("#sa-list-rows");
+  const more = $("#sa-list-more");
+  tabSearch.addEventListener("click", () => {
+    tabSearch.classList.add("active");
+    tabBrowse.classList.remove("active");
+    tabSearch.setAttribute("aria-selected", "true");
+    tabBrowse.setAttribute("aria-selected", "false");
+    $("#sa-search-row").style.display = "";
+    $("#subs-app-body").style.display = "";
+    $("#sa-browse-body").hidden = true;
+    const note = $("#subs-app-note");
+    if (note) note.textContent = "搜应用名或包名（如：哔哩哔哩 / 微信 / douyin）——精确到单个规则组";
+  });
+  tabBrowse.addEventListener("click", () => {
+    tabBrowse.classList.add("active");
+    tabSearch.classList.remove("active");
+    tabBrowse.setAttribute("aria-selected", "true");
+    tabSearch.setAttribute("aria-selected", "false");
+    $("#sa-search-row").style.display = "none";
+    $("#subs-app-body").style.display = "none";
+    $("#sa-browse-body").hidden = false;
+    const note = $("#subs-app-note");
+    if (note) note.textContent = "逐应用浏览订阅规则——总开关一键关停单应用，点行展开精调";
+    /* v2.1.31（#2466）：进浏览视图同步「只看本机应用」开关回显 */
+    saInstalledOnlySet(saInstalledOnly());
+    saBrowseOffset = 0;
+    saBrowseTotal = -1;
+    saBrowseLoad();
+  });
+  /* v2.1.31（#2466）：本机过滤开关——切换即整段重置重拉（total/分页口径
+   * 随过滤变化，不能只改文案）。 */
+  const installedSw = document.getElementById("sa-installed-only");
+  if (installedSw && !installedSw.dataset.bound) {
+    installedSw.dataset.bound = "1";
+    installedSw.addEventListener("change", () => {
+      saInstalledOnlySet(installedSw.checked);
+      saBrowseReset();
+      toast(installedSw.checked
+        ? "已切换为只看本机已安装应用"
+        : "已显示全部应用（含未安装）");
+    });
+  }
+  if (more) {
+    more.addEventListener("click", () => saBrowseLoad());
+  }
+  if (rows) {
+    /* 应用级总开关（change 委托） */
+    rows.addEventListener("change", ev => {
+      const t = ev.target.closest("[data-sa-master]");
+      if (!t) return;
+      const item = t.closest(".sa-app");
+      if (!item) return;
+      ev.stopPropagation();
+      saMasterSet(item, t.checked);
+    });
+    /* 展开行（点击头行——总开关点击由 data-sa-stop 拦停不冒泡） */
+    rows.addEventListener("click", ev => {
+      if (ev.target.closest("[data-sa-stop]")) return;
+      const hd = ev.target.closest("[data-sa-expand]");
+      if (!hd) return;
+      const item = hd.closest(".sa-app");
+      if (!item) return;
+      const key = saAppKey(+item.dataset.subs, item.dataset.app);
+      const grp = item.querySelector(".sa-groups");
+      const chev = item.querySelector(".sa-chev");
+      if (saBrowseExpanded === key) {
+        saBrowseExpanded = null;
+        if (grp) grp.hidden = true;
+        if (chev) chev.classList.remove("open");
+        hd.setAttribute("aria-expanded", "false");
+      } else {
+        /* 同刻至多一应用展开（列表长——多展开滚丢） */
+        saBrowseExpanded = key;
+        $$("#sa-list-rows .sa-app").forEach(x => {
+          const g2 = x.querySelector(".sa-groups");
+          const h2 = x.querySelector("[data-sa-expand]");
+          const c2 = x.querySelector(".sa-chev");
+          if (g2) g2.hidden = true;
+          if (h2) h2.setAttribute("aria-expanded", "false");
+          if (c2) c2.classList.remove("open");
+        });
+        if (grp) grp.hidden = false;
+        if (chev) chev.classList.add("open");
+        hd.setAttribute("aria-expanded", "true");
+        if (grp && !grp.innerHTML) {
+          saFillGroups(grp, { subsId: +item.dataset.subs, appId: item.dataset.app, appName: item.querySelector(".cr-name").textContent });
+        }
+      }
+    });
+    /* 键盘可达性：头行 role=button 的 Enter/Space 激活 */
+    rows.addEventListener("keydown", ev => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      const hd = ev.target.closest ? ev.target.closest("[data-sa-expand]") : null;
+      if (!hd) return;
+      ev.preventDefault();
+      hd.click();
+    });
+    /* 展开区组级开关委托（与搜索视图同一 sgSet 链） */
+    rows.addEventListener("change", ev => {
+      const t = ev.target.closest("[data-sg-toggle]");
+      if (!t) return;
+      const item = t.closest(".sg-row");
+      if (!item) return;
+      const enable = t.checked;
+      sgSet(item, enable ? "on" : "off", enable
+        ? "规则组已开启（组级覆写，最高优先级）"
+        : "规则组已停用（规则保留，随时可再开）");
+    });
+    rows.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-sg-reset]");
+      if (!btn) return;
+      const item = btn.closest(".sg-row");
+      if (!item) return;
+      uiConfirm("恢复默认？", "该规则组将回到订阅作者的默认设定（分类开关与组自身默认共同决定，可能变为关闭）。",
+        () => { sgSet(item, "follow", "已恢复作者默认设定"); }, "恢复默认");
+    });
+  }
 }
 
 /* v2.1.18 自定义规则页服务未运行警示（#2234「自定义规则跳过无效」根因
@@ -2928,6 +3385,14 @@ function crUpdatePreview() {
  * （参考用户晒图 FuckAds「新增自定义规则」对话框形态）+ 类选择器共用样式 +
  * visualViewport 键盘守卫；原生侧配套 adjustResize + imePadding 双保险）═══ */
 let dlgGuardVV = null;
+/* v2.1.30 键盘/底栏掉帧根治（用户实锤「部分输入框点击后从底部弹出键盘和
+ * 底栏会掉帧」）——两处结构性修复：
+ * ① rAF 批处理 + 变更检测：vv resize/scroll 在键盘动画期每帧连发，旧实现
+ *   同步读 offsetTop/offsetLeft（强制布局）+ 写四条样式 = 每帧布局抖动。
+ *   现在同一帧内多次事件合并为一次 rAF 写入，且四值与上次相同则零写入。
+ * ② html.kb 类联动（配合 style.css）：键盘在场时顶/底栏与弹窗卡暂时以
+ *   实底替代 backdrop-filter 模糊——模糊在 WebView 内按帧重算 backdrop，
+ *   是键盘动画与打字滚动掉帧的最大 GPU 开销源。 */
 function dlgFitToViewport(wrap) {
   /* 键盘守卫：mask 的 top/left/width/height 显式对齐 visualViewport（键盘弹出
    * 时 Chromium 的 vv 高度即时收缩，而 vh/fixed 元素可能不重排——v2.1.5 病灶②
@@ -2937,11 +3402,54 @@ function dlgFitToViewport(wrap) {
   const h = Math.round(vv && vv.height ? vv.height : window.innerHeight);
   const t = Math.round(vv && vv.offsetTop ? vv.offsetTop : 0);
   const l = Math.round(vv && vv.offsetLeft ? vv.offsetLeft : 0);
+  const key = t + "|" + l + "|" + w + "|" + h;
+  if (wrap.dataset.vvFit === key) return;
+  wrap.dataset.vvFit = key;
   wrap.style.top = t + "px";
   wrap.style.left = l + "px";
   wrap.style.width = w + "px";
   wrap.style.height = h + "px";
 }
+function dlgFitToViewportRaf(wrap) {
+  if (wrap.dataset.vvRaf) return;
+  wrap.dataset.vvRaf = "1";
+  (window.requestAnimationFrame || setTimeout)(function () {
+    try { delete wrap.dataset.vvRaf; } catch (e) { wrap.dataset.vvRaf = ""; }
+    try { dlgFitToViewport(wrap); } catch (e) {}
+  });
+}
+/* v2.1.30 html.kb 类管理：输入焦点在场 → html.kb（style.css 把顶/底栏与
+ * 弹窗卡的 backdrop-filter 临时换实底）；焦点离开且无其他输入聚焦即移除。
+ * 视口兜底：vv 高度显著小于布局视口（键盘在场但焦点事件丢失的奇异 ROM）
+ * 同样挂类；键盘收起后由 vv 恢复事件摘除。 */
+function kbAnyInputFocused() {
+  const a = document.activeElement;
+  return !!(a && a.closest && (a.closest("input,textarea,select,[contenteditable='']") || a.isContentEditable));
+}
+function kbSyncClass() {
+  const on = kbAnyInputFocused();
+  const root = document.documentElement;
+  if (on) root.classList.add("kb");
+  else if (root.classList.contains("kb") && !kbVvSqueezed()) root.classList.remove("kb");
+}
+function kbVvSqueezed() {
+  const vv = window.visualViewport;
+  if (!vv) return false;
+  return (window.innerHeight - (vv.height + vv.offsetTop)) > 120;
+}
+function kbInstallGlobalWatch() {
+  document.addEventListener("focusin", kbSyncClass, true);
+  document.addEventListener("focusout", function () {
+    /* focusout 先于新目标的 focusin——下一拍复核（焦点转移场景不闪断） */
+    setTimeout(kbSyncClass, 60);
+  }, true);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", function () {
+      if (!kbAnyInputFocused()) kbSyncClass();
+    });
+  }
+}
+kbInstallGlobalWatch();
 function dlgOpen(id, cardHtml) {
   dlgClose();
   const wrap = document.createElement("div");
@@ -2951,9 +3459,10 @@ function dlgOpen(id, cardHtml) {
   wrap.setAttribute("aria-modal", "true");
   wrap.innerHTML = cardHtml;
   document.body.appendChild(wrap);
-  /* 键盘弹出/收起 → mask 即刻贴合可视区；输入框始终滚动到可视中心 */
+  /* 键盘弹出/收起 → mask 即刻贴合可视区；输入框始终滚动到可视中心
+   * v2.1.30：守卫回调改 rAF 批处理（键盘动画期每帧连发 → 合并 + 变更检测） */
   dlgFitToViewport(wrap);
-  const onVvResize = () => dlgFitToViewport(wrap);
+  const onVvResize = () => dlgFitToViewportRaf(wrap);
   if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", onVvResize);
     window.visualViewport.addEventListener("scroll", onVvResize);
@@ -3210,8 +3719,11 @@ function renderSnapCapRow() {
   const row = $("#snap-cap-row");
   if (!row) return;
   const on = snapCaptureOn();
+  /* v2.1.30 文案更新（自动回流 + 自动关上线）：拍完自动回卫士选按钮；
+   * v2.1.31 窗口收紧 60s→30s：30 秒未再拍自动关闸（音量键恢复正常）
+   * ——防忘记导致无法减音量，更短窗口恢复更快。 */
   row.innerHTML = '<span class="sub-note">音量下键拍屏：' +
-    (on ? '<b style="color:#1B4332">已开启——广告页按音量下键即拍快照，音量不再减小</b>' : "未开启（拍不了屏）") + "</span>" +
+    (on ? '<b style="color:#1B4332">已开启——拍完自动回到这里选按钮；30 秒未再拍自动关闭</b>' : "未开启（拍不了屏）") + "</span>" +
     '<button type="button" class="btn btn-ghost btn-sm" data-act="cap">' + (on ? "关闭" : "一键开启") + "</button>";
 }
 function fmtSnapTime(ms) {
@@ -3219,6 +3731,68 @@ function fmtSnapTime(ms) {
   const p = n => String(n).padStart(2, "0");
   return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
 }
+/* ═══ v2.1.28 #2419：拍屏后打开卫士直达自定义规则页 ═══
+ * 用户反馈（realme RMX3700）「自定义规则截图后，能直接进自定义规则里
+ * 面吗？每次都要点进去」——音量下键拍屏的下一步永远是「打开卫士 →
+ * 功能 → 自定义规则 → 点快照」，前三步每张都快照都要重复走。
+ * 现在拍屏后 15 分钟内打开卫士：自动落到自定义规则页并 toast 说明
+ * （跳过让路规则：在途下载/版本页前台——与开屏提示同纪律，不打断
+ * 用户正在进行的更新操作）。已见过/超 15 分钟的快照不触发（防陈年
+ * 快照每次冷启动都劫持首页）。进过一次规则页即记「已见」。 */
+const SNAP_DEEPLINK_MS = 15 * 60 * 1000;
+function snapMarkSeen() {
+  if (!HAS_BRIDGE || !AndroidApp.snapshotListAsync) return;
+  netCall("snapshotListAsync").then(d => {
+    try {
+      if (d && d.ok && (d.items || []).length && d.items[0].id > 1e12) {
+        store.set("crSnapLastSeen", d.items[0].id);
+      }
+    } catch (e) {}
+  });
+}
+function snapDeepLinkCheck() {
+  if (!HAS_BRIDGE || !AndroidApp.snapshotListAsync) return;
+  netCall("snapshotListAsync").then(d => {
+    try {
+      if (!d || !d.ok || !(d.items || []).length) return;
+      const newest = d.items[0];
+      if (!(newest.id > 1e12)) return;               // 旧格式 id：判不了新旧，不直达
+      const lastSeen = Number(store.get("crSnapLastSeen", 0) || 0);
+      if (newest.id <= lastSeen) return;              // 已见过：不重复直达
+      if (Date.now() - newest.id > SNAP_DEEPLINK_MS) { // 陈年快照：只记已见
+        store.set("crSnapLastSeen", newest.id);
+        return;
+      }
+      store.set("crSnapLastSeen", newest.id);
+      if (typeof updDlActive !== "undefined" && updDlActive) return; // 下载让路
+      if (activePage() === "version") return;         // 版本页前台让路
+      navFeat("page-feat-crules");
+      toast("已拍到「" + (newest.appLabel || newest.appId || "新快照") + "」快照——直接到自定义规则页，点快照选要跳的按钮");
+    } catch (e) {}
+  });
+}
+/* ═══ v2.1.30 拍屏自动回流 H5 落点（用户指令「拍照成功之后，自动切回
+ * 卫士的新增规则这里」）═══
+ * 原生 VolumeCaptureFlow.onCaptured（音量下键拍屏成功）→ 拉起 MainActivity
+ * （singleTask → onNewIntent）→ WebUiPush 推 window.__snapToRules() →
+ * 本函数：幂等导航自定义规则页（已在页/在栈顶不重入——原生 800ms 重发
+ * 与连拍场景不叠加导航栈）+ 记已见 + 自动展开快照选择器（拍完的下一步
+ * 永远是「选按钮」，直达省一拍）。下载中让路不打断（与开屏提示同纪律）。 */
+window.__snapToRules = function () {
+  try {
+    if (typeof updDlActive !== "undefined" && updDlActive) return; // 下载让路
+    if (featStack[featStack.length - 1] !== "page-feat-crules") {
+      navFeat("page-feat-crules");
+    }
+    try { snapMarkSeen(); } catch (e) {}
+    toast("快照已拍好——点一下要跳的按钮建规则（30 秒未再拍，音量下键拍屏自动关闭）");
+    setTimeout(function () {
+      try {
+        if (!document.getElementById("snap-dialog")) openSnapPicker();
+      } catch (e) {}
+    }, 260);
+  } catch (e) {}
+};
 function loadSnapList() {
   const box = $("#snap-list");
   if (!box) return;
@@ -3434,6 +4008,13 @@ async function submitCrRule() {
       closeCrDialog();
       toast(crEditing ? "已更新并生效" : "已保存并生效：屏幕出现目标即执行（GKD 引擎统一调度）");
       renderCustomRules();
+      /* v2.1.28 #2419（用户实锤「自定义规则截图后，能直接进自定义规则
+       * 里面吗？每次都要点进去」）：保存成功即直达自定义规则页——
+       * 已在该页时不重复入栈（renderCustomRules 已就地刷新）。 */
+      var crPage = document.getElementById("page-feat-crules");
+      if (crPage && !crPage.classList.contains("active")) {
+        navFeat("page-feat-crules");
+      }
     } else {
       showErr((r && r.error) || "保存失败，请重试");
     }
@@ -4733,7 +5314,7 @@ function toast(msg) {
   if (!t) {
     t = document.createElement("div");
     t.id = "toast";
-    t.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#0c2015;color:#fff;padding:9px 20px;border-radius:999px;font-size:13.5px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none;max-width:80vw;";
+    t.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#0f5c45;color:#fff;padding:9px 20px;border-radius:999px;font-size:13.5px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none;max-width:80vw;box-shadow:0 4px 14px rgba(6,60,42,.28);";
     document.body.appendChild(t);
   }
   /* v8.0.9：新一轮 toast 复用节点前撤销上轮待执行的移除（防复用中被移除） */
@@ -4838,8 +5419,29 @@ function splashTipOccupying() {
   if ($("#splash-tip-modal")) return true;
   return tipDue() && !updDlActive && activePage() !== "version";
 }
+/* v2.1.30 排队保底释放（用户实锤「版本通知经常性的不弹出提醒」结构性
+ * 补丁）：旧 updShowOrDefer 只在 closeSplashTip 收尾时释放排队弹窗——
+ * 并把任何「开屏将弹而未弹」的窗口（tipDue 真、800ms 定时器在途）也
+ * 视为占用。若开屏提示最终被让路闸拦下（下载中/版本页前台）或因
+ * reload/退出根本没弹，排队弹窗就悬死在内存里，本会话永不弹。
+ * 现排队即挂 1.6s 保底定时器：到点开屏弹窗仍不在场（未弹/被拦）且
+ * 不再占用 → 重过四闸立即弹出；开屏在场/仍将弹 → 继续等 closeSplashTip
+ * （开屏优先语义不变）。 */
 function updShowOrDefer(d, latest) {
-  if (splashTipOccupying()) { updPendingAfterTip = { d: d, latest: latest }; return; }
+  if (splashTipOccupying()) {
+    updPendingAfterTip = { d: d, latest: latest };
+    setTimeout(function () {
+      try {
+        if (!updPendingAfterTip) return;
+        if (document.getElementById("splash-tip-modal")) return; // 开屏在场：等它关
+        if (splashTipOccupying()) return; // 开屏仍将弹（下一拍触发）：继续等
+        var p = updPendingAfterTip;
+        updPendingAfterTip = null;
+        if (updAutoAllowed(p.d)) showUpdateBanner(p.d, p.latest);
+      } catch (e) {}
+    }, 1600);
+    return;
+  }
   showUpdateBanner(d, latest);
 }
 
@@ -4920,12 +5522,23 @@ async function silentUpdateCheck() {
   } catch (e) { updRetryKick(); }
 }
 
-/* 检查失败重试：回前台时再试（≤3 次）——解锁瞬间网络未就绪等瞬态故障
- * 不再让本次会话永久错过更新通知。 */
+/* 检查失败重试：双通道（v2.1.30 加固——用户实锤「版本通知经常性的不
+ * 弹出提醒」的另一半根因：冷启动网络未就绪/弱网检查失败后，旧版只能
+ * 等回前台才重试，用户常驻前台则本会话永久错过）。
+ * ① 会话内退避重试：失败后 12s / 30s 再试（共两轮，不占前台重试配额）
+ *   ——冷启动网络就绪窗口内自愈；
+ * ② 回前台重试（原有）：≤5 次（旧 3 次），解锁瞬间网络未就绪等瞬态
+ *   故障不再永久错过。 */
 function updRetryKick() {
-  if (entryUpdateChecked || updRetryCount >= 3) return;
+  if (entryUpdateChecked) return;
+  if (updRetryCount >= 5) return;
   updRetryCount++;
   entryUpdateChecked = false; // 允许下次 silentUpdateCheck 再跑
+  if (updRetryCount <= 2) {
+    setTimeout(function () {
+      try { if (!entryUpdateChecked) silentUpdateCheck(); } catch (e) {}
+    }, updRetryCount === 1 ? 12000 : 30000);
+  }
 }
 
 /* v2.1.2 横幅单按钮重设计（历史归档——v2.1.22 横幅形态整体退役为居中
@@ -5608,7 +6221,13 @@ async function initFeedbackReplies(force) {
     body.innerHTML = '<div class="empty">正在拉取…</div>';
   }
   try {
-    const r = await netCall("feedbackRepliesAsync", JSON.stringify({ force: !!force }));
+    /* v2.1.31：netCall 为纯回调式 promise——原生侧异常不回调时永不 resolve，
+     * fbrBusy 永久锁死（用户实锤「刷新按钮不能用」第二根因）。外层 20s
+     * 超时兜底：到点按失败处理，按钮恢复可用，稍后可再点重试。 */
+    const r = await Promise.race([
+      netCall("feedbackRepliesAsync", JSON.stringify({ force: !!force })),
+      new Promise(resolve => setTimeout(() => resolve({ ok: false, error: "拉取超时（20 秒）" }), 20000)),
+    ]);
     if (r && r.ok) {
       fbrLastData = r;
       fbrRenderList(fbrMergeItems(r.items || [], fbSentLog()));
@@ -5781,6 +6400,9 @@ async function initFeedbackReplies(force) {
   // v2.1.2 tab 记忆读侧：看门狗 reload / 退出重进后回到用户最后所在页
   // （「一直往首页跳」根治——下载中 reload 直接回到版本页+进度接续）。
   try { restoreLastPage(); } catch (e) {}
+  // v2.1.28 #2419：拍屏后打开卫士直达自定义规则页（15 分钟窗口内的新
+  // 快照；tab 记忆恢复之后执行——若用户上次就在某子页，新快照直达优先）
+  setTimeout(() => { try { snapDeepLinkCheck(); } catch (e) {} }, 400);
   // v2.1.16 侧边返回：初始旗标同步（tab 记忆恢复后即为终态——根页 false；
   // WebView 重建/看门狗 reload 后 init 重跑本行即恢复正确旗标）
   h5BackSync();
