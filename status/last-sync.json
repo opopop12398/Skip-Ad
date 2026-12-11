@@ -1,7 +1,7 @@
 {
-  "checked_at": "2026-12-10T21:14:18Z",
-  "result": "released",
-  "message": "已合并上游 2.1.32（versionCode 96300）并发版 v2.1.32 / 96301",
+  "checked_at": "2026-12-11T21:02:52Z",
+  "result": "no-update",
+  "message": "上游无新版（2.1.32 / versionCode 96300），当前 v2.1.32 / 96301",
   "upstream": {
     "name": "2.1.32",
     "versionCode": "96300"
@@ -11,5 +11,5 @@
     "versionCode": "96301",
     "branch": "dns-integration"
   },
-  "run_url": "https://github.com/opopop12398/Skip-Ad/actions/runs/48648045025"
+  "run_url": "https://github.com/opopop12398/Skip-Ad/actions/runs/48875040645"
 }
