@@ -281,9 +281,15 @@
         <div class="fb-result" id="upload-log-result"></div>
       </div>
 
+      <!-- v2.1.33 品牌彩蛋卡（吉祥物戳一戳等装饰模块）已按用户指令移除
+           （2026-12-12「把33测试版本我的模块最底下那个彩蛋模块去掉」）——
+           仓库链接保留实用价值，回归轻量链接卡（.links-card 历史样式复用） -->
       <div class="card links-card">
         <button class="link-row" id="link-repo">
           <span>GitHub 仓库</span><span class="arrow">›</span>
+        </button>
+        <button class="link-row" id="link-gitee">
+          <span>Gitee 仓库（国内源）</span><span class="arrow">›</span>
         </button>
       </div>
 
@@ -721,8 +727,12 @@
       <div class="card switch-card">
         <div class="switch-row">
           <div>
-            <span class="sw-name">日出日落模式</span>
-            <div class="sub-note" style="margin:2px 0 0">智能识别当地日出日落时间，<b class="hl">日落后自动变暗、日出后自动恢复</b>；按你的实际位置精算（未定位时按时区估算）<span id="dk-sun-note"></span></div>
+            <span class="sw-name">日出日落模式
+              <!-- v2.1.33 手动刷新（用户指令「授权位置之后可能会去别的地方」）：
+                   重读系统最新位置 + 重取气象源，就地亮牌新日出日落 -->
+              <button type="button" class="dk-sun-refresh" id="dk-sun-refresh" aria-label="刷新日出日落时间" title="刷新日出日落时间（去了别的地方后点这里）"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
+            </span>
+            <div class="sub-note" style="margin:2px 0 0">智能识别当地日出日落时间，<b class="hl">日落后自动变暗、日出后自动恢复</b>；每日自动按最新位置同步（去了外地可点刷新）<span id="dk-sun-note"></span></div>
           </div>
           <label class="switch sky"><input type="checkbox" id="toggle-dark-sun"><span class="slider"></span></label>
         </div>
@@ -739,11 +749,19 @@
           </div>
           <label class="switch"><input type="checkbox" id="toggle-dark-custom"><span class="slider"></span></label>
         </div>
+        <!-- v2.1.33 弃 <input type="time">（用户实锤「时间选择按钮超出界面宽度，
+             并且弹出的时间选择器也是原生的不太好看」）：原生控件宽度不受控
+             （WebView 内置 spinner/时钟图标强占位 → 窄屏溢出）+ 系统 Material
+             选择器与液态玻璃语言脱节 → 换胶囊按钮 + 液态玻璃滚轮选择器 -->
         <div class="dk-times" id="dk-times" style="display:none">
           <div class="dk-time-row">
-            <label class="dk-time">开始<input type="time" id="dk-from" value="19:00" aria-label="深色模式开始时间"></label>
+            <button type="button" class="dk-time-btn" id="dk-from-btn" aria-label="设置深色模式开始时间">
+              <span class="dk-time-cap">开始</span><span class="dk-time-val" id="dk-from-val">19:00</span>
+            </button>
             <span class="dk-arrow" aria-hidden="true">→</span>
-            <label class="dk-time">结束<input type="time" id="dk-to" value="07:00" aria-label="深色模式结束时间"></label>
+            <button type="button" class="dk-time-btn" id="dk-to-btn" aria-label="设置深色模式结束时间">
+              <span class="dk-time-cap">结束</span><span class="dk-time-val" id="dk-to-val">07:00</span>
+            </button>
           </div>
           <div class="sub-note" style="margin:6px 0 0">时段可跨夜：开始晚于结束 = 过午夜后到次日结束点恢复亮色</div>
         </div>

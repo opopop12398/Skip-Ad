@@ -1,10 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- v2.1.33 图标黑边根治（反馈 #2519「App图标在一加平板上面有黑边」）：
+     旧背景纯色 #023C44（近黑深青）——一加平板等方形/大圆角遮罩 launcher
+     大面积露出深色底，用户观感即「图标有黑边」。改为吉祥物同款品牌绿
+     对角渐变（#3DDC84 → #2BB673，VLM 比对 mascot.png 官方底色），
+     白色机身小卫士在绿底上更醒目，与 App 内品牌语言一致。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="32dp"
     android:height="32dp"
     android:viewportWidth="32"
     android:viewportHeight="32">
-    <path
-        android:fillColor="@color/ic_launcher_background_tint"
-        android:pathData="M0,0h32v32h-32z" />
+    <path android:pathData="M0,0h32v32h-32z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="32"
+                android:endY="32">
+                <item android:offset="0.0" android:color="#FF3DDC84" />
+                <item android:offset="1.0" android:color="#FF2BB673" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

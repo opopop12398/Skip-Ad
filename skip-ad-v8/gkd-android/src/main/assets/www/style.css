@@ -121,6 +121,25 @@ body {
 .page.active { display: block; }
 @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
+/* ───────── v2.1.33 页面卡片轻量 stagger 进场（交互丝滑包）─────────
+ * 页切换时卡片依次 40ms 递进渐现（Material 3 entering 容器变换思想：
+ * stagger ≤ 5 张、总时长 ≤ 340ms，只动 opacity/transform 合成层，
+ * WebView 低端机零掉帧；prefers-reduced-motion 全禁）。 */
+.page.active > .card { animation: cardIn .26s ease-out backwards; }
+.page.active > .card:nth-child(1) { animation-delay: 0ms; }
+.page.active > .card:nth-child(2) { animation-delay: 40ms; }
+.page.active > .card:nth-child(3) { animation-delay: 80ms; }
+.page.active > .card:nth-child(4) { animation-delay: 120ms; }
+.page.active > .card:nth-child(5) { animation-delay: 160ms; }
+.page.active > .card:nth-child(n+6) { animation-delay: 200ms; }
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page.active > .card { animation: none; }
+}
+
 .card {
   /* v2.1.15 毛玻璃卡片：半透明白 + backdrop-filter 模糊（.glass-bg 光斑
    * 在卡后透出层次）；不支持 backdrop-filter 的老 WebView 由文件尾
@@ -663,6 +682,16 @@ html[data-theme="dark"] .fb-pick-item .fp-dot { border-color: #3a4a40; }
 .log-box::-webkit-scrollbar-thumb { background: #c8dccf; border-radius: 2px; }
 .log-box .empty { text-align: center; padding: 20px 0; }
 
+/* ───────── v2.1.33 全局滚动条统一（交互丝滑包）─────────
+ * 与 .log-box/.wl-list 内滚动条同源的 4px 圆角细滚动条，全局（window
+ * 主滚动）统一视觉；深色模式同步。Android WebView 各版本默认滚动条
+ * 粗细不一，统一后品牌一致。 */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #c8dccf; border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: #a9c9b5; }
+html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: #2c3b33; }
+
 .links-card { padding: 4px 16px; }
 .link-row {
   display: flex;
@@ -677,11 +706,17 @@ html[data-theme="dark"] .fb-pick-item .fp-dot { border-color: #3a4a40; }
   color: var(--ink);
   padding: 14px 0;
   cursor: pointer;
+  /* v2.1.33 交互统一：行按压态（与 .feat-row 同源的微缩反馈，触觉层次） */
+  transition: opacity .12s ease;
 }
+.link-row:active { opacity: .55; }
 .link-row + .link-row { border-top: 1px solid var(--line); }
 .arrow { color: #a9bcb0; font-size: 18px; }
 
 .foot-note { text-align: center; font-size: 12px; color: #93a89b; padding: 8px 0 12px; }
+
+/* v2.1.33 品牌彩蛋卡（about-hero/about-mascot 戳一戳/about-tag 等）已按
+   用户指令移除（2026-12-12）——仓库链接回归 .links-card 轻量样式。 */
 
 /* ───────── 进度条 ───────── */
 .progress-wrap { margin-top: 10px; }
@@ -1012,9 +1047,28 @@ html[data-theme="dark"] .tab-unread { box-shadow: 0 0 0 2px rgba(18, 27, 22, .95
 .sa-groups {
   border-top: 1px dashed rgba(16, 185, 129, 0.18);
   background: #FAFCFB;
-  padding: 6px 10px 10px;
+  /* v2.1.33（#2622 双保险）：顶边 6px→9px——外层 .sa-app 的 12px 圆角
+     裁切弧在首行首字附近最深处可探入 ~2px，加内衬彻底隔离裁切带。 */
+  padding: 9px 10px 10px;
+  /* v2.1.33 交互丝滑（Material 3 展开容器规范）：展开区渐现下滑进场
+     （0.2s ease-out，opacity+transform 纯合成层动画零重排；收起瞬时
+     ——折叠列表快速收起是常态，避免高度动画在长列表上掉帧）。 */
+  animation: saUnfold .2s ease-out;
 }
-.sa-groups .cr-item { border-bottom: 1px solid rgba(16, 185, 129, 0.07); }
+@keyframes saUnfold {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sa-groups { animation: none; } }
+/* v2.1.33（#2622 实锤「订阅规则分类展开时第一个字左上角缺角」）：展开的
+   规则组行是无卡片背景的列表行（border-bottom 分隔、无滑动删除位、无
+   padding 内衬）——继承 .cr-item 的 14px 圆角 + overflow hidden 裁切会把
+   贴边的组名首字左上角切掉一角。列表行语义下圆角裁切无意义，就地归零。 */
+.sa-groups .cr-item {
+  border-radius: 0;
+  overflow: visible;
+  border-bottom: 1px solid rgba(16, 185, 129, 0.07);
+}
 .sa-groups .cr-item:last-child { border-bottom: none; }
 /* v2.1.30 触摸优化（特权服务）行样式随模块整体下架（用户指令取消） */
 /* ══════════ v5.2.0 保活体检（issue#56：防清理后台/覆盖安装吊销无障碍）══════════ */
@@ -1799,26 +1853,109 @@ html[data-theme="dark"] .feat-unread { box-shadow: 0 2px 8px -1px rgba(229, 72, 
 
 /* ───────── 深色模式自定义时段行 ───────── */
 .dk-times { padding: 4px 0 12px; border-top: 1px solid var(--line); }
-.dk-time-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.dk-time {
-  flex: 1; display: flex; flex-direction: column; gap: 4px;
-  font-size: 12px; font-weight: 700; color: var(--sub);
+.dk-time-row { display: flex; align-items: stretch; gap: 10px; margin-top: 10px; }
+/* v2.1.33 胶囊时间按钮（弃 <input type="time">——原生 spinner 宽度不受控
+ * 窄屏溢出 + 系统选择器与玻璃语言脱节）：开始/结束各占 flex:1 + min-width:0
+ * 从结构上根除溢出；品牌绿点按反馈 + 弹簧回弹。 */
+.dk-time-btn {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: linear-gradient(160deg, rgba(255,255,255,.78) 0%, rgba(240,250,244,.6) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6);
+  padding: 9px 14px 8px; font-family: inherit; cursor: pointer; text-align: left;
+  transition: transform .18s cubic-bezier(.34,1.56,.64,1), border-color .18s, box-shadow .18s;
 }
-.dk-time input[type="time"] {
-  border: 1px solid var(--line); border-radius: 10px; background: #fff;
-  padding: 9px 10px; font-size: 15px; font-weight: 700; color: var(--ink);
-  font-family: inherit; outline: none; min-width: 0; color-scheme: light;
+.dk-time-btn:active {
+  transform: scale(.95);
+  border-color: rgba(16,185,129,.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 4px 14px -6px rgba(16,185,129,.4);
 }
-html[data-theme="dark"] .dk-time input[type="time"] {
-  background: #1a2620; border-color: #2a3a32; color: var(--ink); color-scheme: dark;
+.dk-time-cap { font-size: 11px; font-weight: 700; color: var(--sub); letter-spacing: .5px; }
+.dk-time-val {
+  font-size: 24px; font-weight: 800; color: var(--ink); line-height: 1.1;
+  font-variant-numeric: tabular-nums; letter-spacing: .5px;
 }
-.dk-arrow { color: #a9bcb0; font-size: 16px; font-weight: 700; flex: none; }
+html[data-theme="dark"] .dk-time-btn {
+  background: linear-gradient(160deg, rgba(38,52,44,.9) 0%, rgba(26,38,32,.7) 100%);
+  border-color: #2a3a32;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+}
+html[data-theme="dark"] .dk-time-btn:active { border-color: rgba(52,211,153,.6); }
+html[data-theme="dark"] .dk-time-val { color: #e8f2ec; }
+.dk-arrow { color: #a9bcb0; font-size: 16px; font-weight: 700; flex: none; align-self: center; }
+/* v2.1.33 日出日落手动刷新小圆钮：标题行内联 · 旋转中 .spinning */
+.dk-sun-refresh {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; margin-left: 8px; padding: 0;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: rgba(255,255,255,.6); color: var(--sub);
+  vertical-align: -4px; cursor: pointer;
+  transition: transform .18s cubic-bezier(.34,1.56,.64,1), color .18s, border-color .18s;
+}
+.dk-sun-refresh:active { transform: scale(.82); color: #10b981; border-color: rgba(16,185,129,.5); }
+.dk-sun-refresh svg { display: block; }
+.dk-sun-refresh.spinning svg { animation: dk-spin .9s linear infinite; }
+@keyframes dk-spin { to { transform: rotate(360deg); } }
+html[data-theme="dark"] .dk-sun-refresh { background: rgba(38,52,44,.8); }
+html[data-theme="dark"] .dk-sun-refresh:active { color: #34d399; }
 /* v2.1.30 日出日落按用户实际位置：主动授权入口行（已定位时 JS 隐藏） */
 .dk-loc-row {
   padding: 10px 0 12px; border-top: 1px dashed rgba(16, 185, 129, .18);
   display: flex; flex-direction: column; gap: 2px;
 }
 .dk-loc-row .btn { align-self: flex-start; }
+
+/* ───────── v2.1.33 液态玻璃滚轮时间选择器（dlg-card 内）─────────
+ * 双列（时/分）scroll-snap 滚轮：中心品牌高亮带 + 上下渐隐 + 点按缩放。
+ * ITEM 高度 42px 与 app.js dkTimePick 的 ITEM 常量严格一致。 */
+.tp-body { display: flex; gap: 12px; padding: 14px 18px 6px; }
+.tp-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.tp-wheel {
+  position: relative; width: 100%; height: 210px; overflow: hidden;
+  border-radius: 16px; border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(248,252,249,.55) 0%, rgba(255,255,255,.35) 100%);
+}
+.tp-scroll {
+  height: 100%; overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.tp-scroll::-webkit-scrollbar { display: none; }
+.tp-item {
+  display: flex; align-items: center; justify-content: center;
+  height: 42px; width: 100%;
+  scroll-snap-align: center;
+  background: none; border: none; font-family: inherit; cursor: pointer;
+  font-size: 19px; font-weight: 600; color: #93a89a;
+  font-variant-numeric: tabular-nums;
+  transition: color .18s, transform .18s;
+}
+.tp-item.sel { color: var(--ink); font-weight: 800; transform: scale(1.12); }
+/* 中心高亮带：品牌绿渐变 + 上下内描边（选中项的「轨道」） */
+.tp-band {
+  position: absolute; left: 8px; right: 8px; top: calc(50% - 21px); height: 42px;
+  border-radius: 12px; pointer-events: none; z-index: 2;
+  background: linear-gradient(90deg, rgba(16,185,129,.12) 0%, rgba(52,211,153,.2) 50%, rgba(16,185,129,.12) 100%);
+  border-top: 1px solid rgba(16,185,129,.28);
+  border-bottom: 1px solid rgba(16,185,129,.28);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55);
+}
+/* 上下渐隐蒙层（滚动末端的视觉淡出） */
+.tp-fade { position: absolute; left: 0; right: 0; height: 62px; pointer-events: none; z-index: 2; }
+.tp-fade-top { top: 0; background: linear-gradient(180deg, rgba(255,255,255,.92) 0%, rgba(255,255,255,0) 100%); }
+.tp-fade-bot { bottom: 0; background: linear-gradient(0deg, rgba(255,255,255,.92) 0%, rgba(255,255,255,0) 100%); }
+.tp-unit { font-size: 12px; font-weight: 700; color: var(--sub); }
+html[data-theme="dark"] .tp-wheel {
+  background: linear-gradient(180deg, rgba(30,42,35,.6) 0%, rgba(24,34,28,.4) 100%);
+  border-color: #2a3a32;
+}
+html[data-theme="dark"] .tp-item { color: #6d8377; }
+html[data-theme="dark"] .tp-item.sel { color: #e8f2ec; }
+html[data-theme="dark"] .tp-fade-top { background: linear-gradient(180deg, rgba(38,51,44,.95) 0%, rgba(38,51,44,0) 100%); }
+html[data-theme="dark"] .tp-fade-bot { background: linear-gradient(0deg, rgba(38,51,44,.95) 0%, rgba(38,51,44,0) 100%); }
+html[data-theme="dark"] .tp-band { box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
 
 /* ───────── 字体页：示例文本 / 芯片 / 滑杆 / 字体管理 ───────── */
 .df-sample {

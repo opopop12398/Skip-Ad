@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.32"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96300"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.33"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96400"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -267,6 +267,88 @@ function dfLocPickupNow() {
   return false;
 }
 var dfSunApiBusy = false;
+/* v2.1.33 气象源请求核心抽出（供后台异步刷新与「手动刷新按钮」复用）：
+ * onDone({rise,set}) 成功 / onDone(null) 失败——成功即写当日缓存并立即
+ * 重算深色（dfDarkTick）。 */
+function dfSunApiFetchCore(todayKey, lat, lon, onDone) {
+  if (!window.fetch) { if (onDone) onDone(null); return; }
+  var ctl = (typeof AbortController === "function") ? new AbortController() : null;
+  var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 8000) : null;
+  fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat.toFixed(2)
+    + "&longitude=" + lon.toFixed(2) + "&daily=sunrise,sunset&timezone=auto", ctl ? { signal: ctl.signal } : {})
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var sr = d && d.daily && d.daily.sunrise && d.daily.sunrise[0];
+      var ss = d && d.daily && d.daily.sunset && d.daily.sunset[0];
+      if (!sr || !ss) { if (onDone) onDone(null); return; }
+      function hm(iso) {
+        var m = /T(\d{1,2}):(\d{2})/.exec(iso);
+        return m ? (+m[1] * 60 + +m[2]) : null;
+      }
+      var rise = hm(sr), set = hm(ss);
+      if (rise == null || set == null) { if (onDone) onDone(null); return; }
+      try { store.set("dkSunApi", { date: todayKey, rise: rise, set: set, lat: lat, lon: lon }); } catch (e) {}
+      /* 立即生效：重算深色 + 刷新 note（不等下拍） */
+      try { dfDarkTick(); } catch (e) {}
+      if (onDone) onDone({ rise: rise, set: set });
+    })
+    .catch(function () { if (onDone) onDone(null); })
+    .finally(function () { if (timer) clearTimeout(timer); });
+}
+function dfSolarDynFetch(todayKey, now, co) {
+  if (dfSunApiBusy || !window.fetch) return;
+  dfSunApiBusy = true;
+  try {
+    dfSunApiFetchCore(todayKey, co ? co.lat : 35.0, co ? co.lon : 116.4, function () {
+      dfSunApiBusy = false;
+    });
+  } catch (e) { dfSunApiBusy = false; }
+}
+/* ═══ v2.1.33 日出日落手动刷新（用户指令「深色模式日出日落新增刷新功能，
+ * 用户授权位置之后可能会去别的地方」）═══
+ * 链路：清当日定位缓存 → 重读系统最新位置（已授权即时拿到新坐标）→
+ * 作废气象缓存（主动刷新=明确要新数据；位移大同样作废）→ 立即重取
+ * 气象源 → 就地亮牌 + 结果 toast。每日自动刷新由既有按日缓存机制
+ * 承担（新的一天首拍 dfResolveCoords 缓存未命中自动重读位置+气象源）。 */
+var dfSunRefreshBusy = false;
+function dfSunRefreshFlow(btn) {
+  if (dfSunRefreshBusy) return;
+  dfSunRefreshBusy = true;
+  if (btn) btn.classList.add("spinning");
+  var finish = function (msg) {
+    dfSunRefreshBusy = false;
+    if (btn) btn.classList.remove("spinning");
+    try { dfDarkTick(); } catch (e) {}
+    if (msg) toast(msg);
+  };
+  var now = new Date(), tk = dfTodayKey(now);
+  /* ① 强制重读系统最新位置 */
+  try { store.set("dkSunLoc", ""); } catch (e) {}
+  dfLocRefresh(tk);
+  var loc = dfLocCached(tk);
+  var co = null;
+  if (loc) co = { lat: +loc.lat, lon: +loc.lon, src: "loc" };
+  else {
+    var tz = "";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    if (DF_TZ_ANCHORS[tz]) co = { lat: DF_TZ_ANCHORS[tz][0], lon: DF_TZ_ANCHORS[tz][1], src: "tz" };
+    else co = {
+      lat: 35.0,
+      lon: Math.max(-180, Math.min(180, Math.round(-now.getTimezoneOffset() / 60 * 15 * 10) / 10)),
+      src: "tz"
+    };
+  }
+  /* ② 作废气象缓存 → ③ 立即重取（失败回落天文算法） */
+  try { store.set("dkSunApi", ""); } catch (e) {}
+  dfSunApiFetchCore(tk, co.lat, co.lon, function (r) {
+    if (r) finish("已刷新 · 今日日出 " + dfHm(r.rise) + " · 日落 " + dfHm(r.set)
+      + (loc ? "" : "（时区估算，授权定位更准）"));
+    else {
+      var algo = dfSolar(now);
+      finish("气象源暂不可达 · 已用天文算法（日出 " + dfHm(algo.rise) + " · 日落 " + dfHm(algo.set) + "）");
+    }
+  });
+}
 function dfSolarDyn(now) {
   var todayKey = dfTodayKey(now);
   var co = dfResolveCoords(now);
@@ -285,37 +367,6 @@ function dfSolarDyn(now) {
   dfSolarDyn.note = (co.src === "loc" ? "已定位 · " : "时区估算 · ") + "算法估算（气象源同步中…）";
   return { rise: algo.rise, set: algo.set, src: "algo" };
 }
-function dfSolarDynFetch(todayKey, now, co) {
-  if (dfSunApiBusy || !window.fetch) return;
-  dfSunApiBusy = true;
-  try {
-    var lat = co ? co.lat : 35.0, lon = co ? co.lon : 116.4;
-    var ctl = (typeof AbortController === "function") ? new AbortController() : null;
-    var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 8000) : null;
-    fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat.toFixed(2)
-      + "&longitude=" + lon.toFixed(2) + "&daily=sunrise,sunset&timezone=auto", ctl ? { signal: ctl.signal } : {})
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        var sr = d && d.daily && d.daily.sunrise && d.daily.sunrise[0];
-        var ss = d && d.daily && d.daily.sunset && d.daily.sunset[0];
-        if (!sr || !ss) return;
-        function hm(iso) {
-          var m = /T(\d{1,2}):(\d{2})/.exec(iso);
-          return m ? (+m[1] * 60 + +m[2]) : null;
-        }
-        var rise = hm(sr), set = hm(ss);
-        if (rise == null || set == null) return;
-        try { store.set("dkSunApi", { date: todayKey, rise: rise, set: set, lat: lat, lon: lon }); } catch (e) {}
-        /* 立即生效：重算深色 + 刷新 note（不等下拍） */
-        try { dfDarkTick(); } catch (e) {}
-      })
-      .catch(function () {})
-      .finally(function () {
-        dfSunApiBusy = false;
-        if (timer) clearTimeout(timer);
-      });
-  } catch (e) { dfSunApiBusy = false; }
-}
 function dfHm(mins) {
   if (mins == null || isNaN(mins)) return "--:--";
   var h = Math.floor(mins / 60) % 24, m = Math.round(mins % 60);
@@ -327,6 +378,104 @@ function dfParseHm(s) {
   var h = +m[1], mi = +m[2];
   if (h > 23 || mi > 59) return null;
   return h * 60 + mi;
+}
+/* ═══ v2.1.33 液态玻璃滚轮时间选择器（用户实锤「自定义时间的时间选择按钮
+ * 超出界面宽度，并且弹出的时间选择器也是原生的不太好看」）═══
+ * 弃 <input type="time">（原生 spinner 宽度不受控 → 窄屏溢出；系统
+ * Material 选择器与卫士玻璃语言脱节）→ 自绘双列滚轮：时 00-23 / 分 00-59，
+ * scroll-snap 吸附 + 中心品牌高亮带 + 上下渐隐蒙层 + 实时预览，确定/
+ * 取消与 .dlg-card 弹窗体系同构。纯 H5 零原生依赖，深浅色自适应。 */
+function dkTimePick(title, curVal, onDone) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(curVal || ""));
+  var h0 = m ? Math.min(23, Math.max(0, +m[1])) : 19;
+  var mi0 = m ? Math.min(59, Math.max(0, +m[2])) : 0;
+  var ITEM = 42;   /* 每项高度（与 CSS .tp-item height 严格一致） */
+  var cur = { h: h0, m: mi0 };
+  function wheelHtml(unit, sel, n) {
+    var items = "";
+    for (var i = 0; i < n; i++) {
+      items += '<button type="button" class="tp-item" data-i="' + i + '">'
+        + String(i).padStart(2, "0") + "</button>";
+    }
+    return '<div class="tp-col"><div class="tp-wheel" data-unit="' + unit + '">'
+      + '<div class="tp-scroll" style="padding:' + (ITEM * 2) + 'px 0">' + items + "</div>"
+      + '<span class="tp-band" aria-hidden="true"></span>'
+      + '<span class="tp-fade tp-fade-top" aria-hidden="true"></span>'
+      + '<span class="tp-fade tp-fade-bot" aria-hidden="true"></span>'
+      + "</div>" + '<span class="tp-unit">' + (unit === "h" ? "时" : "分") + "</span></div>";
+  }
+  var wrap = dlgOpen("dk-time-dialog",
+    '<div class="dlg-card dlg-tp" role="dialog" aria-label="' + esc(title) + '">'
+      + '<div class="dlg-head">'
+        + '<div class="dlg-title">' + esc(title) + "</div>"
+        + '<div class="dlg-sub">滚动或点选 · <b id="tp-live">'
+          + String(h0).padStart(2, "0") + ":" + String(mi0).padStart(2, "0") + "</b></div>"
+      + "</div>"
+      + '<div class="tp-body">' + wheelHtml("h", h0, 24) + wheelHtml("m", mi0, 60) + "</div>"
+      + '<div class="dlg-foot">'
+        + '<button type="button" class="btn btn-ghost" data-act="no">取消</button>'
+        + '<button type="button" class="btn btn-primary" data-act="yes">确定</button>'
+      + "</div>"
+    + "</div>");
+  /* 滚轮初始化：定位到当前值（instant）+ 吸附滚动后的选中态同步 */
+  var live = wrap.querySelector("#tp-live");
+  function syncSel(scroller, idx) {
+    var prev = scroller.querySelector(".tp-item.sel");
+    if (prev) prev.classList.remove("sel");
+    var el = scroller.querySelector('.tp-item[data-i="' + idx + '"]');
+    if (el) el.classList.add("sel");
+  }
+  function readIdx(scroller) {
+    return Math.max(0, Math.min(
+      scroller.querySelectorAll(".tp-item").length - 1,
+      Math.round(scroller.scrollTop / ITEM)));
+  }
+  function updateLive() {
+    if (live) live.textContent = String(cur.h).padStart(2, "0") + ":" + String(cur.m).padStart(2, "0");
+  }
+  var debounce = {};
+  wrap.querySelectorAll(".tp-wheel").forEach(function (w) {
+    var scroller = w.querySelector(".tp-scroll");
+    var unit = w.getAttribute("data-unit");
+    var start = unit === "h" ? h0 : mi0;
+    scroller.scrollTop = start * ITEM;
+    syncSel(scroller, start);
+    scroller.addEventListener("scroll", function () {
+      clearTimeout(debounce[unit]);
+      debounce[unit] = setTimeout(function () {
+        var idx = readIdx(scroller);
+        if (unit === "h") cur.h = idx; else cur.m = idx;
+        syncSel(scroller, idx);
+        updateLive();
+      }, 90);
+    }, { passive: true });
+    scroller.addEventListener("click", function (ev) {
+      var t = ev.target.closest ? ev.target.closest(".tp-item") : null;
+      if (!t) return;
+      var idx = +t.getAttribute("data-i");
+      try { scroller.scrollTo({ top: idx * ITEM, behavior: "smooth" }); }
+      catch (e) { scroller.scrollTop = idx * ITEM; }
+    });
+  });
+  wrap.addEventListener("click", function (ev) {
+    if (ev.target === wrap) { dlgClose(); return; }
+    var act = ev.target.getAttribute && ev.target.getAttribute("data-act");
+    if (act === "no") { dlgClose(); return; }
+    if (act === "yes") {
+      /* 收尾前再读一次（吸附动画未完时 debounce 可能滞后） */
+      wrap.querySelectorAll(".tp-wheel").forEach(function (w) {
+        var unit = w.getAttribute("data-unit");
+        var idx = readIdx(w.querySelector(".tp-scroll"));
+        if (unit === "h") cur.h = idx; else cur.m = idx;
+      });
+      var hm = String(cur.h).padStart(2, "0") + ":" + String(cur.m).padStart(2, "0");
+      dlgClose();
+      /* 顺序：先 onDone（写 kv）再 syncDisplayToggles（读 kv 回显）——
+       * 反序会读到旧值，胶囊就地亮牌不更新（E2E 实锤）。 */
+      try { onDone && onDone(hm); } catch (e) {}
+      try { syncDisplayToggles(); } catch (e) {}
+    }
+  });
 }
 function dfDarkNow(now) {
   var p = dfReadPrefs();
@@ -442,9 +591,10 @@ function syncDisplayToggles() {
   if (o) o.checked = p.dark === "on";
   var times = document.getElementById("dk-times");
   if (times) times.style.display = p.dark === "custom" ? "" : "none";
-  var f = document.getElementById("dk-from"), t = document.getElementById("dk-to");
-  if (f) f.value = p.darkFrom;
-  if (t) t.value = p.darkTo;
+  /* v2.1.33：胶囊按钮就地亮牌当前时段（滚轮选择器 dkTimePick 负责改值） */
+  var fv = document.getElementById("dk-from-val"), tv = document.getElementById("dk-to-val");
+  if (fv) fv.textContent = p.darkFrom;
+  if (tv) tv.textContent = p.darkTo;
   dfSyncDarkNote();
 }
 
@@ -821,18 +971,28 @@ function dfResetFontPrefs() {
   darkSwitch("sun", document.getElementById("toggle-dark-sun"));
   darkSwitch("custom", document.getElementById("toggle-dark-custom"));
   darkSwitch("on", document.getElementById("toggle-dark-on"));
-  var from = document.getElementById("dk-from"), to = document.getElementById("dk-to");
-  function saveTimes() {
-    if (from) store.set("uiDarkFrom", from.value || "19:00");
-    if (to) store.set("uiDarkTo", to.value || "07:00");
-    dfApplyDark(new Date());
-  }
-  if (from) from.addEventListener("change", saveTimes);
-  if (to) to.addEventListener("change", saveTimes);
+  /* v2.1.33 自定义时间选择：弃 <input type="time">（宽度溢出 + 原生选择器
+   * 丑）→ 胶囊按钮 + 液态玻璃滚轮选择器（dkTimePick）。 */
+  var fromBtn = document.getElementById("dk-from-btn"), toBtn = document.getElementById("dk-to-btn");
+  if (fromBtn) fromBtn.addEventListener("click", function () {
+    dkTimePick("深色开始时间", String(store.get("uiDarkFrom", "19:00") || "19:00"), function (hm) {
+      store.set("uiDarkFrom", hm);
+      dfApplyDark(new Date());
+    });
+  });
+  if (toBtn) toBtn.addEventListener("click", function () {
+    dkTimePick("深色结束时间", String(store.get("uiDarkTo", "07:00") || "07:00"), function (hm) {
+      store.set("uiDarkTo", hm);
+      dfApplyDark(new Date());
+    });
+  });
   /* v2.1.30 日出日落按用户实际位置：主动授权入口（dfRequestLocationFlow
    * 内含授权弹窗 → 轮询读取 → 缓存 + 立即重算 + 就地亮牌全链） */
   var locBtn = document.getElementById("dk-loc-btn");
   if (locBtn) locBtn.addEventListener("click", dfRequestLocationFlow);
+  /* v2.1.33 日出日落手动刷新（去了外地/数据存疑时一键重算） */
+  var sunRef = document.getElementById("dk-sun-refresh");
+  if (sunRef) sunRef.addEventListener("click", function () { dfSunRefreshFlow(sunRef); });
 })();
 /* 字体清单事件委托：分类折叠 / 下载 / 使用 / 删除 / 导入 */
 (function () {
@@ -1066,33 +1226,26 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.32",
-  versionCode: 96300,
-  date: "2026-12-10",
-  title: "官方签名修复版（v2.1.31 召回重发）",
-  /* v2.1.32：v2.1.31 因签名事故召回后重发（功能同 v2.1.31 全量保留）。
-   * 事故（永久记录）：v2.1.31 构建时 GKD_STORE_FILE 属性未注入 →
-   * GkdSigning 静默回退 debug keystore → APK 以 CN=Android Debug 签名
-   * 发布，versionName 还带脏树后缀 2.1.31-7b632e7 → 全体用户覆盖安装
-   * INSTALL_FAILED_UPDATE_INCOMPATIBLE(-7)。v8.1.8 同型事故第 2 次
-   * 复发，本次三层根治：
-   * ① gkd-android 构建期签名铁闸（release 变体 storeFile 必须指向
-   *   android-app/keystore/adshield.keystore，否则 GradleException）；
-   * ② scripts/release-build.sh 唯一发布构建入口（四闸：干净树 /
-   *   精确tag / GKD_* 注入 / 产物证书+无后缀+versionCode 递增验证）；
-   * ③ 构建后官方证书基线比对（SHA-256
-   *   05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79）。
-   * 功能面（v2.1.31 内容原样）：反馈回复双根因修复 + 订阅规则看本机 +
-   * 弹窗提亮 + 键盘掉帧二次根治 + 拍屏自动关 30s。 */
+  version: "2.1.33",
+  versionCode: 96400,
+  date: "2026-12-12",
+  title: "白底根治 + 交互丝滑大修版",
+  /* v2.1.33：两大用户实锤 bug 根治 + 全局交互质感升级。
+   * 白底大 bug（#2621 等多设备实锤）：kbAnyInputFocused 误把开关/滑杆
+   * 当键盘在场 → html.kb 实底 !important 钉死 → 任何按钮点击后液态玻璃
+   * 退化为纯白。根治：只认真正拉起 IME 的文本类控件。
+   * 字体缺角（#2622）：订阅规则展开行继承 14px 圆角裁切，首字左上角
+   * 被切——列表行语义下圆角归零 + 内衬加深双保险。
+   * 交互丝滑包：卡片 stagger 进场/展开渐现/toast 上滑/滚动条统一。 */
   features: [
-    "修复 v2.1.31 覆盖安装失败（签名事故）",
-    "反馈回复页刷新修复，App 内即时看到答复",
-    "订阅规则默认只看本机已装应用",
-    "弹窗提亮 + 键盘掉帧二次根治",
-    "拍屏自动关闸 60 秒收紧到 30 秒",
+    "按钮点击后白底根治，液态玻璃全程在场",
+    "订阅规则展开首字缺角修复（#2622）",
+    "液态玻璃滚轮时间选择器（弃原生）",
+    "日出日落手动刷新 + 每日自动同步",
+    "交互丝滑包：卡片/展开/toast/滚动条",
   ],
-  summary: "v2.1.32：v2.1.31 召回重发版（功能全量保留）。v2.1.31 因构建签名事故召回（APK 误用 debug 签名，覆盖安装失败 -7）——本版以官方证书重新构建，构建链加三层硬闸根治（签名铁闸/唯一发布入口/证书基线比对），永久防复发。功能：①反馈回复页刷新双根因修复（App 内即时看到答复）；②订阅规则默认只看本机已装应用；③弹窗灰白混杂根治；④键盘掉帧二次根治；⑤拍屏自动关 60s→30s。**已装 v2.1.30 直接覆盖安装；误装过 v2.1.31 的用户需先卸载再装本版（v2.1.31 无法覆盖任何版本）**",
-  notes: "v2.1.32 双面：【签名事故根治】gkd-android afterEvaluate 签名铁闸（GKD_STORE_FILE 缺失不再静默回退 debug——release 变体 storeFile 必须等于 android-app/keystore/adshield.keystore）+ scripts/release-build.sh 四闸唯一发布入口（干净树/精确tag消后缀/GKD_*四属性注入/apksigner 证书 SHA-256==05ada6e3... 官方基线 + versionName 无 -hash 后缀 + versionCode>dist 历史）；【功能（v2.1.31 内容原样）】extras 数据面同步 + netCall 20s 超时兜底；subsAppListJson installedOnly；弹窗三版本 .88→.96；html.kb 纳入 .card；VolumeCaptureFlow 30s",
+  summary: "v2.1.33：①白底大 bug 根治——任何按钮点击后不再退出液态玻璃变纯白（#2621）；②订阅规则展开时首字左上角缺角根治（#2622）；③自定义时间弃用原生选择器，换液态玻璃双列滚轮（宽度溢出一并修复）；④深色模式日出日落新增手动刷新钮 + 每日自动同步位置；⑤图标一加平板黑边修复（#2519）；⑥全局交互丝滑包（页面卡片依次进场/展开渐现/toast 上滑/滚动条统一）；⑦我的页彩蛋模块按用户指令移除（仓库链接保留）",
+  notes: "v2.1.33 双面：【白底根治】kbAnyInputFocused 只认文本类控件（checkbox/range 不再误判拉起 html.kb）；【#2622】.sa-groups .cr-item 圆角裁切归零 + padding 9px 双保险；【交互】cardIn stagger/saUnfold/toast transform/全局 ::-webkit-scrollbar；【彩蛋移除】about-card 品牌卡下架，links-card 轻量链接保留",
 };
 
 
@@ -3422,9 +3575,29 @@ function dlgFitToViewportRaf(wrap) {
  * 弹窗卡的 backdrop-filter 临时换实底）；焦点离开且无其他输入聚焦即移除。
  * 视口兜底：vv 高度显著小于布局视口（键盘在场但焦点事件丢失的奇异 ROM）
  * 同样挂类；键盘收起后由 vv 恢复事件摘除。 */
+/* ═══ v2.1.33 白底大 bug 根治（用户实锤「所有的按钮都有 bug，无论点击
+ * 哪一个按钮，都会导致 ui 显示退出液态玻璃的效果变成纯白底显示」）═══
+ * 病灶：kbAnyInputFocused 对任意 <input> 一律算「键盘在场」——而全 app
+ * 的开关是 input[type=checkbox]、滑杆是 input[type=range]：点开关/拖
+ * 滑杆（根本不弹键盘）也被挂 html.kb，v2.1.31 起 kb 实底背景带
+ * !important（#fdfefd 近纯白）→ 整个界面瞬间退出液态玻璃变纯白实底，
+ * 且 checkbox/range 点完保持焦点、不触发 focusout → 白底钉死不恢复。
+ * 修复：只认真正会拉起 IME 的文本类控件（text/search/tel/url/email/
+ * password/number + textarea + contenteditable）；checkbox/radio/range/
+ * button/select（弹原生选择器不弹键盘）一律不算。真实键盘场景由
+ * kbVvSqueezed 视口兜底双保险（键盘真弹起时 vv 收缩 >120px 仍会挂类）。 */
+var DF_KB_INPUT_TYPES = {
+  text: 1, search: 1, tel: 1, url: 1, email: 1, password: 1, number: 1
+};
 function kbAnyInputFocused() {
-  const a = document.activeElement;
-  return !!(a && a.closest && (a.closest("input,textarea,select,[contenteditable='']") || a.isContentEditable));
+  var a = document.activeElement;
+  if (!a) return false;
+  if (a.isContentEditable) return true;
+  var tag = a.tagName;
+  if (tag === "TEXTAREA") return true;
+  if (tag !== "INPUT") return false;
+  var ty = (a.getAttribute("type") || "text").toLowerCase();
+  return !!DF_KB_INPUT_TYPES[ty];
 }
 function kbSyncClass() {
   const on = kbAnyInputFocused();
@@ -5271,6 +5444,12 @@ function openUrl(u) {
   window.open(u, "_blank");
 }
 $("#link-repo").addEventListener("click", () => openUrl("https://github.com/xiaobaiba999/Skip-Ad"));
+/* v2.1.33 关于品牌彩蛋卡（吉祥物戳一戳/静息漂浮/版本徽标）已按用户指令
+ * 移除（2026-12-12）——仓库链接回归轻量链接卡，绑定保留： */
+(function () {
+  var gitee = document.getElementById("link-gitee");
+  if (gitee) gitee.addEventListener("click", () => openUrl("https://gitee.com/zhao-zhao-lu123/skid-ad"));
+})();
 
 /* 原生功能入口（数据驱动，v8.2.6）：
  * 列表来自 AndroidApp.webEntries()，这里只负责渲染与事件委托——新增原生功能
@@ -5310,20 +5489,30 @@ $("#link-repo").addEventListener("click", () => openUrl("https://github.com/xiao
 let toastTimer = null;
 let toastRemoveTimer = null;
 function toast(msg) {
-  let t = $("#toast");
+  /* v2.1.33 命名冲突根治（E2E 实锤）：元素 id 曾用 "toast"——与全局函数
+   * toast 同名，部分 Chromium 内核的 window 命名元素绑定会顶替函数
+   * （自身可写不可配置的自有属性被换值成 detached div → 此后所有
+   * toast(...) 调用抛「toast is not a function」，凡在 change 链里调
+   * toast 的开关/按钮全部「点了没反应」——「字体页按钮无反应」等偶发
+   * 反馈的潜在根源）。元素 id 改 app-toast，冲突面从根上消除。 */
+  let t = $("#app-toast");
   if (!t) {
     t = document.createElement("div");
-    t.id = "toast";
-    t.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#0f5c45;color:#fff;padding:9px 20px;border-radius:999px;font-size:13.5px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none;max-width:80vw;box-shadow:0 4px 14px rgba(6,60,42,.28);";
+    t.id = "app-toast";
+    /* v2.1.33 交互丝滑：toast 进场加轻微上滑（transform 过渡与 opacity
+     * 同帧，合成层动画零重排）；底部 96px 与底栏安全距离不变。 */
+    t.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(8px);background:#0f5c45;color:#fff;padding:9px 20px;border-radius:999px;font-size:13.5px;z-index:99;opacity:0;transition:opacity .2s, transform .26s cubic-bezier(.3,1.25,.5,1);pointer-events:none;max-width:80vw;box-shadow:0 4px 14px rgba(6,60,42,.28);";
     document.body.appendChild(t);
   }
   /* v8.0.9：新一轮 toast 复用节点前撤销上轮待执行的移除（防复用中被移除） */
   if (toastRemoveTimer) { clearTimeout(toastRemoveTimer); toastRemoveTimer = null; }
   t.textContent = msg;
   t.style.opacity = "1";
+  t.style.transform = "translateX(-50%) translateY(0)";
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     t.style.opacity = "0";
+    t.style.transform = "translateX(-50%) translateY(6px)";
     /* v8.0.9：淡出动画（.2s transition）结束后移除节点——防 toast 节点
      * 永久滞留 DOM 叠加（旧悬浮层残影源之一）；260ms > 200ms 动画 + 调度余量 */
     toastRemoveTimer = setTimeout(() => {

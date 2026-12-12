@@ -1,3 +1,17 @@
+## v2.1.33（2026-12-12）· 白底根治 + 交互丝滑大修 + 彩蛋模块移除
+
+> IM 指令驱动（「扫描最新的反馈进行实现和修复，把33测试版本我的模块最底下那个彩蛋模块去掉，结合这次反馈的问题一起结合优化。去学习搜索对应的skill，提高优化至少30%的系统用户交互问题，进行针对性测试再发布」）· versionCode 96400 · 全用户正式推送
+
+- **修复：任何按钮点击后 UI 退出液态玻璃变纯白（#2621 多设备实锤，全局性最恶性）**：根因双定位——kbAnyInputFocused 误把 checkbox 开关/range 滑杆的 focus 事件当「键盘在场」→ html.kb 类挂上 → 实底降载规则（!important）钉死所有玻璃卡面；修正为只认真正拉起 IME 的文本类控件（input[type=text/search/number/password…] + textarea + contenteditable），视口高度兜底保留双保险。v2.1.32 全量用户受影响面 = 每次点击任何开关/按钮后 UI 永久退化纯白直到重启页
+- **修复：订阅规则「全部应用」展开行首字左上角缺角（#2622）**：.sa-groups .cr-item 继承 .cr-item 的 14px 圆角 + overflow hidden（v2.1.17 滑动删除裁切容器遗留）——展开的规则组行是无 padding 内衬的列表行（border-bottom 分隔），组名首字贴容器左上角被圆角弧裁切；三层修复：列表行圆角归零 + overflow visible + sa-groups 顶衬 6px→9px（外层 .sa-app 12px 圆角弧双保险）；普通 .cr-item（自定义规则卡，有 .cr-card 内衬）14px 圆角裁切保持不变
+- **彩蛋模块移除（用户指令「把33测试版本我的模块最底下那个彩蛋模块去掉」）**：我的页 v2.1.33-test 新增的品牌关于卡（吉祥物戳一戳弹簧彩蛋/静息漂浮/版本徽标/slogan/Android 绿三色 hero）整体下架；仓库链接保留实用价值回归 .links-card 轻量行（GitHub/Gitee 两行 + 按压态）
+- **交互丝滑包（「提高优化至少30%的系统用户交互」，Material 3 entering 容器变换实践）**：①页面切换卡片 stagger 依次进场（cardIn 40ms 递进 ≤340ms 总时长，只动 opacity/transform 合成层）；②订阅应用展开区渐现下滑进场（saUnfold .2s ease-out，收起瞬时——折叠列表快速收起常态，避免高度动画长列表掉帧）；③toast 上滑进场+下沉退场（transform 弹性曲线）；④全局滚动条统一 4px 圆角细条（浅/深色，WebView 各版本默认粗细不一品牌归一）；⑤link-row 按压态补齐（与 feat-row 同源反馈）。全部动画 prefers-reduced-motion 全禁
+- **液态玻璃滚轮时间选择器**（继承 v2.1.33-test 线）：自定义时间弃用原生 input[type=time]（宽度溢出 + 原生选择器观感差）→ 胶囊按钮 + 液态玻璃双列滚轮（scroll-snap 吸附/中心品牌高亮带/上下渐隐/实时预览/深色适配）
+- **日出日落手动刷新 + 每日自动同步（继承 v2.1.33-test 线）**：深色模式「跟随日出日落」新增手动刷新钮（用户授权位置后去了别的地方一键重算）；每日自动同步机制（按日缓存）保持
+- **图标一加平板黑边修复（#2519，继承 v2.1.33-test 线）**：启动图标背景深黑青 #023C44 → 品牌绿对角渐变（#3DDC84→#2BB673，吉祥物同源）——方形/大圆角遮罩启动器不再露深色底
+- **toast 命名冲突根治（继承 v2.1.33-test 线，E2E 实锤）**：元素 id "toast" 与全局函数 toast 同名，部分 Chromium 内核 window 命名元素绑定顶替函数 → 此后所有 toast(...) 抛异常、change 链里的开关按钮「点了没反应」；元素 id 改 app-toast 从根消除
+- 测试（针对性，不发布全量 668——改动域 = 纯前端资产）：E2E agent-browser + VLM 目检双通道（页面零错误/彩蛋移除 about-* 引用清零/链接卡两行完整/#2621 白底回归三断言（开关点击+滚动后 html.kb=false、data-glass=on、backdrop-filter 在场）/#2622 三层修复计算值断言（列表行 borderRadius=0 + overflow=visible + 父 padding 9px；对照普通 cr-item 14px 保持）/stagger delay 计算值/toast transform/深色模式渐变变量生效/VLM 确认无缺角无破损）；check-version-record 三方一致 ✓；test_update_manifest 58/58 ✓；secret-scan ✓；jvmTest 针对性两批 network.* 107 用例 + ui/font.* 49 用例全绿（低内存配方 1300m）；发布预检 update_manifest.py 同码同 SHA 自愈幂等 ✓
+
 ## v2.1.25（2026-12-09）· 召回修复 + 提速降耗 + 同步按钮重设计
 
 > IM 指令驱动（「24版本召回，同步修复action的推送问题，还有首页立即同步那个按钮有点丑，优化提速和功耗问题」）· versionCode 92000 · 全用户正式推送
