@@ -35,7 +35,7 @@ var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
 function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.34"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96500"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96600"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -1227,11 +1227,11 @@ injectSwitchFx();
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
   version: "2.1.34",
-  versionCode: 96500,
-  date: "2026-12-12",
-  title: "弹窗防护 + GKD 核心能力引入版",
-  /* v2.1.34：在 96500 手动测试版（弹窗防护页/局部关闭/智能名单/功耗二阶）
-   * 基础上按用户指令收敛为「简化直达」三件：
+  versionCode: 96600,
+  date: "2026-12-13",
+  title: "首页总闸 + 弹窗插屏默认防护版",
+  /* v2.1.34 公开版（96600）：在 96500 手动测试版（弹窗防护页/局部关闭/
+   * 智能名单/功耗二阶）基础上按用户指令收敛为「简化直达」三件：
    * ① 首页「暂停防护」升级为真总闸——根治 12h 反馈实锤「点击首页
    *    暂停防护还是会跳过广告，按钮没什么用」：根因是旧版只写
    *    enableAutomator，而引擎匹配管线只读 enableMatch——暂停后
