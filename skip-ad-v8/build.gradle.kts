@@ -274,9 +274,21 @@ plugins {
 // versionCode 96600 = 96500 + 100——tag v2.1.34 从未发布（零 CDN 缓存风险），
 // 96500 从未上过渠道（跳过不复用，§三十.1 码永不回收）；96400(v2.1.33) 与
 // 96500(手动测试构建) 两条升级路径均被 96600 覆盖。
-extra["gkdVersionName"] = "2.1.34" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.35（96700）：「按需订阅回归 + 提速功耗版」——用户指令四件：
+// ①弹窗防护模块整体移除（入口/页面/默认开 onboarding 全链下架），
+//   弹窗类分类开关唯一入口回归「规则 → 订阅规则分类」按需自开；
+// ②「只看本机应用显示 0」根治（installedPackageIds 三段式：AppInfoRepository
+//   快照主路 + 失败不投毒 30s 缓存 + 目录刷新兜底）；
+// ③冷启动 Splash 黑块根治（#2690：gkd_black 方块底图换 splash_mascot
+//   透明底吉祥物）；
+// ④引擎提速+功耗（consumeEvent 闸门前置/root 新鲜度复用/无规则 memo/
+//   RuleQuery 动作后脏标记刷新——滚动期 Binder 读与每扫描 N-1 次
+//   refresh 大幅削减）＋ #2668 更新日志 30→60 字 ＋ #2661 浏览视图
+//   开关后就地刷新（保展开/保滚动/保翻页）。
+// versionCode 96700 = 96600 + 100（公开版序列）。
+extra["gkdVersionName"] = "2.1.35" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 96600
+extra["gkdVersionCode"] = 96700
 
 object Cfg {
     val compileSdk

@@ -544,7 +544,52 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             }
             // Root and source Binder reads run independently, outside the matching lane.
             val appId = latestEvent.key.appId
-            requestRoot(MatchNodeReadReason.Event, latestEvent)
+            /* v2.1.35 功耗闸门前置（提速+功耗优化轮）：
+             * 内容事件是绝对量主体（滚动/通知风暴合并后仍可达 ~10 批/s），
+             * 旧序 requestRoot → blockMatch → 无规则检查——被拦截应用与
+             * 无规则应用（全机大多数应用）的每个事件批次都白付一次
+             * rootInActiveWindow Binder 读 + 子树 prefetch。前置后短路在
+             * root 读之前；WindowState 事件保留旧序（低量，且承担窗口
+             * 身份确认链——readRootAroundBlockedSystemUi / Nodes 场景）。 */
+            if (latestEvent.key.kind == MatchEventKind.Content &&
+                !AndroidForegroundState.foregroundPending
+            ) {
+                if (SettingsRepository.checkAppBlockMatch(appId)) {
+                    coordinator.diagnostics.entry("source_read", "source_app_blocked_pre")
+                    return
+                }
+                if (hasNoRulesForApp(appId)) {
+                    coordinator.diagnostics.entry("source_read", "no_rules_for_app_pre")
+                    // v8.0.8：「为什么没跳过」诊断链第一环：无规则应用节流落库
+                    //（每应用每 10 分钟首条；系统界面静默——12h 实测 android/
+                    // systemui/fingerprintui 合计 201 行纯噪音，永不补规则）。
+                    if (!EngineMessages.shouldQuietNoRules(appId) &&
+                        EngineRateGate.tryAcquire("app_no_rules:$appId", 10 * 60_000L)
+                    ) {
+                        EngineEventLogWriter.log(
+                            kind = "app_no_rules",
+                            message = EngineMessages.appNoRules(appId),
+                            level = 0,
+                            appId = appId,
+                        )
+                    }
+                    return
+                }
+                /* v2.1.35 root 新鲜度复用：rootNode <1s 且同页已知窗口——
+                 * 扫描侧 queryRootNode 本就按 availablePageRoot 契约复用，
+                 * 本批不必重读 root。滚动期 root Binder 读 ~10/s → ≤1/s
+                 *（1s 过期窗）。前台待确认（pending）时不跳过——root 读
+                 * 承担 Nodes 场景身份确认。 */
+                val rootFresh =
+                    AndroidForegroundState.withTopActivityLock { availablePageRoot() != null }
+                if (rootFresh) {
+                    coordinator.diagnostics.entry("root_read", "root_reused_fresh")
+                } else {
+                    requestRoot(MatchNodeReadReason.Event, latestEvent)
+                }
+            } else {
+                requestRoot(MatchNodeReadReason.Event, latestEvent)
+            }
             if (SettingsRepository.checkAppBlockMatch(appId)) {
                 coordinator.diagnostics.entry("source_read", "source_app_blocked")
                 return
@@ -674,6 +719,36 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         it.page === AndroidForegroundState.currentPage &&
             !it.node.isExpired(1000) &&
             windows.isCurrentKnownWindow(it.node.windowId, it.node.packageName?.toString())
+    }
+
+    /* v2.1.35 无规则应用 memo（提速+功耗优化轮）：旧实现在 consumeEvent 的
+     * 无规则检查对每个内容事件批次全量线性扫 globalRules（每次 matchActivity
+     * 还要 runtime.environment() 分配 + 多 map 查找）——无规则应用（全机
+     * 大多数）的滚动风暴下是热路径税。现按 (规则摘要身份, 启动器, 系统应用集)
+     * 三元组记忆「已判定无规则」的 appId 集：命中 O(1)；任一成分身份变化
+     * 整体失效（订阅更新/前台应用目录刷新都会换摘要或环境，语义安全——
+     * globalRules.matchActivity 依赖 environment 的排除链）。 */
+    @Volatile private var noRulesMemo: Triple<Any?, Any?, Any?>? = null
+    @Volatile private var noRulesMemoApps: Set<String> = emptySet()
+
+    private fun hasNoRulesForApp(appId: String): Boolean {
+        val rules = SubscriptionState.ruleSummaryFlow.value.value ?: return false
+        val launcher = launcherAppId
+        val systemApps = RuleExecutionHost.runtime.environment().systemAppIds
+        val memo = noRulesMemo
+        if (memo != null && memo.first === rules && memo.second == launcher && memo.third === systemApps) {
+            if (appId in noRulesMemoApps) return true
+        } else {
+            noRulesMemo = Triple<Any?, Any?, Any?>(rules, launcher, systemApps)
+            noRulesMemoApps = emptySet()
+        }
+        val noRules =
+            rules.appIdToRules[appId].isNullOrEmpty() &&
+                rules.globalRules.none { it.matchActivity(appId, activityId = null) }
+        if (noRules) {
+            noRulesMemoApps = noRulesMemoApps + appId
+        }
+        return noRules
     }
 
     private fun recordRejectedWindow(

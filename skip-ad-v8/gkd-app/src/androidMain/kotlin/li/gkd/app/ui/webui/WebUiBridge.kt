@@ -1356,8 +1356,30 @@ class WebUiBridge(activity: MainActivity) {
      * 连点加载更多重复扫包）。旧版本 payload 不带 installedOnly——默认
      * false 全量，向后兼容。
      */
+    /**
+     * v2.1.35（用户实锤「只看本机应用打开显示是 0」根治）：
+     * 旧实现 = JavaBridge 线程上裸调 PackageManager.getInstalledPackages(0)——
+     * 三重脆弱点：① binder 大事务（几百应用的 PackageInfo 列表逼近 1MB
+     * 事务上限）偶发 TransactionTooLargeException → catch 吞掉返回 emptySet
+     * → **空集被 30s TTL 当有效结果缓存**（缓存投毒）→ H5 显示「共 0 款
+     * 应用有规则（本机已装）」；② 该 binder 调用叠加 appListJson 的 DB
+     * 查询超 runBridge 3s 限时 → 整体返回超时 fallback；③ 与引擎/白名单
+     * 用的应用目录各自为政，冷启动首查必然吃一次全量 IPC。
+     * 新实现三段式（对齐 GKD canonical 数据源）：
+     * ① 主路 = AppInfoRepository.snapshot（引擎与白名单同一目录，常驻内存
+     *   零 IPC，含可见性兜底/失败重试/多用户合并——PackageAppCatalog 全套
+     *   防御白拿）；② 快照未就绪（冷启动早期）回落 PackageManager 直查
+     *   ——但**空结果不缓存**（失败/异常不投毒 TTL 缓存，下次调用自然重试）；
+     * ③ 缓存仅缓存非空结果且 TTL 内复用。
+     */
     @Volatile private var installedPkgsCache: Pair<Long, Set<String>>? = null
     private fun installedPackageIds(): Set<String> {
+        /* ① GKD canonical：AppInfoRepository 快照（AppCatalogSnapshot.apps =
+         * 本用户 + 其他用户全量应用映射，引擎常驻维护，读路径零 binder IPC） */
+        li.gkd.app.app.AppInfoRepository.snapshot?.apps?.keys
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { return it }
+        /* ② 快照未就绪回落直查（冷启动早期窗口）；③ 空结果不进缓存 */
         val cached = installedPkgsCache
         val now = System.currentTimeMillis()
         if (cached != null && now - cached.first < 30_000L) return cached.second
@@ -1367,7 +1389,17 @@ class WebUiBridge(activity: MainActivity) {
             } catch (_: Throwable) {
                 emptySet()
             }
-        installedPkgsCache = now to ids
+        if (ids.isNotEmpty()) {
+            installedPkgsCache = now to ids
+        } else {
+            /* v2.1.35：查询失败/异常 → 不缓存空集（旧版 30s 投毒正是
+             * 「显示 0」的直接根因）；顺手请求目录刷新，下次进来即走快照 */
+            installedPkgsCache = null
+            try {
+                li.gkd.app.app.AppInfoRepository.requestRefresh(source = "subsAppListInstalledFallback")
+            } catch (_: Throwable) {
+            }
+        }
         return ids
     }
 
