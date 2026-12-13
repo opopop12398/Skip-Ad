@@ -50,13 +50,15 @@ suspend fun <N : Any> queryRules(
         return
     }
     var sourceNode = source
-    /* v2.1.35 功耗/提速：source 节点改为「动作后脏标记」刷新——匹配评估
-     * 是只读操作不改树，旧实现从第二条规则起每规则盲目 obtain+refresh
-     * （N-1 次 Binder/扫描 + 副本新对象身份使 childCache 以旧节点为键的
-     * 子树全部失联——下一规则全量重取子节点）。现仅在上一条规则真正执行
-     * 过动作（树已变）时刷新；应用自身改页（极罕见）导致的陈旧由
-     * not_matched + 下一事件批次自愈（与旧版动作失败路径同一退化面）。 */
-    var sourceDirty = false
+    /* v2.1.36（v2.1.35 召回复盘）：恢复 v2.1.34 语义——从第二条规则起
+     * 每规则 refresh source。v2.1.35 的「动作后脏标记」刷新【回退】：
+     * 规则评估的树新鲜度是开屏命中率的直接变量（广告节点常在首批事件
+     * 后才渲染、且部分广告 SDK 不再派发后续内容事件——v34 的每规则
+     * refresh 正是这批场景的兜底）；无设备复现条件下无法排除 #2709
+     * （270 事件 0 扫描）风险面。刷新的 binder 成本由 childCache 吸收
+     * （同批同页子树命中），性能优化以带回归测试分批重上。 */
+    var sourceUsed = false
+
     for (rule in activity.priorityRules) {
         work.selectRule(rule)
         if (!isCurrent()) {
@@ -73,8 +75,8 @@ suspend fun <N : Any> queryRules(
             work.trace(MatchStage.Rule, "forced_window_expired", rule)
             continue
         }
-        sourceNode?.let { if (sourceDirty) sourceNode = nodes.refresh(it) }
-        sourceDirty = false
+        sourceNode?.let { if (sourceUsed) sourceNode = nodes.refresh(it) }
+        sourceUsed = true
         work.trace(MatchStage.Root, "reading_node", rule)
         val node = sourceNode ?: nodes.root()
         work.ensureCurrent()
@@ -142,9 +144,6 @@ suspend fun <N : Any> queryRules(
         )
         // Preserve an acknowledged physical result even if it caused a page transition.
         // The host commits counters only while holding its activity-state lock.
-        // v2.1.35：动作已执行（无论成败——手势可能已派发）→ 树可能已变，
-        // 下一规则的 source 需要 refresh（脏标记）。
-        sourceDirty = true
         if (result.result) completed(rule, target, result)
         work.ensureCurrent()
     }

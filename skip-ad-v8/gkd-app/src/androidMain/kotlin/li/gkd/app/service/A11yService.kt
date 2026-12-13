@@ -247,6 +247,8 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
         isRunning.value = true
         updateEnableAutomator(true)
         StatusService.autoStart()
+        // v2.1.36：全局规则组健康审计（#2709 排障——全局组缺席即「广告全不拦截」型故障显性化）
+        li.gkd.app.matching.GlobalRuleAudit.start()
         attachKeepAliveOverlay()
         ToastUtils.show(Res.string.a11y_started.getSync())
         AndroidAutomationSessions.onA11yConnected(this)

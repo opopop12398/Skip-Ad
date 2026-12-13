@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.35"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96700"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.36"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96800"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -1226,39 +1226,35 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.35",
-  versionCode: 96700,
+  version: "2.1.36",
+  versionCode: 96800,
   date: "2026-12-13",
-  title: "按需订阅回归 + 提速功耗版",
-  /* v2.1.35（96700）：用户指令四件——
-   * ① 弹窗防护模块整体移除（用户指令「去除我们34版本的弹窗防护模块，
-   *    还是让用户按需去订阅规则里自己开启」）：功能页入口/独立页面/
-   *    升级新装默认开 onboarding 全链下架；分类开关唯一入口回归
-   *    「规则 → 订阅规则分类」，用户按需自行开启（不再替用户做主）。
-   * ② 「只看本机应用显示 0」根治——旧实现 PackageManager 直查失败时
-   *    空集被 30s TTL 缓存投毒（binder 大事务异常 → catch 吞掉 →
-   *    「共 0 款应用有规则」）；新实现 AppInfoRepository 快照主路
-   *    （零 IPC）+ 失败不缓存 + 目录刷新兜底。
-   * ③ 冷启动 Splash 黑块根治（#2690）——旧 splash 图标本体是深色圆角
-   *    方块底图（1024² 纯色块），Android 12+ SplashScreen 不裁剪非自
-   *    适应位图 → 「开屏动画中间一块正方形黑块一闪而过」；换透明底
-   *    吉祥物本体（从 launcher 前景提取重建 + VLM 双验）。
-   * ④ 引擎提速+功耗（GKD 源码对标）：内容事件闸门前置（拦截/无规则
-   *    应用不再白付 root Binder 读）+ root 新鲜度复用（滚动期 root 读
-   *    ~10/s → ≤1/s）+ 无规则应用 memo（O(1) 复查）+ RuleQuery 动作
-   *    后脏标记刷新（每扫描省 N-1 次 refresh Binder，childCache 子树
-   *    不再失联）。
-   * ＋ #2668 更新日志显示不全（每条 30→60 字、条数 5→8）；
-   * ＋ #2661 浏览视图开关后就地刷新（保展开/保滚动/保翻页）。 */
+  title: "召回修复 + 引擎语义回归版",
+  /* v2.1.36（96800）：v2.1.35 全渠道召回后的修复版。
+   * 事故（#2709 · Xiaomi 2410DPN6CC · v2.1.35）：用户实锤「更新后广告
+   * 全没有拦截」——无障碍事件 270 / 规则扫描 0，普通应用被记「应用
+   * 暂无规则」（全局规则组未命中；更新前同设备同订阅正常评估）。
+   * ①【引擎回退】root 新鲜度复用（availablePageRoot<1s 跳读）与
+   *    RuleQuery sourceDirty 动作后刷新——两项整体回退至 v2.1.34
+   *    已验证语义（root 每批必读 + 每规则 refresh=N-1），回归测试
+   *    sourceNodeRefreshedFromSecondRuleOnwards 钉住；
+   * ②【保留】无规则/被拦截应用前置闸门 + 三元组 memo（判定式与
+   *    v34 内联检查完全一致——保守上界，仅「任何 activity 下都无
+   *    规则」才丢弃，memo 按规则摘要实例失效）；
+   * ③【新增诊断】GlobalRuleAudit 全局规则组健康审计：全局组缺席
+   *    （「广告全不拦截」型故障）→ WARNING 落库 + 自救指引，
+   *    #2709 型故障从此显性化；
+   * ④ v2.1.35 其余非引擎修复全量继承（弹窗防护移除 / 只看本机 0 /
+   *    冷启动黑块 #2690 / #2668 / #2661）。 */
   features: [
-    "弹窗防护模块移除：按需去订阅规则自开",
-    "只看本机应用显示 0 根治（缓存投毒修复）",
-    "冷启动开屏黑块根治：换透明底吉祥物",
-    "引擎提速+功耗：滚动期Binder读-50%+省N-1次刷新",
-    "更新日志显示不全修复；开关后不再收起列表",
+    "引擎修复：v35 更新后广告不拦截根治",
+    "root 恢复每批必读、扫描恢复每规则刷新",
+    "全局规则组健康审计（缺席即告警）",
+    "无规则前置闸门保留（判定与 v34 一致）",
+    "v35 其余修复全量继承（黑块/只看本机0等）",
   ],
-  summary: "v2.1.35：①弹窗防护模块整体移除——按用户指令回归按需订阅，弹窗类分类开关在「规则 → 订阅规则分类」自行开启（v2.1.34 的默认开启与独立页面收回）；②「只看本机应用显示 0」根治（AppInfoRepository 快照主路 + 失败不再投毒缓存）；③冷启动开屏动画黑块根治（#2690，透明底吉祥物图标）；④引擎提速+功耗优化（GKD 源码对标：事件闸门前置、root 复用、无规则 memo、动作后刷新——滚动与后台事件 Binder 读大幅下降）；⑤更新日志显示不全修复（#2668）+ 订阅规则开关后就地刷新不收起（#2661）",
-  notes: "v2.1.35 实现：【弹窗防护移除】index.html 功能页⑤行 + page-feat-popup 区块 + app.js POPUP_CORE_CATS/renderPopupHub/popupBatch/popupDefaultOnboard 全链下架（分类开关唯一入口 = renderSubsCategories）；【只看本机0】WebUiBridge.installedPackageIds 三段式（AppInfoRepository.snapshot 主路 / 空结果不缓存 / requestRefresh 兜底）；【Splash黑块】themes.xml windowSplashScreenAnimatedIcon 换 @mipmap/splash_mascot（1024²透明底吉祥物）；【引擎】AndroidMatchHost.consumeEvent 内容事件 blockMatch+无规则闸门前置于 requestRoot + availablePageRoot 新鲜度复用 + hasNoRulesForApp 三元组 memo；RuleQuery.kt sourceDirty 动作后刷新；【#2668】manifestRecord 每条 30→60 字/条数 5→8；【#2661】sgSet/saMasterSet 浏览视图就地刷新（saRefreshAppRow）",
+  summary: "v2.1.36：v2.1.35 召回修复版——用户实锤「更新后广告全没有拦截」（#2709：更新后 270 事件 0 扫描）：①引擎回退 root 新鲜度复用与动作后脏标记两项至 v2.1.34 已验证语义（root 每批必读 + 每规则刷新 N-1），开屏命中率优先，性能优化以带回归测试分批重上；②保留无规则/被拦截应用前置闸门（判定式与 v34 严格一致）；③新增 GlobalRuleAudit 全局规则组健康审计（#2709 型故障显性化：全局组缺席即 WARNING+自救指引）；④v2.1.35 其余非引擎修复全量继承",
+  notes: "v2.1.36 实现：【引擎回退】AndroidMatchHost.consumeEvent 恢复无条件 requestRoot；RuleQuery.queryRules 恢复 sourceUsed 每规则 refresh（测试 sourceNodeRefreshedFromSecondRuleOnwards）；【保留】hasNoRulesForApp 三元组 memo 前置闸门；【诊断】GlobalRuleAudit.start() 挂 A11yService 连接（服务连接/摘要变化时复核全局组，缺席 WARNING）；【召回】v2.1.35 全渠道（Release/tag 双端/三处清单回滚 v2.1.34/dist 撤下/cdn 撤下/README 已召回标记），证据档 docs/release-evidence-v2135.md 加盖召回印章",
 };
 
 

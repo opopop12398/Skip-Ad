@@ -320,16 +320,16 @@ class RuleQueryTest {
     }
 
     /**
-     * v2.1.35 提速/功耗针对性验证：source 节点 refresh 次数。
-     * 旧实现（v2.1.34 及之前）：从第二条规则起每规则盲目 refresh（N-1 次/
-     * 扫描——匹配只读不改树，refresh 纯属浪费；且副本新对象身份使
-     * childCache 子树键失联）。新实现：仅上一条规则执行过动作（树已变）
-     * 才 refresh。
-     * · 三条规则全部不命中（纯浏览态常态）→ 0 次 refresh（旧 = 2 次）；
-     * · 第一条规则执行动作 → 后续规则 1 次 refresh（旧 = 2 次）。
+     * v2.1.36（v2.1.35 召回复盘）：source 节点 refresh 次数回归。
+     * v2.1.35 曾改为「仅上一条规则执行过动作才 refresh」（脏标记），
+     * 在 #2709（更新后 270 事件 0 扫描）风险面下整体回退——树新鲜度是
+     * 开屏命中率直接变量（广告节点常在首批事件后才渲染）。恢复 v34
+     * 语义并钉住：
+     * · 三条规则从第二条起每规则 refresh（= N-1，与动作无关）；
+     * · refresh 的 binder 成本由 childCache 吸收（同批同页子树命中）。
      */
     @Test
-    fun sourceNodeRefreshOnlyAfterActionPerformed() = runTest {
+    fun sourceNodeRefreshedFromSecondRuleOnwards() = runTest {
         fun buildRules(): List<AppRule> {
             val raw =
                 RawSubscriptionParser.parse(
@@ -395,10 +395,10 @@ class RuleQueryTest {
             return refreshes
         }
 
-        // 纯浏览态：三条规则全不命中 → 零 refresh（旧实现 = 2 次）
-        assertEquals(0, countRefreshes(matchFirst = false), "无动作扫描不得 refresh source（旧=N-1=2）")
-        // 动作后：首规则动作 + 后两条不命中 → 恰 1 次 refresh（动作后脏标记）
-        assertEquals(1, countRefreshes(matchFirst = true), "动作后仅一次 refresh（后续无动作不再刷）")
+        // v34 语义：三条规则、source 传入 → 第 2/3 条各 refresh 一次 = N-1 = 2
+        //（与是否执行动作无关——树新鲜度不依赖上一规则的动作侧写）
+        assertEquals(2, countRefreshes(matchFirst = false), "纯浏览态每规则刷新（N-1）")
+        assertEquals(2, countRefreshes(matchFirst = true), "动作态同样每规则刷新（N-1）")
     }
 
     private fun rule(now: () -> Long, extra: String = ""): AppRule {

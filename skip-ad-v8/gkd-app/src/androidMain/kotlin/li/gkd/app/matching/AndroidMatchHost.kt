@@ -544,13 +544,17 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             }
             // Root and source Binder reads run independently, outside the matching lane.
             val appId = latestEvent.key.appId
-            /* v2.1.35 功耗闸门前置（提速+功耗优化轮）：
-             * 内容事件是绝对量主体（滚动/通知风暴合并后仍可达 ~10 批/s），
-             * 旧序 requestRoot → blockMatch → 无规则检查——被拦截应用与
-             * 无规则应用（全机大多数应用）的每个事件批次都白付一次
-             * rootInActiveWindow Binder 读 + 子树 prefetch。前置后短路在
-             * root 读之前；WindowState 事件保留旧序（低量，且承担窗口
-             * 身份确认链——readRootAroundBlockedSystemUi / Nodes 场景）。 */
+            /* v2.1.36（v2.1.35 召回复盘）：内容事件 blockMatch/无规则闸门前置
+             * 保留——判定式与 v34 内联检查（本方法下方旧位）完全一致：仅当
+             * 「该应用在任何 activity 下都不可能有规则」（保守上界——AppRule
+             * null activityId 直通 true、GlobalRule null 走 defaultEnabled 乐观
+             * 路径）才丢弃，且 memo 按规则摘要实例失效（订阅更新/目录刷新必然
+             * 换实例），被拦截应用与无规则应用（全机大多数应用）的每个事件批次
+             * 不再白付 rootInActiveWindow Binder 读。
+             * v2.1.35 的 root 新鲜度复用（availablePageRoot <1s 跳过本批 root
+             * 读）【回退】：root 预读承担扫描树新鲜度/窗口身份链，无设备侧
+             * 复现条件下无法排除 #2709（270 事件 0 扫描）风险面——恢复
+             * v2.1.34 无条件 requestRoot 语义，性能优化以带回归测试分批重上。 */
             if (latestEvent.key.kind == MatchEventKind.Content &&
                 !AndroidForegroundState.foregroundPending
             ) {
@@ -575,21 +579,8 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                     }
                     return
                 }
-                /* v2.1.35 root 新鲜度复用：rootNode <1s 且同页已知窗口——
-                 * 扫描侧 queryRootNode 本就按 availablePageRoot 契约复用，
-                 * 本批不必重读 root。滚动期 root Binder 读 ~10/s → ≤1/s
-                 *（1s 过期窗）。前台待确认（pending）时不跳过——root 读
-                 * 承担 Nodes 场景身份确认。 */
-                val rootFresh =
-                    AndroidForegroundState.withTopActivityLock { availablePageRoot() != null }
-                if (rootFresh) {
-                    coordinator.diagnostics.entry("root_read", "root_reused_fresh")
-                } else {
-                    requestRoot(MatchNodeReadReason.Event, latestEvent)
-                }
-            } else {
-                requestRoot(MatchNodeReadReason.Event, latestEvent)
             }
+            requestRoot(MatchNodeReadReason.Event, latestEvent)
             if (SettingsRepository.checkAppBlockMatch(appId)) {
                 coordinator.diagnostics.entry("source_read", "source_app_blocked")
                 return
