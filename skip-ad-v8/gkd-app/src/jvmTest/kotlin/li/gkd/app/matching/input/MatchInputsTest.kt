@@ -401,24 +401,25 @@ class MatchInputsTest {
         val policy = MatchTimingPolicy()
         val fresh = context.copy(pageAgeMillis = 1000)
         val postAction = context.copy(actionAgeMillis = 1000)
-        // 稳态滚动洪流：首个事件接受（锚定），500ms 地板窗内的后续事件全并入
+        // 稳态滚动洪流：首个事件接受（锚定），800ms 地板窗（v2.1.34 公开版
+        // 500→800）内的后续事件全并入
         assertTrue(reducer.accept(event(), policy, 1000, 1000).accepted)
-        for (t in longArrayOf(1050, 1100, 1150, 1400)) {
+        for (t in longArrayOf(1050, 1100, 1150, 1400, 1700)) {
             assertFalse(reducer.accept(event(), policy, t, t).accepted, "t=$t")
         }
-        // 地板窗过期（≥500ms）→ 重新接受并刷新锚
-        assertTrue(reducer.accept(event(), policy, 1520, 1520).accepted)
-        assertFalse(reducer.accept(event(), policy, 1560, 1560).accepted)
+        // 地板窗过期（≥800ms）→ 重新接受并刷新锚
+        assertTrue(reducer.accept(event(), policy, 1810, 1810).accepted)
+        assertFalse(reducer.accept(event(), policy, 1850, 1850).accepted)
         // 未稳态页（pageAge<5s，开屏/新窗口场景）不设地板：110ms 间隔连续接受
-        assertTrue(reducer.accept(event(context = fresh), policy, 1630, 1630).accepted)
-        assertTrue(reducer.accept(event(context = fresh), policy, 1740, 1740).accepted)
+        assertTrue(reducer.accept(event(context = fresh), policy, 1930, 1930).accepted)
+        assertTrue(reducer.accept(event(context = fresh), policy, 2040, 2040).accepted)
         // 动作后验证窗（actionAge<3s）不设地板
-        assertTrue(reducer.accept(event(context = postAction), policy, 1850, 1850).accepted)
-        assertTrue(reducer.accept(event(context = postAction), policy, 1960, 1960).accepted)
+        assertTrue(reducer.accept(event(context = postAction), policy, 2150, 2150).accepted)
+        assertTrue(reducer.accept(event(context = postAction), policy, 2260, 2260).accepted)
         // 窗口状态事件永不设地板
         val window = event().copy(key = MatchEventKey(MatchEventKind.WindowState, "app.a", "W"))
-        assertTrue(reducer.accept(window, policy, 2000, 2000).accepted)
-        assertTrue(reducer.accept(window, policy, 2010, 2010).accepted)
+        assertTrue(reducer.accept(window, policy, 2400, 2400).accepted)
+        assertTrue(reducer.accept(window, policy, 2410, 2410).accepted)
     }
 
     @Test

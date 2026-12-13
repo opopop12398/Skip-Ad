@@ -270,9 +270,64 @@ plugins {
 //   点中广告本体）：VendorSplashRules 批次 v4——官方安全规则（六档 +
 //   sdk_view 控件面）合入本地订阅 + 上游 667 坐标组一次性默认停用
 //   （disableUpstreamDoubanCoordinateGroup，组配置跨订阅同步持久）。
-extra["gkdVersionName"] = "2.1.33"
+// v2.1.34 公开首版（96600）：在 9650 手动测试版基础上按用户指令收敛为「简化直达」；
+// versionCode 96600 = 96500 + 100——tag v2.1.34 从未发布（零 CDN 缓存风险），
+// 96500 从未上过渠道（跳过不复用，§三十.1 码永不回收）；96400(v2.1.33) 与
+// 96500(手动测试构建) 两条升级路径均被 96600 覆盖。
+// v2.1.35（96700，已召回）：「按需订阅回归 + 提速功耗版」——用户指令四件：
+// ①弹窗防护模块整体移除（入口/页面/默认开 onboarding 全链下架），
+//   弹窗类分类开关唯一入口回归「规则 → 订阅规则分类」按需自开；
+// ②「只看本机应用显示 0」根治（installedPackageIds 三段式：AppInfoRepository
+//   快照主路 + 失败不投毒 30s 缓存 + 目录刷新兜底）；
+// ③冷启动 Splash 黑块根治（#2690：gkd_black 方块底图换 splash_mascot
+//   透明底吉祥物）；
+// ④引擎提速+功耗（consumeEvent 闸门前置/root 新鲜度复用/无规则 memo/
+//   RuleQuery 动作后脏标记刷新）＋ #2668 更新日志 30→60 字 ＋ #2661 浏览视图
+//   开关后就地刷新。→ 发布后用户实锤「更新后广告全没有拦截」（#2709：
+//   270 事件 0 扫描），引擎两项（②root 跳读④脏标记）由 v2.1.36 回退，
+//   其余非引擎修复全量继承。
+// v2.1.37（96900）：「核心引擎回源重造版」——v2.1.35/v2.1.36 双召回终局
+// （用户实锤两版「更新后广告全不拦截」核心跳转功能完全失效；用户指令：
+// 按 GKD 源码与 33 版核心跳转代码修复，务必检查测试）：
+// ①【引擎整体回源】AndroidMatchHost.consumeEvent 前置闸门（blockMatch/
+//   无规则判定 + hasNoRulesForApp 三元组 memo，v35 引入 v36 保留——v34→
+//   v36 引擎面唯一语义差异）整体移除，恢复 v33/v34 已验证语义：root 每批
+//   必读在前、无规则判定回内联位、不缓存判定结果——假阳性自锁风险面
+//   归零（#2709 复盘：前置判定一旦误判即断 root/窗口身份链且 memo 锁死，
+//   270 事件 0 扫描；v34 位序下每批用最新摘要现算，天然自愈）；
+// ②【节点缓存回源】A11yQueryContext TTL 回退 v33 值（text 1s/无 text 2s，
+//   v34 曾放宽 1.5s/3s）——树读新鲜度最大化，跳过命中率红线优先；
+// ③【新增 RuleStateSelfHeal】规则状态自愈哨兵（App 启动常驻，5s 轮询）：
+//   设置归一（enableMatch:=enableAutomator，与 H5 heroNormalizeOnce 同义）
+//   + 零规则态自动重建（订阅解析失败/启用行缺失/内容空壳 → 限频拉起
+//   SubscriptionRepository.refresh 远程重建；纯用户开关面只告警不越权）
+//   + 恢复播报——升级后状态异常（#2709 型设备残留）自动治愈不靠反馈；
+// ④【保留】GlobalRuleAudit 审计（v36）+ v35 非引擎修复全量继承（弹窗防护
+//   移除按需订阅/只看本机 0/黑块 #2690/#2668/#2661）。
+// 引擎代码现与 v2.1.34 逐字节同语义（仅注释差异），核心跳转链路回到
+// 两轮召回前全场验证的实现。versionCode 96900（96800 已召回但码不复用）。
+// v2.1.36（96800）：「召回修复 + 引擎语义回归版」——v2.1.35 全渠道召回
+// （用户实锤「更新后广告全没有拦截」；#2709 Xiaomi 2410DPN6CC 更新后
+//  无障碍事件 270 / 规则扫描 0）后的修复版：
+// ①【引擎回退·root 新鲜度复用】AndroidMatchHost.consumeEvent 恢复 v2.1.34
+//   无条件 requestRoot（v2.1.35 的 availablePageRoot<1s 跳读承担扫描树
+//   新鲜度/窗口身份链，无设备复现条件下无法排除风险面）；
+// ②【引擎回退·sourceDirty 脏标记】RuleQuery.queryRules 恢复 v34 每规则
+//   refresh（树新鲜度是开屏命中率直接变量——广告节点常在首批事件后才
+//   渲染且部分广告 SDK 不再派发后续内容事件）；回归测试
+//   sourceNodeRefreshedFromSecondRuleOnwards 钉住 N-1 语义；
+// ③【保留·安全项】内容事件 blockMatch/无规则 memo 前置闸门保留（判定式
+//   与 v34 内联检查完全一致——保守上界：仅「任何 activity 下都不可能有
+//   规则」才丢弃，memo 按规则摘要实例失效）；
+// ④【新增诊断】GlobalRuleAudit 全局规则组健康审计（服务连接/摘要变化时
+//   复核，全局组缺席 → WARNING 落库+用户自救指引——#2709 型「全局组
+//   缺席即广告全不拦截」显性化）。
+// v2.1.35 的其余非引擎修复（弹窗防护移除/只看本机 0/黑块 #2668/#2661）
+// 全量继承——本轮只动引擎与诊断，UI 零变更。
+// versionCode 96800 = 96700 + 100（公开版序列，96700 已召回但码不复用）。
+extra["gkdVersionName"] = "2.1.37" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 96401
+extra["gkdVersionCode"] = 96900
 
 object Cfg {
     val compileSdk

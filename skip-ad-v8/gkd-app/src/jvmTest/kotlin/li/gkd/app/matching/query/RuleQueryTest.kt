@@ -319,6 +319,88 @@ class RuleQueryTest {
         assertEquals(1, injected)
     }
 
+    /**
+     * v2.1.36（v2.1.35 召回复盘）：source 节点 refresh 次数回归。
+     * v2.1.35 曾改为「仅上一条规则执行过动作才 refresh」（脏标记），
+     * 在 #2709（更新后 270 事件 0 扫描）风险面下整体回退——树新鲜度是
+     * 开屏命中率直接变量（广告节点常在首批事件后才渲染）。恢复 v34
+     * 语义并钉住：
+     * · 三条规则从第二条起每规则 refresh（= N-1，与动作无关）；
+     * · refresh 的 binder 成本由 childCache 吸收（同批同页子树命中）。
+     */
+    @Test
+    fun sourceNodeRefreshedFromSecondRuleOnwards() = runTest {
+        fun buildRules(): List<AppRule> {
+            val raw =
+                RawSubscriptionParser.parse(
+                    """{id:1,name:'Test',version:1,
+            apps:[{id:'app.test',groups:[
+              {key:1,name:'G1',rules:[{matches:'*'}]},
+              {key:2,name:'G2',rules:[{matches:'*'}]},
+              {key:3,name:'G3',rules:[{matches:'*'}]}
+            ]}]}""",
+                )
+            return RuleSummaryBuilder.build(
+                    RuleRuntime(now = { 10_000 }),
+                    listOf(UsedSubsEntry(SubsItem(1, enable = true, order = 0), raw)),
+                    mapOf("app.test" to AppInfo("app.test", "Test", 1, "1", false, 0, false, 0)),
+                    emptyList(),
+                    emptyList(),
+                    emptyList(),
+                )
+                .appIdToRules
+                .getValue("app.test")
+                .also { rules -> rules.forEach { it.resetState(10_000) } }
+        }
+
+        suspend fun countRefreshes(matchFirst: Boolean): Int {
+            val rules = buildRules()
+            var refreshes = 0
+            var matchedRule = -1
+            val nodes =
+                object : RuleQueryNodes<Int> {
+                    override suspend fun root() = 1
+
+                    override fun appId(node: Int) = "app.test"
+
+                    override suspend fun refresh(node: Int): Int {
+                        refreshes++
+                        return node
+                    }
+
+                    override suspend fun match(rule: ResolvedRule, node: Int): Int? =
+                        if (!matchFirst || rule.g.group.key != 1) null else node
+
+                    override suspend fun perform(rule: ResolvedRule, node: Int): ActionResult {
+                        matchedRule = rule.g.group.key
+                        return ActionResult("click", true)
+                    }
+                }
+            queryRules(
+                MatchWork(1, MatchTimingPolicy(), MatchDiagnostics()) { true },
+                ForegroundRuleSnapshot(
+                    TopActivity("app.test", null),
+                    false,
+                    RuleSummary(appIdToRules = mapOf("app.test" to rules)),
+                ),
+                nodes,
+                /* source = */ 1,
+                false,
+                { true },
+                { _, _, _ -> },
+                {},
+                { _, _, _ -> },
+            )
+            if (matchFirst) assertEquals(1, matchedRule, "首规则应执行动作")
+            return refreshes
+        }
+
+        // v34 语义：三条规则、source 传入 → 第 2/3 条各 refresh 一次 = N-1 = 2
+        //（与是否执行动作无关——树新鲜度不依赖上一规则的动作侧写）
+        assertEquals(2, countRefreshes(matchFirst = false), "纯浏览态每规则刷新（N-1）")
+        assertEquals(2, countRefreshes(matchFirst = true), "动作态同样每规则刷新（N-1）")
+    }
+
     private fun rule(now: () -> Long, extra: String = ""): AppRule {
         val raw =
             RawSubscriptionParser.parse(

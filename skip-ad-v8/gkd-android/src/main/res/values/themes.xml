@@ -19,7 +19,12 @@
         <item name="windowSplashScreenBackground">#F2F7F3</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/gkd_black</item>
+        <!-- v2.1.35（#2690 黑块根治）：旧 @mipmap/gkd_black = 1024² 纯深色
+             圆角方块底图——SplashScreen 对非自适应位图不裁剪整图居中，
+             冷启动即「开屏动画中间一块正方形黑块一闪而过」（HONOR 实锤）。
+             换 splash_mascot：吉祥物本体（透明底，从 launcher 前景提取
+             重建 + VLM 双验无方块）。 -->
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/splash_mascot</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/AppLightTheme</item>
     </style>
@@ -29,7 +34,7 @@
         <item name="windowSplashScreenBackground">#F2F7F3</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/gkd_black</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/splash_mascot</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/AppLightTheme</item>
     </style>

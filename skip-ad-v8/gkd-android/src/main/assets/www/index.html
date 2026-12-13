@@ -164,14 +164,9 @@
             <span class="feat-txt"><span class="feat-name">规则</span><span class="feat-desc">订阅规则分类 · 自定义规则 · 使用说明</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
-          <!-- ⑤ 弹窗广告屏蔽（v2.1.15 自首页迁入：功能移入功能模块且内置
-               默认开启——开关在这里，默认 on；整行可点（≥44px 触控目标），
-               无下钻子页，行内开关替代 chevron） -->
-          <div class="feat-row feat-toggle" id="feat-popup-row">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-5.4l-4.1 3.2v-3.2H5A1.5 1.5 0 0 1 3.5 14V6A1.5 1.5 0 0 1 5 4.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9.5 8 5 5m0-5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">弹窗广告屏蔽</span><span class="feat-desc">关闭各类应用内的弹窗广告，默认开启</span></span>
-            <label class="switch"><input type="checkbox" id="toggle-popup" checked><span class="slider"></span></label>
-          </div>
+          <!-- ⑤ 弹窗防护——v2.1.35 按用户指令整体移除（回归按需订阅：弹窗类
+               分类开关在 规则 → 订阅规则分类，用户按需自行开启；v2.1.34 的
+               「默认开启七大分类 + 独立弹窗防护页」形态收回，不再替用户做主）。 -->
           <!-- ⑥ 跳过广告触发提示（自首页迁入 + 自定义内容） -->
           <button type="button" class="feat-row" data-feat="page-feat-toast">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 10h8M8 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
@@ -325,10 +320,43 @@
           </div>
           <label class="switch"><input type="checkbox" id="toggle-wl-allow"><span class="slider"></span></label>
         </div>
+        <!-- v2.1.34 空名单护栏（研究实证 matchAllowMode 陷阱：开启「仅名单内
+             生效」但名单为空 = 全部应用零匹配——AppScopePolicy.blocksMatch
+             在 allow 模式下 appId 不在名单即拦截）。app.js applyWlModeCopy
+             实况显隐：allow 模式 + 名单空 → 琥珀警示 + 引导 -->
+        <div class="cr-svc-warn" id="wl-allow-empty-warn" style="display:none" role="alert">
+          <div class="cr-svc-warn-txt">名单是空的——现在所有应用都不会被跳过！在下方把有广告的应用勾选进名单，或点「按跳过记录生成」一键填充</div>
+        </div>
+        <!-- v2.1.34 智能省电名单一键生成（性能主抓手）：取 state.byApp 里
+             近期有跳过记录的应用批量填入名单（对齐「仅名单内生效」语义），
+             名单外应用引擎零树读零评估（consumeEvent 闸早退）。生成后自动
+             开启 allow 模式；确认弹窗明示影响（新装应用默认不拦，可随时加） -->
+        <div class="btn-row" style="margin-top:10px" id="wl-smart-row">
+          <button type="button" class="btn btn-ghost btn-sm" id="wl-smart-gen">按跳过记录生成名单</button>
+        </div>
+        <div class="sub-note" style="margin:6px 0 0" id="wl-smart-note">把跳过过广告的应用自动加进名单并开启「仅名单内生效」——名单外应用完全不扫描，显著省电</div>
+        <!-- v2.1.34 局部关闭 H5 化（GKD 上游核心功能简化引入）：引擎侧
+             enableBlockA11yAppList + blockA11yAppListFollowMatch 自 v1.13.x
+             全备（白名单应用前台 → A11yService 整服务下线，离开自动恢复；
+             常驻通知显示「局部关闭 · 应用名」），此前 H5 零暴露。桥
+             setStateBool("a11yWhitelist")；默认关跟随匹配名单（无需独立
+             编辑入口）。银行/金融类 App 检测无障碍的场景实测有效 -->
+        <div class="switch-row" style="margin-top:8px">
+          <div>
+            <span class="sw-name">无障碍也让路</span>
+            <div class="sub-note" style="margin:2px 0 0">名单内应用在前台时<b class="hl">无障碍服务整体暂停</b>，离开后自动恢复——解决<b class="hl">游戏掉帧、界面异常、银行 App 无障碍检测</b>（GKD 局部关闭同源）</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="toggle-a11y-wl"><span class="slider"></span></label>
+        </div>
         <div class="wl-search-row"><input type="search" id="wl-search" class="wl-search" placeholder="搜索应用" aria-label="搜索应用" autocomplete="off"></div>
         <div class="wl-list" id="wl-list"><div class="empty">加载中…</div></div>
       </div>
     </section>
+
+    <!-- 弹窗防护页——v2.1.35 按用户指令整体移除：入口（功能页⑤）、
+         页面（分类开关/一键开启/默认开启 onboarding）全链下架，分类开关
+         唯一入口回归「规则 → 订阅规则分类」（用户按需自行开启，不再默认开）。
+         规则匹配总开关本体在首页「暂停防护」按钮（v2.1.34 起不变）。 -->
 
     <!-- 跳过广告触发提示（v2.1.1 生于首页开关（#2092）· v2.1.15 更名 +
          迁入功能模块（用户指令）+ 新增自定义提示内容（反馈 #2195「可以让

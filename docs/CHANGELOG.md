@@ -1,3 +1,17 @@
+## v2.1.34（2026-12-13）· 首页总闸 + 弹窗插屏默认防护 + GKD 局部关闭 H5 化
+
+> IM 指令驱动（「在34版本的基础上……解决好多广告以及各类app内部弹窗广告和内置插屏广告屏蔽不了的问题，这次性能和功能以及功耗至少提升20%……在开启默认多的规则下尽量降低功耗问题，关于GKD那些原生的UI，引入我们卫士里要进行优化美化，把弹窗防护的里 的高级规则匹配总开口的功能放到首页的暂停防护开关上……也解决那个用户说点击首页点击暂停防护还是会跳过广告，按钮没什么用问题，进行针对性测试和发布推送」）· versionCode 96600 · 全用户正式推送
+> 版本口径：tag v2.1.34 此前从未发布（本地 96500 手动测试构建从未上渠道），本版为 v2.1.34 名下**公开首版**——96600 = 手动测试版 96500 + 100（96500 跳过不复用）；96400(v2.1.33) 与 96500(手动测试) 两条升级路径均被 96600 覆盖
+
+- **修复：首页「暂停防护」点了没用（#2640 实锤「还是会跳过广告」）**：根因源码级定位——setMasterOn 旧版只写 enableAutomator（不执行点击），而引擎匹配管线只读 enableMatch（全库 grep 实证：matching/ 与 engine/ 目录对 enableAutomator 零消费）——暂停后服务照跑、规则照评、广告照跳。修复：setMasterOn 同写双设置（enableMatch + enableAutomator）——暂停 = 不匹配不点击不评估（引擎 enableMatch 闸早退，事件到达即弃，近零耗电）；H5 启动一次性 normalize（enableMatch := masterOn）收敛 ≤2.1.33 与 96500 手动版遗留的两种错位态（「暂停了还照跳」与「守护中却啥也不干」）
+- **规则匹配总开关移至首页（用户指令）**：原弹窗防护页「高级 · 规则匹配总开关」入口退役——总闸本体 = 首页 logo 下「暂停防护」按钮（暂停=全停 / 恢复=全开，即点即生效不碰系统设置）；弹窗防护页高级卡改为首页指引（去首页操作按钮 + hero 卡滚动定位）；hero 暂停文案升级「暂停期间不匹配不点击（全部规则停用）」+ 琥珀暂停点
+- **弹窗/插屏屏蔽根治（用户指令「好多广告以及各类app内部弹窗广告和内置插屏广告屏蔽不了」）**：常用分类 4→7（+青少年模式/通知提示/权限提示——插屏全屏、应用内弹窗、权限/通知索取弹窗、青少年提醒全覆盖）；**升级/新装一次性自动开启**（popupDefaultOnboard：kv v214PopOnboard 钉防重跑，subs 未就绪 8s×30 退避重试约 4 分钟窗口，只开 effective=false 的常用类——已开者不重复写，手动全关过的用户不被打扰；开启完成后重取数据同步入口描述）
+- **无障碍也让路（GKD 局部关闭同源 H5 化，继承 9650 手动版）**：桥 setStateBool("a11yWhitelist") → setBlockA11yAppListEnabled + requestAutomatorRestart；subState 新增 a11yWhitelist 下发；引擎链 v1.13.x 全备（onTopTaskAppChanged→updateScopedService→shutdown(temp)）——银行 App 无障碍检测、游戏掉帧、界面异常三大实锤场景
+- **功耗二阶治理（继承 9650 手动版 + 总闸红利）**：MatchTimingPolicy.settledContentFloorMillis 500→800ms（稳态内容扫描 ≤1.25 扫/s）+ A11yQueryContext 节点缓存延长（text 1s→1.5s / 无 text 2s→3s，isExpired 防线保留）——默认多规则（七大弹窗分类全开）下的对冲；开屏/新窗口路径不受地板影响（跳过速度红线不动）
+- **UI 美化**：常用分类徽标 chip-core（品牌青绿细描边，深色变体）；hero 暂停态琥珀点（纯 opacity/transform 合成器动画）；弹窗防护页三大文案卡更新（7 类口径 + 默认开启说明）；规则页提示条同步（「开屏+七大弹窗分类默认已开启」）
+- **灾后源码恢复（工程透明性）**：9650 手动测试版构建后沙箱被回收（仓库工作副本全失）——本版从 v2.1.33 git 基线 + 已分发 v2.1.34 APK（dex 语义级 diff + H5 字节级恢复）重建：APK 内文件级对比实锚（仅 5 文件差异：AndroidManifest/baseline.prof/app.js/index.html/classes.dex），setStateBool 新增分支经 androguard 字符串级实锚（a11yWhitelist → requestAutomatorRestart@AutomatorActions.android.kt:7），H5 三资产 md5 与 APK 逐字节一致后叠加本轮改动
+- 测试（针对性）：H5 E2E agent-browser 桩桥 21 断言全绿（暂停双写语义/pause+resume 往返/normalize 错位收敛/7 类默认开启 onboarding（subsCategorySetAsync×7 + kv 钉）/一键开 7 类确认流/恢复默认流/去首页操作定位/无障碍也让路开关联动（setStateBool a11yWhitelist true→false 往返）/版本三一致 2.1.34·96600/液态玻璃多次点击保持（kb=false + blur(16px) 在场）/控制台零错误）；check-appjs 语义闸 ✓；check-version-record --expect-version 2.1.34 ✓；Kotlin 编译验证（compileReleaseKotlin 双模块 + 签名铁闸注入）✓
+
 ## v2.1.33（2026-12-12）· 白底根治 + 交互丝滑大修 + 彩蛋模块移除
 
 > IM 指令驱动（「扫描最新的反馈进行实现和修复，把33测试版本我的模块最底下那个彩蛋模块去掉，结合这次反馈的问题一起结合优化。去学习搜索对应的skill，提高优化至少30%的系统用户交互问题，进行针对性测试再发布」）· versionCode 96400 · 全用户正式推送

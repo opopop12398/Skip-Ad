@@ -209,6 +209,8 @@ purge.jsdelivr.net 只清文件层不清 `@main→commit` 解析层：分支引�
 - APK 构建：**必须带 GKD_* 签名属性（§5.1，v8.1.8 错签事故教训）**，完整命令见 §5.1；构建后 `apk_cert.py` 验签 + `apk_meta.py` 验版本名无后缀。
 - 官方签名 keystore：`android-app/keystore/adshield.keystore`（证书 SHA-256 `05ada6e3…86f79`，与历史全部正式版一致）。
 - 预存测试基线详见 README「单元测试」节。
+- **v2.1.34 沙箱灾后重建配方（2026-12-13 实录）**：①SDK = dl.google.com 直连（cmdline-tools 13114758+，`platforms;android-37.0` 新命名）极快；②Temurin 21 = 清华 Adoptium 镜像 + **`~/.jdks/` 符号链接**（toolchain 自动探测点——`-Dorg.gradle.java.installations.paths` 免手传）；③**Maven Central 直连过慢（26KB/s 级）→ `~/.gradle/init.gradle` 阿里云公共镜像重排**（beforeSettings 移除 MavenRepo → 加阿里云 → 补回 MavenRepo 兜底；Google 仓库 dl.google.com 直连保持首位）——一处配置全部 gradle 调用受益；④git push 挂起时 `-c http.version=HTTP/1.1`（HTTP2 framing 抖动）；⑤R8/打包期 daemon OOM：SIGKILL next-server（SIGSTOP 不回收 RSS）腾内存，构建完立即重启 dev server；⑥**fonts-dist 丢失时从 `origin/extras` worktree 检出字节级恢复**（v2.1.23 缺件即丢件铁律）；⑦灾后凭据链：`~/.config/skip-ad/gh-token` + `~/.gitee-token`（0600）优先重建——§二十一预检第一步。
+- **P12 交叉索引（v2.1.34 · docs/recurring-problems.md）**：「开关存在但引擎不消费」——setMasterOn 只写 enableAutomator 而匹配管线零消费（#2640 实锤）；终局：setMasterOn 双写 enableMatch+enableAutomator + H5 启动 normalize（enableMatch:=masterOn）。规约：任何「开关→行为」改动必须 grep 引擎/服务侧消费点实锚，缺消费点 = 未完成。
 
 ## 九、版本通知即时性铁律（v8.2.4 · 用户实锤「进 app 不弹或者得过好大一会才弹——老是重复产生，永久记住不要再犯」）
 

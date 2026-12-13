@@ -322,6 +322,10 @@ class App : Application() {
         NotificationChannels.initialize()
         PackageAppCatalog.initialize()
         initMatchingRuleObservers()
+        // v2.1.37：规则状态自愈哨兵（v35/v36 双召回终局）——设置归一 +
+        // 零规则态自动重建（订阅解析失败/行丢失/内容空壳 → refresh 远程
+        // 重建；纯用户开关面只告警不越权）。纯观察者，不碰引擎热路径。
+        li.gkd.app.matching.RuleStateSelfHeal.start()
         initVolumeSnapshotTrigger()
         initScreenEvents()
         initPrivilege()

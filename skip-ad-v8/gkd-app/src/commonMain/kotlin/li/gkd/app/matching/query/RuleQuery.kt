@@ -50,7 +50,15 @@ suspend fun <N : Any> queryRules(
         return
     }
     var sourceNode = source
+    /* v2.1.36（v2.1.35 召回复盘）：恢复 v2.1.34 语义——从第二条规则起
+     * 每规则 refresh source。v2.1.35 的「动作后脏标记」刷新【回退】：
+     * 规则评估的树新鲜度是开屏命中率的直接变量（广告节点常在首批事件
+     * 后才渲染、且部分广告 SDK 不再派发后续内容事件——v34 的每规则
+     * refresh 正是这批场景的兜底）；无设备复现条件下无法排除 #2709
+     * （270 事件 0 扫描）风险面。刷新的 binder 成本由 childCache 吸收
+     * （同批同页子树命中），性能优化以带回归测试分批重上。 */
     var sourceUsed = false
+
     for (rule in activity.priorityRules) {
         work.selectRule(rule)
         if (!isCurrent()) {

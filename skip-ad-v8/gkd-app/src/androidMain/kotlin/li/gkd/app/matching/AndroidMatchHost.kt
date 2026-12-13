@@ -544,6 +544,25 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             }
             // Root and source Binder reads run independently, outside the matching lane.
             val appId = latestEvent.key.appId
+            /* v2.1.37（v2.1.35/v2.1.36 双召回终局）：前置闸门整体回退——
+             * 恢复 v2.1.33/v2.1.34 已验证核心语义（按 GKD 源码与 33 版核心
+             * 跳转代码对齐重造，用户指令）。
+             *
+             * 召回复盘（#2709 Xiaomi 2410DPN6CC + 用户实锤 v2.1.36 仍失效）：
+             * v2.1.35 引入、v2.1.36 保留的「内容事件无规则/被拦截应用前置
+             * 闸门 + hasNoRulesForApp 三元组 memo」是 v34→v36 引擎面唯一
+             * 语义差异。其判定式虽与 v34 内联检查等价，但执行位提前到
+             * requestRoot 之前：一旦无规则判定为假阳性（规则摘要处于过渡
+             * 态/升级后状态异常——#2709 实测 270 事件 0 扫描），事件批次
+             * 在 root 读取前被丢弃，rootNode/窗口身份链不再更新，且 memo
+             * 将该 appId 记为「无规则」——自锁循环，引擎对全部内容事件
+             * 静默，广告完全不拦截。v34 语义中无规则判定发生在 requestRoot
+             * 之后：root 每批必读，即使判定为真也不断链，下批事件可用新
+             * 规则摘要重新判定，天然自愈。
+             * v2.1.37 决策：核心跳转热路径 100% 回退 v33/v34 实现，性能
+             * 优化只在「不改变事件处理顺序与判定时机」的前提下另开小径
+             * （节点缓存 TTL 已随 v34 验证保留）；状态异常面交给
+             * RuleStateSelfHeal（本版新增）自动治愈。 */
             requestRoot(MatchNodeReadReason.Event, latestEvent)
             if (SettingsRepository.checkAppBlockMatch(appId)) {
                 coordinator.diagnostics.entry("source_read", "source_app_blocked")
@@ -675,6 +694,12 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             !it.node.isExpired(1000) &&
             windows.isCurrentKnownWindow(it.node.windowId, it.node.packageName?.toString())
     }
+
+    /* v2.1.37：hasNoRulesForApp 三元组 memo（v2.1.35 引入）整体移除——
+     * 双召回复盘定案：无规则判定回到 v33/v34 内联位置（consumeEvent
+     * requestRoot 之后，见上），不缓存判定结果，每批以最新规则摘要
+     * 现算。无规则应用的功耗由稳态扫描地板（settledContentFloorMillis）
+     * 与节点缓存兜底，核心跳转语义不做任何让步。 */
 
     private fun recordRejectedWindow(
         source: String,

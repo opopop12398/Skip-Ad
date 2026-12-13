@@ -42,6 +42,7 @@ import li.gkd.app.upload.FeedbackRecord
 import li.gkd.app.upload.FeedbackReport
 import li.gkd.app.upload.UserFeedback
 import li.gkd.app.record.EngineEventLogWriter
+import li.gkd.app.platform.requestAutomatorRestart
 import li.gkd.app.service.A11yService
 import li.gkd.app.settings.FileSettingsStorage
 import li.gkd.app.settings.SettingsRepository
@@ -256,16 +257,25 @@ class WebUiBridge(activity: MainActivity) {
     @JavascriptInterface
     fun isServiceRunning(): Boolean = A11yService.isRunning.value
 
-    /** 卫士总开关（masterOn）：GKD enableAutomator——暂停防护=不执行点击 */
+    /** 卫士总开关（masterOn）：v2.1.34 公开版起为「真总闸」——同时写
+     * enableAutomator（不执行点击）与 enableMatch（不评估不扫描）。
+     * 根治 12h 反馈实锤「点击首页暂停防护还是会跳过广告，按钮没什么
+     * 用」：旧版只写 enableAutomator，而引擎匹配管线只读 enableMatch——
+     * 暂停后服务照跑、规则照评、广告照跳。现首页一键暂停 = 匹配+点击
+     * 全停（引擎在 enableMatch 闸早退，事件到达即弃——暂停期间近零 CPU）。
+     * 语义对齐用户指令：首页 logo 下按钮 = 规则匹配总开关本体（原弹窗
+     * 防护页「高级」卡入口退役，见 H5 side）。 */
     @JavascriptInterface
     fun isMasterOn(): Boolean = SettingsRepository.settings.value.enableAutomator
 
     @JavascriptInterface
     fun setMasterOn(on: Boolean) {
-        SettingsRepository.updateSettings { it.copy(enableAutomator = on) }
+        SettingsRepository.updateSettings {
+            it.copy(enableAutomator = on, enableMatch = on)
+        }
         EngineEventLogWriter.log(
             kind = "config_changed",
-            message = if (on) "▶ 防护已恢复（App 内一键）" else "⏸ 防护已暂停（暂停期间不执行点击）",
+            message = if (on) "▶ 防护已恢复（匹配+点击全开）" else "⏸ 防护已暂停（暂停期间不匹配不点击）",
         )
     }
 
@@ -277,6 +287,16 @@ class WebUiBridge(activity: MainActivity) {
     @JavascriptInterface
     fun setStateBool(key: String?, value: Boolean) {
         when (key) {
+            // v2.1.34 无障碍也让路（GKD 局部关闭同源 H5 化）：白名单应用
+            // 前台时无障碍服务整体下线（shutdown temp）、离开自动恢复。
+            // 引擎链 v1.13.x 全备（onTopTaskAppChanged→updateScopedService），
+            // 桥复用 GKD Compose VM 同款链路：设置本体 + 即时重评估
+            // （正在前台的白名单应用当场生效）。解决银行 App 无障碍检测、
+            // 游戏掉帧、界面异常三大实锤场景。
+            "a11yWhitelist" -> {
+                SettingsRepository.setBlockA11yAppListEnabled(value)
+                requestAutomatorRestart()
+            }
             "popupShield" -> SettingsRepository.updateSettings { it.copy(enableMatch = value) }
             "learning" -> SettingsRepository.updateSettings {
                 it.copy(
@@ -312,6 +332,7 @@ class WebUiBridge(activity: MainActivity) {
             val label =
                 when (key) {
                     "popupShield" -> "弹窗广告屏蔽"
+                    "a11yWhitelist" -> "无障碍也让路（局部关闭）"
                     "learning" -> "订阅自动同步"
                     "hideRecents" -> "后台隐藏"
                     "actionToast" -> "跳过触发提示"
@@ -1369,8 +1390,30 @@ class WebUiBridge(activity: MainActivity) {
      * 连点加载更多重复扫包）。旧版本 payload 不带 installedOnly——默认
      * false 全量，向后兼容。
      */
+    /**
+     * v2.1.35（用户实锤「只看本机应用打开显示是 0」根治）：
+     * 旧实现 = JavaBridge 线程上裸调 PackageManager.getInstalledPackages(0)——
+     * 三重脆弱点：① binder 大事务（几百应用的 PackageInfo 列表逼近 1MB
+     * 事务上限）偶发 TransactionTooLargeException → catch 吞掉返回 emptySet
+     * → **空集被 30s TTL 当有效结果缓存**（缓存投毒）→ H5 显示「共 0 款
+     * 应用有规则（本机已装）」；② 该 binder 调用叠加 appListJson 的 DB
+     * 查询超 runBridge 3s 限时 → 整体返回超时 fallback；③ 与引擎/白名单
+     * 用的应用目录各自为政，冷启动首查必然吃一次全量 IPC。
+     * 新实现三段式（对齐 GKD canonical 数据源）：
+     * ① 主路 = AppInfoRepository.snapshot（引擎与白名单同一目录，常驻内存
+     *   零 IPC，含可见性兜底/失败重试/多用户合并——PackageAppCatalog 全套
+     *   防御白拿）；② 快照未就绪（冷启动早期）回落 PackageManager 直查
+     *   ——但**空结果不缓存**（失败/异常不投毒 TTL 缓存，下次调用自然重试）；
+     * ③ 缓存仅缓存非空结果且 TTL 内复用。
+     */
     @Volatile private var installedPkgsCache: Pair<Long, Set<String>>? = null
     private fun installedPackageIds(): Set<String> {
+        /* ① GKD canonical：AppInfoRepository 快照（AppCatalogSnapshot.apps =
+         * 本用户 + 其他用户全量应用映射，引擎常驻维护，读路径零 binder IPC） */
+        li.gkd.app.app.AppInfoRepository.snapshot?.apps?.keys
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { return it }
+        /* ② 快照未就绪回落直查（冷启动早期窗口）；③ 空结果不进缓存 */
         val cached = installedPkgsCache
         val now = System.currentTimeMillis()
         if (cached != null && now - cached.first < 30_000L) return cached.second
@@ -1380,7 +1423,17 @@ class WebUiBridge(activity: MainActivity) {
             } catch (_: Throwable) {
                 emptySet()
             }
-        installedPkgsCache = now to ids
+        if (ids.isNotEmpty()) {
+            installedPkgsCache = now to ids
+        } else {
+            /* v2.1.35：查询失败/异常 → 不缓存空集（旧版 30s 投毒正是
+             * 「显示 0」的直接根因）；顺手请求目录刷新，下次进来即走快照 */
+            installedPkgsCache = null
+            try {
+                li.gkd.app.app.AppInfoRepository.requestRefresh(source = "subsAppListInstalledFallback")
+            } catch (_: Throwable) {
+            }
+        }
         return ids
     }
 

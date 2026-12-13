@@ -197,6 +197,9 @@ object WebUiState {
         // v2.1.19 仅名单内生效模式（反馈 #2242）：H5 白名单页开关同步用
         //（true = 名单内应用参与匹配、名单外一律忽略；默认关 = 名单内让路）
         sb.append(",\"matchAllowMode\":").append(settings.matchAllowMode)
+        // v2.1.34 无障碍也让路（GKD 局部关闭同源 H5 化）：H5 #toggle-a11y-wl
+        // 勾选态同步（true = 白名单应用前台时无障碍服务整体下线，离开自动恢复）
+        sb.append(",\"a11yWhitelist\":").append(settings.enableBlockA11yAppList)
         sb.append(",\"stats\":{\"auto\":").append(auto)
             .append(",\"popup\":").append(popup)
             .append(",\"feed\":").append(feed)

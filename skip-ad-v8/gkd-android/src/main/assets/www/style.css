@@ -2677,3 +2677,39 @@ html[data-theme="dark"] .fbr-reply .fbr-txt { color: #d9e7dd; }
   html[data-theme="dark"] .dlg-card,
   html[data-glass="off"][data-theme="dark"] .dlg-card { background: #26332c; } /* v2.1.30 弹窗提亮 */
 }
+
+/* ══════════ v2.1.34 公开版 · 弹窗防护页与总闸视觉收口（文件尾——级联晚于
+   中部规则，同 §四十九 @supports 兜底口径）═══════════ */
+/* 常用分类徽标（chip-core）：品牌青绿细描边——与订阅版本 chip 区分，
+   七大常用分类一眼可辨（v2.1.34 公开版 4→7 后信息密度上升的收纳） */
+.chip-core {
+  font-size: 10px;
+  line-height: 1.5;
+  padding: 1px 7px;
+  color: #1d7a52;
+  background: rgba(46, 170, 110, .10);
+  border: 1px solid rgba(46, 170, 110, .35);
+  border-radius: 999px;
+  font-weight: 600;
+  flex: none;
+}
+html[data-theme="dark"] .chip-core {
+  color: #7fd6ab;
+  background: rgba(46, 170, 110, .14);
+  border-color: rgba(46, 170, 110, .4);
+}
+/* 首页 hero 暂停态：琥珀点 + 静音渐变（总闸语义升级的可视化——暂停即
+   全部规则停用；动画仅 opacity/transform 合成器属性，§二十六.2 红线） */
+.hero-card.paused .hero-title::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e8a13a;
+  margin-left: 7px;
+  vertical-align: 1px;
+  opacity: .9;
+}
+/* 弹窗防护页「去首页操作」按钮行呼吸留白（switch-row 内按钮对齐） */
+#popup-goto-home { flex: none; margin-left: 12px; }

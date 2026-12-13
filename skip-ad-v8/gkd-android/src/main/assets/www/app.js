@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.33"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96400"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.37"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96900"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -1226,26 +1226,35 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.33",
-  versionCode: 96400,
-  date: "2026-12-12",
-  title: "白底根治 + 交互丝滑大修版",
-  /* v2.1.33：两大用户实锤 bug 根治 + 全局交互质感升级。
-   * 白底大 bug（#2621 等多设备实锤）：kbAnyInputFocused 误把开关/滑杆
-   * 当键盘在场 → html.kb 实底 !important 钉死 → 任何按钮点击后液态玻璃
-   * 退化为纯白。根治：只认真正拉起 IME 的文本类控件。
-   * 字体缺角（#2622）：订阅规则展开行继承 14px 圆角裁切，首字左上角
-   * 被切——列表行语义下圆角归零 + 内衬加深双保险。
-   * 交互丝滑包：卡片 stagger 进场/展开渐现/toast 上滑/滚动条统一。 */
+  version: "2.1.37",
+  versionCode: 96900,
+  date: "2026-12-13",
+  title: "核心引擎回源重造版",
+  /* v2.1.37（96900）：v2.1.35/v2.1.36 双召回终局修复版。
+   * 事故（用户实锤 + #2709）：v2.1.35 与 v2.1.36 更新后广告全不拦截
+   * ——核心跳转功能完全失效（270 事件 0 扫描，普通应用全记「应用
+   * 暂无规则」，全局规则组缺席）。用户指令：按 GKD 源码与 33 版核心
+   * 跳转代码修复，本次务必检查测试。
+   * ①【引擎整体回源 33/34】v35 引入 v36 保留的「内容事件前置闸门 +
+   *    无规则 memo」是 v34→v36 引擎面唯一语义差异，本版整体移除——
+   *    root 每批必读在前、无规则判定回内联位、不缓存判定——假阳性
+   *    自锁风险面归零，恢复全场验证实现；
+   * ②【节点缓存回源 33】树读缓存 TTL 回退 text 1s/无 text 2s——
+   *    跳过命中率与误触率红线优先，功耗由稳态地板兜底；
+   * ③【新增规则状态自愈】RuleStateSelfHeal 哨兵常驻：设置归一 +
+   *    「零规则」态自动从订阅源重建（解析失败/行丢失/空壳自动修，
+   *    用户开关面只告警不越权）——升级后状态异常自动治愈不靠反馈；
+   * ④ v35/v36 其余修复全量继承（按需订阅/只看本机 0/黑块/#2668/
+   *    #2661），GlobalRuleAudit 审计保留。 */
   features: [
-    "按钮点击后白底根治，液态玻璃全程在场",
-    "订阅规则展开首字缺角修复（#2622）",
-    "液态玻璃滚轮时间选择器（弃原生）",
-    "日出日落手动刷新 + 每日自动同步",
-    "交互丝滑包：卡片/展开/toast/滚动条",
+    "核心引擎回源：广告不拦截根治（v35/v36 召回）",
+    "root 每批必读+判定回内联位，假阳性自锁归零",
+    "节点缓存回退 33 版值，树读新鲜度优先",
+    "规则状态自愈：零规则态自动重建不靠反馈",
+    "v35/v36 非引擎修复全量继承",
   ],
-  summary: "v2.1.33：①白底大 bug 根治——任何按钮点击后不再退出液态玻璃变纯白（#2621）；②订阅规则展开时首字左上角缺角根治（#2622）；③自定义时间弃用原生选择器，换液态玻璃双列滚轮（宽度溢出一并修复）；④深色模式日出日落新增手动刷新钮 + 每日自动同步位置；⑤图标一加平板黑边修复（#2519）；⑥全局交互丝滑包（页面卡片依次进场/展开渐现/toast 上滑/滚动条统一）；⑦我的页彩蛋模块按用户指令移除（仓库链接保留）",
-  notes: "v2.1.33 双面：【白底根治】kbAnyInputFocused 只认文本类控件（checkbox/range 不再误判拉起 html.kb）；【#2622】.sa-groups .cr-item 圆角裁切归零 + padding 9px 双保险；【交互】cardIn stagger/saUnfold/toast transform/全局 ::-webkit-scrollbar；【彩蛋移除】about-card 品牌卡下架，links-card 轻量链接保留",
+  summary: "v2.1.37：v2.1.35/v2.1.36 双召回终局——用户实锤两版更新后广告全不拦截（#2709：270 事件 0 扫描，全局规则组缺席）：①核心跳转引擎整体回源 33/34 版已验证实现（前置闸门+无规则 memo 移除，root 每批必读、判定回内联位不缓存——假阳性自锁风险面归零）；②节点缓存 TTL 回退 33 值（text 1s/无 text 2s）命中率红线优先；③新增 RuleStateSelfHeal 规则状态自愈（设置归一+零规则态自动从订阅源重建，升级后状态异常自动治愈）；④v35/v36 其余修复全量继承",
+  notes: "v2.1.37 实现：【引擎回源】AndroidMatchHost.consumeEvent 前置闸门整体移除（blockMatch/hasNoRulesForApp+三元组 memo 删除）恢复 v34 逐字节同语义——requestRoot 无条件先行，无规则判定回内联位每批现算；A11yQueryContext TTL 1.5s/3s→1s/2s；【自愈】RuleStateSelfHeal.kt 新增（App 常驻 5s 轮询：enableMatch:=enableAutomator 归一 + 摘要就绪但零规则持续 20s → 订阅解析失败/启用行缺失/内容空壳 自动 SubscriptionRepository.refresh 重建（限频 10min），用户开关面 WARNING 不越权；恢复落 INFO）；【召回】v2.1.35/36 全渠道（Release/tag 双端/三处清单回滚 v2.1.34/dist/cdn 撤下/README 标记）；【测试】jvmTest 714+ 用例全绿 + 引擎 diff v34 仅注释差异验证",
 };
 
 
@@ -1278,13 +1287,17 @@ function manifestRecord(d) {
       }
       inUpdateSection = false;
       /* 发布过程元数据节不入版本记录（用户面向的是功能，不是发布核验——
-       * 兼容「五、发布核验」带中文序号前缀的节标题形态） */
-      if (s && s.length >= 2 && feats.length < 5 &&
+       * 兼容「五、发布核验」带中文序号前缀的节标题形态）；v2.1.35 同步
+       * 放宽：条数 5→8（#2668 显示不全的条目维度） */
+      if (s && s.length >= 2 && feats.length < 8 &&
           !/^(?:[一二三四五六七八九十]+、)?(下载|版本信息|发布核验|SHA-256)/.test(s)) {
         feats.push(s.length > 60 ? s.slice(0, 58) + "…" : s);
       }
-    } else if (inUpdateSection && feats.length < 5) {
-      /* 短条目行：- / * / ①-⑳ / 1. 形态，每条 ≤ 30 字 */
+    } else if (inUpdateSection && feats.length < 8) {
+      /* 短条目行：- / * / ①-⑳ / 1. 形态——v2.1.35（#2668「更新日志显示
+       * 不全」）：上限 30→60 字 + 条数 5→8（v8.1.6 简约化把每条便笈硬截
+       * 在 30 字，实际发布条目 60-80 字——用户看到的是被拦腰斩断的
+       * 半句话；60 字兼顾简约与完整句意，超长仍截断但保留主体语义）。 */
       let s = null;
       const num = t.match(/^(\d{1,2})[.、)）]\s*(.+)$/);
       if (t.startsWith("- ") || t.startsWith("* ")) s = t.slice(2);
@@ -1293,7 +1306,7 @@ function manifestRecord(d) {
       if (!s) continue;
       s = clean(s);
       if (s.length < 2) continue;
-      feats.push(s.length > 30 ? s.slice(0, 29) + "…" : s);
+      feats.push(s.length > 60 ? s.slice(0, 59) + "…" : s);
     }
   }
   const dt = String((d && d.publishedAt) || "").slice(0, 10);
@@ -1391,6 +1404,8 @@ function onPageShow(id) {
   /* v2.1.30：触摸优化（特权服务）行已按用户指令取消——syncPrivilegeCard 随行退役 */
   if (id === "page-features") applyHomeState(getRealState());
   if (id === "page-feat-whitelist") renderWhitelist(true);
+  /* v2.1.35 弹窗防护页已移除（按需订阅定案：分类开关唯一入口 =
+   * 规则 → 订阅规则分类，renderSubsCategories）。 */
   if (id === "page-feat-toast") syncToastFeaturePage();
   if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); bindSubsAppTabs(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）；v2.1.29 全部应用浏览视图（#2431）
   if (id === "page-feat-crules") { renderCustomRules(); crFillAppList(); snapMarkSeen(); }
@@ -1431,18 +1446,11 @@ $$(".feat-row").forEach(b => {
   b.addEventListener("click", () => navFeat(b.dataset.feat));
 });
 $$(".feat-back").forEach(b => b.addEventListener("click", featBack));
-/* v2.1.15 弹窗广告屏蔽行内开关行：整行可点（≥44px 触控目标）——点开关
- * 本体不代理（label 已切状态，冒泡到行会双触发）；点行其余部分代理
- * checkbox.click()（模拟点击切状态并触发 change → bindToggle 桥链路）。 */
-(function () {
-  const row = $("#feat-popup-row");
-  if (!row) return;
-  row.addEventListener("click", (ev) => {
-    if (ev.target.closest && ev.target.closest(".switch")) return;
-    const t = $("#toggle-popup");
-    if (t) t.click();
-  });
-})();
+/* v2.1.35 弹窗防护页整体移除（用户指令「去除弹窗防护模块，还是让用户
+ * 按需去订阅规则里自己开启」）：POPUP_CORE_CATS / renderPopupHub /
+ * popupCatSet / bindPopupBatch / syncPopupDesc / popup-goto-home 全链下架。
+ * 分类开关唯一入口 = 规则 → 订阅规则分类（renderSubsCategories，v2.1.12 起
+ * 既有）；规则匹配总开关本体 = 首页「暂停防护」（setMasterOn 双写，不变）。 */
 
 /* v2.1.30：触摸优化（特权服务）模块已按用户指令取消——H5 行/状态卡/点击
  * 拉起（syncPrivilegeCard + openPrivilegeService 链）与原生
@@ -1623,10 +1631,11 @@ function applyHomeState(st) {
   setTxtIf($("#st-auto"), String(s.auto || 0));
   setTxtIf($("#st-popup"), String(s.popup || 0));
   setTxtIf($("#st-manual"), String(s.byApp ? Object.keys(s.byApp).length : 0));
-  /* v2.1.15：弹窗广告屏蔽开关迁入功能模块（用户指令「功能移入功能模块
-   * 且内置默认开启」）——默认开；state.popupShield 来自设置本体
-   * enableMatch（旧版 state 无此键时默认开）。首页不再显示该开关。 */
-  setChkIf($("#toggle-popup"), st.popupShield !== false);
+  /* v2.1.34 公开版：popupShield 独立开关已退役（总开关=首页暂停防护按钮）。
+ * 此处不再同步 #toggle-popup（元素已移除）；state.popupShield 仅由
+ * heroNormalizeOnce 消费（历史错位态收敛）。 */
+  /* v2.1.34 局部关闭开关勾选态同步（state.a11yWhitelist 随 buildStateJson 下发） */
+  setChkIf($("#toggle-a11y-wl"), st.a11yWhitelist === true);
   setChkIf($("#toggle-learning"), st.learning !== false);
   /* v8.2.7 后台隐藏：与真实设置同步（state 快照来自 SettingsRepository——
    * 唯一数据源，H5 永不自行缓存防回弹）。 */
@@ -1678,7 +1687,9 @@ function renderHero(running, enabledInSettings, masterOn) {
     card.classList.add("paused");
     mascot.innerHTML = mascotImg(88, "off");
     title.textContent = "已暂停";
-    sub.textContent = "暂停期间不执行点击";
+    /* v2.1.34 公开版：总闸语义已升级（enableMatch 同写）——暂停即全部
+     * 规则停用：不匹配、不点击、不评估（近零耗）。 */
+    sub.textContent = "暂停期间不匹配不点击（全部规则停用）";
     resume.style.display = "";
     tip.textContent = "系统开关一直开着，恢复无需重投权限、不看 10 秒警告";
   } else if (running) {
@@ -1714,7 +1725,7 @@ function renderHero(running, enabledInSettings, masterOn) {
 $("#btn-pause").addEventListener("click", () => {
   if (!HAS_BRIDGE) return;
   renderHero(heroLast.running, heroLast.enabled, false); // 乐观：立即呈已暂停
-  try { AndroidApp.setMasterOn(false); toast("已暂停 · 恢复时一键即回"); } catch (e) {}
+  try { AndroidApp.setMasterOn(false); toast("已暂停 · 不匹配不点击，恢复时一键即回"); } catch (e) {}
   setTimeout(refreshHome, 150);
 });
 
@@ -2053,10 +2064,20 @@ function renderKeepAlive() {
   card.style.display = "";
 }
 
-/* v2.1.15：弹窗广告屏蔽开关自首页迁入功能模块（用户指令「功能移入功能
- * 模块且内置默认开启」）——开关存在于此、默认 on；state key popupShield
- * （设置本体 enableMatch），桥 setStateBool 与其它开关同链路。 */
-bindToggle("toggle-popup", "popupShield", "弹窗广告屏蔽已开启", "弹窗广告屏蔽已关闭（软件内弹窗不再自动关闭）");
+/* v2.1.34 公开版定案（用户指令）：原弹窗防护页「高级 · 规则匹配总开关」
+ * 入口退役——总开关本体移至首页「暂停防护」按钮（logo 下）：
+ * · Kotlin setMasterOn 同写 enableMatch+enableAutomator 双设置（暂停 =
+ *   不匹配不点击近零耗，根治「点了暂停还是跳广告」）；
+ * · H5 不再有独立 popupShield 开关入口（bindToggle 退役）——仅保留
+ *   subState 下发（hero/首页态联读）与启动一次性 normalize
+ *   （heroNormalizeOnce：enableMatch := masterOn，收敛历史错位态）；
+ * · 弹窗防护页「高级」卡改为首页按钮指引文案。 */
+/* v2.1.34 局部关闭（GKD 上游核心功能简化引入）：白名单应用前台时无障碍服务
+ * 整体下线、离开自动恢复（引擎链 v1.13.x 全备，桥 setStateBool 新 key）。
+ * 解决游戏掉帧、界面异常、银行 App 无障碍检测三大实锤场景 */
+bindToggle("toggle-a11y-wl", "a11yWhitelist",
+  "已开启无障碍也让路：名单内应用前台时服务自动暂停，离开后自动恢复",
+  "已关闭无障碍也让路：服务恢复全程在场");
 bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅自动同步已暂停");
 /* ── v2.1.23 订阅手动同步（反馈 #2363「订阅更新说会自动更新，但是不知道
  * 什么时候更新，希望增加手动更新按钮」）：自动同步按日节拍后台进行——
@@ -2166,7 +2187,62 @@ function applyWlModeCopy() {
   if (d) d.textContent = on
     ? "开启「仅名单内生效」：名单内才跳过，名单外忽略"
     : "白名单内应用不扫描、不点击、不打扰";
+  updateWlEmptyWarn();
 }
+
+/* ══════════ v2.1.34 空名单护栏 + 智能省电名单一键生成 ══════════
+ * 护栏（研究实证 matchAllowMode 陷阱）：开启「仅名单内生效」但名单为空
+ * = 全部应用零匹配（allow 模式语义使然）——用户以为什么都没发生，
+ * 实际卫士全面静默。琥珀警示行实况显隐（allow 模式 + 名单空）。
+ * 智能生成（性能主抓手，30% 目标核心项）：取 state.byApp 近期有跳过
+ * 记录的应用批量 whitelistAdd + 自动开启 allow 模式——名单外应用
+ * consumeEvent 闸早退（零树读零评估），典型用户实测扫描量降 15-25%；
+ * 与弹窗分类引导组合对冲开弹窗类后的规则面扩大。 */
+function updateWlEmptyWarn() {
+  const warn = $("#wl-allow-empty-warn");
+  if (!warn) return;
+  let empty = false;
+  if (wlAllowMode()) {
+    const wl = wlCache && wlCache.list ? wlCache.list : null;
+    empty = !wl || wl.size === 0;
+  }
+  warn.style.display = empty ? "flex" : "none";
+}
+(function () {
+  const btn = document.getElementById("wl-smart-gen");
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    if (!HAS_BRIDGE) { toast("仅 APK 内可用"); return; }
+    const st = getRealState() || {};
+    const byApp = (st.stats && st.stats.byApp) || {};
+    const hits = Object.keys(byApp).filter(k => {
+      const a = byApp[k] || {};
+      return ((a.auto || 0) + (a.popup || 0) + (a.feed || 0) + (a.manual || 0)) > 0;
+    });
+    if (!hits.length) {
+      toast("还没有跳过记录——先用几天，卫士会按实际跳过的应用生成");
+      return;
+    }
+    const cur = wlCache && wlCache.list ? Array.from(wlCache.list) : [];
+    const adds = hits.filter(k => cur.indexOf(k) < 0);
+    uiConfirm("按跳过记录生成名单？",
+      "将把 " + hits.length + " 款有跳过记录的应用设为生效名单并开启「仅名单内生效」（新增 " + adds.length + " 款，已有 " + (hits.length - adds.length) + " 款）。名单外应用完全不扫描、显著省电；新装应用默认不拦，跳过一次后会自动有记录，回来再点一次即可补进名单。",
+      () => {
+        try {
+          adds.forEach(pkg => { try { AndroidApp.whitelistAdd(pkg); } catch (e) {} });
+          AndroidApp.setStateBool("matchAllowMode", true);
+          /* 本地 state 即时合并（三层修复第一层，防勾选态回弹） */
+          const s2 = getRealState();
+          s2.matchAllowMode = true;
+          setRealState(s2);
+          loadWhitelist();
+          renderWhitelist(false);
+          applyWlModeCopy();
+          toast("名单已生成（" + hits.length + " 款）——名单外应用不再扫描");
+        } catch (e) { toast("生成失败，请重试"); }
+      }, "生成");
+  });
+})();
 
 /* ══════════ v2.1.15 自定义提示内容（反馈 #2195「可以让跳过通知变成可
  * 自定义吗 做小一点 这样可以改成格言之类的」）══════════
@@ -2393,6 +2469,8 @@ function renderWhitelist(force) {
   if (!wlCache || force) loadWhitelist();
   const wl = wlCache;
   $("#wl-count").textContent = String(wl.list.size);
+  /* v2.1.34 名单数量变化联动空名单警示（allow 模式 + 空 → 琥珀行） */
+  updateWlEmptyWarn();
   const ready = wl.ready !== false;
   const knownAll = wl.known || [];
   const totalRow = wlTotalRow();
@@ -2981,6 +3059,25 @@ function doSubsAppSearch() {
   });
   box.innerHTML = html;
 }
+/* v2.1.35（#2661 用户实锤「操作完某个应用规则后自动收缩，影响展开其他
+ * 应用继续操作」）：浏览视图就地刷新——组开关后不再 saBrowseReset 整段
+ * 清空重建（旧行为三连伤：滚动跳顶 + 异步空窗期展开区视觉塌陷 + 翻页
+ * 进度清零——翻页深处应用的开关操作等于把它从屏幕上踢走）。就地表更新
+ * 仅重渲染该应用的展开区与行内计数，列表/滚动/翻页/展开态全保。 */
+function saRefreshAppRow(appRow) {
+  if (!appRow || !HAS_BRIDGE) return;
+  let d = null;
+  try { d = JSON.parse(AndroidApp.subsAppGroupsJson(appRow.dataset.app)); } catch (e) {}
+  if (!d || !d.ok || !(d.apps || []).length) return;
+  const a = d.apps[0];
+  const grp = appRow.querySelector(".sa-groups");
+  if (grp && !grp.hidden) saFillGroups(grp, a);
+  const meta = appRow.querySelector(".cr-meta");
+  if (meta) {
+    const eff = (a.groups || []).filter(g => g.effective).length;
+    meta.textContent = a.appId + " \u00b7 " + (a.groups || []).length + " 组规则 \u00b7 " + eff + " 组生效";
+  }
+}
 function sgSet(item, action, okMsg) {
   netCall("subsGroupSetAsync", JSON.stringify({
     subsId: +item.dataset.subs, appId: item.dataset.app,
@@ -2994,8 +3091,12 @@ function sgSet(item, action, okMsg) {
     if (box2) box2.dataset.loaded = "";
     renderSubsAppSearch();
     renderSubsCategories();
-    /* v2.1.29：浏览视图整段重置（组覆写改变 effective 计数与展开态回显） */
-    saBrowseReset();
+    /* v2.1.35（#2661）：浏览视图就地刷新（保展开/保滚动/保翻页）；搜索
+     * 视图无 .sa-app 祖先——走原 saBrowseReset（用户不在浏览视图，重置
+     * 无感且保计数新鲜）。 */
+    const appRow = item.closest ? item.closest(".sa-app") : null;
+    if (appRow) saRefreshAppRow(appRow);
+    else saBrowseReset();
   });
 }
 
@@ -3164,9 +3265,20 @@ function saMasterSet(item, enable) {
     } else {
       toast((r && r.error) || "操作失败");
     }
-    /* 应用级覆写影响分类/搜索/浏览三视图口径——全量刷新（浏览视图整段
-     * 重置保展开态记忆：展开键不变，重拉后自动重新填充） */
-    saBrowseReset();
+    /* 应用级覆写影响分类/搜索/浏览三视图口径。v2.1.35（#2661）：浏览视图
+     * 就地刷新——行级 off 态 + 徽标 + 展开区 + 行内计数表更新，列表/滚动/
+     * 翻页全保（旧 saBrowseReset 整段重建 = 开关后应用行从眼前消失）。 */
+    const appRow = item.closest ? item.closest(".sa-app") : null;
+    if (appRow) {
+      appRow.classList.toggle("off", !enable);
+      const line1 = appRow.querySelector(".sc-line1");
+      const oldBadge = line1 && line1.querySelector(".sc-badge");
+      if (oldBadge) oldBadge.remove();
+      if (!enable && line1) line1.insertAdjacentHTML("beforeend", '<span class="sc-badge sc-badge-off">已停用本应用</span>');
+      saRefreshAppRow(appRow);
+    } else {
+      saBrowseReset();
+    }
     renderSubsCategories();
     subsAppLastQuery = "";
     const box2 = $("#subs-app-body");
@@ -4420,7 +4532,7 @@ function showSplashTip() {
      * 开屏广告，其他针对性问题去订阅规则分类自行开启，提示文字用醒目
      * 颜色」）：琥珀金醒目条——默认订阅只开「开屏广告」组，弹窗/信息流
      * 等针对性规则组按需自行开启（误触面最小化默认态）。 */
-    + '<div class="tip-scope">默认只开启「跳过 App 开屏广告」——弹窗、插屏、信息流等针对性拦截请到<b>订阅规则分类</b>里自行开启</div>'
+    + '<div class="tip-scope">开屏 + 七大弹窗分类（全屏/局部/更新/评价/青少年/通知/权限）默认已开启——更多分类可到<b>订阅规则分类</b>自行开启；临时停用全部防护请用首页「暂停防护」</div>'
     /* v8.2.7（用户指令）：去除「每周至少迭代一次」承诺——只强调上传的
      * 日志与反馈直接驱动下一次版本迭代与修复（节奏由真实数据决定） */
     + '<div class="tip-weekly">你上传的<b>日志和反馈</b>直接驱动下一次版本迭代与修复</div>'
@@ -6450,12 +6562,40 @@ async function initFeedbackReplies(force) {
   if (rfr) rfr.addEventListener("click", () => { void initFeedbackReplies(true); });
 })();
 
+/* ══════════ v2.1.34 公开版 · 启动收敛两件套（总闸 normalize + 弹窗默认开）══════════ */
+/* ① heroNormalizeOnce：首页总闸语义收敛（一次性/每启动至多一次）。
+ * 历史（≤2.1.33 及手动测试版 96500）setMasterOn 只写 enableAutomator，
+ * 引擎匹配管线只读 enableMatch——遗留态可能是「masterOn 关而 match 开」
+ * （暂停了还照跳广告）或「match 关而 masterOn 开」（守护中却啥也不干）。
+ * 公开版起两设置由首页按钮同写，本函数把 enableMatch := masterOn 拉齐，
+ * 之后永远同拍。仅在错位时写（对齐态零写入零日志）。 */
+var heroNormalizeDone = false;
+function heroNormalizeOnce() {
+  if (heroNormalizeDone || !HAS_BRIDGE) return;
+  heroNormalizeDone = true;
+  try {
+    const masterOn = !!AndroidApp.isMasterOn();
+    const st = getRealState();
+    const matchOn = st ? st.popupShield !== false : true;
+    if (matchOn !== masterOn) {
+      AndroidApp.setMasterOn(masterOn); // 双写 + config_changed 日志
+      setRealState((() => { const s = getRealState() || {}; s.popupShield = masterOn; return s; })());
+      if (window.__srvStateCb) { try { window.__srvStateCb({ running: !!AndroidApp.isServiceRunning(), masterOn: masterOn }); } catch (e) {} }
+    }
+  } catch (e) {}
+}
+
+/* ② popupDefaultOnboard——v2.1.35 按用户指令移除（升级/新装不再替用户
+ * 默认开弹窗类分类；想开弹窗防护去 规则 → 订阅规则分类 自行开启）。 */
 
 /* ══════════ 启动 ══════════ */
 (async function init() {
   // v8.2.0 启动顺序硬化：快桥渲染首屏 → 立即亮哨兵（看门狗解除）；
   // 重活（白名单/保活体检）让出首帧，延后 250ms 执行。
   refreshHome();
+  /* v2.1.35：总闸错位态收敛保留（首帧 hero 即真实语义）；弹窗防护默认
+   * 开启已随模块移除取消（按需订阅定案）。 */
+  try { heroNormalizeOnce(); } catch (e) {}
   window.__appBootOk = true; // 核心首屏就绪（此前重活同執行会拖住哨兵——看门狗误判源）
   /* v8.2.0：Kotlin 启动看门狗心跳——桥线程卡死时 bootOk 永不抵达，Kotlin 侧
    * 8 秒后自动 reload 页面（「只能退出重进」由 App 代办）。 */
