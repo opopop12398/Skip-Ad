@@ -164,14 +164,16 @@
             <span class="feat-txt"><span class="feat-name">规则</span><span class="feat-desc">订阅规则分类 · 自定义规则 · 使用说明</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
-          <!-- ⑤ 弹窗广告屏蔽（v2.1.15 自首页迁入：功能移入功能模块且内置
-               默认开启——开关在这里，默认 on；整行可点（≥44px 触控目标），
-               无下钻子页，行内开关替代 chevron） -->
-          <div class="feat-row feat-toggle" id="feat-popup-row">
+          <!-- ⑤ 弹窗防护（v2.1.34 重构：原「弹窗广告屏蔽」行内开关实为
+               enableMatch 匹配总开关——语义错位是「弹窗屏蔽不了」的用户认知
+               陷阱之一（开了以为该屏蔽一切弹窗，实际弹窗类规则被订阅作者
+               默认关停）。改为下钻枢纽页：分类快捷开关（一键开弹窗四大类）
+               + 规则匹配总开关正名归位，入口描述动态显示已开分类数） -->
+          <button type="button" class="feat-row" data-feat="page-feat-popup">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-5.4l-4.1 3.2v-3.2H5A1.5 1.5 0 0 1 3.5 14V6A1.5 1.5 0 0 1 5 4.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9.5 8 5 5m0-5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">弹窗广告屏蔽</span><span class="feat-desc">关闭各类应用内的弹窗广告，默认开启</span></span>
-            <label class="switch"><input type="checkbox" id="toggle-popup" checked><span class="slider"></span></label>
-          </div>
+            <span class="feat-txt"><span class="feat-name">弹窗防护</span><span class="feat-desc" id="feat-popup-desc">插屏/全屏/局部弹窗 · 默认已开启</span></span>
+            <span class="feat-arrow" aria-hidden="true">›</span>
+          </button>
           <!-- ⑥ 跳过广告触发提示（自首页迁入 + 自定义内容） -->
           <button type="button" class="feat-row" data-feat="page-feat-toast">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 10h8M8 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
@@ -321,8 +323,94 @@
           </div>
           <label class="switch"><input type="checkbox" id="toggle-wl-allow"><span class="slider"></span></label>
         </div>
+        <!-- v2.1.34 空名单护栏（研究实证 matchAllowMode 陷阱：开启「仅名单内
+             生效」但名单为空 = 全部应用零匹配——AppScopePolicy.blocksMatch
+             在 allow 模式下 appId 不在名单即拦截）。app.js applyWlModeCopy
+             实况显隐：allow 模式 + 名单空 → 琥珀警示 + 引导 -->
+        <div class="cr-svc-warn" id="wl-allow-empty-warn" style="display:none" role="alert">
+          <div class="cr-svc-warn-txt">名单是空的——现在所有应用都不会被跳过！在下方把有广告的应用勾选进名单，或点「按跳过记录生成」一键填充</div>
+        </div>
+        <!-- v2.1.34 智能省电名单一键生成（性能主抓手）：取 state.byApp 里
+             近期有跳过记录的应用批量填入名单（对齐「仅名单内生效」语义），
+             名单外应用引擎零树读零评估（consumeEvent 闸早退）。生成后自动
+             开启 allow 模式；确认弹窗明示影响（新装应用默认不拦，可随时加） -->
+        <div class="btn-row" style="margin-top:10px" id="wl-smart-row">
+          <button type="button" class="btn btn-ghost btn-sm" id="wl-smart-gen">按跳过记录生成名单</button>
+        </div>
+        <div class="sub-note" style="margin:6px 0 0" id="wl-smart-note">把跳过过广告的应用自动加进名单并开启「仅名单内生效」——名单外应用完全不扫描，显著省电</div>
+        <!-- v2.1.34 局部关闭 H5 化（GKD 上游核心功能简化引入）：引擎侧
+             enableBlockA11yAppList + blockA11yAppListFollowMatch 自 v1.13.x
+             全备（白名单应用前台 → A11yService 整服务下线，离开自动恢复；
+             常驻通知显示「局部关闭 · 应用名」），此前 H5 零暴露。桥
+             setStateBool("a11yWhitelist")；默认关跟随匹配名单（无需独立
+             编辑入口）。银行/金融类 App 检测无障碍的场景实测有效 -->
+        <div class="switch-row" style="margin-top:8px">
+          <div>
+            <span class="sw-name">无障碍也让路</span>
+            <div class="sub-note" style="margin:2px 0 0">名单内应用在前台时<b class="hl">无障碍服务整体暂停</b>，离开后自动恢复——解决<b class="hl">游戏掉帧、界面异常、银行 App 无障碍检测</b>（GKD 局部关闭同源）</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="toggle-a11y-wl"><span class="slider"></span></label>
+        </div>
         <div class="wl-search-row"><input type="search" id="wl-search" class="wl-search" placeholder="搜索应用" aria-label="搜索应用" autocomplete="off"></div>
         <div class="wl-list" id="wl-list"><div class="empty">加载中…</div></div>
+      </div>
+    </section>
+
+    <!-- 弹窗防护（v2.1.34 新增：GKD 核心能力「订阅分类控制」的简化直达面。
+         根因（研究实证）：667 订阅 11 个分类中仅「开屏广告」默认开启，
+         全屏广告/局部广告/更新提示/评价提示/通知提示/权限提示/青少年模式
+         等弹窗类规则组全部被作者默认关停——规则在库、引擎在跑、组被默认关，
+         用户侧感知就是「弹窗屏蔽不了」。此前唯一入口在 规则→订阅规则分类
+         （三层深），且「弹窗广告屏蔽」开关名与 enableMatch 语义错位加深
+         误解。本页聚合：一键开启四大弹窗分类 + 全分类逐项开关 + 匹配
+         总开关正名。数据源与桥复用 subsCategoriesJson/subsCategorySetAsync，
+         零新增 Kotlin 存储） -->
+    <section class="page feat-sub" id="page-feat-popup">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回功能">‹ 功能</button>
+        <span class="feat-title">弹窗防护</span>
+      </div>
+
+      <!-- 顶部说明：为什么弹窗没被屏蔽（用户认知纠偏 + 根因透明） -->
+      <div class="card">
+        <div class="card-title">为什么很多弹窗没被屏蔽？</div>
+        <div class="sub-note" style="line-height:1.9;margin-top:4px">订阅作者为控功耗，<b class="hl">弹窗类规则默认是关的</b>——规则其实都在，只是没启用。<b class="hl">v2.1.34 起升级/新装自动开启七大常用分类</b>（插屏全屏、局部、更新/评价/青少年提醒、通知与权限索取弹窗），也可在这里手动调整（跳过开屏广告不受影响，一直开启）。</div>
+      </div>
+
+      <!-- 一键操作 -->
+      <div class="card">
+        <div class="card-title">一键配置</div>
+        <div class="sub-note" style="margin-top:4px">开启七大常用弹窗分类（全屏 · 局部 · 更新 · 评价 · 青少年模式 · 通知提示 · 权限提示）——升级/新装已默认开启，这里可补开或调整；随时可回这里关掉</div>
+        <div class="btn-row" style="margin-top:12px">
+          <button type="button" class="btn btn-primary btn-sm" id="popup-batch-on">一键开启弹窗防护</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="popup-batch-default">全部恢复默认</button>
+        </div>
+        <div class="fb-result" id="popup-batch-result" style="display:none"></div>
+      </div>
+
+      <!-- 分类逐项开关（数据 = 当前启用订阅的全部分类） -->
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <div class="card-title">防护分类</div>
+            <div class="sub-note" style="margin-top:4px">每个分类是干什么的见「规则 → 订阅规则分类使用说明」；按应用精确开关也在那里</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="popup-cat-refresh" type="button">刷新</button>
+        </div>
+        <div id="popup-cat-body"><div class="empty">加载中…</div></div>
+      </div>
+
+      <!-- v2.1.34 公开版：规则匹配总开关（原「弹窗广告屏蔽」）按用户指令
+           移至首页「暂停防护」按钮（logo 下）——本卡改为首页指引（无开关）。 -->
+      <div class="card">
+        <div class="card-title">规则匹配总开关</div>
+        <div class="switch-row">
+          <div>
+            <span class="sw-name">已移至首页「暂停防护」按钮</span>
+            <div class="sub-note" style="margin:2px 0 0">首页 logo 下方一键暂停/恢复：暂停 = <b class="hl">不匹配不点击</b>（全部规则停用、近零耗），恢复 = 匹配+点击全开——<b class="hl">即点即生效，无需去系统设置</b>。</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="popup-goto-home">去首页操作</button>
+        </div>
       </div>
     </section>
 

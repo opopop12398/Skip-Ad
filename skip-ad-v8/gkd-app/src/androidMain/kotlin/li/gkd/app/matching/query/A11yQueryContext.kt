@@ -48,7 +48,10 @@ private const val MAX_CANDIDATE_FIELD_LENGTH = 256
 private val AccessibilityNodeInfo?.notExpiredNode: AccessibilityNodeInfo?
     get() {
         if (this != null) {
-            val expiryMillis = if (text == null) 2000L else 1000L
+            // v2.1.34 功耗二阶治理：节点缓存延长——text 1s→1.5s、无 text 2s→3s
+            //（isExpired 防线保留：到期节点绝不复用）。树读（Binder 跨进程）是
+            // 稳态期最大开销源，缓存延长直接减少重复树读次数。
+            val expiryMillis = if (text == null) 3000L else 1500L
             if (isExpired(expiryMillis)) {
                 return null
             }

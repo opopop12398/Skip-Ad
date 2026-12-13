@@ -41,6 +41,7 @@ import li.gkd.app.upload.FeedbackRecord
 import li.gkd.app.upload.FeedbackReport
 import li.gkd.app.upload.UserFeedback
 import li.gkd.app.record.EngineEventLogWriter
+import li.gkd.app.platform.requestAutomatorRestart
 import li.gkd.app.service.A11yService
 import li.gkd.app.settings.FileSettingsStorage
 import li.gkd.app.settings.SettingsRepository
@@ -255,16 +256,25 @@ class WebUiBridge(activity: MainActivity) {
     @JavascriptInterface
     fun isServiceRunning(): Boolean = A11yService.isRunning.value
 
-    /** 卫士总开关（masterOn）：GKD enableAutomator——暂停防护=不执行点击 */
+    /** 卫士总开关（masterOn）：v2.1.34 公开版起为「真总闸」——同时写
+     * enableAutomator（不执行点击）与 enableMatch（不评估不扫描）。
+     * 根治 12h 反馈实锤「点击首页暂停防护还是会跳过广告，按钮没什么
+     * 用」：旧版只写 enableAutomator，而引擎匹配管线只读 enableMatch——
+     * 暂停后服务照跑、规则照评、广告照跳。现首页一键暂停 = 匹配+点击
+     * 全停（引擎在 enableMatch 闸早退，事件到达即弃——暂停期间近零 CPU）。
+     * 语义对齐用户指令：首页 logo 下按钮 = 规则匹配总开关本体（原弹窗
+     * 防护页「高级」卡入口退役，见 H5 side）。 */
     @JavascriptInterface
     fun isMasterOn(): Boolean = SettingsRepository.settings.value.enableAutomator
 
     @JavascriptInterface
     fun setMasterOn(on: Boolean) {
-        SettingsRepository.updateSettings { it.copy(enableAutomator = on) }
+        SettingsRepository.updateSettings {
+            it.copy(enableAutomator = on, enableMatch = on)
+        }
         EngineEventLogWriter.log(
             kind = "config_changed",
-            message = if (on) "▶ 防护已恢复（App 内一键）" else "⏸ 防护已暂停（暂停期间不执行点击）",
+            message = if (on) "▶ 防护已恢复（匹配+点击全开）" else "⏸ 防护已暂停（暂停期间不匹配不点击）",
         )
     }
 
@@ -276,6 +286,16 @@ class WebUiBridge(activity: MainActivity) {
     @JavascriptInterface
     fun setStateBool(key: String?, value: Boolean) {
         when (key) {
+            // v2.1.34 无障碍也让路（GKD 局部关闭同源 H5 化）：白名单应用
+            // 前台时无障碍服务整体下线（shutdown temp）、离开自动恢复。
+            // 引擎链 v1.13.x 全备（onTopTaskAppChanged→updateScopedService），
+            // 桥复用 GKD Compose VM 同款链路：设置本体 + 即时重评估
+            // （正在前台的白名单应用当场生效）。解决银行 App 无障碍检测、
+            // 游戏掉帧、界面异常三大实锤场景。
+            "a11yWhitelist" -> {
+                SettingsRepository.setBlockA11yAppListEnabled(value)
+                requestAutomatorRestart()
+            }
             "popupShield" -> SettingsRepository.updateSettings { it.copy(enableMatch = value) }
             "learning" -> SettingsRepository.updateSettings {
                 it.copy(
@@ -311,6 +331,7 @@ class WebUiBridge(activity: MainActivity) {
             val label =
                 when (key) {
                     "popupShield" -> "弹窗广告屏蔽"
+                    "a11yWhitelist" -> "无障碍也让路（局部关闭）"
                     "learning" -> "订阅自动同步"
                     "hideRecents" -> "后台隐藏"
                     "actionToast" -> "跳过触发提示"

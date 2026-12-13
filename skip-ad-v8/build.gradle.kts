@@ -270,9 +270,11 @@ plugins {
 //   点中广告本体）：VendorSplashRules 批次 v4——官方安全规则（六档 +
 //   sdk_view 控件面）合入本地订阅 + 上游 667 坐标组一次性默认停用
 //   （disableUpstreamDoubanCoordinateGroup，组配置跨订阅同步持久）。
-extra["gkdVersionName"] = "2.1.33" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.34：灾后重建恢复位（对应 2026-12-12 15:32 UTC 手动测试构建 9650——
+// 沙箱回收后源码丢失，从 v2.1.33 基线 + 已分发 APK 语义级重建）。
+extra["gkdVersionName"] = "2.1.34" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 96400
+extra["gkdVersionCode"] = 96500
 
 object Cfg {
     val compileSdk

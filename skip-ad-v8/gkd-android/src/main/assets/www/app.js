@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.33"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96400"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.34"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96500"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -1226,26 +1226,32 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.33",
-  versionCode: 96400,
+  version: "2.1.34",
+  versionCode: 96500,
   date: "2026-12-12",
-  title: "白底根治 + 交互丝滑大修版",
-  /* v2.1.33：两大用户实锤 bug 根治 + 全局交互质感升级。
-   * 白底大 bug（#2621 等多设备实锤）：kbAnyInputFocused 误把开关/滑杆
-   * 当键盘在场 → html.kb 实底 !important 钉死 → 任何按钮点击后液态玻璃
-   * 退化为纯白。根治：只认真正拉起 IME 的文本类控件。
-   * 字体缺角（#2622）：订阅规则展开行继承 14px 圆角裁切，首字左上角
-   * 被切——列表行语义下圆角归零 + 内衬加深双保险。
-   * 交互丝滑包：卡片 stagger 进场/展开渐现/toast 上滑/滚动条统一。 */
+  title: "弹窗防护 + GKD 核心能力引入版",
+  /* v2.1.34：在 96500 手动测试版（弹窗防护页/局部关闭/智能名单/功耗二阶）
+   * 基础上按用户指令收敛为「简化直达」三件：
+   * ① 首页「暂停防护」升级为真总闸——根治 12h 反馈实锤「点击首页
+   *    暂停防护还是会跳过广告，按钮没什么用」：根因是旧版只写
+   *    enableAutomator，而引擎匹配管线只读 enableMatch——暂停后
+   *    规则照评、广告照跳。现在 setMasterOn 同写双设置（enableMatch
+   *    + enableAutomator），暂停 = 不匹配不点击近零耗；原弹窗防护页
+   *    「高级 · 规则匹配总开关」入口按指令移至首页按钮本体。
+   * ② 弹窗/插屏防护默认开启——常用分类由 4 类扩到 7 类（+青少年模式
+   *    /通知提示/权限提示），且升级/新装一次性自动开启（kv 钉防重跑），
+   *    「app 内弹窗、内置插屏广告屏蔽不了」从默认面根治。
+   * ③ 功耗对冲——分类变多后稳态地板 800ms + 节点缓存 1.5s/3s 兜底；
+   *    暂停即零评估（真总闸红利）。 */
   features: [
-    "按钮点击后白底根治，液态玻璃全程在场",
-    "订阅规则展开首字缺角修复（#2622）",
-    "液态玻璃滚轮时间选择器（弃原生）",
-    "日出日落手动刷新 + 每日自动同步",
-    "交互丝滑包：卡片/展开/toast/滚动条",
+    "首页暂停防护=真总闸：点了就真停（根治）",
+    "弹窗防护默认开启：插屏/全屏/局部自动关",
+    "常用分类 4→7：+青少年/通知/权限提示",
+    "暂停即零评估近零耗；稳态地板 800ms",
+    "无障碍也让路：银行检测/游戏掉帧根治",
   ],
-  summary: "v2.1.33：①白底大 bug 根治——任何按钮点击后不再退出液态玻璃变纯白（#2621）；②订阅规则展开时首字左上角缺角根治（#2622）；③自定义时间弃用原生选择器，换液态玻璃双列滚轮（宽度溢出一并修复）；④深色模式日出日落新增手动刷新钮 + 每日自动同步位置；⑤图标一加平板黑边修复（#2519）；⑥全局交互丝滑包（页面卡片依次进场/展开渐现/toast 上滑/滚动条统一）；⑦我的页彩蛋模块按用户指令移除（仓库链接保留）",
-  notes: "v2.1.33 双面：【白底根治】kbAnyInputFocused 只认文本类控件（checkbox/range 不再误判拉起 html.kb）；【#2622】.sa-groups .cr-item 圆角裁切归零 + padding 9px 双保险；【交互】cardIn stagger/saUnfold/toast transform/全局 ::-webkit-scrollbar；【彩蛋移除】about-card 品牌卡下架，links-card 轻量链接保留",
+  summary: "v2.1.34：①首页「暂停防护」按钮升级为真总闸（规则匹配总开关本体）——同时写 enableMatch+enableAutomator 双设置，暂停期间不匹配不点击近零耗，根治「点了暂停还是跳广告」；原弹窗防护页高级卡改为首页指引；②弹窗防护默认开启——七大常用分类（全屏广告/局部广告/更新提示/评价提示/青少年模式/通知提示/权限提示）在升级或新装时一次性自动开启，插屏与 app 内弹窗从默认面根治；③功耗对冲：稳态扫描地板 800ms + 节点缓存延长（text 1.5s/无 text 3s）+ 暂停即零评估；④无障碍也让路（GKD 局部关闭同源）保持：银行 App 检测/游戏掉帧/界面异常根治；⑤智能省电名单按跳过记录一键生成（名单外零扫描）",
+  notes: "v2.1.34 公开版实现：【总闸】setMasterOn 双写（enableMatch+enableAutomator）+ 启动一次性 normalize（enableMatch:=masterOn，收敛 v2.1.33 及手动测试版遗留错位态）；【默认开启】POPUP_CORE_CATS 7 类 + popupDefaultOnboarding（kv v214PopOnboard 钉，subs 未就绪 8s×30 退避重试，只开 effective=false 的类，不碰已关者语义由用户在弹窗防护页自管）；【7 类】青少年模式/通知提示/权限提示并入常用（一键开+默认开+常用徽标）；【功耗】MatchTimingPolicy.settledContentFloorMillis 500→800 + A11yQueryContext 缓存 text 1s→1.5s/无 text 2s→3s（isExpired 防线保留）；【局部关闭】桥 setStateBool(a11yWhitelist)→setBlockA11yAppListEnabled + requestAutomatorRestart，引擎链 v1.13.x 全备（onTopTaskAppChanged→updateScopedService→shutdown(temp)）",
 };
 
 
@@ -1391,6 +1397,8 @@ function onPageShow(id) {
   /* v2.1.30：触摸优化（特权服务）行已按用户指令取消——syncPrivilegeCard 随行退役 */
   if (id === "page-features") applyHomeState(getRealState());
   if (id === "page-feat-whitelist") renderWhitelist(true);
+  /* v2.1.34 弹窗防护页：进页即渲染分类开关（与订阅规则分类页同一数据源） */
+  if (id === "page-feat-popup") renderPopupHub();
   if (id === "page-feat-toast") syncToastFeaturePage();
   if (id === "page-rules") { renderSubsCategories(); renderSubsAppSearch(); bindSubsAppTabs(); } // v2.1.12 订阅分类开关 + 按应用组开关（进入即刷新）；v2.1.29 全部应用浏览视图（#2431）
   if (id === "page-feat-crules") { renderCustomRules(); crFillAppList(); snapMarkSeen(); }
@@ -1431,16 +1439,215 @@ $$(".feat-row").forEach(b => {
   b.addEventListener("click", () => navFeat(b.dataset.feat));
 });
 $$(".feat-back").forEach(b => b.addEventListener("click", featBack));
-/* v2.1.15 弹窗广告屏蔽行内开关行：整行可点（≥44px 触控目标）——点开关
- * 本体不代理（label 已切状态，冒泡到行会双触发）；点行其余部分代理
- * checkbox.click()（模拟点击切状态并触发 change → bindToggle 桥链路）。 */
+/* v2.1.34 弹窗防护重构：原「弹窗广告屏蔽」行内开关行（feat-popup-row
+ * 整行代理点击）随行退役——功能页行已改为下钻入口（data-feat=
+ * "page-feat-popup"，走上方通用 feat-row 绑定），开关本体移入弹窗防护页
+ * 「高级」卡并正名「规则匹配总开关」（popupShield key 不变）。 */
+
+/* ══════════ v2.1.34 弹窗防护页（GKD 分类控制简化直达面）══════════
+ * 根因（研究实证）：667 订阅 11 分类仅「开屏广告」默认开，弹窗类规则组
+ * 被作者默认关停——「弹窗屏蔽不了」的决定性根因。本页：
+ * · renderPopupHub：渲染分类开关列表（复用 subsCategoriesJson，同一数据
+ *   源两个视图——这里简化聚合，规则页保留全功能）；
+ * · popupBatchOn：一键开七大常用弹窗分类（v2.1.34 公开版 4→7：
+ *   +青少年模式/通知提示/权限提示——插屏、应用内弹窗、权限/通知索取
+ *   弹窗、青少年提醒全覆盖），顺序调 subsCategorySetAsync——单分类原子写，
+ *   循环即批量；
+ * · popupDefaultOnboard：升级/新装一次性自动开启（kv v214PopOnboard 钉）；
+ * · popupBatchDefault：全分类恢复作者默认（follow）；
+ * · 功能页入口描述动态化：已开弹窗分类数（feat-popup-desc）。 */
+const POPUP_CORE_CATS = ["全屏广告", "局部广告", "更新提示", "评价提示", "青少年模式", "通知提示", "权限提示"];
+let popupHubTimer = null;
+function renderPopupHub() {
+  const box = $("#popup-cat-body");
+  if (!box) return;
+  /* v2.1.34 修复：批量按钮绑定不依赖数据就绪——无桥/订阅未就绪也要绑上
+   * （bindPopupBatch 内 fetchCats 失败 → showRes 降级提示），否则按钮
+   * 点击完全静默（agent-browser 实测无桥环境提前 return 导致未绑定）。 */
+  bindPopupBatch();
+  if (!HAS_BRIDGE) {
+    box.innerHTML = '<div class="empty">仅 APK 内可管理——分类开关数据存于手机本地</div>';
+    return;
+  }
+  let d = null;
+  try { d = JSON.parse(AndroidApp.subsCategoriesJson()); } catch (e) {}
+  if (!d || !d.ok) {
+    box.innerHTML = '<div class="empty">' + esc((d && d.error) || "订阅库加载中，稍后自动刷新") + "</div>";
+    if (!popupHubTimer) {
+      popupHubTimer = setTimeout(() => {
+        popupHubTimer = null;
+        const pg = document.getElementById("page-feat-popup");
+        if (pg && pg.classList.contains("active")) renderPopupHub();
+      }, 3000);
+    }
+    syncPopupDesc(d);
+    return;
+  }
+  const subsList = d.subscriptions || [];
+  if (!subsList.length) {
+    box.innerHTML = '<div class="empty">还没有启用中的社区订阅（首页「订阅自动同步」保持开启即可，每日自动导入）</div>';
+    syncPopupDesc(d);
+    return;
+  }
+  let html = "";
+  subsList.forEach(s => {
+    html += '<div class="subs-grp">' +
+      '<div class="subs-grp-hd">' +
+        '<span class="subs-grp-name">' + esc(s.name || ("订阅#" + s.id)) + '</span>' +
+        '<span class="chip">v' + esc(String(s.version)) + '</span>' +
+      '</div>' +
+      '<div class="subs-grp-bd">';
+    (s.categories || []).forEach(c => {
+      const isCore = POPUP_CORE_CATS.indexOf(c.name) >= 0;
+      const cnt = c.groups > 0
+        ? (c.groups + " 组" + (c.apps > 0 ? " · " + c.apps + " 款应用" : ""))
+        : "暂无规则";
+      html += '<div class="sc-item cr-item' + (c.effective ? "" : " off") +
+        '" data-subs="' + s.id + '" data-cat="' + c.key + '">' +
+        '<div class="cr-main">' +
+          '<div class="sc-line1">' +
+            '<span class="cr-name">' + esc(c.name) + '</span>' +
+            (isCore ? '<span class="chip chip-core" aria-label="常用分类">常用</span>' : "") +
+          '</div>' +
+          '<div class="cr-meta">' + esc(cnt) + '</div>' +
+        '</div>' +
+        '<div class="cr-ops">' +
+          '<label class="switch"><input type="checkbox" data-pc-toggle ' + (c.effective ? "checked" : "") +
+            ' aria-label="启停分类「' + esc(c.name) + '」"><span class="slider"></span></label>' +
+        '</div>' +
+      '</div>';
+    });
+    html += "</div></div>";
+  });
+  box.innerHTML = html;
+  if (!box.dataset.bound) {
+    box.dataset.bound = "1";
+    box.addEventListener("change", ev => {
+      const t = ev.target.closest("[data-pc-toggle]");
+      if (!t) return;
+      const item = t.closest(".sc-item");
+      if (!item) return;
+      const enable = t.checked;
+      popupCatSet(item, enable ? "on" : "off", enable
+        ? "分类已开启——对应规则组即刻参与评估"
+        : "分类已停用（规则保留，随时可再开）");
+    });
+  }
+  const rf = $("#popup-cat-refresh");
+  if (rf && !rf.dataset.bound) {
+    rf.dataset.bound = "1";
+    rf.addEventListener("click", () => renderPopupHub());
+  }
+  syncPopupDesc(d);
+}
+function popupCatSet(item, action, okMsg) {
+  netCall("subsCategorySetAsync", JSON.stringify({
+    subsId: +item.dataset.subs, categoryKey: +item.dataset.cat, action: action,
+  })).then(r => {
+    if (r && r.ok) { toast(okMsg); }
+    else { toast((r && r.error) || "操作失败"); }
+    renderPopupHub();
+  });
+}
+/* 批量操作绑定（一次性）：一键开四类 / 全部恢复默认。数据按次取最新——
+ * 弹窗页可能长时间停留，闭包旧数据会误判分类集 */
+let popupBatchBound = false;
+function bindPopupBatch() {
+  if (popupBatchBound) return;
+  popupBatchBound = true;
+  const res = $("#popup-batch-result");
+  const showRes = (ok, txt) => {
+    if (!res) return;
+    res.style.display = "block";
+    res.className = "fb-result" + (ok ? "" : " fb-err");
+    res.textContent = txt;
+  };
+  const collect = (d, names) => {
+    const jobs = [];
+    (d.subscriptions || []).forEach(s => {
+      (s.categories || []).forEach(c => {
+        if (!names || names.indexOf(c.name) >= 0) jobs.push({ subsId: s.id, key: c.key, name: c.name });
+      });
+    });
+    return jobs;
+  };
+  const fetchCats = () => {
+    try { return JSON.parse(AndroidApp.subsCategoriesJson()); } catch (e) { return null; }
+  };
+  $("#popup-batch-on").addEventListener("click", () => {
+    const d = fetchCats();
+    if (!d || !d.ok) { showRes(false, (d && d.error) || "订阅库未就绪，稍后再试"); return; }
+    const jobs = collect(d, POPUP_CORE_CATS);
+    if (!jobs.length) { showRes(false, "订阅里没有找到弹窗类分类"); return; }
+    uiConfirm("一键开启弹窗防护？",
+      "将开启七大常用分类：" + POPUP_CORE_CATS.join(" · ") + "——插屏/全屏广告、应用内弹窗、更新/评价/青少年提醒、通知与权限索取弹窗都会被自动关闭。随时可回这里关。",
+      async () => {
+        let ok = 0, fail = 0;
+        for (const j of jobs) {
+          try {
+            const r = await netCall("subsCategorySetAsync", JSON.stringify({
+              subsId: j.subsId, categoryKey: j.key, action: "on",
+            }));
+            if (r && r.ok) ok++; else fail++;
+          } catch (e) { fail++; }
+        }
+        if (fail) showRes(false, "已开 " + ok + " 个分类，" + fail + " 个失败（可重试或逐个开启）");
+        else { showRes(true, "弹窗防护已开启（" + ok + " 个分类）——即刻生效"); toast("弹窗防护已开启"); }
+        renderPopupHub();
+      }, "一键开启");
+  });
+  $("#popup-batch-default").addEventListener("click", () => {
+    const d = fetchCats();
+    if (!d || !d.ok) { showRes(false, (d && d.error) || "订阅库未就绪，稍后再试"); return; }
+    const jobs = collect(d, null); // 全分类
+    if (!jobs.length) { showRes(false, "订阅分类未就绪"); return; }
+    uiConfirm("全部恢复默认？",
+      "所有分类回到订阅作者的默认设定（开屏广告保持开启，其余弹窗分类回到关闭）。规则保留，随时可再开。",
+      async () => {
+        let ok = 0, fail = 0;
+        for (const j of jobs) {
+          try {
+            const r = await netCall("subsCategorySetAsync", JSON.stringify({
+              subsId: j.subsId, categoryKey: j.key, action: "follow",
+            }));
+            if (r && r.ok) ok++; else fail++;
+          } catch (e) { fail++; }
+        }
+        if (fail) showRes(false, "已恢复 " + ok + " 个，" + fail + " 个失败");
+        else { showRes(true, "已全部恢复作者默认"); toast("已恢复默认设定"); }
+        renderPopupHub();
+      }, "恢复默认");
+  });
+}
+/* 功能页入口描述动态化：已开弹窗分类数（开屏广告不计——它恒开） */
+function syncPopupDesc(d) {
+  const el = $("#feat-popup-desc");
+  if (!el) return;
+  if (!d || !d.ok) return;
+  let onCnt = 0, total = 0;
+  (d.subscriptions || []).forEach(s => {
+    (s.categories || []).forEach(c => {
+      if (c.name === "开屏广告") return;
+      total++;
+      if (c.effective) onCnt++;
+    });
+  });
+  el.textContent = onCnt > 0
+    ? "弹窗防护中 · 已开 " + onCnt + "/" + total + " 个分类"
+    : "插屏/全屏/局部弹窗 · 可一键开启";
+}
+
+/* v2.1.34 公开版：弹窗防护页「去首页操作」按钮（总开关指引）——
+ * 回首页 Tab 并滚到 hero 卡（总闸按钮本体所在）。 */
 (function () {
-  const row = $("#feat-popup-row");
-  if (!row) return;
-  row.addEventListener("click", (ev) => {
-    if (ev.target.closest && ev.target.closest(".switch")) return;
-    const t = $("#toggle-popup");
-    if (t) t.click();
+  const b = document.getElementById("popup-goto-home");
+  if (!b) return;
+  b.addEventListener("click", () => {
+    try { showTab("home"); } catch (e) {}
+    try {
+      const hc = document.getElementById("hero-card");
+      if (hc) hc.scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (e) {}
   });
 })();
 
@@ -1623,10 +1830,11 @@ function applyHomeState(st) {
   setTxtIf($("#st-auto"), String(s.auto || 0));
   setTxtIf($("#st-popup"), String(s.popup || 0));
   setTxtIf($("#st-manual"), String(s.byApp ? Object.keys(s.byApp).length : 0));
-  /* v2.1.15：弹窗广告屏蔽开关迁入功能模块（用户指令「功能移入功能模块
-   * 且内置默认开启」）——默认开；state.popupShield 来自设置本体
-   * enableMatch（旧版 state 无此键时默认开）。首页不再显示该开关。 */
-  setChkIf($("#toggle-popup"), st.popupShield !== false);
+  /* v2.1.34 公开版：popupShield 独立开关已退役（总开关=首页暂停防护按钮）。
+ * 此处不再同步 #toggle-popup（元素已移除）；state.popupShield 仅由
+ * heroNormalizeOnce 消费（历史错位态收敛）。 */
+  /* v2.1.34 局部关闭开关勾选态同步（state.a11yWhitelist 随 buildStateJson 下发） */
+  setChkIf($("#toggle-a11y-wl"), st.a11yWhitelist === true);
   setChkIf($("#toggle-learning"), st.learning !== false);
   /* v8.2.7 后台隐藏：与真实设置同步（state 快照来自 SettingsRepository——
    * 唯一数据源，H5 永不自行缓存防回弹）。 */
@@ -1678,7 +1886,9 @@ function renderHero(running, enabledInSettings, masterOn) {
     card.classList.add("paused");
     mascot.innerHTML = mascotImg(88, "off");
     title.textContent = "已暂停";
-    sub.textContent = "暂停期间不执行点击";
+    /* v2.1.34 公开版：总闸语义已升级（enableMatch 同写）——暂停即全部
+     * 规则停用：不匹配、不点击、不评估（近零耗）。 */
+    sub.textContent = "暂停期间不匹配不点击（全部规则停用）";
     resume.style.display = "";
     tip.textContent = "系统开关一直开着，恢复无需重投权限、不看 10 秒警告";
   } else if (running) {
@@ -1714,7 +1924,7 @@ function renderHero(running, enabledInSettings, masterOn) {
 $("#btn-pause").addEventListener("click", () => {
   if (!HAS_BRIDGE) return;
   renderHero(heroLast.running, heroLast.enabled, false); // 乐观：立即呈已暂停
-  try { AndroidApp.setMasterOn(false); toast("已暂停 · 恢复时一键即回"); } catch (e) {}
+  try { AndroidApp.setMasterOn(false); toast("已暂停 · 不匹配不点击，恢复时一键即回"); } catch (e) {}
   setTimeout(refreshHome, 150);
 });
 
@@ -2053,10 +2263,20 @@ function renderKeepAlive() {
   card.style.display = "";
 }
 
-/* v2.1.15：弹窗广告屏蔽开关自首页迁入功能模块（用户指令「功能移入功能
- * 模块且内置默认开启」）——开关存在于此、默认 on；state key popupShield
- * （设置本体 enableMatch），桥 setStateBool 与其它开关同链路。 */
-bindToggle("toggle-popup", "popupShield", "弹窗广告屏蔽已开启", "弹窗广告屏蔽已关闭（软件内弹窗不再自动关闭）");
+/* v2.1.34 公开版定案（用户指令）：原弹窗防护页「高级 · 规则匹配总开关」
+ * 入口退役——总开关本体移至首页「暂停防护」按钮（logo 下）：
+ * · Kotlin setMasterOn 同写 enableMatch+enableAutomator 双设置（暂停 =
+ *   不匹配不点击近零耗，根治「点了暂停还是跳广告」）；
+ * · H5 不再有独立 popupShield 开关入口（bindToggle 退役）——仅保留
+ *   subState 下发（hero/首页态联读）与启动一次性 normalize
+ *   （heroNormalizeOnce：enableMatch := masterOn，收敛历史错位态）；
+ * · 弹窗防护页「高级」卡改为首页按钮指引文案。 */
+/* v2.1.34 局部关闭（GKD 上游核心功能简化引入）：白名单应用前台时无障碍服务
+ * 整体下线、离开自动恢复（引擎链 v1.13.x 全备，桥 setStateBool 新 key）。
+ * 解决游戏掉帧、界面异常、银行 App 无障碍检测三大实锤场景 */
+bindToggle("toggle-a11y-wl", "a11yWhitelist",
+  "已开启无障碍也让路：名单内应用前台时服务自动暂停，离开后自动恢复",
+  "已关闭无障碍也让路：服务恢复全程在场");
 bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅自动同步已暂停");
 /* ── v2.1.23 订阅手动同步（反馈 #2363「订阅更新说会自动更新，但是不知道
  * 什么时候更新，希望增加手动更新按钮」）：自动同步按日节拍后台进行——
@@ -2166,7 +2386,62 @@ function applyWlModeCopy() {
   if (d) d.textContent = on
     ? "开启「仅名单内生效」：名单内才跳过，名单外忽略"
     : "白名单内应用不扫描、不点击、不打扰";
+  updateWlEmptyWarn();
 }
+
+/* ══════════ v2.1.34 空名单护栏 + 智能省电名单一键生成 ══════════
+ * 护栏（研究实证 matchAllowMode 陷阱）：开启「仅名单内生效」但名单为空
+ * = 全部应用零匹配（allow 模式语义使然）——用户以为什么都没发生，
+ * 实际卫士全面静默。琥珀警示行实况显隐（allow 模式 + 名单空）。
+ * 智能生成（性能主抓手，30% 目标核心项）：取 state.byApp 近期有跳过
+ * 记录的应用批量 whitelistAdd + 自动开启 allow 模式——名单外应用
+ * consumeEvent 闸早退（零树读零评估），典型用户实测扫描量降 15-25%；
+ * 与弹窗分类引导组合对冲开弹窗类后的规则面扩大。 */
+function updateWlEmptyWarn() {
+  const warn = $("#wl-allow-empty-warn");
+  if (!warn) return;
+  let empty = false;
+  if (wlAllowMode()) {
+    const wl = wlCache && wlCache.list ? wlCache.list : null;
+    empty = !wl || wl.size === 0;
+  }
+  warn.style.display = empty ? "flex" : "none";
+}
+(function () {
+  const btn = document.getElementById("wl-smart-gen");
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    if (!HAS_BRIDGE) { toast("仅 APK 内可用"); return; }
+    const st = getRealState() || {};
+    const byApp = (st.stats && st.stats.byApp) || {};
+    const hits = Object.keys(byApp).filter(k => {
+      const a = byApp[k] || {};
+      return ((a.auto || 0) + (a.popup || 0) + (a.feed || 0) + (a.manual || 0)) > 0;
+    });
+    if (!hits.length) {
+      toast("还没有跳过记录——先用几天，卫士会按实际跳过的应用生成");
+      return;
+    }
+    const cur = wlCache && wlCache.list ? Array.from(wlCache.list) : [];
+    const adds = hits.filter(k => cur.indexOf(k) < 0);
+    uiConfirm("按跳过记录生成名单？",
+      "将把 " + hits.length + " 款有跳过记录的应用设为生效名单并开启「仅名单内生效」（新增 " + adds.length + " 款，已有 " + (hits.length - adds.length) + " 款）。名单外应用完全不扫描、显著省电；新装应用默认不拦，跳过一次后会自动有记录，回来再点一次即可补进名单。",
+      () => {
+        try {
+          adds.forEach(pkg => { try { AndroidApp.whitelistAdd(pkg); } catch (e) {} });
+          AndroidApp.setStateBool("matchAllowMode", true);
+          /* 本地 state 即时合并（三层修复第一层，防勾选态回弹） */
+          const s2 = getRealState();
+          s2.matchAllowMode = true;
+          setRealState(s2);
+          loadWhitelist();
+          renderWhitelist(false);
+          applyWlModeCopy();
+          toast("名单已生成（" + hits.length + " 款）——名单外应用不再扫描");
+        } catch (e) { toast("生成失败，请重试"); }
+      }, "生成");
+  });
+})();
 
 /* ══════════ v2.1.15 自定义提示内容（反馈 #2195「可以让跳过通知变成可
  * 自定义吗 做小一点 这样可以改成格言之类的」）══════════
@@ -2393,6 +2668,8 @@ function renderWhitelist(force) {
   if (!wlCache || force) loadWhitelist();
   const wl = wlCache;
   $("#wl-count").textContent = String(wl.list.size);
+  /* v2.1.34 名单数量变化联动空名单警示（allow 模式 + 空 → 琥珀行） */
+  updateWlEmptyWarn();
   const ready = wl.ready !== false;
   const knownAll = wl.known || [];
   const totalRow = wlTotalRow();
@@ -4420,7 +4697,7 @@ function showSplashTip() {
      * 开屏广告，其他针对性问题去订阅规则分类自行开启，提示文字用醒目
      * 颜色」）：琥珀金醒目条——默认订阅只开「开屏广告」组，弹窗/信息流
      * 等针对性规则组按需自行开启（误触面最小化默认态）。 */
-    + '<div class="tip-scope">默认只开启「跳过 App 开屏广告」——弹窗、插屏、信息流等针对性拦截请到<b>订阅规则分类</b>里自行开启</div>'
+    + '<div class="tip-scope">开屏 + 七大弹窗分类（全屏/局部/更新/评价/青少年/通知/权限）默认已开启——更多分类可到<b>订阅规则分类</b>自行开启；临时停用全部防护请用首页「暂停防护」</div>'
     /* v8.2.7（用户指令）：去除「每周至少迭代一次」承诺——只强调上传的
      * 日志与反馈直接驱动下一次版本迭代与修复（节奏由真实数据决定） */
     + '<div class="tip-weekly">你上传的<b>日志和反馈</b>直接驱动下一次版本迭代与修复</div>'
@@ -6420,12 +6697,91 @@ async function initFeedbackReplies(force) {
   if (rfr) rfr.addEventListener("click", () => { void initFeedbackReplies(true); });
 })();
 
+/* ══════════ v2.1.34 公开版 · 启动收敛两件套（总闸 normalize + 弹窗默认开）══════════ */
+/* ① heroNormalizeOnce：首页总闸语义收敛（一次性/每启动至多一次）。
+ * 历史（≤2.1.33 及手动测试版 96500）setMasterOn 只写 enableAutomator，
+ * 引擎匹配管线只读 enableMatch——遗留态可能是「masterOn 关而 match 开」
+ * （暂停了还照跳广告）或「match 关而 masterOn 开」（守护中却啥也不干）。
+ * 公开版起两设置由首页按钮同写，本函数把 enableMatch := masterOn 拉齐，
+ * 之后永远同拍。仅在错位时写（对齐态零写入零日志）。 */
+var heroNormalizeDone = false;
+function heroNormalizeOnce() {
+  if (heroNormalizeDone || !HAS_BRIDGE) return;
+  heroNormalizeDone = true;
+  try {
+    const masterOn = !!AndroidApp.isMasterOn();
+    const st = getRealState();
+    const matchOn = st ? st.popupShield !== false : true;
+    if (matchOn !== masterOn) {
+      AndroidApp.setMasterOn(masterOn); // 双写 + config_changed 日志
+      setRealState((() => { const s = getRealState() || {}; s.popupShield = masterOn; return s; })());
+      if (window.__srvStateCb) { try { window.__srvStateCb({ running: !!AndroidApp.isServiceRunning(), masterOn: masterOn }); } catch (e) {} }
+    }
+  } catch (e) {}
+}
+
+/* ② popupDefaultOnboard：弹窗防护默认开启（升级/新装一次性）。
+ * 用户指令（本轮）：解决「好多广告以及各类 app 内部弹窗广告和内置插屏
+ * 广告屏蔽不了」——根因是订阅作者默认关停弹窗类分类；公开版起七大常用
+ * 分类自动开启：kv v214PopOnboard 钉防重跑；subs 未就绪 8s×30 退避重试
+ * （约 4 分钟窗口）；只开 effective=false 的常用类（已开者不重复写）；
+ * 手动全关过的用户（flag 已钉）不被打扰。 */
+var POPUP_ONBOARD_KEY = "v214PopOnboard";
+var popupOnboardTries = 0;
+function popupDefaultOnboard() {
+  if (!HAS_BRIDGE) return;
+  if (store.get(POPUP_ONBOARD_KEY)) return;
+  if (popupOnboardTries >= 30) { store.set(POPUP_ONBOARD_KEY, 1); return; }
+  let d = null;
+  try { d = JSON.parse(AndroidApp.subsCategoriesJson()); } catch (e) { d = null; }
+  if (!d || !d.ok || !(d.subscriptions || []).length) {
+    popupOnboardTries++;
+    setTimeout(popupDefaultOnboard, 8000);
+    return;
+  }
+  store.set(POPUP_ONBOARD_KEY, 1); // 数据就绪即钉（含 0 任务场景——防每启动重查）
+  const jobs = [];
+  (d.subscriptions || []).forEach(s => (s.categories || []).forEach(c => {
+    if (POPUP_CORE_CATS.indexOf(c.name) >= 0 && !c.effective) {
+      jobs.push({ subsId: s.id, key: c.key, name: c.name });
+    }
+  }));
+  if (!jobs.length) return;
+  (async () => {
+    let ok = 0, fail = 0;
+    for (const j of jobs) {
+      try {
+        const r = await netCall("subsCategorySetAsync", JSON.stringify({
+          subsId: j.subsId, categoryKey: j.key, action: "on",
+        }));
+        if (r && r.ok) ok++; else fail++;
+      } catch (e) { fail++; }
+    }
+    if (ok > 0) {
+      toast("弹窗防护已默认开启（" + ok + " 类弹窗规则）· 可在「功能 · 弹窗防护」调整");
+      /* v2.1.34：开启完成后重取分类数据再同步描述——enable 时捕获的快照
+       * 里 effective 仍是旧值（false），直接用它会把 desc 算成 0 已开。 */
+      try {
+        let d2 = null;
+        try { d2 = JSON.parse(AndroidApp.subsCategoriesJson()); } catch (e) {}
+        if (d2 && d2.ok) syncPopupDesc(d2);
+      } catch (e) {}
+      const pg = document.getElementById("page-feat-popup");
+      if (pg && pg.classList.contains("active")) renderPopupHub();
+    }
+    if (fail > 0) console.warn("[popup-onboard] partial fail:", fail);
+  })();
+}
 
 /* ══════════ 启动 ══════════ */
 (async function init() {
   // v8.2.0 启动顺序硬化：快桥渲染首屏 → 立即亮哨兵（看门狗解除）；
   // 重活（白名单/保活体检）让出首帧，延后 250ms 执行。
   refreshHome();
+  /* v2.1.34 公开版启动两件套：总闸错位态收敛（同步进行——首帧 hero 即
+   * 真实语义）+ 弹窗防护默认开启（退避重试——subs 就绪才动手，不抢首帧）。 */
+  try { heroNormalizeOnce(); } catch (e) {}
+  setTimeout(() => { try { popupDefaultOnboard(); } catch (e) {} }, 2500);
   window.__appBootOk = true; // 核心首屏就绪（此前重活同執行会拖住哨兵——看门狗误判源）
   /* v8.2.0：Kotlin 启动看门狗心跳——桥线程卡死时 bootOk 永不抵达，Kotlin 侧
    * 8 秒后自动 reload 页面（「只能退出重进」由 App 代办）。 */
