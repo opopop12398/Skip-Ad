@@ -21,4 +21,4 @@ versionCode: 96800
 - versionName：2.1.36 · versionCode：96800
 - 签名证书 SHA-256：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与历史全部正式版一致）
 
-APK 校验：`{SHA}` · {SIZE} bytes
+APK 校验：`59f436ab0ca5ae8d2f393c54a2090477615886ef5d37228a23db835a7bea0e00` · 3852572 bytes

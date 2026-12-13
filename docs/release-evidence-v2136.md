@@ -33,7 +33,7 @@
 
 - 构建：`scripts/release-build.sh 2.1.36 dist/adshield-v2.1.36.apk`（四闸：干净树 / HEAD==tag / GKD_* 官方签名注入 / 产物三验）
 - 签名证书 SHA-256：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`
-- APK SHA-256 / 大小：见 §六（发布时填）
+- APK SHA-256：`59f436ab0ca5ae8d2f393c54a2090477615886ef5d37228a23db835a7bea0e00` · 3,852,572 bytes（dist/adshield-v2.1.36.apk）
 
 ## 五、发布时序（§5.5.5）
 
