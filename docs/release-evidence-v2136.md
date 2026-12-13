@@ -41,4 +41,5 @@
 2. 发布树提交：dist（+2.1.36）+ 清单三处 + README 版本三件/下载表/SHA + 本证据档
 3. tag 移至发布树提交（-f）→ main + tag 推送（GitHub + Gitee）
 4. GitHub Release（rel-v2136-body.md + APK 资产）→ cdn 孤儿分支 → extras
-5. 六通道抽检 + 答复反馈
+5. 六通道抽检（15:33-15:36 UTC）：Gitee raw @cdn ✓ / GitHub Release ✓ / gh-proxy ✓ / ghfast ✓ / jsDelivr gcore+testingcf+cdn ✓（6 通道 5 个逐字节一致——SHA 59f436ab…·3,852,572 bytes）；gh.ddlc HTTP 429×2（通道侧限流，该通道为 Release 资产透传，主源已验，恢复后自动同字节；应用内更新链自带失败降权换道不受影响）。清单抽检：gitee raw main/update/latest.json = 2.1.36/96800/v2.1.36 ✓
+6. 答复反馈（15:35 UTC）：#2709（Xiaomi 2410DPN6CC · 召回说明+升级指引+global_rule_audit 验证法）/ #2710（OPPO PKB110 · 状态栏常驻需求入池+升级建议）/ #2707（HONOR PTP-AN00 · 豆瓣坐标误触自查路径）——GitHub 评论 3×201，回复数据面 3 文件（3acbdc08 新建/c3648cb4 新建/80d58d0a 追加）入 extras 通道
