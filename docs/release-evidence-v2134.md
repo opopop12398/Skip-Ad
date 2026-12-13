@@ -56,15 +56,28 @@ BUILD SUCCESSFUL in 1m 24s（147 tasks）
 - CHANGELOG：v2.1.34 节（本文件前置提交已置顶）
 - Release 正文：versionCode: 96600 行首元数据行 ✓（§5.3 预检 EXIT=0——显式抬码 24400→96600 闸过）
 
-## 四、发布后核验（六通道抽检）
+## 四、发布后核验（六通道抽检 2026-12-13T03:5xZ）
 
-（发布后回填）
+| 通道 | 结果 |
+| --- | --- |
+| GitHub Release 主源（API digest 核验） | ✓ digest=sha256:af217efa… · 3776996 bytes · asset 上传 digest match=true · releases/latest=v2.1.34（published 2026-12-13T03:50:24Z） |
+| Gitee raw @cdn | ✓ 3776996 bytes SHA 一致 |
+| gh-proxy.com | ✓ 3776996 bytes SHA 一致（转发官方 Release 字节 = 主源等价核验） |
+| ghfast.top | ✓ 3776996 bytes SHA 一致 |
+| gh.ddlc.top | 高峰 429 限流（已知形态，上版同源记录；客户端停滞闸/记分卡结构性免疫） |
+| gcore.jsdelivr @cdn | ✓ 3776996 bytes SHA 一致 |
+| testingcf.jsdelivr @cdn | ✓ 3776996 bytes SHA 一致 |
+| cdn.jsdelivr @cdn | ✓ 3776996 bytes SHA 一致 |
+| jsDelivr @tag 清单链（客户端探测链） | ✓ v2.1.34/96600（gcore/cdn/testingcf 三域一致） |
+| update-manifest 工作流（run 49063559356） | ✓ exit 3 幂等 SKIP——「versionCode 96600 清单已在库（APK 同源且渠道面完整）」，预置清单与工作流输出字节级一致，main 无分叉 |
 
-## 五、反馈答复（CLAUDE.md §六.9 纪律）
+沙箱到 GitHub Release 直链下载超时（github.com:443 环境性抖动——同会话 cdn 分支推送/Release API 全通）——主源字节正确性由 ①asset 上传 digest match=true ②GitHub API digest 复核 ③gh-proxy/ghfast 代理转发字节 SHA 一致 三重闭环。
 
-- #2640（首页暂停防护失效·v2.1.33 HONOR AAP-AN00）：根因（setMasterOn 只写 enableAutomator，引擎匹配管线零消费——全库 grep 实锚）+ 修复说明 + 验证步骤 + 升级指引
-- #2630（部分应用广告没跳过·v2.1.32 HONOR YAL-AL00）：分类默认关根因 + v2.1.34 默认开启改善 + 拍屏选点自救两步引导
-- 答复脚本：scripts/release-tmp/reply-issues-v2134.mjs（随发布树入库）；执行后 gen-replies-json.mjs + push-extras-branch.sh 同步卫士内回复可见（#2640 同时反馈「回复没有内容」——extras 分支更新即修复该链路）
+## 五、反馈答复（CLAUDE.md §六.9 纪律，2026-12-13 完成）
+
+- ✓ #2640（首页暂停防护失效·v2.1.33 HONOR AAP-AN00）：根因（setMasterOn 只写 enableAutomator，引擎匹配管线零消费——P12 档案）+ 修复说明 + 验证步骤 + 升级指引——HTTP 201
+- ✓ #2630（部分应用广告没跳过·v2.1.32 HONOR YAL-AL00）：分类默认关根因 + v2.1.34 默认开启改善 + 拍屏选点自救引导——HTTP 201
+- 卫士内回复数据面：gen-replies-json（2661 条全库拉取 → 89 设备文件，cd16e0c2 含 6 条目）+ push-extras-branch（fonts-dist 字体 20 文件经 extras 分支字节级恢复后全量重建——沙箱回收致 fonts-dist 丢失，从 origin/extras 检出复原，v2.1.23 缺件即丢件铁律规避）；Gitee/GitHub raw 双源 200
 
 ## 六、发布链路备忘
 
