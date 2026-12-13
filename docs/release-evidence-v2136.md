@@ -27,6 +27,7 @@
 - 基线对照：ApplicationIntegrationTest 首轮全量冷编失败（EngineEventLogWriter.drain 2000ms 超时）——热态复跑通过；stash 对照通过（负载相关抖动，非本轮回退引入）
 - 新增回归：sourceNodeRefreshedFromSecondRuleOnwards 通过（纯浏览态/动作态均 = N-1 = 2 次刷新）
 - 符号闸：check-appjs.sh 14 项在场 ✓
+- E2E（agent-browser · 412×915 · 无桥模式 · :8923 静态服务）：首页/版本页渲染 ✓；版本记录 = v2.1.36 · 2026-12-13 · 召回修复 + 引擎语义回归版 · 功能 5 条全出 ✓；0 页面错误 / 0 控制台错误 ✓
 - 版本闸：check-version-record.py 三方一致（v2.1.36/96800/2026-12-13）✓
 
 ## 四、构建与产物
