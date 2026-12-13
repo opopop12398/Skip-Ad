@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.36"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96800"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.37"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96900"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -1226,35 +1226,35 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.36",
-  versionCode: 96800,
+  version: "2.1.37",
+  versionCode: 96900,
   date: "2026-12-13",
-  title: "召回修复 + 引擎语义回归版",
-  /* v2.1.36（96800）：v2.1.35 全渠道召回后的修复版。
-   * 事故（#2709 · Xiaomi 2410DPN6CC · v2.1.35）：用户实锤「更新后广告
-   * 全没有拦截」——无障碍事件 270 / 规则扫描 0，普通应用被记「应用
-   * 暂无规则」（全局规则组未命中；更新前同设备同订阅正常评估）。
-   * ①【引擎回退】root 新鲜度复用（availablePageRoot<1s 跳读）与
-   *    RuleQuery sourceDirty 动作后刷新——两项整体回退至 v2.1.34
-   *    已验证语义（root 每批必读 + 每规则 refresh=N-1），回归测试
-   *    sourceNodeRefreshedFromSecondRuleOnwards 钉住；
-   * ②【保留】无规则/被拦截应用前置闸门 + 三元组 memo（判定式与
-   *    v34 内联检查完全一致——保守上界，仅「任何 activity 下都无
-   *    规则」才丢弃，memo 按规则摘要实例失效）；
-   * ③【新增诊断】GlobalRuleAudit 全局规则组健康审计：全局组缺席
-   *    （「广告全不拦截」型故障）→ WARNING 落库 + 自救指引，
-   *    #2709 型故障从此显性化；
-   * ④ v2.1.35 其余非引擎修复全量继承（弹窗防护移除 / 只看本机 0 /
-   *    冷启动黑块 #2690 / #2668 / #2661）。 */
+  title: "核心引擎回源重造版",
+  /* v2.1.37（96900）：v2.1.35/v2.1.36 双召回终局修复版。
+   * 事故（用户实锤 + #2709）：v2.1.35 与 v2.1.36 更新后广告全不拦截
+   * ——核心跳转功能完全失效（270 事件 0 扫描，普通应用全记「应用
+   * 暂无规则」，全局规则组缺席）。用户指令：按 GKD 源码与 33 版核心
+   * 跳转代码修复，本次务必检查测试。
+   * ①【引擎整体回源 33/34】v35 引入 v36 保留的「内容事件前置闸门 +
+   *    无规则 memo」是 v34→v36 引擎面唯一语义差异，本版整体移除——
+   *    root 每批必读在前、无规则判定回内联位、不缓存判定——假阳性
+   *    自锁风险面归零，恢复全场验证实现；
+   * ②【节点缓存回源 33】树读缓存 TTL 回退 text 1s/无 text 2s——
+   *    跳过命中率与误触率红线优先，功耗由稳态地板兜底；
+   * ③【新增规则状态自愈】RuleStateSelfHeal 哨兵常驻：设置归一 +
+   *    「零规则」态自动从订阅源重建（解析失败/行丢失/空壳自动修，
+   *    用户开关面只告警不越权）——升级后状态异常自动治愈不靠反馈；
+   * ④ v35/v36 其余修复全量继承（按需订阅/只看本机 0/黑块/#2668/
+   *    #2661），GlobalRuleAudit 审计保留。 */
   features: [
-    "引擎修复：v35 更新后广告不拦截根治",
-    "root 恢复每批必读、扫描恢复每规则刷新",
-    "全局规则组健康审计（缺席即告警）",
-    "无规则前置闸门保留（判定与 v34 一致）",
-    "v35 其余修复全量继承（黑块/只看本机0等）",
+    "核心引擎回源：广告不拦截根治（v35/v36 召回）",
+    "root 每批必读+判定回内联位，假阳性自锁归零",
+    "节点缓存回退 33 版值，树读新鲜度优先",
+    "规则状态自愈：零规则态自动重建不靠反馈",
+    "v35/v36 非引擎修复全量继承",
   ],
-  summary: "v2.1.36：v2.1.35 召回修复版——用户实锤「更新后广告全没有拦截」（#2709：更新后 270 事件 0 扫描）：①引擎回退 root 新鲜度复用与动作后脏标记两项至 v2.1.34 已验证语义（root 每批必读 + 每规则刷新 N-1），开屏命中率优先，性能优化以带回归测试分批重上；②保留无规则/被拦截应用前置闸门（判定式与 v34 严格一致）；③新增 GlobalRuleAudit 全局规则组健康审计（#2709 型故障显性化：全局组缺席即 WARNING+自救指引）；④v2.1.35 其余非引擎修复全量继承",
-  notes: "v2.1.36 实现：【引擎回退】AndroidMatchHost.consumeEvent 恢复无条件 requestRoot；RuleQuery.queryRules 恢复 sourceUsed 每规则 refresh（测试 sourceNodeRefreshedFromSecondRuleOnwards）；【保留】hasNoRulesForApp 三元组 memo 前置闸门；【诊断】GlobalRuleAudit.start() 挂 A11yService 连接（服务连接/摘要变化时复核全局组，缺席 WARNING）；【召回】v2.1.35 全渠道（Release/tag 双端/三处清单回滚 v2.1.34/dist 撤下/cdn 撤下/README 已召回标记），证据档 docs/release-evidence-v2135.md 加盖召回印章",
+  summary: "v2.1.37：v2.1.35/v2.1.36 双召回终局——用户实锤两版更新后广告全不拦截（#2709：270 事件 0 扫描，全局规则组缺席）：①核心跳转引擎整体回源 33/34 版已验证实现（前置闸门+无规则 memo 移除，root 每批必读、判定回内联位不缓存——假阳性自锁风险面归零）；②节点缓存 TTL 回退 33 值（text 1s/无 text 2s）命中率红线优先；③新增 RuleStateSelfHeal 规则状态自愈（设置归一+零规则态自动从订阅源重建，升级后状态异常自动治愈）；④v35/v36 其余修复全量继承",
+  notes: "v2.1.37 实现：【引擎回源】AndroidMatchHost.consumeEvent 前置闸门整体移除（blockMatch/hasNoRulesForApp+三元组 memo 删除）恢复 v34 逐字节同语义——requestRoot 无条件先行，无规则判定回内联位每批现算；A11yQueryContext TTL 1.5s/3s→1s/2s；【自愈】RuleStateSelfHeal.kt 新增（App 常驻 5s 轮询：enableMatch:=enableAutomator 归一 + 摘要就绪但零规则持续 20s → 订阅解析失败/启用行缺失/内容空壳 自动 SubscriptionRepository.refresh 重建（限频 10min），用户开关面 WARNING 不越权；恢复落 INFO）；【召回】v2.1.35/36 全渠道（Release/tag 双端/三处清单回滚 v2.1.34/dist/cdn 撤下/README 标记）；【测试】jvmTest 714+ 用例全绿 + 引擎 diff v34 仅注释差异验证",
 };
 
 

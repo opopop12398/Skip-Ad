@@ -48,10 +48,12 @@ private const val MAX_CANDIDATE_FIELD_LENGTH = 256
 private val AccessibilityNodeInfo?.notExpiredNode: AccessibilityNodeInfo?
     get() {
         if (this != null) {
-            // v2.1.34 功耗二阶治理：节点缓存延长——text 1s→1.5s、无 text 2s→3s
-            //（isExpired 防线保留：到期节点绝不复用）。树读（Binder 跨进程）是
-            // 稳态期最大开销源，缓存延长直接减少重复树读次数。
-            val expiryMillis = if (text == null) 3000L else 1500L
+            // v2.1.37（v35/v36 双召回终局）：节点缓存 TTL 回退 v2.1.33 已验证
+            // 值——text 1s / 无 text 2s（isExpired 防线保留：到期节点绝不
+            // 复用）。核心跳转链路按用户指令整体回源 33 版实现：缓存窗从严、
+            // 树读新鲜度最大化，跳过命中率与误触率红线优先；功耗由稳态扫描
+            // 地板（settledContentFloorMillis=800）单独兜底。
+            val expiryMillis = if (text == null) 2000L else 1000L
             if (isExpired(expiryMillis)) {
                 return null
             }

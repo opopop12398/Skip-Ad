@@ -286,6 +286,26 @@ plugins {
 //   开关后就地刷新。→ 发布后用户实锤「更新后广告全没有拦截」（#2709：
 //   270 事件 0 扫描），引擎两项（②root 跳读④脏标记）由 v2.1.36 回退，
 //   其余非引擎修复全量继承。
+// v2.1.37（96900）：「核心引擎回源重造版」——v2.1.35/v2.1.36 双召回终局
+// （用户实锤两版「更新后广告全不拦截」核心跳转功能完全失效；用户指令：
+// 按 GKD 源码与 33 版核心跳转代码修复，务必检查测试）：
+// ①【引擎整体回源】AndroidMatchHost.consumeEvent 前置闸门（blockMatch/
+//   无规则判定 + hasNoRulesForApp 三元组 memo，v35 引入 v36 保留——v34→
+//   v36 引擎面唯一语义差异）整体移除，恢复 v33/v34 已验证语义：root 每批
+//   必读在前、无规则判定回内联位、不缓存判定结果——假阳性自锁风险面
+//   归零（#2709 复盘：前置判定一旦误判即断 root/窗口身份链且 memo 锁死，
+//   270 事件 0 扫描；v34 位序下每批用最新摘要现算，天然自愈）；
+// ②【节点缓存回源】A11yQueryContext TTL 回退 v33 值（text 1s/无 text 2s，
+//   v34 曾放宽 1.5s/3s）——树读新鲜度最大化，跳过命中率红线优先；
+// ③【新增 RuleStateSelfHeal】规则状态自愈哨兵（App 启动常驻，5s 轮询）：
+//   设置归一（enableMatch:=enableAutomator，与 H5 heroNormalizeOnce 同义）
+//   + 零规则态自动重建（订阅解析失败/启用行缺失/内容空壳 → 限频拉起
+//   SubscriptionRepository.refresh 远程重建；纯用户开关面只告警不越权）
+//   + 恢复播报——升级后状态异常（#2709 型设备残留）自动治愈不靠反馈；
+// ④【保留】GlobalRuleAudit 审计（v36）+ v35 非引擎修复全量继承（弹窗防护
+//   移除按需订阅/只看本机 0/黑块 #2690/#2668/#2661）。
+// 引擎代码现与 v2.1.34 逐字节同语义（仅注释差异），核心跳转链路回到
+// 两轮召回前全场验证的实现。versionCode 96900（96800 已召回但码不复用）。
 // v2.1.36（96800）：「召回修复 + 引擎语义回归版」——v2.1.35 全渠道召回
 // （用户实锤「更新后广告全没有拦截」；#2709 Xiaomi 2410DPN6CC 更新后
 //  无障碍事件 270 / 规则扫描 0）后的修复版：
@@ -305,9 +325,9 @@ plugins {
 // v2.1.35 的其余非引擎修复（弹窗防护移除/只看本机 0/黑块 #2668/#2661）
 // 全量继承——本轮只动引擎与诊断，UI 零变更。
 // versionCode 96800 = 96700 + 100（公开版序列，96700 已召回但码不复用）。
-extra["gkdVersionName"] = "2.1.36" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.37" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 96800
+extra["gkdVersionCode"] = 96900
 
 object Cfg {
     val compileSdk

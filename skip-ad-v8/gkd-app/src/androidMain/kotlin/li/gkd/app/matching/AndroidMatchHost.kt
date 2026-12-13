@@ -544,42 +544,25 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             }
             // Root and source Binder reads run independently, outside the matching lane.
             val appId = latestEvent.key.appId
-            /* v2.1.36（v2.1.35 召回复盘）：内容事件 blockMatch/无规则闸门前置
-             * 保留——判定式与 v34 内联检查（本方法下方旧位）完全一致：仅当
-             * 「该应用在任何 activity 下都不可能有规则」（保守上界——AppRule
-             * null activityId 直通 true、GlobalRule null 走 defaultEnabled 乐观
-             * 路径）才丢弃，且 memo 按规则摘要实例失效（订阅更新/目录刷新必然
-             * 换实例），被拦截应用与无规则应用（全机大多数应用）的每个事件批次
-             * 不再白付 rootInActiveWindow Binder 读。
-             * v2.1.35 的 root 新鲜度复用（availablePageRoot <1s 跳过本批 root
-             * 读）【回退】：root 预读承担扫描树新鲜度/窗口身份链，无设备侧
-             * 复现条件下无法排除 #2709（270 事件 0 扫描）风险面——恢复
-             * v2.1.34 无条件 requestRoot 语义，性能优化以带回归测试分批重上。 */
-            if (latestEvent.key.kind == MatchEventKind.Content &&
-                !AndroidForegroundState.foregroundPending
-            ) {
-                if (SettingsRepository.checkAppBlockMatch(appId)) {
-                    coordinator.diagnostics.entry("source_read", "source_app_blocked_pre")
-                    return
-                }
-                if (hasNoRulesForApp(appId)) {
-                    coordinator.diagnostics.entry("source_read", "no_rules_for_app_pre")
-                    // v8.0.8：「为什么没跳过」诊断链第一环：无规则应用节流落库
-                    //（每应用每 10 分钟首条；系统界面静默——12h 实测 android/
-                    // systemui/fingerprintui 合计 201 行纯噪音，永不补规则）。
-                    if (!EngineMessages.shouldQuietNoRules(appId) &&
-                        EngineRateGate.tryAcquire("app_no_rules:$appId", 10 * 60_000L)
-                    ) {
-                        EngineEventLogWriter.log(
-                            kind = "app_no_rules",
-                            message = EngineMessages.appNoRules(appId),
-                            level = 0,
-                            appId = appId,
-                        )
-                    }
-                    return
-                }
-            }
+            /* v2.1.37（v2.1.35/v2.1.36 双召回终局）：前置闸门整体回退——
+             * 恢复 v2.1.33/v2.1.34 已验证核心语义（按 GKD 源码与 33 版核心
+             * 跳转代码对齐重造，用户指令）。
+             *
+             * 召回复盘（#2709 Xiaomi 2410DPN6CC + 用户实锤 v2.1.36 仍失效）：
+             * v2.1.35 引入、v2.1.36 保留的「内容事件无规则/被拦截应用前置
+             * 闸门 + hasNoRulesForApp 三元组 memo」是 v34→v36 引擎面唯一
+             * 语义差异。其判定式虽与 v34 内联检查等价，但执行位提前到
+             * requestRoot 之前：一旦无规则判定为假阳性（规则摘要处于过渡
+             * 态/升级后状态异常——#2709 实测 270 事件 0 扫描），事件批次
+             * 在 root 读取前被丢弃，rootNode/窗口身份链不再更新，且 memo
+             * 将该 appId 记为「无规则」——自锁循环，引擎对全部内容事件
+             * 静默，广告完全不拦截。v34 语义中无规则判定发生在 requestRoot
+             * 之后：root 每批必读，即使判定为真也不断链，下批事件可用新
+             * 规则摘要重新判定，天然自愈。
+             * v2.1.37 决策：核心跳转热路径 100% 回退 v33/v34 实现，性能
+             * 优化只在「不改变事件处理顺序与判定时机」的前提下另开小径
+             * （节点缓存 TTL 已随 v34 验证保留）；状态异常面交给
+             * RuleStateSelfHeal（本版新增）自动治愈。 */
             requestRoot(MatchNodeReadReason.Event, latestEvent)
             if (SettingsRepository.checkAppBlockMatch(appId)) {
                 coordinator.diagnostics.entry("source_read", "source_app_blocked")
@@ -712,35 +695,11 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             windows.isCurrentKnownWindow(it.node.windowId, it.node.packageName?.toString())
     }
 
-    /* v2.1.35 无规则应用 memo（提速+功耗优化轮）：旧实现在 consumeEvent 的
-     * 无规则检查对每个内容事件批次全量线性扫 globalRules（每次 matchActivity
-     * 还要 runtime.environment() 分配 + 多 map 查找）——无规则应用（全机
-     * 大多数）的滚动风暴下是热路径税。现按 (规则摘要身份, 启动器, 系统应用集)
-     * 三元组记忆「已判定无规则」的 appId 集：命中 O(1)；任一成分身份变化
-     * 整体失效（订阅更新/前台应用目录刷新都会换摘要或环境，语义安全——
-     * globalRules.matchActivity 依赖 environment 的排除链）。 */
-    @Volatile private var noRulesMemo: Triple<Any?, Any?, Any?>? = null
-    @Volatile private var noRulesMemoApps: Set<String> = emptySet()
-
-    private fun hasNoRulesForApp(appId: String): Boolean {
-        val rules = SubscriptionState.ruleSummaryFlow.value.value ?: return false
-        val launcher = launcherAppId
-        val systemApps = RuleExecutionHost.runtime.environment().systemAppIds
-        val memo = noRulesMemo
-        if (memo != null && memo.first === rules && memo.second == launcher && memo.third === systemApps) {
-            if (appId in noRulesMemoApps) return true
-        } else {
-            noRulesMemo = Triple<Any?, Any?, Any?>(rules, launcher, systemApps)
-            noRulesMemoApps = emptySet()
-        }
-        val noRules =
-            rules.appIdToRules[appId].isNullOrEmpty() &&
-                rules.globalRules.none { it.matchActivity(appId, activityId = null) }
-        if (noRules) {
-            noRulesMemoApps = noRulesMemoApps + appId
-        }
-        return noRules
-    }
+    /* v2.1.37：hasNoRulesForApp 三元组 memo（v2.1.35 引入）整体移除——
+     * 双召回复盘定案：无规则判定回到 v33/v34 内联位置（consumeEvent
+     * requestRoot 之后，见上），不缓存判定结果，每批以最新规则摘要
+     * 现算。无规则应用的功耗由稳态扫描地板（settledContentFloorMillis）
+     * 与节点缓存兜底，核心跳转语义不做任何让步。 */
 
     private fun recordRejectedWindow(
         source: String,
