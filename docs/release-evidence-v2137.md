@@ -89,6 +89,16 @@ v2.1.37 整体移除该区域 = 恢复该设备上曾正常工作的 v2.1.34 管
 | 清单四通道（GitHub raw / Gitee raw / ghfast / gh-proxy） | ✓ 全部 2.1.37 / 96900 |
 | H5 E2E（agent-browser） | ✓ 版本页 v2.1.37 记录渲染完整 · 首页 v2.1.37 · 零控制台/页面错误 · `__appBootOk=true`（截图 reports/e2e-v2137-version.png） |
 
+### v35/v36 不可检出终验（2026-12-13 16:40 UTC）
+
+| 检出面 | 状态 |
+|---|---|
+| GitHub Releases / tags v35·v36 | ✅ 已删（v36 资产直连 404 实测） |
+| Gitee tags / raw cdn v35·v36 | ✅ 已删（raw 404 实测） |
+| 更新清单（四通道） | ✅ 全部指向 2.1.37/96900——应用内任何检查更新路径都不会出现 v35/v36 |
+| 仓库 dist/README | ✅ 35/36 无产物、README 历史行已标已召回 |
+| jsDelivr 边缘缓存 | ⚠️ testingcf/gcore 对 v36 直连 URL 仍有源站保留（第三方 CDN 行为，purge 已请求，随分支同步老化）——无任何应用内通道可达该 URL（清单仅含当前版镜像），不构成可检出面 |
+
 ## 七、答复反馈（2026-12-13 · GitHub 评论 5×201 + extras 数据面 5 文件）
 
 - **#2716**（Xiaomi 2410DPN6CC · v36 日志 · 根因关键证据）：根因实锤说明 + v37 修复 + 升级指引
