@@ -51,4 +51,4 @@ FastQuery 默认启用（分析报告优化点①·收益最大项）经风险�
 
 - versionName：2.1.35 · versionCode：96700 · package：com.zai.adshield
 - 签名证书 SHA-256：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`
-- APK SHA-256 / 字节数：见构建输出与 README 下载区（发布时回填）
+- APK SHA-256：`aa8b9a68f579e5f2a634618b05c959cb2ec74617dae6d1a241d37f6c1c6c9427` · 3,852,820 bytes（dist/adshield-v2.1.35.apk）
