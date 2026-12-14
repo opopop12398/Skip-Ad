@@ -1586,7 +1586,7 @@ class WebUiBridge(activity: MainActivity) {
                         sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
                         sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
                         sb.append(",\"tree\":[")
-                        SnapshotTreeRender.appendNodes(sb, snap.nodes)
+                        li.gkd.app.snapshot.SnapshotTreeRender.appendNodes(sb, snap.nodes)
                         sb.append("]}")
                         sb.toString()
                     }
