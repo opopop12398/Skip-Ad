@@ -1020,3 +1020,16 @@ v2.1.20 保持未发布态累积：豆瓣 v5（12-08 晨）+ 功耗第二刀 + �
 - MatchInputsTest：地板用例 1600ms 时序翻新 + postSplashBurstMergePacesUnsettledFloodsButNeverTheSplashWindow 专项（开屏窗内 20ms 洪流逐条接受/窗外 100ms 节拍/WindowState 永不合并不地板）。
 - AndroidForegroundState 静默重入属 androidMain（无 jvmTest 面）——由真机验证 + 代码注释矩阵承担；后续如加 host 测试勿删注释矩阵。
 - check-appjs 语义闸全绿 + node --check 双运行时语法（Bun 沙箱 / Node CI 同源 §二十五）。
+
+## 五十二、微信小程序广告规则规约 + 胶囊关闭钮误触红线（v2.1.39 定案 · 用户指令 2026-12-14「新增一个任务，用户打开微信小程序有广告不能去掉」）
+
+**用户实锤**：打开微信小程序时插屏/激励视频广告无法关闭。**社区订阅能力空白实证**（2026-12-14 全量扫描）：667 订阅微信 46 组中仅组10（跳过文案，默认开）与组37（GDT 结构 X 钮——挂在 enable:false 的全屏广告分类下默认不生效）触及小程序；插屏其余变体/激励视频/Banner 全部零规则；AIsouler 订阅微信段同样只有朋友圈组——**上游提规则靠 PR 排期不可控，微信小程序类规则缺口走官方本地订阅批次**（VendorSplashRules，RULES_VERSION 抬升即合入）。
+
+**永久规约**：
+
+1. **胶囊关闭钮红线**：微信小程序右上角胶囊（⋯/⊙）关闭钮 `desc="关闭"`——**任何规则绝不裸匹配「关闭」文本/描述**（点它 = 用户被踢出小程序，v5.0.0 时代事故）。所有关闭钮匹配必须二选一：①「关闭广告/跳过广告/关闭此广告」显式文案；②广告标记锚定的 GDT 容器结构（`- FrameLayout >4 [text="广告"]` 同源模式）。**静态断言已固化**（VendorSplashRulesTest.v7BatchWechatMiniProgramAdsContract：含「关闭」的选择器必须广告上下文锚定）——未来给微信加规则必过此闸。
+2. **同应用多批次追加 = 拆条目**：mergeApp 对已存在应用 appendAppGroups **组名重复即整应用拒绝**——同一应用跨批次加组时必须拆独立条目（老批次条目 + 新组条目并存）：老设备（老组在场）老条目按设计拒绝 + 新条目追加；新设备依序全量合入（组键归一化互不冲突）。**单条目混合新旧组 = 升级设备永不合入（事故形态）**。
+3. **小程序组 resetMatch 禁用 'app'**：宿主微信常驻前台（appChangeTime 锚早已过期）——小程序规则组必须用默认 activity（AppBrandUI 窗口进入即重新武装，随时打开随时在岗）。
+4. **activityIds 前缀即序号覆盖**：`.plugin.appbrand.ui.AppBrandUI` 经 startsWith 前缀匹配天然覆盖 AppBrandUI00/01 序号窗——无需枚举变体（667 组10 三类容器口径：AppBrandUI/AppBrandLaunchProxyUI/AppBrandPluginUI）。
+5. **GDT 容器 X 钮选择器**（快照实证 i/13459614/16943989/16920797）：`@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]`——引用时保留其 `excludeMatches:'[text="跳过" || text="跳過"]'` 豁免（跳过文案在场时让路给跳过点击）。
+6. **无快照不猜结构**：激励视频/Banner 关闭钮结构多样，本批只上「显式文案 + 已实证 GDT 结构」两档；组 desc 明示「如点不到请音量下键拍快照反馈」——**用快照迭代，不用盲结构**（#2237/#2302 盲坐标/启发式事故同源教训）。

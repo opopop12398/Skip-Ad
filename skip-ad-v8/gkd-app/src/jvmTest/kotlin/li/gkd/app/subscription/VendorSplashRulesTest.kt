@@ -35,6 +35,11 @@ class VendorSplashRulesTest {
             "com.tencent.mm", // 微信（#2302：上游 667 朋友圈组头像启发式坐标 + 任意页返回链误触，官方精准版接管）
         )
 
+    /** v7 批次（v2.1.39 · RULES_VERSION=7）：微信拆双条目（朋友圈组条目 + 小程序
+     *  广告组条目）——mergeApp 对已存在应用 appendAppGroups 组名重复即整应用
+     *  拒绝，拆条目后老设备（v6 已合入朋友圈）与新设备双路径都能合入新组。 */
+    private val wechatMiniProgramEntryMarker = "全屏广告-小程序插屏广告"
+
     /** 开屏惯例六款（v1 四款 + v2 两款）——v3 智联招聘为移植批次，形态独立断言。 */
     private val splashApps =
         setOf(
@@ -48,14 +53,20 @@ class VendorSplashRulesTest {
 
     @Test
     fun everyAppJson5ParsesThroughStandardValidation() {
-        assertEquals(expectedApps.size, VendorSplashRules.APPS_JSON5.size, "批次规模固定")
+        // v7 批次起微信拆双条目（朋友圈 + 小程序广告）——条目数 = 唯一应用数 + 1
+        assertEquals(expectedApps.size + 1, VendorSplashRules.APPS_JSON5.size, "批次规模固定（v7 微信双条目）")
         val parsed = VendorSplashRules.APPS_JSON5.map { source ->
             val app = assertNotNull(VendorSplashRules.parseApp(source), "必须可解析: ${source.take(80)}")
             app
         }
         val ids = parsed.mapTo(mutableSetOf()) { it.id }
-        assertEquals(expectedApps.size, ids.size, "应用 id 不得重复")
-        assertEquals(expectedApps, ids, "应用清单 = v1 四款 + v2 两款 + v3 智联招聘（移植）")
+        assertEquals(expectedApps.size, ids.size, "应用 id 唯一覆盖")
+        assertEquals(expectedApps, ids, "应用清单 = v1 四款 + v2 两款 + v3 智联招聘（移植）+ v4 豆瓣 + v6 微信")
+        assertEquals(
+            2,
+            parsed.count { it.id == "com.tencent.mm" },
+            "微信双条目（v6 朋友圈 + v7 小程序广告——拆条目保双路径合入）",
+        )
     }
 
     @Test
@@ -129,7 +140,7 @@ class VendorSplashRulesTest {
      * 分档互斥单点——无 667 坐标①→④盲探级联）。 */
     @Test
     fun v5BatchDoubanThreeLayerRulesWithMutuallyExclusiveWidthClasses() {
-        assertEquals(6, VendorSplashRules.RULES_VERSION, "批次版本 = v6（App.kt 守卫键联动；v5 断言迁至批次常量史）")
+        assertEquals(7, VendorSplashRules.RULES_VERSION, "批次版本 = v7（App.kt 守卫键联动；v5 断言迁至批次常量史）")
         val doubanSource =
             VendorSplashRules.APPS_JSON5.single { it.contains("com.douban.frodo") }
         val app = assertNotNull(VendorSplashRules.parseApp(doubanSource))
@@ -318,7 +329,7 @@ class VendorSplashRulesTest {
     @Test
     fun v6BatchWechatMomentsAccuracyFirstContract() {
         val wechatSource =
-            VendorSplashRules.APPS_JSON5.single { it.contains("com.tencent.mm") }
+            VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") }
         val app = assertNotNull(VendorSplashRules.parseApp(wechatSource))
         assertEquals("微信", app.name)
         assertEquals(1, app.groups.size, "一组（分段广告-朋友圈广告）")
@@ -377,6 +388,111 @@ class VendorSplashRulesTest {
         assertEquals(setOf(25), rules.getValue(50).preKeys!!.toSet())
         assertEquals(setOf(50), rules.getValue(75).preKeys!!.toSet())
         assertEquals(setOf(1), rules.getValue(101).preKeys!!.toSet(), "⑤取消仅坐标规则武装（上游原样）")
+    }
+
+    /** v7 批次（微信小程序广告三连 · 2026-12-14 用户实锤「用户打开微信小程序
+     *  有广告不能去掉」）：社区订阅能力空白（667 仅组10 跳过文案默认开 + 组37
+     *  GDT 结构默认关；AIsouler 微信段只有朋友圈组）的官方补充契约。
+     *  误触红线（v5.0.0 时代「点胶囊关闭被踢出小程序」事故教训）：绝不匹配
+     *  裸「关闭」——胶囊钮 desc="关闭" 点它 = 退出小程序。 */
+    @Test
+    fun v7BatchWechatMiniProgramAdsContract() {
+        val miniSource =
+            VendorSplashRules.APPS_JSON5.single { it.contains(wechatMiniProgramEntryMarker) }
+        val app = assertNotNull(VendorSplashRules.parseApp(miniSource))
+        assertEquals("com.tencent.mm", app.id)
+        assertEquals(2, app.groups.size, "两组（插屏 + 激励视频）")
+
+        // ── 组①插屏：打开小程序时的插屏/弹层广告 ──
+        val interstitial = app.groups.first { it.name == "全屏广告-小程序插屏广告" }
+        assertEquals(null, interstitial.enable, "默认开（本地订阅无分类门控，组级不显式关）")
+        assertEquals(30000L, interstitial.matchTime, "matchTime 30s")
+        assertEquals(30000L, interstitial.forcedTime, "forcedTime 30s（晚到键救回）")
+        assertEquals(2, interstitial.actionMaximum, "单窗最多两次")
+        assertEquals(null, interstitial.resetMatch, "resetMatch 默认 activity——AppBrandUI 窗口进入即重新武装（微信常驻前台时 'app' 锚早已超时）")
+        assertEquals(
+            listOf(
+                ".plugin.appbrand.ui.AppBrandUI",
+                ".plugin.appbrand.launching.AppBrandLaunchProxyUI",
+                ".plugin.appbrand.ui.AppBrandPluginUI",
+            ),
+            interstitial.activityIds,
+            "三类 AppBrand 容器（前缀匹配覆盖 AppBrandUI00/01 序号窗——与 667 组10 同源）",
+        )
+        val iRules = interstitial.rules.associateBy { it.key!! }
+        assertEquals(setOf(0, 1, 2), iRules.keys, "三规则：跳过文案 + 关闭广告文案 + GDT 结构 X 钮")
+        // ①跳过文案：长度闸防误吃正文
+        val skip = iRules.getValue(0)
+        assertTrue(
+            skip.matches!!.any { it.contains("text*=\"跳过\"") && it.contains("text.length<10") },
+            "跳过文案档必须带长度闸（<10）",
+        )
+        // ③GDT 结构 X 钮：与 667 组37 逐字节同源（广告标记锚定）
+        val gdt = iRules.getValue(2)
+        assertEquals(
+            "@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text=\"广告\"]",
+            gdt.matches!!.single(),
+            "GDT 容器结构选择器与 667 组37 逐字节同源（快照实证 i/13459614 等）",
+        )
+        assertNotNull(gdt.excludeMatches, "GDT 档保留 667 组37 的跳过文案豁免（跳过在场时让路给跳过点击）")
+
+        // ── 组②激励视频：倒计时结束出现的关闭钮 ──
+        val rewarded = app.groups.first { it.name == "全屏广告-小程序激励视频" }
+        assertEquals(60000L, rewarded.matchTime, "matchTime 60s（激励视频可放 30s+）")
+        assertEquals(1, rewarded.actionMaximum, "单窗一次")
+        assertEquals(listOf(".plugin.appbrand.ui.AppBrandUI"), rewarded.activityIds)
+
+        // ── 误触红线（全组全规则）：任何含「关闭」的选择器必须广告上下文锚定 ──
+        val allSelectors =
+            app.groups.flatMap { g -> g.rules.flatMap { r -> r.matches.orEmpty() + r.excludeMatches.orEmpty() } }
+        for (sel in allSelectors) {
+            if (sel.contains("关闭")) {
+                assertTrue(
+                    sel.contains("广告"),
+                    "含「关闭」的选择器必须广告上下文锚定（胶囊钮 desc=\"关闭\" 裸匹配 = 误触退出小程序）：$sel",
+                )
+            }
+        }
+        assertTrue(
+            allSelectors.none { it == "[desc=\"关闭\"]" || it == "[text=\"关闭\"]" },
+            "绝不裸匹配「关闭」文本/描述（胶囊安全红线）",
+        )
+    }
+
+    /** v7 双路径合入仿真：老设备（v6 朋友圈已合入）追加新组 + 新设备全量合入。 */
+    @Test
+    fun v7DualEntryMergePathsBothSucceed() {
+        val momentsEntry =
+            VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") }
+        val miniEntry = VendorSplashRules.APPS_JSON5.single { it.contains(wechatMiniProgramEntryMarker) }
+
+        // 路径①老设备：v6 批次已合入（朋友圈组在场）→ 朋友圈条目按设计拒绝 + 小程序条目追加
+        var legacy =
+            RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+        val momentsApp = assertNotNull(VendorSplashRules.parseApp(momentsEntry))
+        legacy = legacy.editResult { mergeApp(momentsApp) }.let { it as SubscriptionEditResult.Success }.value
+        // 模拟 v7 批次执行：朋友圈条目（同名拒绝）+ 小程序条目（追加）
+        val rejected = legacy.editResult { mergeApp(momentsApp) }
+        assertIs<SubscriptionEditResult.Rejected>(rejected, "朋友圈条目在老设备上同名拒绝（设计行为）")
+        val appended = legacy.editResult { mergeApp(VendorSplashRules.parseApp(miniEntry)!!) }
+        assertIs<SubscriptionEditResult.Success<RawSubscription>>(appended, "小程序条目必须追加成功（v7 主诉求）")
+        val legacyWechat = appended.value.apps.single { it.id == "com.tencent.mm" }
+        assertEquals(
+            setOf("分段广告-朋友圈广告", "全屏广告-小程序插屏广告", "全屏广告-小程序激励视频"),
+            legacyWechat.groups.map { it.name }.toSet(),
+            "老设备终态 = 朋友圈 + 插屏 + 激励三组",
+        )
+
+        // 路径②新设备：两条目依序全量合入
+        var fresh = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+        for (entry in listOf(momentsEntry, miniEntry)) {
+            val result = fresh.editResult { mergeApp(VendorSplashRules.parseApp(entry)!!) }
+            assertIs<SubscriptionEditResult.Success<RawSubscription>>(result, "新设备双条目依序全部成功")
+            fresh = result.value
+        }
+        val freshWechat = fresh.apps.single { it.id == "com.tencent.mm" }
+        assertEquals(3, freshWechat.groups.size, "新设备终态三组（键归一化互不冲突）")
+        assertEquals(3, freshWechat.groups.map { it.key }.toSet().size, "组键归一化后互不冲突")
     }
 
     @Test

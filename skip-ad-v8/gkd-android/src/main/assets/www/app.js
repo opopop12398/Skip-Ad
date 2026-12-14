@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.38"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97000"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.39"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97100"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -1226,52 +1226,35 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.38",
-  versionCode: 97000,
+  version: "2.1.39",
+  versionCode: 97100,
   date: "2026-12-14",
-  title: "能耗大削减半 + 后台切回根治版",
-  /* v2.1.38（97000）：能耗/速度/后台切回/版本提醒四件套修复优化版。
-   * ①【能耗至少 -50%】稳态扫描地板 800→1600ms（稳态扫描量再砍半）
-   *    + 开屏保护窗（1.5s）外未稳态突发 100ms 合并（接受率降一个
-   *    数量级）+ 节点缓存 TTL 回补 v2.1.34 实证值（text 1.5s/无 text 3s）。
-   *    三红线不动：开屏/新窗口/未稳态页/动作后验证窗零地板零合并。
-   * ②【后台切回广告无法跳过根治】同 App 同 Activity 静默 >10s
-   *    后回归 = 会话重入：规则执行态全量复位（actionMaximum/
-   *    冷却/MatchTimeout 清零重新武装）+ appChangeTime 刷新（pageAge 归零
-   *    → 切回后的开屏/弹窗事件全程未稳态零地板，follow-up 全速
-   *    300ms，跳过速度与冷启动同口径）。
-   * ③【版本更新有时候不提示根治】开屏提示占用搐浅
-   *    （splashTipShown 会话旗标 + 兜底定时器自重排）+ 四闸命中不丢弃
-   *    （版本页前台就地渲染清单/下载中排队终态补弹）。
-   * ④【白名单「按跳过记录生成名单」移除】生成后关闭
-   *    「仅名单内生效」导致批量入单应用静默失去防护——
-   *    功能整体下架，名单入口回归手动勾选。
-   * 上一版（v2.1.37）完整记录见 docs/CHANGELOG.md。 */
-  /* v2.1.37（96900）：v2.1.35/v2.1.36 双召回终局修复版。
-   * 事故（用户实锤 + #2709）：v2.1.35 与 v2.1.36 更新后广告全不拦截
-   * ——核心跳转功能完全失效（270 事件 0 扫描，普通应用全记「应用
-   * 暂无规则」，全局规则组缺席）。用户指令：按 GKD 源码与 33 版核心
-   * 跳转代码修复，本次务必检查测试。
-   * ①【引擎整体回源 33/34】v35 引入 v36 保留的「内容事件前置闸门 +
-   *    无规则 memo」是 v34→v36 引擎面唯一语义差异，本版整体移除——
-   *    root 每批必读在前、无规则判定回内联位、不缓存判定——假阳性
-   *    自锁风险面归零，恢复全场验证实现；
-   * ②【节点缓存回源 33】树读缓存 TTL 回退 text 1s/无 text 2s——
-   *    跳过命中率与误触率红线优先，功耗由稳态地板兜底；
-   * ③【新增规则状态自愈】RuleStateSelfHeal 哨兵常驻：设置归一 +
-   *    「零规则」态自动从订阅源重建（解析失败/行丢失/空壳自动修，
-   *    用户开关面只告警不越权）——升级后状态异常自动治愈不靠反馈；
-   * ④ v35/v36 其余修复全量继承（按需订阅/只看本机 0/黑块/#2668/
-   *    #2661），GlobalRuleAudit 审计保留。 */
+  title: "微信小程序广告关闭版",
+  /* v2.1.39（97100）：微信小程序广告三连（用户实锤「用户打开微信
+   * 小程序有广告不能去掉」）。社区订阅能力空白实证：667 订阅微信
+   * 46 组中仅组10（跳过文案，默认开）与组37（GDT 结构 X 钮——挂在
+   * 默认关的全屏广告分类下）触及小程序，插屏其余变体/激励视频全部
+   * 零规则；AIsouler 订阅微信段同样只有朋友圈组。官方本地订阅批次
+   * v7（VendorSplashRules RULES_VERSION 6→7，存量设备自动合入）：
+   * ①「全屏广告-小程序插屏广告」（默认开）——跳过文案（长度闸）
+   *    + 关闭广告/跳过广告文案 + GDT 容器结构 X 钮（选择器与 667
+   *    组37 逐字节同源，快照实证）；
+   * ②「全屏广告-小程序激励视频」（默认开）——倒计时结束出现的
+   *    关闭钮自动点击（倒计时中无钮可点不会误触）。
+   * 误触红线：绝不匹配裸「关闭」文本/描述（胶囊钮 desc="关闭"，
+   * 点它 = 退出小程序）——所有关闭钮匹配必须「关闭广告/跳过广告」
+   * 显式文案或广告标记锚定的 GDT 容器结构；resetMatch 默认 activity
+   * （AppBrandUI 窗口进入即重新武装，微信常驻前台时也随时在岗）。
+   * 上一版（v2.1.38）完整记录见 docs/CHANGELOG.md。 */
   features: [
-    "核心引擎回源：广告不拦截根治（v35/v36 召回）",
-    "root 每批必读+判定回内联位，假阳性自锁归零",
-    "节点缓存回退 33 版值，树读新鲜度优先",
-    "规则状态自愈：零规则态自动重建不靠反馈",
-    "v35/v36 非引擎修复全量继承",
+    "微信小程序插屏广告自动关闭（默认开）",
+    "小程序激励视频播完自动点关闭",
+    "跳过/关闭广告文案 + GDT 结构 X 钮三档",
+    "绝不碰胶囊关闭钮（退出小程序红线）",
+    "存量设备升级自动合入，可在订阅页停用",
   ],
-  summary: "v2.1.37：v2.1.35/v2.1.36 双召回终局——用户实锤两版更新后广告全不拦截（#2709：270 事件 0 扫描，全局规则组缺席）：①核心跳转引擎整体回源 33/34 版已验证实现（前置闸门+无规则 memo 移除，root 每批必读、判定回内联位不缓存——假阳性自锁风险面归零）；②节点缓存 TTL 回退 33 值（text 1s/无 text 2s）命中率红线优先；③新增 RuleStateSelfHeal 规则状态自愈（设置归一+零规则态自动从订阅源重建，升级后状态异常自动治愈）；④v35/v36 其余修复全量继承",
-  notes: "v2.1.37 实现：【引擎回源】AndroidMatchHost.consumeEvent 前置闸门整体移除（blockMatch/hasNoRulesForApp+三元组 memo 删除）恢复 v34 逐字节同语义——requestRoot 无条件先行，无规则判定回内联位每批现算；A11yQueryContext TTL 1.5s/3s→1s/2s；【自愈】RuleStateSelfHeal.kt 新增（App 常驻 5s 轮询：enableMatch:=enableAutomator 归一 + 摘要就绪但零规则持续 20s → 订阅解析失败/启用行缺失/内容空壳 自动 SubscriptionRepository.refresh 重建（限频 10min），用户开关面 WARNING 不越权；恢复落 INFO）；【召回】v2.1.35/36 全渠道（Release/tag 双端/三处清单回滚 v2.1.34/dist/cdn 撤下/README 标记）；【测试】jvmTest 714+ 用例全绿 + 引擎 diff v34 仅注释差异验证",
+  summary: "v2.1.39：微信小程序广告三连——社区订阅能力空白（667/AIsouler 均无小程序插屏/激励视频规则）的官方补充：插屏组（跳过文案+关闭广告文案+GDT 容器结构 X 钮，默认开）+ 激励视频组（倒计时结束自动点关闭）；误触红线：绝不匹配裸「关闭」（胶囊钮防误退）；批次 v7 存量设备自动合入",
+  notes: "v2.1.39 实现：【规则】VendorSplashRules RULES_VERSION 6→7 + 微信独立条目双组（插屏 matchTime 30s/forcedTime 30s/actionMaximum 2 + 激励视频 matchTime 60s/actionMaximum 1；activityIds 三类 AppBrand 容器前缀匹配覆盖 00/01 序号窗）；【合入】mergeApp 双条目双路径（老设备 v6 朋友圈同名拒绝+新组追加；新设备全量）；【安全】胶囊红线静态断言（含「关闭」的选择器必须广告上下文锚定）；【测试】VendorSplashRulesTest v7 契约 + 双路径合入仿真全绿",
 };
 
 

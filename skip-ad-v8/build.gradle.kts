@@ -325,9 +325,9 @@ plugins {
 // v2.1.35 的其余非引擎修复（弹窗防护移除/只看本机 0/黑块 #2668/#2661）
 // 全量继承——本轮只动引擎与诊断，UI 零变更。
 // versionCode 96800 = 96700 + 100（公开版序列，96700 已召回但码不复用）。
-extra["gkdVersionName"] = "2.1.38" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.39" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 97000
+extra["gkdVersionCode"] = 97100
 
 object Cfg {
     val compileSdk
