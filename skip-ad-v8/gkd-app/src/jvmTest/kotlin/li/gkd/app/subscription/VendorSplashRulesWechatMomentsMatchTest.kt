@@ -106,7 +106,7 @@ class VendorSplashRulesWechatMomentsMatchTest {
 
     /** 从 APPS_JSON5 取微信组（经标准校验链——与设备同构）。 */
     private val wechatApp: RawSubscription.RawApp =
-        VendorSplashRules.parseApp(VendorSplashRules.APPS_JSON5.single { it.contains("com.tencent.mm") })!!
+        VendorSplashRules.parseApp(VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") })!! // v7 起微信双条目（朋友圈 + 小程序广告）——按组名锚定朋友圈条目
 
     private val momentsGroup: RawSubscription.RawAppGroup = wechatApp.groups.single()
 

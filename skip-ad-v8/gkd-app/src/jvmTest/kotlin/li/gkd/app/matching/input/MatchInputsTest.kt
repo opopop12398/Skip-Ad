@@ -391,35 +391,40 @@ class MatchInputsTest {
     // 5h 日志实证（#2250 OPPO 34454 事件/16000 扫描 · #2249 一加 57% 扫描比）：
     // 信息流滚动的内容事件稳态期经 100ms 合并仍可达 10 扫描/s。地板语义：
     // · 稳态页（pageAge>pageSettle 且 actionAge>followUpWindow）内容事件在
-    //   地板窗内并入下一次扫描（≤2/s）；
+    //   地板窗内并入下一次扫描（≤0.625/s）；
     // · 未稳态页（开屏/新窗口）/动作后验证窗/窗口状态事件永不设地板——
     //   跳过速度红线不动；
     // · 被并入的事件不刷新锚（滚动洪流按固定节拍放行，不连锁延期）。
+    // v2.1.38 功耗三阶（用户指令「能耗优化至少 -50%」）：地板 800→1600ms（稳态
+    // 扫描再砍半）+ 开屏保护窗外未稳态突发 100ms 合并（见
+    // postSplashBurstMergePacesUnsettledFloodsButNeverTheSplashWindow）。
     @Test
     fun settledContentFloorThrottlesScrollingBurstsButNotFreshPagesOrPostAction() {
         val reducer = MatchInputReducer(ForegroundIdentity("app.a"))
         val policy = MatchTimingPolicy()
         val fresh = context.copy(pageAgeMillis = 1000)
         val postAction = context.copy(actionAgeMillis = 1000)
-        // 稳态滚动洪流：首个事件接受（锚定），800ms 地板窗（v2.1.34 公开版
-        // 500→800）内的后续事件全并入
+        // 稳态滚动洪流：首个事件接受（锚定），1600ms 地板窗（v2.1.38
+        // 功耗三阶 800→1600）内的后续事件全并入
         assertTrue(reducer.accept(event(), policy, 1000, 1000).accepted)
-        for (t in longArrayOf(1050, 1100, 1150, 1400, 1700)) {
+        for (t in longArrayOf(1050, 1100, 1150, 1400, 1700, 2000, 2400)) {
             assertFalse(reducer.accept(event(), policy, t, t).accepted, "t=$t")
         }
-        // 地板窗过期（≥800ms）→ 重新接受并刷新锚
-        assertTrue(reducer.accept(event(), policy, 1810, 1810).accepted)
-        assertFalse(reducer.accept(event(), policy, 1850, 1850).accepted)
-        // 未稳态页（pageAge<5s，开屏/新窗口场景）不设地板：110ms 间隔连续接受
-        assertTrue(reducer.accept(event(context = fresh), policy, 1930, 1930).accepted)
-        assertTrue(reducer.accept(event(context = fresh), policy, 2040, 2040).accepted)
-        // 动作后验证窗（actionAge<3s）不设地板
-        assertTrue(reducer.accept(event(context = postAction), policy, 2150, 2150).accepted)
-        assertTrue(reducer.accept(event(context = postAction), policy, 2260, 2260).accepted)
-        // 窗口状态事件永不设地板
+        // 地板窗过期（≥1600ms）→ 重新接受并刷新锚
+        assertTrue(reducer.accept(event(), policy, 2610, 2610).accepted)
+        assertFalse(reducer.accept(event(), policy, 2650, 2650).accepted)
+        // 未稳态页（pageAge<5s，开屏/新窗口场景）不设地板且开屏保护窗内
+        // 零合并（pageAge=1000 ≤ splashFastWindowMillis）：110ms 间隔连续接受
+        assertTrue(reducer.accept(event(context = fresh), policy, 2730, 2730).accepted)
+        assertTrue(reducer.accept(event(context = fresh), policy, 2840, 2840).accepted)
+        // 动作后验证窗（actionAge<3s，页面已确立>1.5s）不设地板；≥100ms
+        // 间隔照常接受（突发合并只合并节拍内的，见专项用例）
+        assertTrue(reducer.accept(event(context = postAction), policy, 2950, 2950).accepted)
+        assertTrue(reducer.accept(event(context = postAction), policy, 3060, 3060).accepted)
+        // 窗口状态事件永不设地板不合并
         val window = event().copy(key = MatchEventKey(MatchEventKind.WindowState, "app.a", "W"))
-        assertTrue(reducer.accept(window, policy, 2400, 2400).accepted)
-        assertTrue(reducer.accept(window, policy, 2410, 2410).accepted)
+        assertTrue(reducer.accept(window, policy, 3200, 3200).accepted)
+        assertTrue(reducer.accept(window, policy, 3210, 3210).accepted)
     }
 
     @Test
@@ -430,6 +435,31 @@ class MatchInputsTest {
         // 旧行为：仅 100ms 合并窗生效
         assertFalse(reducer.accept(event(), policy, 1050, 1050).accepted)
         assertTrue(reducer.accept(event(), policy, 1150, 1150).accepted)
+    }
+
+    // ══ v2.1.38 功耗三阶：开屏保护窗外的未稳态突发合并（splashFastWindowMillis）══
+    // 12h 反馈实证（#2732 Samsung 8811 事件/#2714 小米 86936 事件）：页面确立后的密集突发
+    // （信息流动画/滑动刷新，实测 10+ 事件/s）此前全部逐条计入管线。合并语义：
+    // · 开屏保护窗内（pageAge ≤ 1.5s）零合并——冷启动开屏广告露头即扫（速度红线）；
+    // · 窗外未稳态（含动作后验证窗）按 contentMergeMillis（100ms）合并——
+    //   接受率 ≤10 事件/s 固定节拍（与 GKD 上游 contentMerge 无条件合并对齐）。
+    @Test
+    fun postSplashBurstMergePacesUnsettledFloodsButNeverTheSplashWindow() {
+        val reducer = MatchInputReducer(ForegroundIdentity("app.a"))
+        val policy = MatchTimingPolicy()
+        // 开屏保护窗内（pageAge=1000 ≤ 1500，未稳态）：零合并—20ms 间隔洪流逐条接受
+        val splash = context.copy(pageAgeMillis = 1000, actionAgeMillis = 1000)
+        assertTrue(reducer.accept(event(context = splash), policy, 1000, 1000).accepted)
+        assertTrue(reducer.accept(event(context = splash), policy, 1020, 1020).accepted)
+        assertTrue(reducer.accept(event(context = splash), policy, 1040, 1040).accepted)
+        // 窗外未稳态（pageAge=6000 > 1500，但 actionAge < 3s 属动作后验证窗）：
+        // 100ms 突发合并生效——节拍内并入，≥100ms 重新接受
+        val postSplash = context.copy(pageAgeMillis = 6000, actionAgeMillis = 1000)
+        assertTrue(reducer.accept(event(context = postSplash), policy, 2000, 2000).accepted)
+        for (t in longArrayOf(2030, 2060, 2090)) {
+            assertFalse(reducer.accept(event(context = postSplash), policy, t, t).accepted, "t=$t")
+        }
+        assertTrue(reducer.accept(event(context = postSplash), policy, 2120, 2120).accepted)
     }
 
     @Test

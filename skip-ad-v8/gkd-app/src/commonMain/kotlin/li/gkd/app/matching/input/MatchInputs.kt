@@ -228,20 +228,31 @@ class MatchInputReducer(initial: ForegroundIdentity) {
             // 地板——信息流滚动期间内容事件经 100ms 合并仍可达 10 扫描/s
             //（5h 日志 #2250/#2249 实锤 46%~57% 扫描比），稳态期（页面静置
             // >5s 且 3s 内无动作）规则持续不命中的扫描全程空转。地板窗内
-            // 的内容事件并入下一次扫描（≤500ms 延迟检出）；新窗口
+            // 的内容事件并入下一次扫描（延迟 ≤ 地板窗检出）；新窗口
             //（WindowState 事件）与未稳态页/动作后验证窗不设地板——
             // 开屏跳过速度零影响。锚只在本事件将被接受时刷新（被并入的
-            // 事件不延长地板窗，滚动洪流按固定 ≤2/s 节拍放行）。
+            // 事件不延长地板窗，滚动洪流按固定节拍放行）。
             if (settled &&
                 lastSettledContentScanAt?.let {
                     receivedAtMillis - it < policy.settledContentFloorMillis
                 } == true
             )
                 return MatchEventDecision.ContentMerged
+            // v2.1.38 能耗三阶（用户指令「能耗优化至少 -50%」）：未稳态
+            // 突发合并——bursty = 稳态页 || 页面已确立超开屏保护窗
+            //（pageAge > splashFastWindowMillis）。此前 100ms 合并只对
+            // settled 生效：页面确立后的密集突发（信息流动画/滑动刷新，
+            // 实测 10+ 事件/s）全部逐条计入管线（#2732 Samsung 8811 事件/
+            // #2714 小米 86936 事件的主体来源），每条都要走事件封装与批次
+            // 消费。合并后接受率 ≤10 事件/s，检出延迟 ≤100ms（与 GKD
+            // 上游 contentMerge 无条件合并语义对齐——本引擎多保留了
+            // 开屏零合并保护窗：pageAge ≤ 1.5s 的内容事件绝不合并，
+            // 冷启动开屏广告露头即扫，跳过速度红线不动）。
+            val bursty = settled || pageAgeMillis > policy.splashFastWindowMillis
             if (
                 lastContentAt?.let {
                     receivedAtMillis - it < policy.contentMergeMillis
-                } == true && settled
+                } == true && bursty
             )
                 return MatchEventDecision.ContentMerged
             lastContentAt = receivedAtMillis

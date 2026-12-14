@@ -63,8 +63,27 @@ object VendorSplashRules {
      *  小程序/网页两类广告落地页（AppBrandUI/WebViewUI 前缀匹配覆盖 00/01 序号）；
      *  文字面（①可见「广告」文本）与结构面（①单击图标式）及 ②③④菜单链上游原样；
      *  官方组默认关（enable:false，上游应用级 enable:false + 组警告 opt-in 语义
-     *  原样保留），上游组一次性默认停用（用户可在订阅页重开）。 */
-    const val RULES_VERSION = 6
+     *  原样保留），上游组一次性默认停用（用户可在订阅页重开）。
+     *  v7（v2.1.39）：微信小程序广告三连（用户实锤「用户打开微信小程序有广告
+     *  不能去掉」）。社区订阅能力空白实证（2026-12-14 全量扫描）：667 订阅微信
+     *  46 组中仅组10「开屏广告-微信小程序」（跳过文案，默认开）与组37「全屏
+     *  广告-小程序弹窗广告」（GDT 结构 X 钮——挂在 enable:false 的全屏广告
+     *  分类下默认不生效）触及小程序；插屏其余变体/激励视频全部零规则；
+     *  AIsouler 订阅微信段同样只有朋友圈组——上游提规则靠 PR 排期不可控，
+     *  官方本地订阅补充是唯一可控路径。新增独立 com.tencent.mm 条目（与 v6
+     *  朋友圈条目并存——mergeApp 对已存在应用 appendAppGroups 组名重复即
+     *  整应用拒绝，拆条目后老设备/新设备双路径都能合入新组）：
+     *  ①「全屏广告-小程序插屏广告」（默认开）——跳过文案（含长度闸）+ 关闭
+     *  广告/跳过广告文案 + GDT 容器结构 X 钮（选择器与 667 组37 逐字节同源，
+     *  快照实证 i/13459614 等）；②「全屏广告-小程序激励视频」（默认开）——
+     *  倒计时结束出现的关闭钮（关闭广告/跳过广告文案 + GDT 结构；倒计时中
+     *  无钮可点不会误触）。误触红线（v5.0.0 时代「点胶囊关闭被踢出小程序」
+     *  事故教训）：绝不匹配裸「关闭」文本/描述（胶囊钮 desc="关闭"，点它 =
+     *  退出小程序）——所有关闭钮匹配必须「关闭广告/跳过广告」显式文案或
+     *  广告标记锚定的 GDT 容器结构；resetMatch 用默认 activity（AppBrandUI
+     *  窗口进入即重新武装，小程序随时打开随时在岗）不用 'app'（微信常驻
+     *  前台时组早已超时）。 */
+    const val RULES_VERSION = 7
 
     /**
      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
@@ -434,6 +453,83 @@ object VendorSplashRules {
                     name: '⑤误触右上角-点击[取消]',
                     fastQuery: true,
                     matches: '@LinearLayout[clickable=true] > [text="取消"]',
+                  },
+                ],
+              }],
+            }
+            """.trimIndent(),
+            // 微信小程序广告三连（v2.1.39 批次 v7 · 用户实锤「用户打开微信小程序有
+            // 广告不能去掉」）。独立条目原因与双路径合入语义、误触红线论证见上方
+            // RULES_VERSION v7 注释——本条目只含新组名：v6 已合入设备（朋友圈组
+            // 在场）同名条目按设计跳过 + 本条目追加新组；全新设备两条目依序全量合入。
+            """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '全屏广告-小程序插屏广告',
+                desc: '官方补充规则(v2.1.39)：打开小程序时的插屏/弹层广告自动关闭——跳过文案 + 关闭广告文案 + 广告标记锚定X钮（GKD 容器结构）；绝不碰右上角胶囊关闭钮',
+                matchTime: 30000,
+                forcedTime: 30000,
+                actionMaximum: 2,
+                activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.appbrand.launching.AppBrandLaunchProxyUI', '.plugin.appbrand.ui.AppBrandPluginUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[跳过]',
+                    fastQuery: true,
+                    actionDelay: 800,
+                    matches: [
+                      '[text*="跳过"][text.length<10][visibleToUser=true]',
+                      '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 1,
+                    name: '②点击[关闭广告]',
+                    fastQuery: true,
+                    matches: [
+                      '[text="关闭广告" || text="关闭此广告" || text="跳过广告"][visibleToUser=true]',
+                      '[desc="关闭广告" || desc="关闭此广告" || desc="跳过广告"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 2,
+                    name: '③广告X钮(GDT容器)',
+                    fastQuery: true,
+                    actionDelay: 300,
+                    actionCd: 300,
+                    excludeMatches: '[text="跳过" || text="跳過"][visibleToUser=true]',
+                    matches: '@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]',
+                  },
+                ],
+              }, {
+                key: 1,
+                name: '全屏广告-小程序激励视频',
+                desc: '官方补充规则(v2.1.39)：激励视频倒计时结束出现的关闭钮自动点击（倒计时中无钮可点不会误触；不想自动关可在订阅页停用本组；如点不到请音量下键拍快照反馈）',
+                matchTime: 60000,
+                forcedTime: 30000,
+                actionMaximum: 1,
+                activityIds: ['.plugin.appbrand.ui.AppBrandUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[关闭广告]',
+                    fastQuery: true,
+                    matches: [
+                      '[text="关闭广告" || text="跳过广告"][visibleToUser=true]',
+                      '[desc="关闭广告" || desc="跳过广告"][clickable=true][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 1,
+                    name: '②广告X钮(GDT容器)',
+                    fastQuery: true,
+                    actionDelay: 300,
+                    actionCd: 500,
+                    excludeMatches: '[text="跳过" || text="跳過"][visibleToUser=true]',
+                    matches: '@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]',
                   },
                 ],
               }],
