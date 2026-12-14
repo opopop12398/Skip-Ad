@@ -53,9 +53,19 @@
 | 签名证书 | `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（官方基线） |
 | 清单三处 | update/ · dist/ · skip-ad-v8/update/ 同步 2.1.39 / 97100 / def8885b… |
 
-## 五、通道抽检记录（发布后实测 · 2026-12-14）
+## 五、通道抽检记录（发布后实测 · 2026-12-14 05:45 UTC）
 
-（发布后回填）
+| 通道 | 结果 |
+|---|---|
+| GitHub Release 资产 | ✓ 3856800 B · digest `sha256:def8885b…` 与实算一致（Release ID 481146231） |
+| Gitee raw cdn APK | ✓ 200 · 3856800 B · SHA-256 `def8885b…` 逐字节一致 |
+| jsDelivr @cdn gcore | ✓ 200 |
+| jsDelivr @cdn testingcf | ✓ 200 |
+| gh-proxy.com Release 资产代理 | ✓ 200 |
+| ghfast.top Release 资产代理 | ✓ 200 |
+| 清单（Gitee raw） | ✓ 2.1.39 / 97100 / tag v2.1.39 |
+| 清单（ghfast 代理 GitHub raw） | ✓ 2.1.39 / 97100 |
+| Gitee main / tag / cdn | ✓ 59d1b36..d4d2508 main + tag v2.1.39 + cdn 78aa33c |
 
 ## 六、答复反馈
 
