@@ -73,10 +73,24 @@
 | test_update_manifest.py | 52/52 ✓ |
 | 通道抽检（发布后实测） | 见 §六 |
 
-## 六、通道抽检记录（发布后实测 · 2026-12-14）
+## 六、通道抽检记录（发布后实测 · 2026-12-14 04:30 UTC）
 
-（发布后回填：GitHub Release 资产 / Gitee raw cdn / jsDelivr @cdn 三线 / gh-proxy / ghfast / gh.ddlc / 清单四通道）
+| 通道 | 结果 |
+|---|---|
+| GitHub Release 资产 | ✓ 3857172 B · digest `sha256:3bf39fe4…` 与实算一致（Release ID 481109746） |
+| Gitee raw cdn APK | ✓ 200 · 3857172 B · SHA-256 `3bf39fe4…` 逐字节一致（302 签名链跟随后全等） |
+| jsDelivr @cdn gcore | ✓ 200 |
+| jsDelivr @cdn testingcf | ✓ 200 |
+| jsDelivr @cdn cdn | ⚠ 301（fastly 域 301 历史已知形态，不收——v2.1.8 定案） |
+| gh-proxy.com Release 资产代理 | ✓ 200 |
+| ghfast.top Release 资产代理 | ✓ 200 |
+| 清单（Gitee raw） | ✓ 2.1.38 / 97000 / tag v2.1.38 |
+| 清单（ghfast 代理 GitHub raw） | ✓ 2.1.38 / 97000 |
+| 清单（GitHub raw 境内） | 沙箱不可达（常态——境外可达，多源合流已覆盖） |
 
-## 七、答复反馈
+## 七、答复反馈（2026-12-14 · GitHub 评论 3 条）
 
-（发布后回填：能耗相关 #2732/#2714/#2737 型日志答复 + 后台切回/版本提醒/白名单名单说明）
+- **#2732**（Samsung SM-S9380 · v2.1.37 日志 · 能耗画像①）：能耗三阶治理说明 + v2.1.38 升级指引
+- **#2714**（Xiaomi 23046RP50C · v2.1.27 反馈 · com.kylin.read 无规则 + 极端能耗画像 86936 事件）：无规则定位 + 拍屏自建规则教学 + v2.1.38 能耗修复说明
+- **#2737**（realme RMX8899 · v2.1.37 日志 · 能耗画像③）：防护正常确认 + v2.1.38 说明
+- 答复脚本：scripts/release-tmp/reply-issues-v2138.mjs（3/3 OK）
