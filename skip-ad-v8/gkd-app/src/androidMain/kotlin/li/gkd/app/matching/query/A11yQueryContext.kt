@@ -53,7 +53,14 @@ private val AccessibilityNodeInfo?.notExpiredNode: AccessibilityNodeInfo?
             // 复用）。核心跳转链路按用户指令整体回源 33 版实现：缓存窗从严、
             // 树读新鲜度最大化，跳过命中率与误触率红线优先；功耗由稳态扫描
             // 地板（settledContentFloorMillis=800）单独兜底。
-            val expiryMillis = if (text == null) 2000L else 1000L
+            // v2.1.38 能耗三阶（用户指令「能耗优化至少 -50%」）：回补
+            // v2.1.34 已发布且零召回实证过的放宽值——text 1.5s / 无 text
+            // 3s。v37 的从严回退是召回后的保守姿态，并非 1.5s/3s 值本身
+            // 有过事故（v34 全生命周期无缓存相关反馈）；每次扫描的树读
+            // Binder 调用是扫描能耗（0.72µWh/扫系数）的构成主体，缓存窗
+            // 回补直接降低单扫成本。isExpired 防线与新窗口/开屏路径的
+            // clearNodeCache 语义不动。
+            val expiryMillis = if (text == null) 3000L else 1500L
             if (isExpired(expiryMillis)) {
                 return null
             }

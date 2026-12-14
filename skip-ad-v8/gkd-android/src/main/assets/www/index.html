@@ -321,16 +321,8 @@
              在 allow 模式下 appId 不在名单即拦截）。app.js applyWlModeCopy
              实况显隐：allow 模式 + 名单空 → 琥珀警示 + 引导 -->
         <div class="cr-svc-warn" id="wl-allow-empty-warn" style="display:none" role="alert">
-          <div class="cr-svc-warn-txt">名单是空的——现在所有应用都不会被跳过！在下方把有广告的应用勾选进名单，或点「按跳过记录生成」一键填充</div>
+          <div class="cr-svc-warn-txt">名单是空的——现在所有应用都不会被跳过！在下方把有广告的应用勾选进名单即可</div>
         </div>
-        <!-- v2.1.34 智能省电名单一键生成（性能主抓手）：取 state.byApp 里
-             近期有跳过记录的应用批量填入名单（对齐「仅名单内生效」语义），
-             名单外应用引擎零树读零评估（consumeEvent 闸早退）。生成后自动
-             开启 allow 模式；确认弹窗明示影响（新装应用默认不拦，可随时加） -->
-        <div class="btn-row" style="margin-top:10px" id="wl-smart-row">
-          <button type="button" class="btn btn-ghost btn-sm" id="wl-smart-gen">按跳过记录生成名单</button>
-        </div>
-        <div class="sub-note" style="margin:6px 0 0" id="wl-smart-note">把跳过过广告的应用自动加进名单并开启「仅名单内生效」——名单外应用完全不扫描，显著省电</div>
         <!-- v2.1.34 局部关闭 H5 化（GKD 上游核心功能简化引入）：引擎侧
              enableBlockA11yAppList + blockA11yAppListFollowMatch 自 v1.13.x
              全备（白名单应用前台 → A11yService 整服务下线，离开自动恢复；

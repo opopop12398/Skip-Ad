@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.37"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "96900"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.38"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -1226,10 +1226,27 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.37",
-  versionCode: 96900,
-  date: "2026-12-13",
-  title: "核心引擎回源重造版",
+  version: "2.1.38",
+  versionCode: 97000,
+  date: "2026-12-14",
+  title: "能耗大削减半 + 后台切回根治版",
+  /* v2.1.38（97000）：能耗/速度/后台切回/版本提醒四件套修复优化版。
+   * ①【能耗至少 -50%】稳态扫描地板 800→1600ms（稳态扫描量再砍半）
+   *    + 开屏保护窗（1.5s）外未稳态突发 100ms 合并（接受率降一个
+   *    数量级）+ 节点缓存 TTL 回补 v2.1.34 实证值（text 1.5s/无 text 3s）。
+   *    三红线不动：开屏/新窗口/未稳态页/动作后验证窗零地板零合并。
+   * ②【后台切回广告无法跳过根治】同 App 同 Activity 静默 >10s
+   *    后回归 = 会话重入：规则执行态全量复位（actionMaximum/
+   *    冷却/MatchTimeout 清零重新武装）+ appChangeTime 刷新（pageAge 归零
+   *    → 切回后的开屏/弹窗事件全程未稳态零地板，follow-up 全速
+   *    300ms，跳过速度与冷启动同口径）。
+   * ③【版本更新有时候不提示根治】开屏提示占用搐浅
+   *    （splashTipShown 会话旗标 + 兜底定时器自重排）+ 四闸命中不丢弃
+   *    （版本页前台就地渲染清单/下载中排队终态补弹）。
+   * ④【白名单「按跳过记录生成名单」移除】生成后关闭
+   *    「仅名单内生效」导致批量入单应用静默失去防护——
+   *    功能整体下架，名单入口回归手动勾选。
+   * 上一版（v2.1.37）完整记录见 docs/CHANGELOG.md。 */
   /* v2.1.37（96900）：v2.1.35/v2.1.36 双召回终局修复版。
    * 事故（用户实锤 + #2709）：v2.1.35 与 v2.1.36 更新后广告全不拦截
    * ——核心跳转功能完全失效（270 事件 0 扫描，普通应用全记「应用
@@ -2208,41 +2225,11 @@ function updateWlEmptyWarn() {
   }
   warn.style.display = empty ? "flex" : "none";
 }
-(function () {
-  const btn = document.getElementById("wl-smart-gen");
-  if (!btn) return;
-  btn.addEventListener("click", () => {
-    if (!HAS_BRIDGE) { toast("仅 APK 内可用"); return; }
-    const st = getRealState() || {};
-    const byApp = (st.stats && st.stats.byApp) || {};
-    const hits = Object.keys(byApp).filter(k => {
-      const a = byApp[k] || {};
-      return ((a.auto || 0) + (a.popup || 0) + (a.feed || 0) + (a.manual || 0)) > 0;
-    });
-    if (!hits.length) {
-      toast("还没有跳过记录——先用几天，卫士会按实际跳过的应用生成");
-      return;
-    }
-    const cur = wlCache && wlCache.list ? Array.from(wlCache.list) : [];
-    const adds = hits.filter(k => cur.indexOf(k) < 0);
-    uiConfirm("按跳过记录生成名单？",
-      "将把 " + hits.length + " 款有跳过记录的应用设为生效名单并开启「仅名单内生效」（新增 " + adds.length + " 款，已有 " + (hits.length - adds.length) + " 款）。名单外应用完全不扫描、显著省电；新装应用默认不拦，跳过一次后会自动有记录，回来再点一次即可补进名单。",
-      () => {
-        try {
-          adds.forEach(pkg => { try { AndroidApp.whitelistAdd(pkg); } catch (e) {} });
-          AndroidApp.setStateBool("matchAllowMode", true);
-          /* 本地 state 即时合并（三层修复第一层，防勾选态回弹） */
-          const s2 = getRealState();
-          s2.matchAllowMode = true;
-          setRealState(s2);
-          loadWhitelist();
-          renderWhitelist(false);
-          applyWlModeCopy();
-          toast("名单已生成（" + hits.length + " 款）——名单外应用不再扫描");
-        } catch (e) { toast("生成失败，请重试"); }
-      }, "生成");
-  });
-})();
+/* v2.1.38（用户指令）：「按跳过记录生成名单」一键生成功能整体移除。
+ * 用户实锤缺陷：生成后关闭「仅名单内生效」，名单内应用在默认模式下
+ * 语义反转为「白名单让路（不扫描不打扰）」——批量入单的应用全部静默
+ * 失去防护（广告不能跳过），且用户无从察觉归因。名单的入口回归手动
+ * 勾选（所见即所选）；「仅名单内生效」开关与空名单护栏语义不变。 */
 
 /* ══════════ v2.1.15 自定义提示内容（反馈 #2195「可以让跳过通知变成可
  * 自定义吗 做小一点 这样可以改成格言之类的」）══════════
@@ -4511,11 +4498,13 @@ function closeSplashTip() {
   var pend = null;
   try { pend = updPendingAfterTip; updPendingAfterTip = null; } catch (e) {}
   if (pend) {
-    try { if (updAutoAllowed(pend.d)) showUpdateBanner(pend.d, pend.latest); } catch (e) {}
+    /* v2.1.38：释放路径统一走 updNotifyFound（四闸命中就地渲染/排队，不丢弃） */
+    try { updNotifyFound(pend.d, pend.latest); } catch (e) {}
   }
 }
 function showSplashTip() {
   if ($("#splash-tip-modal")) return;
+  splashTipShown = true; /* v2.1.38：实弹标记（splashTipOccupying 搐浅修复） */
   const wrap = document.createElement("div");
   wrap.id = "splash-tip-modal";
   wrap.style.cssText = "position:fixed;inset:0;z-index:120;background:rgba(4,12,8,.62);"
@@ -4958,12 +4947,14 @@ function startProgressPoll() {
     } else if (d.done || d.state === "done") {
       clearInterval(ubTimer); ubTimer = null;
       updDlActive = false; // v8.2.8：下载完成——弹窗闸解除
+      updReleasePendingDl(); // v2.1.38：下载中排队的更新提醒补弹（比刚下版更新才弹）
       if (bar) bar.style.width = "100%";
       if (txt) txt.textContent = "下载完成（已验 SHA-256），点击安装即覆盖升级";
       if (btn) { btn.textContent = "立即安装"; btn.disabled = false; btn.dataset.phase = "install"; }
     } else if (d.state === "failed") {
       clearInterval(ubTimer); ubTimer = null;
       updDlActive = false; // v8.2.8：下载失败——弹窗闸解除
+      updReleasePendingDl(); // v2.1.38：下载中排队的更新提醒补弹（下载未成，更应提醒）
       const canceled = String(d.err || "").indexOf("取消") >= 0;
       if (txt) {
         txt.style.whiteSpace = "pre-line";
@@ -5630,6 +5621,21 @@ let updRetryCount = 0;
 let updLastOkAt = 0; // v2.1.1：上次成功检查时刻（周期回前台再检查基准）
 let updDlActive = false; // v8.2.8：下载/检测进行中——自动弹窗与开屏提示一律让路
 let updPendingAfterTip = null; // v2.1.23：开屏优先——排队待弹的版本弹窗数据（开屏关闭后立即弹）
+let updPendingDl = null; // v2.1.38：下载中锯开的版本提醒（下载终态后补弹）
+
+/* v2.1.38：下载终态（完成/失败/取消）时释放下载中排队的版本提醒——
+ * 仅当排队版本比刚刚下载的版本（latestRelease）严格更新时才弹（同版/
+ * 旧版不弹——用户已在处理该版本，重弹属打扰）；释放后重过四闸。 */
+function updReleasePendingDl() {
+  var pend = updPendingDl;
+  updPendingDl = null;
+  if (!pend) return;
+  try {
+    if (updBannerActive) return;
+    if (!updNewerManifest(pend.d, latestRelease)) return;
+    if (updAutoAllowed(pend.d)) showUpdateBanner(pend.d, pend.latest);
+  } catch (e) {}
+}
 
 /* v2.1.1：回前台周期再检查间隔（30 分钟）——WebView 长期驻后台的会话，
  * 后台期间发布的新版本此前永远发现不了（检查仅在装载时跑一次），用户
@@ -5688,8 +5694,18 @@ function updAutoAllowed(d) {
  *  · 排队数据在 closeSplashTip 收尾时立即弹（重过四闸）——绝不丢弃。 */
 function splashTipOccupying() {
   if ($("#splash-tip-modal")) return true;
+  /* v2.1.38（用户实锤「版本更新有时候不提示」搐浅根因）：「即将弹出」态
+   * 只在本会话尚未弹出过开屏提示时才算占用。旧实现 tipDue() 在「知道了」
+   * 关闭后仍为真（它只钉 tipPinVer 不钉 tipDismissUntil），弹窗排队等到
+   * 1.6s 兜底时开屏已不在场但 tipDue 仍真 → splashTipOccupying() 恒真 →
+   * 兜底直接 return 且不再排程——本会话版本弹窗永久搐浅（缓存要到下一
+   * 次会话才补弹）。splashTipShown 会话旗标：showSplashTip 实弹过一次后
+   * 「即将弹出」态不再视为占用，兜底定时器可正常放行排队的版本弹窗。 */
+  if (splashTipShown) return false;
   return tipDue() && !updDlActive && activePage() !== "version";
 }
+/* 本会话开屏提示是否已实际弹出过（会话级——reload/重进重置） */
+let splashTipShown = false;
 /* v2.1.30 排队保底释放（用户实锤「版本通知经常性的不弹出提醒」结构性
  * 补丁）：旧 updShowOrDefer 只在 closeSplashTip 收尾时释放排队弹窗——
  * 并把任何「开屏将弹而未弹」的窗口（tipDue 真、800ms 定时器在途）也
@@ -5701,19 +5717,68 @@ function splashTipOccupying() {
 function updShowOrDefer(d, latest) {
   if (splashTipOccupying()) {
     updPendingAfterTip = { d: d, latest: latest };
-    setTimeout(function () {
+    /* v2.1.38（用户实锤「版本更新有时候不提示」）：兜底定时器
+     * 自重排（最多 3 轮，每轮 1.6s）——旧实现命中占用态即
+     * return 且不再排程，若 closeSplashTip 释放链任一环未走到（例如
+     * 开屏被让路闸拦下来）排队弹窗永久搐浅；释放路径统一改走
+     * updNotifyFound（版本页前台就地渲染/下载中排队，绝不静默丢弃）。 */
+    var deferTries = 0;
+    var deferTick = function () {
       try {
         if (!updPendingAfterTip) return;
         if (document.getElementById("splash-tip-modal")) return; // 开屏在场：等它关
-        if (splashTipOccupying()) return; // 开屏仍将弹（下一拍触发）：继续等
+        if (splashTipOccupying()) { // 开屏仍将弹：继续等（自重排上限）
+          if (++deferTries < 3) setTimeout(deferTick, 1600);
+          return;
+        }
         var p = updPendingAfterTip;
         updPendingAfterTip = null;
-        if (updAutoAllowed(p.d)) showUpdateBanner(p.d, p.latest);
+        updNotifyFound(p.d, p.latest);
       } catch (e) {}
-    }, 1600);
+    };
+    setTimeout(deferTick, 1600);
     return;
   }
   showUpdateBanner(d, latest);
+}
+
+/* v2.1.38（用户实锤「版本更新有时候不提示」根治）：版本提醒统一入口——
+ * 四闸允许时正常弹窗；闸命中时按闸分流，绝不静默丢弃（旧实现丢弃后本会话
+ * 零提醒）：
+ * · 版本页前台 → 就地渲染清单 + 下载按钮（页面自身承载通知，用户在版本页
+ *   看得见“发现新版本”；离开版本页不再叠加弹窗）；
+ * · 下载/检测中 → 排队 updPendingDl，下载终态（完成/失败）后若排队版本
+ *   比刚下载的版本更新则补弹（同版/旧版不弹——用户已在处理该版本）；
+ * · 处置钉（本会话/本安装已处置同版本）→ 按既有设计静默（用户已明确动过手）。 */
+function updNotifyFound(d, latest) {
+  if (updBannerActive) return;
+  if (updAutoAllowed(d)) { updShowOrDefer(d, latest); return; }
+  if (activePage() === "version") { renderUpdateInVersionPage(d, latest); return; }
+  if (updDlActive) { updPendingDl = { d: d, latest: latest }; return; }
+}
+
+/* v2.1.38：版本页就地渲染发现的新版本（与弹窗「立即更新」按钮同款渲染——
+ * 清单 + 下载按钮 + 提示行；零新状态机，复用版本页既有下载链路）。 */
+function renderUpdateInVersionPage(d, latest) {
+  try {
+    latestRelease = d;
+    renderReleaseNotes(d);
+    var dlBtn = $("#page-dl-btn");
+    if (dlBtn) {
+      dlBtn.textContent = "下载 v" + latest;
+      dlBtn.dataset.phase = "download";
+      dlBtn.disabled = false;
+      dlBtn.style.display = "";
+    }
+    var note = $("#page-dl-note");
+    if (note) {
+      note.className = "fb-result";
+      note.style.display = "";
+      note.textContent = "发现新版本 v" + latest + "（功能描述如上，下载后覆盖安装即升级）";
+    }
+    var tip = $("#page-dl-tip");
+    if (tip) tip.style.display = "";
+  } catch (e) {}
 }
 
 function updPinActed(d) {
@@ -5787,8 +5852,11 @@ async function silentUpdateCheck() {
     if (updBannerActive && updNewerManifest(d, updBannerData)) {
       dismissUpdateBanner(true);
       setTimeout(() => showUpdateBanner(d, latest), 500);
-    } else if (updAutoAllowed(d)) {
-      updShowOrDefer(d, latest);
+    } else {
+      /* v2.1.38：统一走 updNotifyFound——四闸命中（版本页前台/下载中）
+       * 按闸分流就地渲染/排队，绝不静默丢弃（用户实锤「版本更新有时候
+       * 不提示」的主根因：旧实现 updAutoAllowed 为假时直接丢弃，本会话零提醒）。 */
+      updNotifyFound(d, latest);
     }
   } catch (e) { updRetryKick(); }
 }

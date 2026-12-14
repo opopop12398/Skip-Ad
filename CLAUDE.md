@@ -989,3 +989,34 @@ v2.1.20 保持未发布态累积：豆瓣 v5（12-08 晨）+ 功耗第二刀 + �
 - **首页 5s 轮询脏检查四件**（「守护中」稳态零 DOM 写入）：renderHero 三元组（mascot.innerHTML 每拍重建=图片重解码归零；**离页推送路径必须 heroRendered=false 失效**——否则回页首拍被误跳过 DOM 陈旧）、applyHomeState setTxtIf/setChkIf 元素级写前比对、renderKeepAlive 签名（三项体检+ack 映射；ack 变更入签名保「重新体检」直调重渲染）、refreshBattery display 比对。乐观渲染与推送纠偏语义零变化。
 - **「立即同步」按钮体系**：df-use 通用小药丸退役（文案与行标题重复=信息冗余）；整宽品牌色动作钮 `.sync-btn`（渐变面+顶部内高光+弹簧按压）；**含 SVG 图标的按钮改文案必须走内层 label 元素**（textContent 整覆杀图标）；.syncing 旋转/.ok 亮绿 1.6s/prefers-reduced-motion/深色变体全套。
 - **dist 轮换纪律回归**：一进一出（+2.1.25/-2.1.20）；expect 表「表=在场全量」每轮同步（§四十九.4 既有规约的执行回归）。
+
+## 五十一、v2.1.38 四件定案：能耗三阶 ≥-50% · 同 Activity 静默重入复位 · 版本提醒零丢弃 · 批量生成名单下架（用户指令 2026-12-14「扫描最新的日志和反馈解决优化其问题……把能耗优化提示至少-50%，且提高跳转速度，优化一个app长久在后台再次切回去时出现广告无法跳过问题，还有就是版本更新有时候不提示……把优化能耗和提速以及版本更新通知问题永久记录」· 驱动反馈 #2732/#2714/#2737 能耗画像 + #2688 酷安切回不跳）
+
+### 1. 能耗治理三阶（用户红线：「能耗优化至少 -50%」——12h 反馈实证画像：#2732 Samsung 8811 事件/2490 扫描=3730µWh、#2714 小米 86936 事件/10175 扫描=26451µWh、#2720 860 事件/717 扫描=705µWh——扫描系数 0.72µWh/扫 ≈ 3.3× 事件系数 0.22µWh/件）
+
+三刀（MatchTimingPolicy/MatchInputs/A11yQueryContext）：
+- **稳态地板 800→1600ms**（settledContentFloorMillis，v2.1.19 引入/v2.1.34 二阶 500→800/本版三阶）：稳态扫描 1.25→0.625 扫/s，稳态扫描量再砍半；
+- **开屏保护窗外突发合并**（splashFastWindowMillis=1500 新增）：pageAge>1.5s 的未稳态内容事件按 contentMergeMillis（100ms）合并——此前未稳态期 10+ 事件/s 全部逐条入管线（#2732/#2714 事件量主体），合并后 ≤10 事件/s 固定节拍（与 GKD 上游 contentMerge 无条件合并对齐，本引擎多保留开屏零合并保护窗）；
+- **节点缓存 TTL 回补 v2.1.34 实证值**（text 1s→1.5s / 无 text 2s→3s）：v37 召回后从严回退是保守姿态而非 1.5s/3s 有过事故（v34 全生命周期零缓存相关反馈）；单扫树读 Binder 成本直接下降。
+
+**三红线永久不动（任何未来「提速/功耗」改动不得回退）**：①开屏/新窗口（WindowState 事件）零地板零合并；②未稳态页开屏保护窗内（pageAge≤1.5s）零合并——冷启动开屏广告露头即扫；③动作后 3s 验证窗零地板。稳态信息流检出延迟上限 0.8→1.6s（信息流卡片类跳过略晚）是 -50% 目标的显式代价，已定案接受。**能耗系数口径**：能耗估算 = 事件×0.22 + 扫描×0.72 µWh（系数估算非实测）——「降能耗」优先砍扫描量，其次砍事件接受量，最后砍单扫成本（缓存）。
+
+### 2. 同 Activity 静默重入复位（用户实锤「一个app长久在后台再次切回去时出现广告无法跳过」）
+
+根因：A→Launcher→A / 息屏→亮屏等路径 idChanged/appReentered 复位链完备，但「confirmed 从未离开 A 且无 pending」（亮屏广播被厂商省电策略延迟/丢弃、同 Activity 直接 resume）路径 isSame=true → onActivityTransition 被 `!isSame||!ruleChanged||!retained` 守卫拦下 → 规则 actionMaximum/冷却/MatchTimeout 消耗态跨会话残留 → 切回后的新广告被判 ActionLimitReached 永不再点。
+修复（AndroidForegroundState）：`lastForegroundObservedAt` 前台观察锚（updateTopActivity 全路径刷新，含早退路径——前台正常使用期间观察连绵不断）+ 静默 >10s（REENTRY_RESET_SILENCE_MILLIS）后首个观察 = 会话重入：同 App 同 Activity 时与 idChanged 同款全量复位（globals+本应用规则+runtime.onAppChanged——**pageAge 归零是提速的一半**：切回后的开屏/弹窗事件全程未稳态零地板，follow-up 全速 300ms，与冷启动同口径）。静默判定锚在「上次观察」而非「上次动作」：>10s 观察静默只可能发生在真正离开前台（后台/息屏/冻结）。复位只影响规则执行态（重新武装），与 Activity 切换复位同语义。**规约：前台会话语义类缺陷排查，先画「哪些路径触发复位/哪些不触发」的完整矩阵，再动判定式——本缺陷正是矩阵缺口（无 pending 的同 Activity 回归）长期无人画全。**
+
+### 3. 版本提醒零丢弃（用户实锤「版本更新有时候不提示」——搁浅 + 丢弃双根因）
+
+- **搁浅根因（splashTipShown 会话旗标）**：tipDue() 在「知道了」关闭后仍真（只钉 tipPinVer 不钉 tipDismissUntil）→ updShowOrDefer 排队后 1.6s 兜底定时器命中 splashTipOccupying() 恒真 → return 且不再排程 → 本会话版本弹窗永久搁浅。「即将弹出」态此后只在本会话【未弹出过】时才算占用；兜底定时器自重排（≤3 轮）。
+- **丢弃根因（updNotifyFound 统一入口）**：旧实现四闸命中（版本页前台/下载中）直接丢——本会话零提醒。现分流：版本页前台 → renderUpdateInVersionPage 就地渲染清单+下载按钮（页面自身承载通知）；下载中 → updPendingDl 排队，下载终态（完成/失败）后仅当排队版本比刚下载的版本（latestRelease）严格更新才补弹（updReleasePendingDl，同版/旧版不弹——用户已在处理该版本）；处置钉命中 → 按设计静默（用户已明确动过手）。**规约：任何「提醒类」功能的每个闸门分支必须有归宿（弹/渲染/排队三选一），静默丢弃只允许出现在用户显式处置之后——「发现新版本」是系统对用户的承诺，承诺被闸门吞掉 = 用户断更新链。**
+
+### 4. 「按跳过记录生成名单」下架（用户指令「直接去掉」）
+
+缺陷链：一键生成 = 批量 whitelistAdd + 自动开启「仅名单内生效」；用户后来关闭 allow 模式后，名单语义反转回默认「白名单让路（不扫描不打扰）」——批量入单的应用全部静默失去防护（广告不能跳过），且用户无从归因。**批量写用户配置的功能必须推演「模式/语义反转后存量数据如何表现」**——只删按钮不清存量（无法区分自动/手动入单），入口回归手动勾选（所见即所选）。
+
+### 5. 测试与验证边界
+
+- MatchInputsTest：地板用例 1600ms 时序翻新 + postSplashBurstMergePacesUnsettledFloodsButNeverTheSplashWindow 专项（开屏窗内 20ms 洪流逐条接受/窗外 100ms 节拍/WindowState 永不合并不地板）。
+- AndroidForegroundState 静默重入属 androidMain（无 jvmTest 面）——由真机验证 + 代码注释矩阵承担；后续如加 host 测试勿删注释矩阵。
+- check-appjs 语义闸全绿 + node --check 双运行时语法（Bun 沙箱 / Node CI 同源 §二十五）。
