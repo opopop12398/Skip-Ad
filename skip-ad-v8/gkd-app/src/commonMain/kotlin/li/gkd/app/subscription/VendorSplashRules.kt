@@ -82,8 +82,26 @@ object VendorSplashRules {
      *  退出小程序）——所有关闭钮匹配必须「关闭广告/跳过广告」显式文案或
      *  广告标记锚定的 GDT 容器结构；resetMatch 用默认 activity（AppBrandUI
      *  窗口进入即重新武装，小程序随时打开随时在岗）不用 'app'（微信常驻
-     *  前台时组早已超时）。 */
-    const val RULES_VERSION = 7
+     *  前台时组早已超时）。
+     *  v8（v2.1.40）：图标关闭钮覆盖 + 拼多多 back 误触治理（双实锤）。
+     *  ① 用户实锤「新增自定义规则里，图标/无字按钮中没有我广告里对应的图标」
+     *  （云马校园 cn.com.yunma.school.app 开屏：左下角圆形半透明 ✕，无文字
+     *  无倒计时，美团视频创意）——本条目按六档模板全铺 text/desc/vid 三面
+     *  （与荣耀音乐等既有条目同款），形态终极兜底交给快照图标候选
+     *  （SnapshotRulePicks v2.1.40 第三类）与表单「图标控件钮」档。
+     *  ② #2804 拼多多 back 误触（OPPO PKB110 · Android 17 · 用户实锤「点击
+     *  个人中心会自动跳回首页」）：上游 667 订阅「拼多多 · 全屏广告-弹窗广告」
+     *  组（key 2）规则 key:3 为 action:'back'，activityIds 覆盖首页主框架
+     *  （HomeActivity/MainFrameActivity = 所有 tab 页），matches 是营销文案
+     *  （「开心收下/立即领取/去领大额金币」等）——个人中心页正是营销活动
+     *  入口（同款文案在场），用户点个人中心 → 引擎命中 → back → 弹回首页。
+     *  治理复用 v4 豆瓣/v6 微信先例双动作：上游组一次性默认停用
+     *  disableUpstreamPddFullscreenPopupGroup + 本批次合入安全版组
+     *  「全屏广告-弹窗广告（安全版）」——剔除全部 back 动作，只保留上游
+     *  结构点击式规则（「其他」菜单结构 / NewPageMaskActivity 继续拼单 /
+     *  ImageView 图标钮结构）；纯营销弹窗（原 back 场景）安全版不处理
+     *  （宁可不跳绝不误触——v7 红线同款纪律），组 desc 说明可重开上游组。 */
+    const val RULES_VERSION = 8
 
     /**
      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
@@ -535,6 +553,80 @@ object VendorSplashRules {
               }],
             }
             """.trimIndent(),
+            // 云马校园（v2.1.40 批次 v8 · 用户实锤「图标/无字按钮中没有我广告
+            // 里对应的图标」——开屏为美团视频创意，关闭钮是左下角圆形半透明 ✕，
+            // 无文字无倒计时）。六档模板全铺 text/desc/vid 三面；图标钮的终极
+            // 兜底 = 快照图标候选（SnapshotRulePicks 第三类）+ 表单「图标控件
+            // 钮」档——快照里选不到时请拍快照自建（组 desc 引导）。
+            """
+            {
+              id: 'cn.com.yunma.school.app',
+              name: '云马校园',
+              groups: [{
+                key: 0,
+                name: '开屏广告',
+                desc: '官方补充规则(v2.1.40)：点击跳过/关闭（含图标钮 vid 档）；左下角圆形✕图标钮选不到时——音量下键拍快照，在「图标」区点它建规则',
+                matchTime: 10000,
+                actionMaximum: 1,
+                resetMatch: 'app',
+                rules: [{
+                  fastQuery: true,
+                  matches: [
+                    '[text*="跳过"][text.length<10][visibleToUser=true]',
+                    '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    '[vid*="skip"][clickable=true][visibleToUser=true]',
+                    '[text="关闭广告" || text="跳过广告"][visibleToUser=true]',
+                    '[desc="关闭广告" || desc="跳过广告"][visibleToUser=true]',
+                    '[vid*="close"][vid.length<24][clickable=true][visibleToUser=true]',
+                  ],
+                }],
+              }],
+            }
+            """.trimIndent(),
+            // 拼多多全屏弹窗安全版（v2.1.40 批次 v8 · #2804 back 误触治理）。
+            // 上游组（key 2，含 action:'back' + 首页主框架 activityIds）已随本
+            // 批次一次性默认停用；本组只收上游三条结构点击式规则（无 back）：
+            // ① HomeActivity「其他」菜单结构（上游 key:4 原样）
+            // ② NewPageMaskActivity 继续拼单/先去逛逛（上游 key:5 原样）
+            // ③ 首页图标钮结构（上游 key:7 原样——ImageView 小图标 <
+            //    ViewGroup 链，点击式关闭，无 vid 面的自绘变体也在射程）。
+            // 纯营销弹窗（上游 back 场景）安全版不处理：宁可不跳绝不误触。
+            """
+            {
+              id: 'com.xunmeng.pinduoduo',
+              name: '拼多多',
+              groups: [{
+                key: 0,
+                name: '全屏广告-弹窗广告（安全版）',
+                desc: '官方补充规则(v2.1.40 #2804)：只点结构关闭钮，绝不按返回键（根治「点个人中心被弹回首页」）；营销弹窗不处理（宁可不跳绝不误触）——需要 back 跳过的可在订阅页重开上游组',
+                matchTime: 10000,
+                actionMaximum: 3,
+                resetMatch: 'activity',
+                rules: [
+                  {
+                    key: 0,
+                    name: '①「其他」菜单结构(Home)',
+                    fastQuery: true,
+                    activityIds: '.ui.activity.HomeActivity',
+                    matches: '@ViewGroup[clickable=true] - ViewGroup[childCount=3] >2 [text="其他"]',
+                  },
+                  {
+                    key: 1,
+                    name: '②继续拼单/先去逛逛(Mask)',
+                    fastQuery: true,
+                    activityIds: '.activity.NewPageMaskActivity',
+                    matches: ['[text="继续拼单"]', '@[clickable=true] > [text="先去逛逛"]'],
+                  },
+                  {
+                    key: 2,
+                    name: '③首页图标钮结构',
+                    activityIds: ['.ui.activity.HomeActivity', '.ui.activity.MainFrameActivity'],
+                    matches: 'ImageView[childCount=0][width<130&&height<130] < ViewGroup[childCount=1] < @ViewGroup[childCount=1][clickable=true][visibleToUser=true] <(1,2) ViewGroup <(1,2) ViewGroup < ViewGroup < FrameLayout < FrameLayout < FrameLayout < FrameLayout < FrameLayout <(1,2,3) [parent=null]',
+                  },
+                ],
+              }],
+            }
+            """.trimIndent(),
         )
 
     /** 单条应用 JSON5 → RawApp（标准校验链：选择器语法/组名/键规范化）。 */
@@ -846,4 +938,57 @@ object VendorSplashRules {
     private const val WECHAT_UPSTREAM_SUBS_ID = 667L
     private const val WECHAT_APP_ID = "com.tencent.mm"
     private const val WECHAT_UPSTREAM_GROUP_KEY = 0
+
+    /**
+     * v2.1.40 批次 v8 配套动作：上游 667 订阅「拼多多 · 全屏广告-弹窗广告」组
+     * （key 2，规则 key:3 action:'back' + activityIds 覆盖首页主框架——#2804
+     * 误触源：用户点个人中心 → 营销文案命中 → back → 弹回首页）一次性默认停用。
+     *
+     * 与 v6 微信同构：停用只对「该组处于开启态」的设备生效（上游拼多多应用级
+     * enable:false 的 opt-in 语义原样保留——667 全量扫描时组默认关，#2804
+     * 投诉人群是手动/分类开启的设备）。官方安全版组（本地订阅，本批次合入：
+     * 只点结构关闭钮，无 back）已就位——需要弹窗跳过的用户开安全版组即可。
+     *
+     * 写入 AppGroupConfig(subsId=667, appId=com.xunmeng.pinduoduo, groupKey=2,
+     * enable=false)——组配置键独立于订阅内容，667 每日同步更新后依然生效
+     * （上游改组键/删组时配置被 SubscriptionPersistence 判 obsolete 自动清理，
+     * 届时上游若已剔除 back 规则则无需我们再拦）。用户可在「订阅页 → 按应用
+     * 搜索 → 拼多多」随时重开（组覆写开压过本默认——重开即恢复 back 行为，
+     * 重开者自负其误触，组 desc 已注明安全版差异）。
+     *
+     * 幂等：组配置已是 off 时 setGroupJson 原样覆写同值；App.kt 批次守卫
+     * （merged_v8）保证整个动作只跑一次——批次 v9+ 绝不重写（用户可能已手动
+     * 重开，重写即覆盖用户选择——v4 豆瓣已立此规）。失败（667 被用户删除/
+     * 订阅库未就绪）由调用方 runCatching 兜住——不影响批次标记。
+     *
+     * @return true = 停用成功；false = 未生效（调用方只记日志）
+     */
+    suspend fun disableUpstreamPddFullscreenPopupGroup(): Boolean {
+        val json =
+            SubsCategoryControls.setGroupJson(
+                subsId = PDD_UPSTREAM_SUBS_ID,
+                appId = PDD_APP_ID,
+                groupKey = PDD_UPSTREAM_GROUP_KEY,
+                action = "off",
+            )
+        val ok = json.contains("\"ok\":true")
+        if (ok) {
+            EngineEventLogWriter.log(
+                kind = "pdd_back_governed",
+                message =
+                    "🛡️ 拼多多 back 误触治理（#2804）：上游订阅弹窗广告规则组已默认停用" +
+                        "（返回键动作挂在首页主框架上——点个人中心被弹回首页的误触源），" +
+                        "官方安全版已合入本地订阅（只点结构关闭钮，绝不按返回键）" +
+                        "——需要弹窗跳过的请在订阅页开启安全版组",
+            )
+        }
+        return ok
+    }
+
+    /** 拼多多上游治理常量（667 订阅拼多多「全屏广告-弹窗广告」组 key 2——
+     * 2026-12-14 全量解析实证：组内规则 key:3 为唯一 action:'back'，
+     * activityIds ['.ui.activity.HomeActivity','.ui.activity.MainFrameActivity']）。 */
+    private const val PDD_UPSTREAM_SUBS_ID = 667L
+    private const val PDD_APP_ID = "com.xunmeng.pinduoduo"
+    private const val PDD_UPSTREAM_GROUP_KEY = 2
 }

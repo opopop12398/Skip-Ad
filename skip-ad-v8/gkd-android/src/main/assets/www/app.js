@@ -34,7 +34,7 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.39"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.40"; }
 function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97100"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
@@ -1226,35 +1226,31 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.39",
-  versionCode: 97100,
-  date: "2026-12-14",
-  title: "微信小程序广告关闭版",
-  /* v2.1.39（97100）：微信小程序广告三连（用户实锤「用户打开微信
-   * 小程序有广告不能去掉」）。社区订阅能力空白实证：667 订阅微信
-   * 46 组中仅组10（跳过文案，默认开）与组37（GDT 结构 X 钮——挂在
-   * 默认关的全屏广告分类下）触及小程序，插屏其余变体/激励视频全部
-   * 零规则；AIsouler 订阅微信段同样只有朋友圈组。官方本地订阅批次
-   * v7（VendorSplashRules RULES_VERSION 6→7，存量设备自动合入）：
-   * ①「全屏广告-小程序插屏广告」（默认开）——跳过文案（长度闸）
-   *    + 关闭广告/跳过广告文案 + GDT 容器结构 X 钮（选择器与 667
-   *    组37 逐字节同源，快照实证）；
-   * ②「全屏广告-小程序激励视频」（默认开）——倒计时结束出现的
-   *    关闭钮自动点击（倒计时中无钮可点不会误触）。
-   * 误触红线：绝不匹配裸「关闭」文本/描述（胶囊钮 desc="关闭"，
-   * 点它 = 退出小程序）——所有关闭钮匹配必须「关闭广告/跳过广告」
-   * 显式文案或广告标记锚定的 GDT 容器结构；resetMatch 默认 activity
-   * （AppBrandUI 窗口进入即重新武装，微信常驻前台时也随时在岗）。
-   * 上一版（v2.1.38）完整记录见 docs/CHANGELOG.md。 */
+  version: "2.1.40",
+  versionCode: 97200,
+  date: "2026-12-15",
+  title: "图标按钮全覆盖版",
+  /* v2.1.40（97200）：图标/无字按钮全覆盖 + 拼多多 back 误触根治（双实锤）。
+   * ① 用户实锤「新增自定义规则里，图标/无字按钮中没有我广告里对应的图标」
+   *  （云马校园开屏左下角圆形 ✕：无文字无描述无倒计时）——三面修复：
+   *  快照「图标」区（SnapshotRulePicks 第三类 iconOnly：无文字无描述、
+   *  可点、32~256px、子节点≤4 的图标钮首次进清单）；表单第三档「图标
+   *  控件钮」（[vid=…] 精确匹配 + 可见/可点双闸）；快照树浏览（GKD 快照
+   *  模块 H5 化：整棵节点树折叠区，清单里没有的按钮进树里找）。
+   * ② #2804 拼多多 back 误触（点个人中心被弹回首页）：上游 667 订阅弹窗
+   *  广告组（action:'back' 挂在首页主框架）一次性默认停用 + 官方安全版
+   *  合入（只点结构关闭钮，无 back——宁可不跳绝不误触）。
+   * 常见广告按钮快捷库（表单一键填入）+ 云马校园六档规则同批合入。
+   * 上一版（v2.1.39）完整记录见 docs/CHANGELOG.md。 */
   features: [
-    "微信小程序插屏广告自动关闭（默认开）",
-    "小程序激励视频播完自动点关闭",
-    "跳过/关闭广告文案 + GDT 结构 X 钮三档",
-    "绝不碰胶囊关闭钮（退出小程序红线）",
-    "存量设备升级自动合入，可在订阅页停用",
+    "快照「图标」区：无字图标钮首次可选",
+    "表单第三档「图标控件钮」按控件 id 建规则",
+    "快照树浏览：清单没有的按钮进树里找",
+    "拼多多点个人中心被弹回首页根治",
+    "常见广告按钮库一键填入（跳过/关闭广告…）",
   ],
-  summary: "v2.1.39：微信小程序广告三连——社区订阅能力空白（667/AIsouler 均无小程序插屏/激励视频规则）的官方补充：插屏组（跳过文案+关闭广告文案+GDT 容器结构 X 钮，默认开）+ 激励视频组（倒计时结束自动点关闭）；误触红线：绝不匹配裸「关闭」（胶囊钮防误退）；批次 v7 存量设备自动合入",
-  notes: "v2.1.39 实现：【规则】VendorSplashRules RULES_VERSION 6→7 + 微信独立条目双组（插屏 matchTime 30s/forcedTime 30s/actionMaximum 2 + 激励视频 matchTime 60s/actionMaximum 1；activityIds 三类 AppBrand 容器前缀匹配覆盖 00/01 序号窗）；【合入】mergeApp 双条目双路径（老设备 v6 朋友圈同名拒绝+新组追加；新设备全量）；【安全】胶囊红线静态断言（含「关闭」的选择器必须广告上下文锚定）；【测试】VendorSplashRulesTest v7 契约 + 双路径合入仿真全绿",
+  summary: "v2.1.40：图标/无字按钮全覆盖——快照选点新增「图标」区（无文字无描述的 ✕/▶ 自绘钮首次可见可选），表单第三档「图标控件钮」按控件 id 精确建规则，快照树浏览把 GKD 节点树检查器 H5 化；拼多多 back 误触（#2804 点个人中心被弹回首页）上游组停用 + 官方安全版（无返回键）合入；常见广告按钮库 + 云马校园图标钮规则批次 v8",
+  notes: "v2.1.40 实现：【快照】SnapshotRulePicks 第三类 iconOnly（clickable+32~256px+子≤4，vid/name 去重，殿后输出）+ WebUiBridge 三字段（iconOnly/vid/name）；【表单】crSelector/crParseSelector 第三档 vid（[vid=…][clickable=true][visibleToUser=true]）+ 三档联动（占位符/完全一致显隐）+ 常见按钮快捷库；【树】snapshotTreeAsync 桥 + SnapshotTreeRender（深度≤4/子≤12/总量≤200）+ H5 折叠区渲染；【误触】VendorSplashRules 批次 v8（RULES_VERSION 7→8）：云马校园六档 + 拼多多安全版（上游 key:3 back 组停用 disableUpstreamPddFullscreenPopupGroup）；【测试】SnapshotRulePicksTest 图标候选用例 + 树渲染契约",
 };
 
 
@@ -2612,6 +2608,14 @@ function crRegexEscape(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$
  * 回程（crParseSelector）逐层还原：字面量反转义 → 剥锚（单反斜杠）→ 正则反转义。*/
 const CR_TRIM_CLS = "[\\s\\u3000\\u00A0]";
 function crSelector(text, contains, field) {
+  /* v2.1.40 第三档 vid（图标控件钮）：按控件 id 精确匹配 + 可点 + 可见
+   * 三重闸。控件 id 在应用内全局唯一且形态稳定（广告 SDK 复用同一
+   * viewId），是「无文字无描述」图标钮（云马校园左下角 ✕ 这类）唯一
+   * 可靠的属性面。vid 恒精确（包含匹配对 id 无意义——id 是标识不是文案），
+   * 「完全一致」勾选对其不生效（隐藏，见 openCrDialog）。 */
+  if (field === "vid") {
+    return '[vid="' + crSelQuote(text) + '"][clickable=true][visibleToUser=true]';
+  }
   const f = field === "desc" ? "desc" : "text";
   /* v2.1.18 包含匹配长度闸（误触防治——搜索学习定案：gkd.li 选择器文档与
    * 社区订阅惯例（667 订阅 [text*="跳过"][text.length<10]、本项目官方补充
@@ -2629,9 +2633,12 @@ function crSelector(text, contains, field) {
   const lit = src.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   return "[" + f + '~="' + lit + '"][visibleToUser=true]';
 }
-/* 从 GKD 选择器反提文字（编辑回填用；非 text/desc 选择器返回 null）
- * v2.1.11：兼容 ~= 锚定 trim 正则形态（剥锚 + 正则反转义）*/
+/* 从 GKD 选择器反提文字（编辑回填用；非 text/desc/vid 选择器返回 null）
+ * v2.1.11：兼容 ~= 锚定 trim 正则形态（剥锚 + 正则反转义）
+ * v2.1.40：兼容 vid 选择器形态（图标控件钮规则的编辑回填） */
 function crParseSelector(sel) {
+  const mv = /^\[vid="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
+  if (mv) return { contains: false, text: mv[1].replace(/\\(.)/g, "$1"), field: "vid" };
   const m = /^\[(text|desc)(\*|~)?="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
   if (!m) return null;
   let v = m[3].replace(/\\(.)/g, "$1"); /* GKD 字面量层反转义（\\→\） */
@@ -3546,7 +3553,10 @@ function crDialogVals() {
     appId: (($("#cr-f-app") || {}).value || "").trim(),
     btnText: (($("#cr-f-btn") || {}).value || "").trim(),
     btnContains: (function () { const el = $("#cr-f-exact"); return el ? !el.checked : false; })(),
-    btnField: active('.cr-chip[data-btnfield="desc"]') ? "desc" : "text",
+    /* v2.1.40 三档：text（文字）/ desc（图标·无字——按内容描述）/ vid
+     * （图标控件钮——按控件 id）。旧两档 chip 的 data-btnfield 值不变
+     * （text/desc），新增第三档 chip data-btnfield="vid"。 */
+    btnField: active('.cr-chip[data-btnfield="vid"]') ? "vid" : (active('.cr-chip[data-btnfield="desc"]') ? "desc" : "text"),
     preOn: !!((($("#cr-f-pre") || {}).value || "").trim()),
     preText: (($("#cr-f-pre") || {}).value || "").trim(),
     preContains: active('.cr-chip[data-preop="contains"]'),
@@ -3821,8 +3831,12 @@ function openCrDialog(entry, prefill) {
     if ((e.rules || []).length > 2 || (main.matches || []).length > 1) forceSrc = true; // 多规则/多选择器 → 源码模式
   }
   /* v2.1.5 快照预填：按钮文字 + 包名（快照所在应用）——GKD 快照建规则路线
-   * v2.1.7：fromDesc（快照节点无 text、用的内容描述）→ 按钮类型自动切「图标」 */
+   * v2.1.7：fromDesc（快照节点无 text、用的内容描述）→ 按钮类型自动切「图标」
+   * v2.1.40：btnVid（快照「图标」区点选的无文字无描述图标钮）→ 按钮类型
+   * 自动切「图标控件钮」（btnField=vid，生成 [vid=…][clickable=true]
+   * [visibleToUser=true]——云马校园左下角圆形 ✕ 这类自绘钮的唯一可靠面）。 */
   if (pf) {
+    if (pf.btnVid) btnField = "vid";
     if (pf.btnText) btnText = pf.btnText;
     if (pf.appId) appId = pf.appId;
     if (pf.fromDesc) btnField = "desc";
@@ -3847,15 +3861,28 @@ function openCrDialog(entry, prefill) {
         '<datalist id="cr-app-list"></datalist>' +
         '<div class="cr-form" id="cr-form-wrap">' +
           '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（填了它，只有这字出现时才会点按钮——拿不准就留空）" autocomplete="off" value="' + esc(preText) + '">' +
-          '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="要点点的按钮文字（如 允许 / 关闭）" autocomplete="off" value="' + esc(btnText) + '">' +
+          '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="' + (btnField === "vid" ? "按钮的控件 id（如 iv_close）——不懂就回快照「图标」区点它" : "要点点的按钮文字（如 允许 / 关闭）") + '" autocomplete="off" value="' + esc(btnText) + '">' +
+          /* v2.1.40 常见广告按钮快捷库（用户指令「尽量收集常见广告的按钮问题」）：
+           * 点击即填入——收集自本项目 2800+ 反馈实证 + 667 订阅全量扫描的
+           * 高频形态（开屏/弹窗关闭钮文案 TOP）。desc 档形态加「按描述」
+           * 前缀；vid 档（icon_close）引导回快照。 */
+          '<div class="cr-quick-row" id="cr-quick-row"><span class="cr-quick-label">常见按钮</span>' +
+            ["跳过", "关闭广告", "跳过广告", "我知道了", "以后再说", "暂不", "不感兴趣", "跳过广告·描述"].map(function (q) {
+              const isDesc = q.indexOf("·描述") > 0;
+              const label = q.replace("·描述", "");
+              return '<button type="button" class="cr-quick" data-quick="' + esc(label) + '"' + (isDesc ? ' data-quickdesc="1"' : "") + ">" + esc(q) + "</button>";
+            }).join("") +
+          "</div>" +
           '<div class="cr-chip-row" style="margin-top:10px">' +
             '<span class="cr-chip-label">按钮类型</span>' +
             '<button type="button" class="cr-chip' + (btnField === "text" ? " active" : "") + '" data-btnfield="text">文字按钮</button>' +
             '<button type="button" class="cr-chip' + (btnField === "desc" ? " active" : "") + '" data-btnfield="desc">图标/无字按钮</button>' +
+            '<button type="button" class="cr-chip' + (btnField === "vid" ? " active" : "") + '" data-btnfield="vid">图标控件钮</button>' +
           "</div>" +
-          '<div class="cr-check-note">图标按钮（关闭 ×、跳过 ▶ 这类没有文字的）选「图标/无字按钮」——按内容描述匹配；快照选点会自动选好，一般不用动。</div>' +
-          '<label class="cr-check"><input type="checkbox" id="cr-f-exact"' + (btnContains ? "" : " checked") + '><span>按钮文字/描述必须完全一致（推荐）</span></label>' +
-          '<div class="cr-check-note">要求完全一致，是为了不让「允许」把「不允许」也点掉。按钮若带着别的字（比如「允许（3s）」），再取消勾选改成包含匹配。</div>' +
+          '<div class="cr-check-note">三种类型怎么选——「文字按钮」：按钮上有字（跳过/允许）；「图标/无字按钮」：只有图标没文字（关闭 ×、跳过 ▶），按它的内容描述匹配；「图标控件钮」：前两种建不出来的图标（无文字无描述），按控件 id 精确匹配（可点+可见双闸）——快照「图标」区选它会自动填好。</div>' +
+          '<label class="cr-check" id="cr-f-exact-row"' + (btnField === "vid" ? ' style="display:none"' : "") + '><input type="checkbox" id="cr-f-exact"' + (btnContains ? "" : " checked") + '><span>按钮文字/描述必须完全一致（推荐）</span></label>' +
+          '<div class="cr-check-note" id="cr-f-exact-note"' + (btnField === "vid" ? ' style="display:none"' : "") + '>要求完全一致，是为了不让「允许」把「不允许」也点掉。按钮若带着别的字（比如「允许（3s）」），再取消勾选改成包含匹配。</div>' +
+          '<div class="cr-check-note" id="cr-vid-note"' + (btnField === "vid" ? "" : ' style="display:none"') + '>控件 id 是应用给按钮起的内部名（iv_close 这类），在应用内唯一——匹配又快又准，不会误点同字的其他东西。控件 id 从快照「图标」区点选自动带入；手填仅限确认过的 id（填错只是不命中，不会乱点）。</div>' +
           /* v2.1.19 动作行出高级区（#2244 实锤「表单只能点击 导致只能做成
            * 全局又误报」）：上滑与点击同级可选——选上滑时主规则命中后在
            * 屏幕中间向上滑一下（短剧「上滑继续观看」、信息流换页场景）。 */
@@ -3905,6 +3932,49 @@ function openCrDialog(entry, prefill) {
   setChips(".cr-chip[data-preop]");
   setChips(".cr-chip[data-action]");
   setChips(".cr-chip[data-btnfield]");
+  /* v2.1.40 按钮类型三档联动：vid 档专属占位符 + 「完全一致」行隐藏
+   * （vid 恒精确，无包含/全等之分）+ vid 说明显隐。btnfield 档切换是
+   * 独立 chip 点击（不与动作/前置档冲突），在 setChips 通用监听之外
+   * 再挂一个 listener 处理这三处联动（crUpdatePreview 只管预览行）。 */
+  wrap.querySelectorAll(".cr-chip[data-btnfield]").forEach(c => {
+    c.addEventListener("click", () => {
+      const isVid = c.getAttribute("data-btnfield") === "vid";
+      const btnInput = document.getElementById("cr-f-btn");
+      if (btnInput) {
+        btnInput.setAttribute("placeholder", isVid
+          ? "按钮的控件 id（如 iv_close）——不懂就回快照「图标」区点它"
+          : "要点点的按钮文字（如 允许 / 关闭）");
+        if (isVid && !/^[A-Za-z0-9_]+$/.test(btnInput.value || "")) btnInput.value = "";
+      }
+      const exactRow = document.getElementById("cr-f-exact-row");
+      const exactNote = document.getElementById("cr-f-exact-note");
+      const vidNote = document.getElementById("cr-vid-note");
+      if (exactRow) exactRow.style.display = isVid ? "none" : "";
+      if (exactNote) exactNote.style.display = isVid ? "none" : "";
+      if (vidNote) vidNote.style.display = isVid ? "" : "none";
+      crUpdatePreview();
+    });
+  });
+  /* v2.1.40 常见按钮快捷库：点击即填——文字档形态直接填入 #cr-f-btn；
+   * 「·描述」形态切到 desc 档再填（文案钮的 desc 面——图标化变体）。 */
+  wrap.querySelectorAll(".cr-quick").forEach(q => {
+    q.addEventListener("click", () => {
+      const label = q.getAttribute("data-quick") || "";
+      const asDesc = q.getAttribute("data-quickdesc") === "1";
+      const btnInput = document.getElementById("cr-f-btn");
+      if (!btnInput) return;
+      btnInput.value = label;
+      if (asDesc) {
+        const descChip = wrap.querySelector('.cr-chip[data-btnfield="desc"]');
+        if (descChip && !descChip.classList.contains("active")) descChip.click();
+      } else {
+        const textChip = wrap.querySelector('.cr-chip[data-btnfield="text"]');
+        if (textChip && !textChip.classList.contains("active")) textChip.click();
+      }
+      btnInput.focus();
+      crUpdatePreview();
+    });
+  });
   ["cr-f-btn", "cr-f-pre"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("input", crUpdatePreview);
@@ -4108,20 +4178,103 @@ function openSnapNodes(id) {
     if (!el) return;
     if (!d || !d.ok) { el.innerHTML = '<div class="empty">' + esc((d && d.error) || "读取失败") + "——点「刷新快照」或换一张</div>"; return; }
     const nodes = d.nodes || [];
-    if (!nodes.length) { el.innerHTML = '<div class="empty">这张快照里没有可识别的按钮文字——换一张，或用「手动填写」</div>'; return; }
-    el.innerHTML = '<div class="cr-name" style="margin:2px 0 8px">' + esc(d.appLabel || d.appId) + "——点一下要自动点掉的按钮：</div>" +
-      '<div class="snap-nodes">' + nodes.map(n =>
-        '<button type="button" class="snap-node' + (n.clickable ? " clk" : "") + '" data-t="' + esc(n.text) + '" data-d="' + (n.desc ? "1" : "") + '">' +
-        esc(n.text) + (n.clickable ? "<i>可点</i>" : "") + (n.desc ? "<i>描述</i>" : "") + "</button>").join("") + "</div>" +
-      '<div class="sub-note" style="margin-top:8px">按面积从小到大排列（小而准的排前面）；带「描述」的是图标按钮（没文字，读内容描述）——选它会自动按描述建规则；没找到就点「刷新快照」换一张</div>';
+    if (!nodes.length) { el.innerHTML = '<div class="empty">这张快照里没有可识别的按钮——换一张，或用「手动填写」</div>'; return; }
+    /* v2.1.40 两段式（用户实锤「图标/无字按钮中没有我广告里对应的图标」）：
+     * 文字/描述节点 = 主区（原行为原样）；iconOnly 节点（无文字无描述、
+     * 可点、32~256px、子节点≤4——SnapshotRulePicks 第三类）单独成「图标」
+     * 区殿后——用户广告里的 ✕/▶ 自绘钮（云马校园左下角圆形 ✕ 这类）从此
+     * 在清单里可见可选：有 vid 直接点选建「图标控件钮」规则（[vid=…]）；
+     * 无 vid 给出 toast 引导（这类钮无任何属性面，表单三档全建不出来，
+     * 不开空表单误导）。 */
+    const textNodes = nodes.filter(n => !n.iconOnly);
+    const iconNodes = nodes.filter(n => !!n.iconOnly);
+    let html = '<div class="cr-name" style="margin:2px 0 8px">' + esc(d.appLabel || d.appId) + "——点一下要自动点掉的按钮：</div>";
+    if (textNodes.length) {
+      html += '<div class="snap-sec">文字/描述</div>' +
+        '<div class="snap-nodes">' + textNodes.map(n =>
+          '<button type="button" class="snap-node' + (n.clickable ? " clk" : "") + '" data-t="' + esc(n.text) + '" data-d="' + (n.desc ? "1" : "") + '">' +
+          esc(n.text) + (n.clickable ? "<i>可点</i>" : "") + (n.desc ? "<i>描述</i>" : "") + "</button>").join("") + "</div>";
+    }
+    if (iconNodes.length) {
+      html += '<div class="snap-sec">图标（无文字无描述 · 按控件 id 建规则）</div>' +
+        '<div class="snap-nodes">' + iconNodes.map(n =>
+          '<button type="button" class="snap-node ic clk" data-ic="1" data-vid="' + esc(n.vid || "") + '" data-nm="' + esc(n.name || "") + '">' +
+          "\u25a3 " + esc(n.vid || (n.name || "图标")) + '<span class="snap-dim">' + n.w + "\u00d7" + n.h + "</span><i>可点</i><i>图标</i></button>").join("") + "</div>";
+    }
+    /* v2.1.40 快照树浏览（GKD 快照模块 H5 化 + 原生 UI 美化）：picks
+     * 清单（文字/图标区）找不到目标时展开整棵树逐层翻找——点选任意
+     * 节点建规则（预填优先级与 picks 同源：text > vid > desc；三个属性
+     * 全空的节点 toast 引导）。异步填充（首开才拉取）。 */
+    html += '<details class="cr-adv" id="snap-tree-wrap" style="margin-top:10px"><summary>浏览整棵节点树（清单里没有的按钮，进树里找）</summary>' +
+      '<div class="sub-note" style="margin:6px 0">每一行是一个屏幕控件；缩进=层级。点行=按它建规则（有字按字 / 有控件 id 按控件 id / 有描述按描述）。</div>' +
+      '<div class="snap-tree" id="snap-tree-box"><div class="empty">展开后读取节点树…</div></div></details>';
+    html += '<div class="sub-note" style="margin-top:8px">' +
+      "按面积从小到大排列（小而准的排前面）；带「描述」的是图标按钮（没文字，读内容描述）——选它会自动按描述建规则；" +
+      "「图标」区是无文字无描述的图标钮（\u2715/\u25b6 这类）——按控件 id 建规则，广告里那个对不上的图标就在这里选；" +
+      "清单里没有就展开「浏览整棵节点树」翻找；没找到就点「刷新快照」换一张</div>";
+    el.innerHTML = html;
+    const pick = b => {
+      const isIcon = b.getAttribute("data-ic") === "1";
+      const t = b.getAttribute("data-t") || "";
+      const fromDesc = b.getAttribute("data-d") === "1";
+      const vid = b.getAttribute("data-vid") || "";
+      closeSnapPicker();
+      if (isIcon) {
+        if (vid) {
+          /* 有控件 id：走「图标控件钮」档（[vid=…]）——btnText 填 vid 值，
+           * pf.btnVid 让表单自动切档（占位符/显隐联动同路径）。 */
+          openCrDialog(null, { btnText: vid, btnVid: vid, appId: d.appId, snapshotId: id });
+        } else {
+          /* 无 vid 无 desc 无 text：三档全建不出来（无任何属性面）——
+           * 不打开空表单误导，toast 引导重拍/反馈。 */
+          toast("这个图标没有控件 id 也没有描述——表单建不出规则；广告重出时换个角度再拍一张，或到「意见反馈」发截图给我们补规则");
+        }
+        return;
+      }
+      openCrDialog(null, { btnText: t, appId: d.appId, fromDesc: fromDesc, snapshotId: id });
+    };
     el.querySelectorAll(".snap-node").forEach(b => {
-      b.addEventListener("click", () => {
-        const t = b.getAttribute("data-t") || "";
-        const fromDesc = b.getAttribute("data-d") === "1";
-        closeSnapPicker();
-        openCrDialog(null, { btnText: t, appId: d.appId, fromDesc: fromDesc, snapshotId: id });
-      });
+      b.addEventListener("click", () => pick(b));
     });
+    /* 树浏览：首开异步拉取 + 渲染（节点行 = 缩进 + 类名/vid/text 徽标 +
+     * 尺寸 + 可点标记；点行建规则——文字/vid/desc 三档自动判别）。 */
+    const treeWrap = document.getElementById("snap-tree-wrap");
+    if (treeWrap) {
+      treeWrap.addEventListener("toggle", () => {
+        if (!treeWrap.open || treeWrap.dataset.loaded) return;
+        treeWrap.dataset.loaded = "1";
+        const treeBox = document.getElementById("snap-tree-box");
+        netCall("snapshotTreeAsync", id).then(td => {
+          if (!treeBox) return;
+          if (!td || !td.ok) { treeBox.innerHTML = '<div class="empty">' + esc((td && td.error) || "读取节点树失败") + "</div>"; return; }
+          const renderTree = (kids, depth) => (kids || []).map(k => {
+            if (k.more != null) return '<div class="snap-tr more" style="padding-left:' + (depth * 14 + 8) + 'px">… 还有 ' + k.more + " 个子节点（过深，到清单/刷新快照里找）</div>";
+            const label = k.text || k.vid || k.desc || k.nm || "(无名节点)";
+            const via = k.text ? "" : (k.vid ? "vid" : (k.desc ? "desc" : ""));
+            return '<div class="snap-tr' + (k.clk ? " clk" : "") + '" role="button" tabindex="0" style="padding-left:' + (depth * 14 + 8) + 'px" data-t="' + esc(k.text || "") + '" data-d="' + (k.desc ? "1" : "") + '" data-vid="' + esc(k.vid || "") + '">' +
+              '<span class="snap-tr-nm">' + esc(k.nm || "?") + "</span>" +
+              '<span class="snap-tr-lb">' + esc(String(label).slice(0, 18)) + "</span>" +
+              (via ? '<span class="snap-tr-via">' + via + "</span>" : "") +
+              '<span class="snap-dim">' + k.w + "\u00d7" + k.h + "</span>" +
+              (k.clk ? "<i>可点</i>" : "") +
+              "</div>" + renderTree(k.kids, depth + 1);
+          }).join("");
+          treeBox.innerHTML = renderTree(td.tree || [], 0) || '<div class="empty">这棵快照没有可见节点树</div>';
+          treeBox.querySelectorAll(".snap-tr.clk").forEach(row => {
+            row.addEventListener("click", () => {
+              const t = row.getAttribute("data-t") || "";
+              const dv = row.getAttribute("data-d") === "1";
+              const vd = row.getAttribute("data-vid") || "";
+              closeSnapPicker();
+              if (t) { openCrDialog(null, { btnText: t, appId: td.appId, snapshotId: id }); return; }
+              if (vd) { openCrDialog(null, { btnText: vd, btnVid: vd, appId: td.appId, snapshotId: id }); return; }
+              if (dv) { openCrDialog(null, { btnText: row.querySelector(".snap-tr-lb") ? row.querySelector(".snap-tr-lb").textContent : "", appId: td.appId, fromDesc: true, snapshotId: id }); return; }
+              toast("这个节点没有文字/控件 id/描述——建不出规则；换一张快照或到「意见反馈」发截图");
+            });
+          });
+        });
+      });
+    }
   });
 }
 function openSnapPicker() {

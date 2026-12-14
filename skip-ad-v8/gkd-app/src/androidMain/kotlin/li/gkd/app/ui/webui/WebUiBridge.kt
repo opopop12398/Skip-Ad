@@ -1542,6 +1542,13 @@ class WebUiBridge(activity: MainActivity) {
                             sb.append(",\"clickable\":").append(p.clickable)
                             sb.append(",\"w\":").append(p.width)
                             sb.append(",\"h\":").append(p.height)
+                            /* v2.1.40 图标候选三字段：iconOnly（无文字/描述的
+                             * 可点小图标钮——快照选点列表「图标」区数据源）、
+                             * vid（有控件 id 时 H5 生成 [vid=…] 图标控件钮规则）、
+                             * name（类名末段——H5 展示 + 无 vid 源码模式兜底）。 */
+                            if (p.iconOnly) sb.append(",\"iconOnly\":true")
+                            if (p.vid != null) sb.append(",\"vid\":").append(WebUiState.jsonStr(p.vid))
+                            if (p.name != null) sb.append(",\"name\":").append(WebUiState.jsonStr(p.name))
                             sb.append('}')
                         }
                         sb.append("]}")
@@ -1549,6 +1556,42 @@ class WebUiBridge(activity: MainActivity) {
                     }
                 } catch (e: Throwable) {
                     "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "读取节点失败")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /**
+     * v2.1.40 快照节点树浏览（GKD 快照模块引入 + 原生 UI 美化——用户指令
+     * 「可以根据 GKD 源码进行新增功能模块，但是要对其原生 UI 进行美化」）。
+     * GKD 上游快照页的核心能力是整棵节点树检查器；本项目 H5 化为「快照选点
+     * → 浏览整棵树」折叠区。输出按 NodeInfo.id/pid 重建的树（形态闸：深度
+     * ≤4 / 每层子节点≤12 / 总量≤200——防 H5 渲染超大树掉帧），每节点带
+     * vid/text/desc/name/尺寸/clickable——文字档、描述档、图标控件档三路
+     * 预填与 picks 清单同源。netCb 异步回调（与 snapshotNodesAsync 同签名
+     * 纪律：数据参数在前、回调名殿后）。
+     */
+    @JavascriptInterface
+    fun snapshotTreeAsync(id: Long, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
+                    if (snap == null) {
+                        "{\"ok\":false,\"error\":\"快照不存在或已清理\"}"
+                    } else {
+                        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
+                        val sb = StringBuilder("{\"ok\":true")
+                        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
+                        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
+                        sb.append(",\"tree\":[")
+                        SnapshotTreeRender.appendNodes(sb, snap.nodes)
+                        sb.append("]}")
+                        sb.toString()
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "读取节点树失败")}}"
                 }
             netCb(cbName, json)
         }

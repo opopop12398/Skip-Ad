@@ -33,6 +33,9 @@ class VendorSplashRulesTest {
             "com.douban.frodo", // 豆瓣（#2237：上游 667 坐标点击①-④ 误触，官方安全规则接管）
             // v6 批次（v2.1.20 · RULES_VERSION=6，朋友圈误触治理——准确优先）
             "com.tencent.mm", // 微信（#2302：上游 667 朋友圈组头像启发式坐标 + 任意页返回链误触，官方精准版接管）
+            // v8 批次（v2.1.40 · RULES_VERSION=8，图标关闭钮覆盖 + back 误触治理）
+            "cn.com.yunma.school.app", // 云马校园（用户实锤截图：开屏左下角圆形 ✕ 无文字无倒计时——六档全铺 + 快照图标候选兜底）
+            "com.xunmeng.pinduoduo", // 拼多多（#2804：上游 667 弹窗组 action:'back' 挂首页主框架误触，安全版接管）
         )
 
     /** v7 批次（v2.1.39 · RULES_VERSION=7）：微信拆双条目（朋友圈组条目 + 小程序
@@ -53,15 +56,16 @@ class VendorSplashRulesTest {
 
     @Test
     fun everyAppJson5ParsesThroughStandardValidation() {
-        // v7 批次起微信拆双条目（朋友圈 + 小程序广告）——条目数 = 唯一应用数 + 1
-        assertEquals(expectedApps.size + 1, VendorSplashRules.APPS_JSON5.size, "批次规模固定（v7 微信双条目）")
+        // v7 批次起微信拆双条目（朋友圈 + 小程序广告）；v8 批次云马校园/拼多多各单条目
+        // ——条目数 = 唯一应用数 + 1（微信双条目贡献 +1）
+        assertEquals(expectedApps.size + 1, VendorSplashRules.APPS_JSON5.size, "批次规模固定（v7 微信双条目 + v8 云马/拼多多）")
         val parsed = VendorSplashRules.APPS_JSON5.map { source ->
             val app = assertNotNull(VendorSplashRules.parseApp(source), "必须可解析: ${source.take(80)}")
             app
         }
         val ids = parsed.mapTo(mutableSetOf()) { it.id }
         assertEquals(expectedApps.size, ids.size, "应用 id 唯一覆盖")
-        assertEquals(expectedApps, ids, "应用清单 = v1 四款 + v2 两款 + v3 智联招聘（移植）+ v4 豆瓣 + v6 微信")
+        assertEquals(expectedApps, ids, "应用清单 = v1 四款 + v2 两款 + v3 智联招聘（移植）+ v4 豆瓣 + v6 微信 + v8 云马/拼多多")
         assertEquals(
             2,
             parsed.count { it.id == "com.tencent.mm" },
@@ -140,7 +144,7 @@ class VendorSplashRulesTest {
      * 分档互斥单点——无 667 坐标①→④盲探级联）。 */
     @Test
     fun v5BatchDoubanThreeLayerRulesWithMutuallyExclusiveWidthClasses() {
-        assertEquals(7, VendorSplashRules.RULES_VERSION, "批次版本 = v7（App.kt 守卫键联动；v5 断言迁至批次常量史）")
+        assertEquals(8, VendorSplashRules.RULES_VERSION, "批次版本 = v8（App.kt 守卫键联动；v5 断言迁至批次常量史——v2.1.40 起批次号随批抬升）")
         val doubanSource =
             VendorSplashRules.APPS_JSON5.single { it.contains("com.douban.frodo") }
         val app = assertNotNull(VendorSplashRules.parseApp(doubanSource))
@@ -457,6 +461,39 @@ class VendorSplashRulesTest {
             allSelectors.none { it == "[desc=\"关闭\"]" || it == "[text=\"关闭\"]" },
             "绝不裸匹配「关闭」文本/描述（胶囊安全红线）",
         )
+    }
+
+    /** v8 批次契约（v2.1.40）：云马校园六档（图标钮三面全铺）+ 拼多多安全版
+     * （上游 back 组停用后本地接管——无 back 动作红线）。 */
+    @Test
+    fun v8BatchYunmaIconTiersAndPddSafeVersionContract() {
+        val apps = VendorSplashRules.APPS_JSON5.map { VendorSplashRules.parseApp(it)!! }
+
+        // ── 云马校园：六档（与 v2 今日油价同款——左下角圆形 ✕ 无文字形态）──
+        val yunma = apps.single { it.id == "cn.com.yunma.school.app" }
+        assertEquals("云马校园", yunma.name)
+        val yunmaGroup = yunma.groups.single()
+        assertEquals("开屏广告", yunmaGroup.name)
+        val ym = yunmaGroup.rules.single().matches!!
+        assertEquals(6, ym.size, "六档选择器")
+        assertTrue(ym.any { it.contains("vid*=\"skip\"") }, "vid skip 档（图标钮控件面）")
+        assertTrue(ym.any { it.contains("vid*=\"close\"") && it.contains("vid.length<24") }, "vid close 档带长度闸")
+        assertTrue(ym.any { it.contains("text*=\"跳过\"") && it.contains("text.length<10") }, "text 跳过档带长度闸")
+        assertTrue(ym.any { it.contains("关闭广告") }, "关闭广告显式文案档（绝裸「关闭」——胶囊红线同源）")
+
+        // ── 拼多多安全版：全组全规则绝无 back 动作（#2804 根治红线）──
+        val pdd = apps.single { it.id == "com.xunmeng.pinduoduo" }
+        assertEquals("拼多多", pdd.name)
+        val pddGroup = pdd.groups.single()
+        assertEquals("全屏广告-弹窗广告（安全版）", pddGroup.name)
+        assertEquals(3, pddGroup.rules.size, "三条结构点击式规则（上游 key:4/5/7 移植）")
+        assertTrue(
+            pddGroup.rules.all { it.action != "back" },
+            "安全版绝无 back 动作（宁可不跳绝不误触）",
+        )
+        assertTrue(pddGroup.rules.any { it.activityIds?.contains(".ui.activity.HomeActivity") == true }, "Home 菜单结构档")
+        assertTrue(pddGroup.rules.any { it.activityIds?.contains(".activity.NewPageMaskActivity") == true }, "Mask 继续拼单档")
+        assertTrue(pddGroup.rules.any { it.matches.orEmpty().any { m -> m.contains("ImageView[childCount=0]") } }, "首页图标钮结构档")
     }
 
     /** v7 双路径合入仿真：老设备（v6 朋友圈已合入）追加新组 + 新设备全量合入。 */

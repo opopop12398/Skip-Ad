@@ -419,6 +419,13 @@ class App : Application() {
             // 订阅（默认关）。失败不影响批次标记（见函数头注释）。
             runCatching { VendorSplashRules.disableUpstreamWechatMomentsGroup() }
                 .onFailure { LogUtils.e("WeChat Moments upstream group disable failed", it) }
+            // v2.1.40 #2804：上游 667 拼多多「全屏广告-弹窗广告」组一次性默认
+            // 停用（action:'back' 挂在首页主框架 activityIds 上——用户点个人
+            // 中心 → 营销文案命中 → back → 弹回首页的误触源）；官方安全版组
+            // （只点结构关闭钮，无 back）已随本批次合入本地订阅。失败不影响
+            // 批次标记（与 v6 微信同构——667 不在场 = 用户本就没有该组）。
+            runCatching { VendorSplashRules.disableUpstreamPddFullscreenPopupGroup() }
+                .onFailure { LogUtils.e("PDD upstream popup-back group disable failed", it) }
             // 空结果（订阅库异常态全拒）不落标记——下次启动重试
             if (outcome.rejectedApps.size < VendorSplashRules.APPS_JSON5.size) {
                 prefs.edit().putBoolean(guardKey, true).apply()

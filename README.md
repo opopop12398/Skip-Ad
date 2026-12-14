@@ -8,7 +8,7 @@
 
 在开源项目 [GKD](https://github.com/gkd-kit/gkd)（GPL-3.0，本项目基线为上游 1.13.2）核心技术基础上重构、融合与产品化开发：开屏 · 弹窗 · 信息流 · 反馈面板，无障碍事件驱动匹配，只点应用自带的「跳过 / 关闭」键。
 
-[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v2.1.38-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
+[![最新版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v2.1.40-blue?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![最新发布](https://img.shields.io/github/v/release/xiaobaiba999/Skip-Ad?style=flat-square&label=%E6%9C%80%E6%96%B0%E5%8F%91%E5%B8%83)](https://github.com/xiaobaiba999/Skip-Ad/releases/latest)
 [![APK](https://img.shields.io/badge/APK-3.6MB-orange?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
 [![系统](https://img.shields.io/badge/Android-8.0%2B-green?style=flat-square)](#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)
@@ -207,20 +207,20 @@
 
 ## ⬇️ 下载与安装
 
-**当前版本 [v2.1.39](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v2.1.39)（2026-12-14）** · versionName 2.1.39 · versionCode 97100 · APK `adshield-v2.1.39.apk` · 微信小程序广告关闭版：①**微信小程序广告自动关闭**——官方补充规则批次 v7 升级自动合入：小程序插屏广告组（默认开：跳过文案 + 关闭广告文案 + 广告标记锚定 X 钮三档）+ 小程序激励视频组（默认开：倒计时结束关闭钮自动点击）；误触红线：绝不匹配裸「关闭」（胶囊关闭钮绝不触碰——点它会被退出小程序），所有关闭动作必须显式广告文案或广告标记结构锚定，可在「规则 → 本地订阅 → 微信」停用；②v2.1.38 全量继承（能耗三阶治理 ≥-50% + 后台切回根治 + 版本提醒零丢弃 + 名单生成下架）——①**能耗三阶治理（目标至少 -50%）**——稳态扫描地板 800→1600ms、开屏保护窗外突发内容事件按 100ms 合并（此前 10+ 事件/s 逐条处理）、节点缓存 TTL 回补实证值；三红线不动（开屏/新窗口零延迟零合并、动作后 3s 验证窗全速）；②**后台切回广告无法跳过根治**——应用静默（后台/息屏）>10s 后切回此前规则消耗态跨会话残留（ActionLimitReached/冷却/MatchTimeout）新广告永不再点，现在静默后首个前台观察 = 会话重入，规则全量复位 + pageAge 归零（切回后与冷启动同口径全速跳过，顺带提速）；③**版本更新有时候不提示根治（双根因）**——开屏提示「知道了」后本会话弹窗永久搁浅的排队竞态 + 版本页前台/下载中场景通知丢弃改为就地渲染与严格新版补弹；④**白名单「按跳过记录生成名单」下架**——生成后关闭「仅名单内生效」时名单语义反转回默认让路、批量入单应用全部静默失去防护且无从归因，入口整体移除回归手动勾选——v2.1.8+ 直接覆盖安装（2.1.3-2.1.7 / 2.1.24 / 2.1.26 / 2.1.29 / 2.1.31 / 2.1.35 / 2.1.36 已召回勿装）
+**当前版本 [v2.1.40](https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v2.1.40)（2026-12-15）** · versionName 2.1.40 · versionCode 97200 · APK `adshield-v2.1.40.apk` · 图标按钮全覆盖版：①**自定义规则「图标/无字按钮」根治（用户实锤：广告里对应的图标选不到）**——三层全覆盖：快照选点新增「图标」区（无文字无描述的 ✕/▶ 自绘图标钮首次可见可选，如云马校园开屏左下角圆形 ✕）+ 新按钮类型「图标控件钮」（按控件 id 精确匹配 `[vid=…][可点][可见]` 三重闸——又快又准不误点）+ 新增「浏览整棵节点树」（GKD 快照模块引入 + 全面美化：清单里没有的按钮展开树逐层翻找，点任意节点直接建规则）；②**常见广告按钮库**：表单内置常见关闭按钮一键填入（跳过/关闭广告/跳过广告/我知道了/以后再说/暂不/不感兴趣——2800+ 反馈实证收集，随版本扩充）；③**拼多多误触根治（#2804 点个人中心被弹回首页）**：上游订阅弹窗广告组返回键动作误伤根治——上游组一次性默认停用 + 官方安全版合入（只点结构关闭钮绝不按返回键；宁可不跳绝不误触，可在订阅页自行重开）；④**云马校园开屏规则（批次 v8）**：图标关闭钮三面全铺，选不到的图标用快照「图标」区点它建规则；⑤**速度与功耗零回退**：全部改动为纯函数/界面/规则层，引擎调度与扫描路径零触碰——v2.1.38 能耗三阶治理（≥-50%）与提速基线全量继承——v2.1.8+ 直接覆盖安装（2.1.3-2.1.7 / 2.1.24 / 2.1.26 / 2.1.29 / 2.1.31 / 2.1.35 / 2.1.36 已召回勿装）
 
 > **📌 版本号已重启（v2 系列，自本版起）**：8.x 版本号太高，自 v2.1.0 起压档重启（v1.0.0-v1.3.0 / v2.0.0 为项目首批历史 tag，新系列自 v2.1.0 起步）——**不是降级**：安装包 versionCode 持续递增（89400 → 89500），Android 只认码；v7.x / v8.x 任意旧版**直接覆盖安装即升级**，无障碍授权与数据保留；更新链已全面 versionCode 优先比较（v8.3.0 桥接就绪），不断链。
 
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
-| **Gitee 镜像（大陆直连推荐）** | 官方 Gitee 镜像仓 raw 直出（v2.1.20 起首选——境内直连，实测 2.2MB/s + 206 Range 断点续传） | [下载 adshield-v2.1.39.apk](https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.39.apk) |
-| **GitHub Releases** | 官方主源（Release 资产，恒殿后兑底） | [下载 adshield-v2.1.39.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.39/adshield-v2.1.39.apk) |
-| **gh-proxy.com 镜像** | Release 资产加速（v2.1.18 起首选稳定源） | [下载 adshield-v2.1.39.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.39/adshield-v2.1.39.apk) |
-| **ghfast.top 镜像** | GitHub Release 资产加速（大陆免 VPN · 恒新鲜） | [下载 adshield-v2.1.39.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.39/adshield-v2.1.39.apk) |
-| **gh.ddlc.top 镜像** | Release 资产加速（备线） | [下载 adshield-v2.1.39.apk](https://gh.ddlc.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.39/adshield-v2.1.39.apk) |
-| **jsDelivr CDN（gcore）** | 仓库 `cdn` 孤儿分支直链（支持断点分段） | [下载 adshield-v2.1.39.apk](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.39.apk) |
-| **jsDelivr CDN（testingcf）** | CDN 备线 | [下载 adshield-v2.1.39.apk](https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.39.apk) |
-| **jsDelivr CDN（cdn）** | CDN 三线 | [下载 adshield-v2.1.39.apk](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.39.apk) |
+| **Gitee 镜像（大陆直连推荐）** | 官方 Gitee 镜像仓 raw 直出（v2.1.20 起首选——境内直连，实测 2.2MB/s + 206 Range 断点续传） | [下载 adshield-v2.1.40.apk](https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.40.apk) |
+| **GitHub Releases** | 官方主源（Release 资产，恒殿后兑底） | [下载 adshield-v2.1.40.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.40/adshield-v2.1.40.apk) |
+| **gh-proxy.com 镜像** | Release 资产加速（v2.1.18 起首选稳定源） | [下载 adshield-v2.1.40.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.40/adshield-v2.1.40.apk) |
+| **ghfast.top 镜像** | GitHub Release 资产加速（大陆免 VPN · 恒新鲜） | [下载 adshield-v2.1.40.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.40/adshield-v2.1.40.apk) |
+| **gh.ddlc.top 镜像** | Release 资产加速（备线） | [下载 adshield-v2.1.40.apk](https://gh.ddlc.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.40/adshield-v2.1.40.apk) |
+| **jsDelivr CDN（gcore）** | 仓库 `cdn` 孤儿分支直链（支持断点分段） | [下载 adshield-v2.1.40.apk](https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.40.apk) |
+| **jsDelivr CDN（testingcf）** | CDN 备线 | [下载 adshield-v2.1.40.apk](https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.40.apk) |
+| **jsDelivr CDN（cdn）** | CDN 三线 | [下载 adshield-v2.1.40.apk](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.40.apk) |
 
 > 注：v2.1.21 起 Gitee 官方镜像仓升下载首选（用户实锤 GitHub 六通道全境外中转、高峰期循环失败重试——Gitee raw 大陆直连实测 SHA-256 与 Release 资产逐字节全等）；v2.1.18 起剪除已死镜像（ghproxy.vip 12s 超时零字节 / github.moeyu.xyz 连接即拒——实测探活）；主仓 jsDelivr APK 直链仍停用（仓库体积越限，v8.2.7 裁决），`@cdn` 孤儿分支不受限；任一通道下载的 APK 与 Release 资产同字节同 SHA-256。
 
