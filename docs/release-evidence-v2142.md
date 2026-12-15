@@ -46,3 +46,16 @@
 - GitHub：新 PAT `ghp_MsDXN…`（用户随指令下发）——main + tag v2.1.42 + Release（rel-v2142-body.md + APK 资产）
 - Gitee：main + cdn（v2.1.42 APK 孤儿分支）双分支 + Release（附件 + body）
 - 清单：三处 v2.1.42/97400 + SHA 69fc3eb4（Gitee cdn 首道 + 三代理 + @cdn 三线 + 官方殿后——通道定序现行口径）
+## 发布结果（全渠道回执）
+| 通道 | 回执 |
+|---|---|
+| GitHub Release | #483259625 创建 + APK 资产 201（4,305,881 bytes · API digest sha256:1ad438ca… 与清单逐字节一致）|
+| Gitee Release | #1458424 创建 + 附件 201（browser_download_url 就位）|
+| GitHub main + tag | 新 PAT 就位：641b60a6 → 6a7499b6 推送 ✓ + tag v2.1.42 ✓ |
+| Gitee main + cdn | main 同步 ✓ + cdn 孤儿分支 v2.1.42 APK（raw 200 + Range ✓）|
+| extras 分支（反馈回复数据）| 双端推送 963f5008 ✓（126 设备文件 · #2858 答复 App 内可见 · cd74b23b.json 双端 200）|
+| 下载通道五线抽检 | GitHub Release 206 · Gitee Release 200（全量 SHA 抽检 = 1ad438ca 逐字节一致）· Gitee cdn raw 206 · gcore @cdn 206 · gh-proxy 206 |
+| GitHub Actions | update-manifest（v2.1.42）success——工作流以真实 Release 资产再生清单 = 1ad438ca 与预置清单一致（预置-自愈闭环实证）；jsdelivr-purge success |
+| raw main 清单 | v2.1.42/97400 · SHA 1ad438ca · 首道 Gitee cdn ✓ |
+| 反馈答复 | #2858 根治答复（#issuecomment-7736342834）+ #2857/#2855/#2854 v2.1.41 召回知会（引擎无恙说明）|
+| 永久记录 | CLAUDE.md §五十五（四通道直达形态定案 + 三大 bug 档案 + 资产定稿裁决 + sun 退役 + flaky 基线）|

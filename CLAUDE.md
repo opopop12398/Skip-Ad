@@ -1069,3 +1069,29 @@ v2.1.30 曾按当时指令下架「触摸优化（特权服务）」入口；202
 
 ### 4. 微信小程序规则键重映射陷阱（upgradeWechatMiniProgramGroupsToV9 教训）
 appendAppGroups 合入时组键被 normalizeAppGroupKeys 重映射（朋友圈组先入占 0/1，小程序组拿 max+1）——**对已合入组做升级必须按组名定位 + 键保号替换**（replaceAppGroup expectedGroup = 存储组本体），豆瓣 v5 的按键升级路径在多条目应用上不可复用。
+
+## 五十五、v2.1.42 定案：特权服务 GKD 四通道直达形态 + 三大 bug 永久档案 + 发布资产定稿裁决（用户指令 2026-12-15「召回41版本，特权模式有很大问题，要像GKD那样进行分类ROOT,ADB,手动，外部这样进行分类，现在我们这里纯属四不像，其次就是常驻通知按钮偏移且，其次就是深色模式设置里的日出日落设置改为同GKD里的跟随系统，最重要的是把功能拿过来能用，你懂吗？UI符合我们主题就行」· 驱动反馈 #2858 vivo V2338A「特权服务开不起来,点击报跳转失败」）
+
+### 1. 特权服务形态定案：H5 行直达原生 PrivilegeScaffold（四通道分类组件）
+- 功能页「特权服务」行点按 = 直拉 `PrivilegeServiceActivity`（承载 GKD priv-kit `PrivilegeScaffold`——ROOT/ADB（无线配对）/手动/外部 四通道 Tab + 设备指纹 + 本地网络/电池优化引导，官方组件即「像GKD那样分类」的唯一正解）。
+- **H5 中转状态页（营销卡+连接/停止钮）形态已废止**（v2.1.41 形态被用户点名「四不像」）——H5 只做行描述三态亮牌（syncPrivilegeRow + visibilitychange 回前台顺刷），连接/停止全部在原生页内完成。
+- 原生页主题 = 品牌色板（shieldLightColors/shieldDarkColors 与 H5 :root 同源 #059669/#047857/#e2f5ea/#F2F7F3）；恒浅色基调 + 系统深色自动品牌绿深板——「UI符合我们主题」的落点。
+- **任何未来会话不得把 H5 中转页加回，不得改回 Material 默认色板。**
+
+### 2. 三大 bug 永久档案（v2.1.41 召回根因——复发防线）
+1. **Application 上下文启动 Activity 必须加 `FLAG_ACTIVITY_NEW_TASK`**（#2858：「跳转失败」toast 的本体就是 AndroidRuntimeException 被 tryStartActivity 捕获）。WebUiBridge 三个 startActivity 点（openUrl/openNotifSettings/privilegeOpen）全部带 flag——**新增任何桥内 startActivity 一律同规约**；且桥方法返回结果 JSON（H5 侧可行动提示，不只靠原生 toast）。
+2. **H5 开关滑块契约：`<label class="switch"><input …><span class="slider"></span></label>`**——span 缺 `class="slider"` = 轨道零渲染（v2.1.41 全仓 8 处开关唯一漏，用户观感「按钮偏移」实为开关消失）。**新增开关一律复制现成结构，改动开关区前 grep 比对同构性。**
+3. **配置缓存钝化 tag 感知**：Git.kt gitInfo 在配置期计算——打/移 tag 后必须 `--no-configuration-cache` 重建，否则 versionName 带旧态脏后缀（闸4a 可拦但白费一次 9 分钟构建）。
+
+### 3. 发布资产定稿裁决（内嵌构建元数据与自洽性——重要先例）
+- **APK AndroidManifest meta-data 内嵌构建 HEAD 哈希 + 构建时间戳** → 跨提交/跨时刻重建必然变字节（同树同刻重建逐字节一致；跨提交仅 meta-data 三行差异，app 内容等价）。**先例：v2.1.41 发行资产内嵌哈希 2d53f269… 不属于任何最终提交——内嵌元数据历来只是装饰。**
+- **发布自洽唯一准绳 = 单一资产文件 + 全渠道（GitHub/Gitee Release、cdn 孤儿分支、三处清单）同 SHA**——资产取 release-build.sh 四闸运行产物（HEAD==tag 发布树所建）；收尾提交只改 dist/清单/文档（零 app 输入变更），**绝不因内嵌哈希不符而追 rebuild（无限循环陷阱）**。
+- tag 流程序列：功能提交 → tag（临时位）→ 构建 → dist 归档提交 → tag -f 移至归档提交 → release-build.sh 四闸 → 资产定稿收尾提交 → tag -f 终位 → 推送。
+
+### 4. 深色模式跟随系统定案（sun 机群退役）
+- 三态 = sys（跟随系统）/ custom / on；sys 实现 = `matchMedia("(prefers-color-scheme: dark)")` change 监听（addListener 旧 WebView 兜底）+ 60s 兜底拍 + 回前台即拍；存量 `uiDark="sun"` 读侧归一 `sys`（dfReadPrefs 幂等映射，不写回）。
+- **日出日落机群（DF_TZ_ANCHORS/dfSolar/dfSolarDyn/Open-Meteo/定位链/dfHm/dfSyncDarkNote 共 248 行）已整段退役，不得以任何理由恢复**（用户指令「改为同GKD里的跟随系统」）；`.switch.sky` 穹顶仅存于「直接开启」开关（toggle-dark-on）。
+
+### 5. 已知环境性 flaky 基线（jvmTest 全量跑法）
+- 全量 737 用例恒 2 败：`MatchNodeReaderTest.stoppedCaptureCannotDelayResultOrOccupyReaderWorkers` + `ApplicationIntegrationTest.applicationImports…`——**2 核沙箱负载敏感存量**（v2.1.4/v8.2.0/v8.1.3/v2.1.15/2117/2119/2120 基线同败，§三十六.3 规约：干净基线复现归因=环境性，如实记录放行，禁止无限重试也禁止静默忽略）。
+- 一次复核即归因；证据档照录（v2.1.42 档有完整表）。
