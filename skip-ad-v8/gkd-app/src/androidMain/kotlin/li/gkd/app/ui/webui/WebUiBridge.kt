@@ -2023,16 +2023,28 @@ class WebUiBridge(activity: MainActivity) {
         appScope.launch { netCb(cbName, json) }
     }
 
-    /** v2.1.41 打开特权服务连接页（原生 PrivilegeScaffold——GKD 特权服务
-     * 页同一组件：ADB 无线配对 / Shizuku / 脚本三通道；Material3 主题美化）。 */
+    /** v2.1.42 打开特权服务连接页（原生 PrivilegeScaffold——GKD 特权服务
+     * 页同一组件：ROOT/ADB（无线配对）/手动/外部 四通道分类，品牌绿主题）。
+     *
+     * v2.1.41 召回根因修复（#2858 实锤「点击报跳转失败」）：旧实现从
+     * Application 上下文 startActivity 却缺 FLAG_ACTIVITY_NEW_TASK——
+     * 非Activity上下文启动必抛 AndroidRuntimeException，tryStartActivity
+     * 捕获后 toast「跳转失败\nCalling startActivity() from outside…」，
+     * 特权服务入口在全设备从未可用。修复：①Intent 显式加
+     * FLAG_ACTIVITY_NEW_TASK（非 Activity 上下文硬性要求，与 openUrl/
+     * openNotifSettings 同规约）；②返回启动结果 JSON（H5 侧失败时给
+     * 用户可行动提示，不再只靠原生 toast）。 */
     @JavascriptInterface
-    fun privilegeOpen() {
-        try {
+    fun privilegeOpen(): String {
+        return try {
             val intent =
                 Intent(app, li.gkd.app.ui.PrivilegeServiceActivity::class.java)
-            tryStartActivitySafe(intent)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val ok = tryStartActivitySafe(intent)
+            if (ok) "{\"ok\":true}" else "{\"ok\":false,\"error\":\"拉起连接页失败\"}"
         } catch (e: Throwable) {
             LogUtils.e("open PrivilegeServiceActivity failed", e)
+            "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "拉起失败") + "}"
         }
     }
 

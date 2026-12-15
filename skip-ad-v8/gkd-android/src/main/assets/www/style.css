@@ -1934,27 +1934,6 @@ html[data-theme="dark"] .dk-time-btn {
 html[data-theme="dark"] .dk-time-btn:active { border-color: rgba(52,211,153,.6); }
 html[data-theme="dark"] .dk-time-val { color: #e8f2ec; }
 .dk-arrow { color: #a9bcb0; font-size: 16px; font-weight: 700; flex: none; align-self: center; }
-/* v2.1.33 日出日落手动刷新小圆钮：标题行内联 · 旋转中 .spinning */
-.dk-sun-refresh {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; margin-left: 8px; padding: 0;
-  border: 1px solid var(--line); border-radius: 8px;
-  background: rgba(255,255,255,.6); color: var(--sub);
-  vertical-align: -4px; cursor: pointer;
-  transition: transform .18s cubic-bezier(.34,1.56,.64,1), color .18s, border-color .18s;
-}
-.dk-sun-refresh:active { transform: scale(.82); color: #10b981; border-color: rgba(16,185,129,.5); }
-.dk-sun-refresh svg { display: block; }
-.dk-sun-refresh.spinning svg { animation: dk-spin .9s linear infinite; }
-@keyframes dk-spin { to { transform: rotate(360deg); } }
-html[data-theme="dark"] .dk-sun-refresh { background: rgba(38,52,44,.8); }
-html[data-theme="dark"] .dk-sun-refresh:active { color: #34d399; }
-/* v2.1.30 日出日落按用户实际位置：主动授权入口行（已定位时 JS 隐藏） */
-.dk-loc-row {
-  padding: 10px 0 12px; border-top: 1px dashed rgba(16, 185, 129, .18);
-  display: flex; flex-direction: column; gap: 2px;
-}
-.dk-loc-row .btn { align-self: flex-start; }
 
 /* ───────── v2.1.33 液态玻璃滚轮时间选择器（dlg-card 内）─────────
  * 双列（时/分）scroll-snap 滚轮：中心品牌高亮带 + 上下渐隐 + 点按缩放。
@@ -2815,25 +2794,8 @@ html[data-theme="dark"] .chip-core {
 .snap-hit .btn { margin-left: auto; }
 .snap-hit-hint { flex-basis: 100%; font-size: 11px; color: var(--sub); margin-top: 2px; }
 
-/* ═══ v2.1.41 特权服务 + 常驻通知 功能模块页 ═══ */
-/* 特权状态卡：三态呼吸圆点（on=已连接绿色 / wait=恢复中琥珀 / 默认灰） */
-.priv-status {
-  display: flex; align-items: center; gap: 12px;
-  padding: 14px; border-radius: 14px; border: 1.5px solid #CFE8DA; background: #F4FBF7;
-}
-.priv-dot {
-  width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
-  background: #B9C9BF; transition: background .3s;
-}
-.priv-dot.on { background: #2F9E68; box-shadow: 0 0 0 4px rgba(47,158,104,.18); animation: privPulse 2.2s ease-in-out infinite; }
-.priv-dot.wait { background: #D9A53E; box-shadow: 0 0 0 4px rgba(217,165,62,.16); animation: privPulse 1.4s ease-in-out infinite; }
-@keyframes privPulse { 0%,100% { box-shadow: 0 0 0 3px rgba(47,158,104,.14);} 50% { box-shadow: 0 0 0 7px rgba(47,158,104,.05);} }
-.priv-st-name { font-size: 15px; font-weight: 800; color: var(--brand-deep); }
-.priv-feat-row {
-  display: flex; align-items: flex-start; gap: 10px; font-size: 13px;
-  color: var(--txt); padding: 9px 2px; line-height: 1.5;
-}
-.priv-feat-ico { flex-shrink: 0; width: 22px; text-align: center; }
+/* v2.1.42 特权服务中转页样式随页下架（四不像整改——行直达原生页）；
+   常驻通知页样式保留 */
 /* 常驻通知：权限提示行 */
 .notif-perm {
   display: flex; align-items: center; gap: 8px; margin-top: 10px;

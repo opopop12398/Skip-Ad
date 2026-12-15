@@ -141,20 +141,22 @@
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
           <!-- ② 显示（v2.1.21 新增（用户指令「功能新增一个显示列表……材质风格/深色模式设置/字体样式和大小」）
-               ——下钻枢纽：材质风格（液态玻璃开关）/ 深色模式设置（日出日落·自定义时段·直接开启）/
+               ——下钻枢纽：材质风格（液态玻璃开关）/ 深色模式设置（跟随系统·自定义时段·直接开启——v2.1.42 日出日落按用户指令换 GKD 同款跟随系统）/
                字体样式和大小（示例文本 + 字体样式 + 大小粗细滑杆 + 字体管理）三个子模块） -->
           <button type="button" class="feat-row" data-feat="page-feat-display">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="4.5" width="18" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 20.5h6M12 17v3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
             <span class="feat-txt"><span class="feat-name">显示</span><span class="feat-desc">材质风格 · 深色模式 · 字体样式和大小</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
-          <!-- v2.1.41 特权服务模块（用户指令「把GKD的特权服务模块、常驻通知
-               模块拿来放在功能模块里，并对其UI进行优化」）：GKD priv-kit
-               全套连接面（ADB 无线配对/Shizuku/脚本三通道）+ H5 状态卡；
-               连接后引擎坐标动作自动走特权通道（更快更稳，防无障碍检测）。 -->
-          <button type="button" class="feat-row" data-feat="page-feat-privilege">
+          <!-- v2.1.42 特权服务行改直达（用户指令「要像GKD那样进行分类ROOT,ADB,
+               手动，外部…现在我们这里纯属四不像…最重要的是把功能拿过来能用，
+               UI符合我们主题就行」）：不再经 H5 中转状态页（v2.1.41 形态被点名
+               四不像）——点行直接拉起原生 PrivilegeScaffold（GKD 官方特权服务页
+               同一组件：ROOT/ADB（无线配对）/手动/外部 四通道分类 + 设备指纹
+               + 本地网络/电池优化引导，品牌绿主题）；行描述就地亮牌连接状态。 -->
+          <button type="button" class="feat-row" id="feat-priv-row" data-act="priv-open">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M13 2.5 4.5 13.5h5L9.5 21.5 18.5 9.5h-5.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">特权服务</span><span class="feat-desc" id="feat-priv-desc">点击更快更稳 · 防无障碍检测 · 免 Root</span></span>
+            <span class="feat-txt"><span class="feat-name">特权服务</span><span class="feat-desc" id="feat-priv-desc">未连接 · ROOT/ADB/手动/外部 四通道</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
           <!-- v2.1.41 常驻通知模块（GKD StatusService 同源）：通知栏常驻
@@ -667,7 +669,8 @@
 
     <!-- ═════════ 显示模块（v2.1.21 新增 · 用户指令「在卫士上实现液态玻璃的风格，
          功能新增一个显示列表……1 材质风格（液态玻璃开关）/ 2 深色模式设置
-         （日出日落·自定义时间·直接开启三开关）/ 3 字体样式和大小（顶部示例
+         （跟随系统·自定义时间·直接开启三开关——v2.1.42 日出日落按用户
+         指令换 GKD 同款跟随系统）/ 3 字体样式和大小（顶部示例
          文本 → 字体样式 → 大小/粗细双滑杆实时预览 → 最下方字体管理：内置
          免费字体 + 导入字体）」——参考 Kyant0/AndroidLiquidGlass ·
          rdev/liquid-glass-react（液态玻璃视觉配方）与 dengcao/free-fonts
@@ -687,7 +690,7 @@
           </button>
           <button type="button" class="feat-row" data-feat="page-display-dark">
             <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 13.6A8.2 8.2 0 0 1 10.4 4 8.4 8.4 0 1 0 20 13.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">深色模式设置</span><span class="feat-desc">变暗适合夜晚：日出日落 / 自定义时段 / 直接开启</span></span>
+            <span class="feat-txt"><span class="feat-name">深色模式设置</span><span class="feat-desc">变暗适合夜晚：跟随系统 / 自定义时段 / 直接开启</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
           <button type="button" class="feat-row" data-feat="page-display-font">
@@ -699,34 +702,6 @@
       </div>
     </section>
 
-    <!-- ═══ v2.1.41 特权服务模块（GKD priv-kit 连接面 H5 化 + 原生页承载）═══
-         状态卡三态（已连接/恢复中/未连接）+ 能力说明 + 连接（原生
-         PrivilegeScaffold：ADB 无线配对/Shizuku/脚本三通道）+ 停止。 -->
-    <section class="page feat-sub" id="page-feat-privilege">
-      <div class="feat-head">
-        <button type="button" class="feat-back" data-back aria-label="返回功能">‹ 功能</button>
-        <span class="feat-title">特权服务</span>
-      </div>
-      <div class="card switch-card">
-        <div class="card-title">特权服务</div>
-        <div class="priv-status" id="priv-status">
-          <span class="priv-dot" id="priv-dot" aria-hidden="true"></span>
-          <div><span class="priv-st-name" id="priv-st-name">读取状态中…</span>
-          <div class="sub-note" id="priv-st-sub">特权服务通过 ADB 临时授权运行，连接后点击走特权通道</div></div>
-        </div>
-        <div class="feat-list" style="margin-top:10px">
-          <div class="priv-feat-row"><span class="priv-feat-ico" aria-hidden="true">⚡</span><span>点击更快更稳——绕过无障碍手势队列，大麦等顽固开屏按钮也能点动</span></div>
-          <div class="priv-feat-row"><span class="priv-feat-ico" aria-hidden="true">🛡️</span><span>防无障碍检测——部分应用检测到无障碍会弹窗，特权通道不受影响</span></div>
-          <div class="priv-feat-row"><span class="priv-feat-ico" aria-hidden="true">🔓</span><span>免 Root——ADB 无线配对 / Shizuku / 脚本三种连接方式任选</span></div>
-          <div class="priv-feat-row"><span class="priv-feat-ico" aria-hidden="true">🔁</span><span>断开自动回退无障碍模式，跳过广告不中断</span></div>
-        </div>
-        <div class="dlg-foot" style="padding:12px 0 0">
-          <button type="button" class="btn btn-ghost" data-act="priv-stop" id="priv-stop-btn" hidden>停止</button>
-          <button type="button" class="btn btn-primary" data-act="priv-open" id="priv-open-btn">连接特权服务</button>
-        </div>
-        <div class="sub-note" style="margin-top:10px">连接页与 GKD 官方「特权服务」同一组件（三通道全套）；连接成功后引擎的坐标点击自动切换特权通道，规则零改动</div>
-      </div>
-    </section>
 
     <!-- ═══ v2.1.41 常驻通知模块（GKD StatusService 同源 H5 化）═══
          通知栏常驻守护状态卡：开关 + 通知权限检查 + 自定义标题/文案。 -->
@@ -742,7 +717,7 @@
             <span class="sw-name">通知栏常驻守护状态</span>
             <div class="sub-note" style="margin:2px 0 0">开启后通知栏常驻「开屏卫士守护中」，实时显示跳过统计——<b class="hl">防系统杀后台</b>（无障碍服务更稳），一眼知岗哨在岗</div>
           </div>
-          <label class="switch"><input type="checkbox" id="toggle-status-service"><span></span></label>
+          <label class="switch"><input type="checkbox" id="toggle-status-service"><span class="slider"></span></label>
         </div>
         <div class="notif-perm" id="notif-perm-row" hidden>
           <span>通知权限未开启——常驻通知显示不出来</span>
@@ -814,30 +789,26 @@
       </div>
     </section>
 
-    <!-- ② 深色模式设置：三开关（日出日落智能识别 / 自定义时段 / 直接开启）
-         ——互斥（开一关另）；日出日落按设备时区估算（无需定位权限） -->
+    <!-- ② 深色模式设置：三开关（跟随系统 / 自定义时段 / 直接开启）——互斥
+         （开一关另）；v2.1.42 日出日落档换 GKD 同款「跟随系统」
+         （matchMedia 实时监听，系统切深色即变暗） -->
     <section class="page feat-sub" id="page-display-dark">
       <div class="feat-head">
         <button type="button" class="feat-back" data-back aria-label="返回显示">‹ 显示</button>
         <span class="feat-title">深色模式设置</span>
       </div>
       <div class="card switch-card">
+        <!-- v2.1.42 跟随系统（用户指令「深色模式设置里的日出日落设置改为
+             同GKD里的跟随系统」）：GKD 同款——系统切深色即变暗、切浅色即
+             恢复，实时跟随（matchMedia prefers-color-scheme 监听）；旧
+             「日出日落模式」行整体下架（v2.1.27/28/30/33 的气象源/定位/
+             刷新链随之退役）。 -->
         <div class="switch-row">
           <div>
-            <span class="sw-name">日出日落模式
-              <!-- v2.1.33 手动刷新（用户指令「授权位置之后可能会去别的地方」）：
-                   重读系统最新位置 + 重取气象源，就地亮牌新日出日落 -->
-              <button type="button" class="dk-sun-refresh" id="dk-sun-refresh" aria-label="刷新日出日落时间" title="刷新日出日落时间（去了别的地方后点这里）"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
-            </span>
-            <div class="sub-note" style="margin:2px 0 0">智能识别当地日出日落时间，<b class="hl">日落后自动变暗、日出后自动恢复</b>；每日自动按最新位置同步（去了外地可点刷新）<span id="dk-sun-note"></span></div>
+            <span class="sw-name">跟随系统</span>
+            <div class="sub-note" style="margin:2px 0 0">GKD 同款——<b class="hl">系统切深色即变暗、切浅色即恢复</b>，实时跟随（含通知栏/系统设置的深浅切换瞬间）</div>
           </div>
-          <label class="switch sky"><input type="checkbox" id="toggle-dark-sun"><span class="slider"></span></label>
-        </div>
-        <!-- v2.1.30 按用户实际位置精算（用户指令「实现识别到每个用户日出日落
-             模式具体时间」）：已定位时隐藏；未定位时提供主动授权入口 -->
-        <div class="dk-loc-row" id="dk-loc-row" style="display:none">
-          <button type="button" class="btn btn-ghost btn-sm" id="dk-loc-btn">使用我的位置精算（更准）</button>
-          <span class="sub-note" style="margin:6px 0 0">仅授权读取系统最近一次位置（不发起定位、不后台耗电）；不授权也可用时区估算，每日动态更新</span>
+          <label class="switch"><input type="checkbox" id="toggle-dark-sys"><span class="slider"></span></label>
         </div>
         <div class="switch-row">
           <div>
@@ -874,7 +845,7 @@
         <div class="card-title">说明</div>
         <div class="sub-note" style="line-height:1.9;margin:0">
           · 深色模式只改变<b class="hl">卫士自身界面</b>（更暗、更适合夜晚），不修改系统设置<br>
-          · 日出日落模式：授权定位后按<b class="hl">你的实际位置</b>每日精算（气象源动态同步）；未授权时按时区推算大致经纬度后用天文算法估算（与真实位置可能有十几分钟偏差）<br>
+          · 跟随系统（GKD 同款）：系统切深色即变暗、切浅色即恢复，<b class="hl">实时跟随</b>（含通知栏/系统设置的深浅切换瞬间）<br>
           · 三个开关互斥：打开任意一个会自动关掉其余两个；全部关闭 = 始终浅色
         </div>
       </div>

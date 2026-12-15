@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.40"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97100"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.42"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97400"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -76,7 +76,10 @@ function dfReadPrefs() {
      * v2.1.21 观感。 */
     glassTint: Math.max(20, Math.min(85, Math.round(Number(store.get("uiGlassTint", 55)) || 55))),
     glassFrost: Math.max(4, Math.min(30, Math.round(Number(store.get("uiGlassFrost", 16)) || 16))),
-    dark: String(store.get("uiDark", "") || ""),
+    /* v2.1.42：uiDark 存量 "sun"（日出日落）读侧归一为 "sys"（跟随系统）——
+     * 用户指令「日出日落设置改为同GKD里的跟随系统」；不写回（下一次手动
+     * 保存自然覆写，读侧归一幂等）。 */
+    dark: (function (v) { return v === "sun" ? "sys" : v; })(String(store.get("uiDark", "") || "")),
     darkFrom: String(store.get("uiDarkFrom", "19:00") || "19:00"),
     darkTo: String(store.get("uiDarkTo", "07:00") || "07:00"),
     fontId: String(store.get("uiFontId", "") || ""),
@@ -124,254 +127,14 @@ function dfApplyGlassTune() {
   r.style.setProperty("--lg-dlgd", rgba("40,56,47", Math.min(.95, a * 1.55)));
 }
 
-/* ── 深色模式 ──
- * 三态互斥：sun（日出日落智能估算）/ custom（自定义时段）/ on（直接开启）；
- * 空串 = 始终浅色。日出日落无定位权限：时区 → 锚点城市坐标（中国主要时区
- * 映射，其余按时区偏移折算经度、纬度取 35°N）+ USNO 天文算法（分钟级）。 */
-var DF_TZ_ANCHORS = {
-  "Asia/Shanghai": [39.9, 116.4], "Asia/Chongqing": [29.6, 106.5],
-  "Asia/Urumqi": [43.8, 87.6], "Asia/Kashgar": [39.5, 75.9],
-  "Asia/Harbin": [45.8, 126.5], "Asia/Hong_Kong": [22.3, 114.2],
-  "Asia/Macau": [22.2, 113.5], "Asia/Taipei": [25.0, 121.5],
-};
-function dfSolar(now) {
-  try {
-    var tz = "";
-    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
-    var lat = 35.0, lon = null;
-    if (DF_TZ_ANCHORS[tz]) { lat = DF_TZ_ANCHORS[tz][0]; lon = DF_TZ_ANCHORS[tz][1]; }
-    else {
-      var off = -now.getTimezoneOffset() / 60;
-      lon = Math.max(-180, Math.min(180, Math.round(off * 15 * 10) / 10));
-    }
-    var rad = Math.PI / 180;
-    var day = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
-    var lngHour = lon / 15;
-    function one(isRise) {
-      var t = day + ((isRise ? 6 : 18) - lngHour) / 24;
-      var M = 0.9856 * t - 3.289;
-      var L = M + 1.916 * Math.sin(M * rad) + 0.020 * Math.sin(2 * M * rad) + 282.634;
-      L = ((L % 360) + 360) % 360;
-      var RA = Math.atan(0.91764 * Math.tan(L * rad)) / rad;
-      RA = ((RA % 360) + 360) % 360;
-      var Lq = Math.floor(L / 90) * 90, RAq = Math.floor(RA / 90) * 90;
-      RA = RA + (Lq - RAq);
-      RA = RA / 15;
-      var sinDec = 0.39782 * Math.sin(L * rad);
-      var cosDec = Math.cos(Math.asin(sinDec));
-      var cosH = (Math.cos(90.833 * rad) - sinDec * Math.sin(lat * rad)) / (cosDec * Math.cos(lat * rad));
-      if (cosH > 1 || cosH < -1) return null;
-      var H = isRise ? 360 - Math.acos(cosH) / rad : Math.acos(cosH) / rad;
-      H = H / 15;
-      var T = H + RA - 0.06571 * t - 6.622;
-      var UT = T - lngHour;
-      UT = ((UT % 24) + 24) % 24;
-      var local = UT * 60 + (-now.getTimezoneOffset());
-      local = ((local % 1440) + 1440) % 1440;
-      return Math.round(local);
-    }
-    return { rise: one(true), set: one(false) };
-  } catch (e) { return { rise: null, set: null }; }
-}
-/* ═══ v2.1.27 日出日落气象源动态同步（用户指令「获取用户手机天气同步
- * 日出日落的时间，一定要动态实现，不能保持不变时间」）═══
- * 三层动态链：① Open-Meteo 免费无 key 气象 API（服务端完整天文计算
- * 含大气折射修正——与手机天气 App 同源量级）按锚点坐标请求，当日结果
- * kv 缓存（次日自动失效重取——每天动态变化）；② 请求中/失败回落本地
- * USNO 算法（离线兜底，本就逐日变化）；③ 异步刷新完成后写缓存并在下
- * 一拍生效 + 深色页就地亮数据源（「气象源动态同步」/「算法估算」）。
- * 去重：内存 in-flight 闸防重复请求（60s 节拍 + 回前台只发一次）。 */
-/* ═══ v2.1.30 用户实际位置解析（用户指令「实现识别到每个用户日出日落
- * 模式具体时间，现在这个时间还是定死的」——旧实现同时区统一锚点城市
- * 坐标，喀什与哈尔滨差 2h+）═══
- * 三层：①已授权定位 → 原生 lastLocationJson 读系统最近已知位置（零
- * 请求零耗电，当日 kv 缓存 dkSunLoc）；②未授权 → 时区锚点（每日动态
- * 不变，兜底完整）＋深色页提供「使用我的位置精算」主动授权入口；
- * ③气象源请求按解析坐标发起，缓存 dkSunApi 带坐标——位移 >0.25°
- * （约 25km，日出日落分钟级可感）自动重取。 */
-var dfLocBusy = false;
-function dfTodayKey(now) {
-  return now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
-}
-function dfLocCached(todayKey) {
-  try {
-    var c = store.get("dkSunLoc", null);
-    if (c && c.date === todayKey && c.lat != null && c.lon != null) return c;
-  } catch (e) {}
-  return null;
-}
-/* 坐标解析：同步返回当前可用坐标（已定位缓存优先，否则时区锚点）；
- * 未命中时后台异步刷新定位缓存（成功后下拍生效，不阻塞当前计算）。 */
-function dfResolveCoords(now) {
-  var tk = dfTodayKey(now);
-  var c = dfLocCached(tk);
-  if (c) return { lat: +c.lat, lon: +c.lon, src: "loc" };
-  dfLocRefresh(tk);
-  var tz = "";
-  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
-  if (DF_TZ_ANCHORS[tz]) return { lat: DF_TZ_ANCHORS[tz][0], lon: DF_TZ_ANCHORS[tz][1], src: "tz" };
-  var lon = Math.max(-180, Math.min(180, Math.round(-now.getTimezoneOffset() / 60 * 15 * 10) / 10));
-  return { lat: 35.0, lon: lon, src: "tz" };
-}
-function dfLocRefresh(todayKey) {
-  if (dfLocBusy || !HAS_BRIDGE || !AndroidApp.lastLocationJson) return;
-  dfLocBusy = true;
-  try {
-    var r = null;
-    try { r = JSON.parse(AndroidApp.lastLocationJson()); } catch (e) {}
-    if (r && r.ok && isFinite(+r.lat) && isFinite(+r.lon)) {
-      store.set("dkSunLoc", { date: todayKey, lat: +r.lat, lon: +r.lon, at: Date.now() });
-    }
-  } catch (e) {}
-  dfLocBusy = false;
-}
-/* 「使用我的位置精算」主动授权：仅按钮触发（不骚扰）；授权弹窗后轮询
- * 读取定位（系统弹窗关闭时机不可知），读到即缓存 + 立即重算生效。 */
-var dfLocReqTries = 0;
-function dfRequestLocationFlow() {
-  if (!HAS_BRIDGE || !AndroidApp.requestLocationPermission) { toast("仅 APK 内可用"); return; }
-  var r = null;
-  try { r = JSON.parse(AndroidApp.requestLocationPermission()); } catch (e) {}
-  if (!r || !r.ok) { toast("拉起授权失败，请重试"); return; }
-  if (r.already) { dfLocPickupNow(); return; }
-  toast("已弹出定位授权——允许后自动按你的位置精算日出日落");
-  dfLocReqTries = 0;
-  dfLocPoll();
-}
-function dfLocPoll() {
-  if (dfLocReqTries >= 15) return;
-  dfLocReqTries++;
-  setTimeout(function () {
-    var got = dfLocPickupNow();
-    if (!got) dfLocPoll();
-  }, 2000);
-}
-function dfLocPickupNow() {
-  var tk = dfTodayKey(new Date());
-  var before = dfLocCached(tk);
-  dfLocRefresh(tk);
-  var after = dfLocCached(tk);
-  if (after && !before) {
-    /* 新定位到手：坐标位移大则作废气象缓存，立即重算 */
-    try {
-      var c = store.get("dkSunApi", null);
-      if (c && (Math.abs((+c.lat) - after.lat) > .25 || Math.abs((+c.lon) - after.lon) > .25)) {
-        store.set("dkSunApi", "");
-      }
-    } catch (e) {}
-    try { dfDarkTick(); } catch (e) {}
-    try { dfSyncDarkNote(); } catch (e) {}
-    try { toast("已按你的位置精算日出日落（今日日出 " + dfHm(dfSolarDyn(new Date()).rise) + "）"); } catch (e) {}
-    return true;
-  }
-  return false;
-}
-var dfSunApiBusy = false;
-/* v2.1.33 气象源请求核心抽出（供后台异步刷新与「手动刷新按钮」复用）：
- * onDone({rise,set}) 成功 / onDone(null) 失败——成功即写当日缓存并立即
- * 重算深色（dfDarkTick）。 */
-function dfSunApiFetchCore(todayKey, lat, lon, onDone) {
-  if (!window.fetch) { if (onDone) onDone(null); return; }
-  var ctl = (typeof AbortController === "function") ? new AbortController() : null;
-  var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 8000) : null;
-  fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat.toFixed(2)
-    + "&longitude=" + lon.toFixed(2) + "&daily=sunrise,sunset&timezone=auto", ctl ? { signal: ctl.signal } : {})
-    .then(function (r) { return r.json(); })
-    .then(function (d) {
-      var sr = d && d.daily && d.daily.sunrise && d.daily.sunrise[0];
-      var ss = d && d.daily && d.daily.sunset && d.daily.sunset[0];
-      if (!sr || !ss) { if (onDone) onDone(null); return; }
-      function hm(iso) {
-        var m = /T(\d{1,2}):(\d{2})/.exec(iso);
-        return m ? (+m[1] * 60 + +m[2]) : null;
-      }
-      var rise = hm(sr), set = hm(ss);
-      if (rise == null || set == null) { if (onDone) onDone(null); return; }
-      try { store.set("dkSunApi", { date: todayKey, rise: rise, set: set, lat: lat, lon: lon }); } catch (e) {}
-      /* 立即生效：重算深色 + 刷新 note（不等下拍） */
-      try { dfDarkTick(); } catch (e) {}
-      if (onDone) onDone({ rise: rise, set: set });
-    })
-    .catch(function () { if (onDone) onDone(null); })
-    .finally(function () { if (timer) clearTimeout(timer); });
-}
-function dfSolarDynFetch(todayKey, now, co) {
-  if (dfSunApiBusy || !window.fetch) return;
-  dfSunApiBusy = true;
-  try {
-    dfSunApiFetchCore(todayKey, co ? co.lat : 35.0, co ? co.lon : 116.4, function () {
-      dfSunApiBusy = false;
-    });
-  } catch (e) { dfSunApiBusy = false; }
-}
-/* ═══ v2.1.33 日出日落手动刷新（用户指令「深色模式日出日落新增刷新功能，
- * 用户授权位置之后可能会去别的地方」）═══
- * 链路：清当日定位缓存 → 重读系统最新位置（已授权即时拿到新坐标）→
- * 作废气象缓存（主动刷新=明确要新数据；位移大同样作废）→ 立即重取
- * 气象源 → 就地亮牌 + 结果 toast。每日自动刷新由既有按日缓存机制
- * 承担（新的一天首拍 dfResolveCoords 缓存未命中自动重读位置+气象源）。 */
-var dfSunRefreshBusy = false;
-function dfSunRefreshFlow(btn) {
-  if (dfSunRefreshBusy) return;
-  dfSunRefreshBusy = true;
-  if (btn) btn.classList.add("spinning");
-  var finish = function (msg) {
-    dfSunRefreshBusy = false;
-    if (btn) btn.classList.remove("spinning");
-    try { dfDarkTick(); } catch (e) {}
-    if (msg) toast(msg);
-  };
-  var now = new Date(), tk = dfTodayKey(now);
-  /* ① 强制重读系统最新位置 */
-  try { store.set("dkSunLoc", ""); } catch (e) {}
-  dfLocRefresh(tk);
-  var loc = dfLocCached(tk);
-  var co = null;
-  if (loc) co = { lat: +loc.lat, lon: +loc.lon, src: "loc" };
-  else {
-    var tz = "";
-    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
-    if (DF_TZ_ANCHORS[tz]) co = { lat: DF_TZ_ANCHORS[tz][0], lon: DF_TZ_ANCHORS[tz][1], src: "tz" };
-    else co = {
-      lat: 35.0,
-      lon: Math.max(-180, Math.min(180, Math.round(-now.getTimezoneOffset() / 60 * 15 * 10) / 10)),
-      src: "tz"
-    };
-  }
-  /* ② 作废气象缓存 → ③ 立即重取（失败回落天文算法） */
-  try { store.set("dkSunApi", ""); } catch (e) {}
-  dfSunApiFetchCore(tk, co.lat, co.lon, function (r) {
-    if (r) finish("已刷新 · 今日日出 " + dfHm(r.rise) + " · 日落 " + dfHm(r.set)
-      + (loc ? "" : "（时区估算，授权定位更准）"));
-    else {
-      var algo = dfSolar(now);
-      finish("气象源暂不可达 · 已用天文算法（日出 " + dfHm(algo.rise) + " · 日落 " + dfHm(algo.set) + "）");
-    }
-  });
-}
-function dfSolarDyn(now) {
-  var todayKey = dfTodayKey(now);
-  var co = dfResolveCoords(now);
-  /* ① 当日缓存直读（带坐标——位移 >0.25° 视为陈旧重取） */
-  try {
-    var c = store.get("dkSunApi", null);
-    if (c && c.date === todayKey && c.rise != null &&
-        Math.abs((+c.lat) - co.lat) <= .25 && Math.abs((+c.lon) - co.lon) <= .25) {
-      dfSolarDyn.note = co.src === "loc" ? "已定位 · 气象源动态同步" : "时区估算 · 气象源动态同步";
-      return { rise: c.rise, set: c.set, src: "api" };
-    }
-  } catch (e) {}
-  /* ② 异步刷新（回落值先行返回，成功后下拍生效） */
-  dfSolarDynFetch(todayKey, now, co);
-  var algo = dfSolar(now);
-  dfSolarDyn.note = (co.src === "loc" ? "已定位 · " : "时区估算 · ") + "算法估算（气象源同步中…）";
-  return { rise: algo.rise, set: algo.set, src: "algo" };
-}
-function dfHm(mins) {
-  if (mins == null || isNaN(mins)) return "--:--";
-  var h = Math.floor(mins / 60) % 24, m = Math.round(mins % 60);
-  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
-}
+/* ── 深色模式（v2.1.42 跟随系统版）──
+ * 三态互斥：sys（跟随系统）/ custom（自定义时段）/ on（直接开启）；空串 = 始终浅色。
+ * v2.1.42（用户指令「深色模式设置里的日出日落设置改为同GKD里的跟随系统」）：
+ * 旧「日出日落模式」整链退役（DF_TZ_ANCHORS 天文算法 / Open-Meteo 气象源 /
+ * 系统定位 dfRequestLocationFlow / 手动刷新 dfSunRefreshFlow——v2.1.27/28/
+ * 30/33 四轮迭代成果随行下架），换 GKD 同款「跟随系统」：matchMedia
+ * prefers-color-scheme 实时监听，系统切深色即变暗、切浅色即恢复；
+ * 旧存量 uiDark="sun" 读侧归一为 "sys"（免迁移，下一次保存自然覆写）。 */
 function dfParseHm(s) {
   var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || ""));
   if (!m) return null;
@@ -486,13 +249,12 @@ function dfDarkNow(now) {
     if (f == null || t == null) return false;
     return f <= t ? (mins >= f && mins < t) : (mins >= f || mins < t);
   }
-  if (p.dark === "sun") {
-    var s = dfSolarDyn(now);
-    if (s.rise == null || s.set == null) {
-      /* 极昼极夜兜底：估不出就 19:00–07:00（与自定义默认一致） */
-      return mins >= 19 * 60 || mins < 7 * 60;
-    }
-    return mins < s.rise || mins >= s.set;
+  if (p.dark === "sys") {
+    /* v2.1.42 跟随系统（GKD 同款）：matchMedia 实时读系统深浅色；
+     * WebView 不支持或被禁时（罕见）回落 false（保持浅色不误暗）。 */
+    try {
+      return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    } catch (e) { return false; }
   }
   return false;
 }
@@ -503,7 +265,6 @@ function dfApplyDark(now) {
 }
 function dfDarkTick() {
   try { dfApplyDark(new Date()); } catch (e) {}
-  try { dfSyncDarkNote(); } catch (e) {}
 }
 
 /* ── 字体：字族 / 大小 / 粗细 ──
@@ -554,27 +315,28 @@ function applyDisplayPrefs() {
   dfApplyFont();
 }
 
-/* 60 秒节拍：日出日落/自定义时段的自动切换（后台暂停由 init 的
- * visibilitychange 统一管理；此处仅前台轻量重算） */
+/* 60 秒节拍：自定义时段边界的自动切换 + 跟随系统兜底重算（sys 模式另有
+ * matchMedia 即时监听，此处仅兜底——后台暂停由 init 的 visibilitychange
+ * 统一管理；仅前台轻量重算）。 */
 setInterval(function () {
   try { if (!document.hidden) dfDarkTick(); } catch (e) {}
 }, 60000);
 
-/* ── 深色页同步（日出日落值就地亮牌——v2.1.27 加数据源标注；v2.1.30
- * 加定位状态与「使用我的位置精算」入口显隐）── */
-function dfSyncDarkNote() {
-  var note = document.getElementById("dk-sun-note");
-  if (note) {
-    var s = dfSolarDyn(new Date());
-    var srcTag = dfSolarDyn.note || "";
-    note.textContent = (s.rise != null && s.set != null)
-      ? "（今日日出 " + dfHm(s.rise) + " · 日落 " + dfHm(s.set) + "）· " + srcTag : "";
+/* v2.1.42 跟随系统·实时监听（GKD 同款体验核心）：系统深浅色切换瞬间
+ * 即刻应用（下拉通知栏切深色 → 页面同帧变暗），不等 60s 兜底拍。 */
+try {
+  var dfSysMq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+  if (dfSysMq) {
+    var dfSysMqApply = function () {
+      try {
+        var p = dfReadPrefs();
+        if (p.dark === "sys") dfApplyDark(new Date());
+      } catch (e) {}
+    };
+    if (dfSysMq.addEventListener) dfSysMq.addEventListener("change", dfSysMqApply);
+    else if (dfSysMq.addListener) dfSysMq.addListener(dfSysMqApply); /* 旧 WebView */
   }
-  /* v2.1.30 位置入口：已定位隐藏；未定位时展示（授权后 dfLocPickupNow
-   * 重刷本函数自动隐藏） */
-  var locRow = document.getElementById("dk-loc-row");
-  if (locRow) locRow.style.display = dfLocCached(dfTodayKey(new Date())) ? "none" : "";
-}
+} catch (e) {}
 function syncDisplayToggles() {
   var p = dfReadPrefs();
   var g = document.getElementById("toggle-glass");
@@ -583,10 +345,10 @@ function syncDisplayToggles() {
   var tuneCard = document.getElementById("lg-tune-card");
   if (tuneCard) tuneCard.style.display = p.glass ? "" : "none";
   dfSyncTuneSliders(p);
-  var s = document.getElementById("toggle-dark-sun");
+  var s = document.getElementById("toggle-dark-sys");
   var c = document.getElementById("toggle-dark-custom");
   var o = document.getElementById("toggle-dark-on");
-  if (s) s.checked = p.dark === "sun";
+  if (s) s.checked = p.dark === "sys";
   if (c) c.checked = p.dark === "custom";
   if (o) o.checked = p.dark === "on";
   var times = document.getElementById("dk-times");
@@ -595,7 +357,6 @@ function syncDisplayToggles() {
   var fv = document.getElementById("dk-from-val"), tv = document.getElementById("dk-to-val");
   if (fv) fv.textContent = p.darkFrom;
   if (tv) tv.textContent = p.darkTo;
-  dfSyncDarkNote();
 }
 
 /* ── 字体页 ── */
@@ -957,7 +718,7 @@ function dfResetFontPrefs() {
     el.addEventListener("change", function () {
       if (el.checked) {
         store.set("uiDark", key);
-        toast(key === "sun" ? "日出日落模式已开启（自动切换）"
+        toast(key === "sys" ? "跟随系统已开启——自动随系统深浅色切换"
           : key === "custom" ? "自定义时段已开启（按设定时间自动切换）"
           : "深色模式已开启");
       } else {
@@ -968,7 +729,7 @@ function dfResetFontPrefs() {
       syncDisplayToggles();
     });
   }
-  darkSwitch("sun", document.getElementById("toggle-dark-sun"));
+  darkSwitch("sys", document.getElementById("toggle-dark-sys"));
   darkSwitch("custom", document.getElementById("toggle-dark-custom"));
   darkSwitch("on", document.getElementById("toggle-dark-on"));
   /* v2.1.33 自定义时间选择：弃 <input type="time">（宽度溢出 + 原生选择器
@@ -986,13 +747,6 @@ function dfResetFontPrefs() {
       dfApplyDark(new Date());
     });
   });
-  /* v2.1.30 日出日落按用户实际位置：主动授权入口（dfRequestLocationFlow
-   * 内含授权弹窗 → 轮询读取 → 缓存 + 立即重算 + 就地亮牌全链） */
-  var locBtn = document.getElementById("dk-loc-btn");
-  if (locBtn) locBtn.addEventListener("click", dfRequestLocationFlow);
-  /* v2.1.33 日出日落手动刷新（去了外地/数据存疑时一键重算） */
-  var sunRef = document.getElementById("dk-sun-refresh");
-  if (sunRef) sunRef.addEventListener("click", function () { dfSunRefreshFlow(sunRef); });
 })();
 /* 字体清单事件委托：分类折叠 / 下载 / 使用 / 删除 / 导入 */
 (function () {
@@ -1226,33 +980,38 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.41",
-  versionCode: 97300,
+  version: "2.1.42",
+  versionCode: 97400,
   date: "2026-12-15",
-  title: "截图点选·GKD模块双上架版",
-  /* v2.1.41（97300）：拍屏识别不到按钮根治 + GKD 特权服务/常驻通知双模块
-   * 上架 + 24h 反馈三连修。
-   * ① 用户实锤「拍屏识别不到按钮·40 版问题依旧 + 操作太繁琐」——GKD 快照
-   *  检查器正统交互 H5 化：快照截图本体直显，在按钮位置点一下即出候选
-   *  （文字/描述/控件id/结构四面——三无图标钮也能按类名+尺寸+锚点建规则），
-   *  文字清单与节点树降级为折叠备选；拍屏回流直达最新快照省一拍。
-   * ② 用户指令「把GKD的特权服务模块、常驻通知模块拿来放在功能模块里」——
-   *  特权服务页（三态状态卡 + GKD 官方连接页三通道 + 停止）+ 常驻通知页
-   *  （开关 + 通知权限检查 + 自定义标题/文案）双模块上架。
-   * ③ #2816 小程序跳过慢回归根治（插屏 actionDelay 800→0 命中即点）；
-   *  #2817 激励视频 vid close 变体 + WebViewUI 补入；#2823 支付宝官方
-   *  补盲规则（上游 667 应用级禁用）。 */
+  title: "四不像整改·跟随系统版",
+  /* v2.1.42（97400）：v2.1.41 召回修复版（全渠道召回——特权服务入口
+   * 拉起必败 + 常驻通知开关不渲染 + 特权页未跟主题 + 深色模式缺跟随系统）。
+   * 用户指令（2026-12-15 原话）：「召回41版本，特权模式有很大问题，要像
+   * GKD那样进行分类ROOT,ADB,手动，外部这样进行分类，现在我们这里纯属
+   * 四不像，其次就是常驻通知按钮偏移且，其次就是深色模式设置里的日出日落
+   * 设置改为同GKD里的跟随系统，最重要的是把功能拿过来能用，你懂吗？
+   * UI符合我们主题就行」。
+   * ① #2858 根治（vivo V2338A「特权服务开不起来，点击报跳转失败」）：
+   *  privilegeOpen Intent 补 FLAG_ACTIVITY_NEW_TASK（Application 上下文
+   *  启动硬性要求）+ 结果 JSON 化（H5 可行动提示）。
+   * ② 特权服务形态对齐 GKD（ROOT/ADB/手动/外部 四通道分类）：H5 中转
+   *  状态页（四不像）整页下架——功能页行点按直拉原生 PrivilegeScaffold
+   *  （GKD 官方页同一组件），行描述就地亮牌三态；原生页换品牌绿主题
+   *  （恒浅色 + 系统深色品牌绿深板）。
+   * ③ 常驻通知开关根治：span 缺 class="slider"（全仓唯一漏）→ 轨道
+   *  零渲染（用户实锤「按钮偏移」）——补齐，开关回归可见。
+   * ④ 深色模式：日出日落档换 GKD 同款「跟随系统」（matchMedia
+   *  prefers-color-scheme 实时监听 + 60s 兜底 + 存量 "sun" 读侧归一
+   *  "sys"；日出日落机群 DF_TZ_ANCHORS/Open-Meteo/定位链整段退役）。 */
   features: [
-    "快照截图直显：点一下按钮位置即建规则",
-    "无字图标钮按结构建规则（三无钮终态）",
-    "拍屏后直达最新快照（省一步）",
-    "新模块：特权服务（点击更快更稳）",
-    "新模块：常驻通知（防杀后台可自定义）",
-    "微信小程序跳过提速：命中即点不再等",
-    "支付宝开屏广告官方规则补盲",
+    "特权服务能打开了（跳转失败根治）",
+    "特权页 ROOT/ADB/手动/外部 四通道",
+    "常驻通知开关可见（滑块缺失补齐）",
+    "深色模式：日出日落改跟随系统",
+    "速度与功耗零回退（引擎零触碰）",
   ],
-  summary: "v2.1.41：拍屏识别不到按钮彻底根治——快照截图直显，在按钮位置点一下就出候选（文字/描述/控件id/结构四面，无字 ✕ 图标钮也能建规则），文字清单降为备选，拍屏后直达最新快照；GKD 特权服务 + 常驻通知双模块上架功能页；微信小程序跳过提速（#2816 不再等 0.8 秒）+ 激励视频变体（#2817）+ 支付宝官方规则（#2823）",
-  notes: "v2.1.41 实现：【快照点选】SnapshotPickSupport（hit 同源命中链 + 近邻兜底 + shape 结构选择器：类名+尺寸±24px+vid 祖先锚）+ WebUiBridge 双桥（snapshotImageAsync 截图 base64 降采样 / snapshotHitAsync 点位查节点）+ H5 截图点选 UI（十字标记 + 候选面板 + 四面预填）；【模块】PrivilegeServiceActivity 恢复（v2.1.29 基底 + 清单/strings 复位）+ privilegeStatusAsync/privilegeOpen/privilegeStopAsync 三桥 + H5 特权服务页（三态卡）；常驻通知 setStatusEnabled 全链 + notifInfoAsync/setNotifCustomAsync + H5 通知页（权限检查 + 自定义文案）；【规则】VendorSplashRules 批次 v9（RULES_VERSION 8→9）：微信小程序 v7 组提速升级（upgradeWechatMiniProgramGroupsToV9 按组名定位键保号替换——组键重映射的存量设备兼容）+ 支付宝条目；【测试】SnapshotPickSupportTest 9 用例 + v9 批次契约 3 用例",
+  summary: "v2.1.42：v2.1.41 召回修复——特权服务点击「跳转失败」根治（Intent 补 NEW_TASK），功能页特权服务行直达 GKD 官方连接页（ROOT/ADB/手动/外部 四通道分类，品牌绿主题）；常驻通知开关滑块补齐可见；深色模式「日出日落」按用户指令换 GKD 同款「跟随系统」（实时随系统深浅切换）",
+  notes: "v2.1.42 实现：【特权服务】WebUiBridge.privilegeOpen 补 FLAG_ACTIVITY_NEW_TASK（#2858 召回根因：Application 上下文启动 Activity 硬性要求）+ 返回结果 JSON；PrivilegeServiceActivity 品牌色板（shieldLightColors/shieldDarkColors——与 H5 :root 同源 #059669/#047857/#e2f5ea/#F2F7F3）；H5 特权中转页（page-feat-privilege）整页下架，功能行 #feat-priv-row 直达 + feat-priv-desc 三态就地亮牌（syncPrivilegeRow + visibilitychange 回前台顺刷）；【常驻通知】toggle-status-service span 补 class=slider；【深色模式】toggle-dark-sun→toggle-dark-sys（dfDarkNow sys 分支 matchMedia + dfSysMq change 监听 + dfReadPrefs 存量 sun→sys 读侧归一；日出日落机群 248 行退役：DF_TZ_ANCHORS/dfSolar/dfSolarDyn/Open-Meteo dfSunApiFetchCore/dfRequestLocationFlow/dfSunRefreshFlow/dfHm/dfSyncDarkNote；显示行描述与 60s 节拍口径同步）；v2.1.41 其余修复（快照截图点选/批次 v9/支付宝补盲）全量继承（引擎侧未召回）",
 };
 
 
@@ -1417,7 +1176,7 @@ function onPageShow(id) {
   if (id === "page-display-font") dfInitFontPage();
   /* v2.1.41 特权服务/常驻通知模块页——进页即同步状态（用户指令「把GKD
    * 的特权服务模块、常驻通知模块拿来放在功能模块里」）。 */
-  if (id === "page-feat-privilege") syncPrivilegePage();
+  if (id === "page-features") syncPrivilegeRow();
   if (id === "page-feat-notify") syncNotifyPage();
 }
 function showTab(pg) {
@@ -1454,57 +1213,32 @@ $$(".feat-back").forEach(b => b.addEventListener("click", featBack));
  * 分类开关唯一入口 = 规则 → 订阅规则分类（renderSubsCategories，v2.1.12 起
  * 既有）；规则匹配总开关本体 = 首页「暂停防护」（setMasterOn 双写，不变）。 */
 
-/* ══════════ v2.1.41 特权服务 + 常驻通知 功能模块（GKD 模块移植 + UI 美化）══════════
- * 用户指令：「把GKD的特权服务模块、常驻通知模块拿来放在功能模块里，并
- * 对其UI进行优化」。引擎侧 v2.1.29 起就内建特权优先链（privilege.tap →
- * a11y 手势回退），本块 = 功能模块入口：
- * · 特权服务页（page-feat-privilege）：状态卡三态（privilegeStatusAsync）
- *   + 连接（privilegeOpen 拉起原生 PrivilegeScaffold——GKD 官方特权服务
- *   页同一组件，ADB 无线配对/Shizuku/脚本三通道）+ 停止（privilegeStopAsync）；
- * · 常驻通知页（page-feat-notify）：开关（setStateBool statusService →
- *   ServiceController.setStatusEnabled 全链启停）+ 通知权限检查跳转
- *   （notifPermGranted/openNotifSettings）+ 自定义标题/文案
- *   （notifInfoAsync 读取 / setNotifCustomAsync 保存）。
- * v2.1.30 曾按当时指令下架触摸优化入口——本版按新指令以「功能模块」
- * 形态重新上架（入口更清晰 + 状态卡 + 能力说明）。 */
-function syncPrivilegePage() {
-  const nameEl = $("#priv-st-name"), dotEl = $("#priv-dot"), subEl = $("#priv-st-sub");
-  const openBtn = $("#priv-open-btn"), stopBtn = $("#priv-stop-btn");
+/* ══════════ v2.1.42 特权服务行直达 + 常驻通知（GKD 模块移植）══════════
+ * 用户指令（2026-12-15）：「特权模式有很大问题，要像GKD那样进行分类
+ * ROOT,ADB,手动，外部这样进行分类，现在我们这里纯属四不像……最重要的
+ * 是把功能拿过来能用，你懂吗？UI符合我们主题就行」。
+ * v2.1.41 的 H5 中转状态页（营销卡+连接/停止钮）被点名四不像——本版
+ * 整页下架，功能页「特权服务」行点按直接拉起原生 PrivilegeScaffold
+ * （GKD 官方「特权服务」页同一组件：ROOT/ADB（无线配对）/手动/外部
+ * 四通道分类 + 设备指纹 + 本地网络/电池优化引导），品牌绿主题由
+ * PrivilegeServiceActivity 承担；行描述就地亮牌三态（已连接/恢复中/
+ * 未连接）。停止/管理在原生页内完成（GKD 同款），H5 不再重复。 */
+function syncPrivilegeRow() {
   const descEl = $("#feat-priv-desc");
-  if (!nameEl) return;
+  if (!descEl) return;
   if (!HAS_BRIDGE || !AndroidApp.privilegeStatusAsync) {
-    nameEl.textContent = "仅 APK 内可用";
-    if (subEl) subEl.textContent = "特权服务需要在手机上的卫士里连接";
+    descEl.textContent = "ROOT/ADB/手动/外部 四通道 · 仅 APK 内可用";
     return;
   }
   netCall("privilegeStatusAsync").then(d => {
-    if (!d || !d.ok) {
-      nameEl.textContent = "状态未知";
-      if (subEl) subEl.textContent = (d && d.error) || "读取状态失败——重进本页再试";
-      return;
-    }
+    if (!d || !d.ok) return; /* 读取失败保持现文案（下次进页重试） */
     const s = d.status;
     if (s === "connected") {
-      nameEl.textContent = "已连接——点击走特权通道";
-      if (dotEl) dotEl.className = "priv-dot on";
-      if (subEl) subEl.textContent = "坐标类动作自动用特权点击（更快更稳）；断开自动回退无障碍模式";
-      if (openBtn) openBtn.textContent = "管理连接";
-      if (stopBtn) stopBtn.hidden = false;
-      if (descEl) descEl.textContent = "已连接 · 点击走特权通道（更快更稳）";
+      descEl.textContent = "已连接 · 点击走特权通道（更快更稳）";
     } else if (s === "desired") {
-      nameEl.textContent = "恢复中——正在重新连接";
-      if (dotEl) dotEl.className = "priv-dot wait";
-      if (subEl) subEl.textContent = "特权服务刚断开，正在自动恢复；也可点「管理连接」查看详情";
-      if (openBtn) openBtn.textContent = "管理连接";
-      if (stopBtn) stopBtn.hidden = false;
-      if (descEl) descEl.textContent = "恢复中 · 自动重连特权通道";
+      descEl.textContent = "恢复中 · 自动重连（断开自动回退无障碍）";
     } else {
-      nameEl.textContent = "未连接——点击走无障碍模式";
-      if (dotEl) dotEl.className = "priv-dot";
-      if (subEl) subEl.textContent = "连接后点击更快更稳、防无障碍检测；不连接跳广告照常工作";
-      if (openBtn) openBtn.textContent = "连接特权服务";
-      if (stopBtn) stopBtn.hidden = true;
-      if (descEl) descEl.textContent = "点击更快更稳 · 防无障碍检测 · 免 Root";
+      descEl.textContent = "未连接 · ROOT/ADB/手动/外部 四通道";
     }
   });
 }
@@ -1523,18 +1257,15 @@ function syncNotifyPage() {
   });
 }
 function initPrivNotifyPages() {
-  /* 特权服务页按钮 */
-  const openBtn = $("#priv-open-btn");
-  if (openBtn) openBtn.addEventListener("click", () => {
+  /* 特权服务行直达（v2.1.42）：点行拉起原生 GKD 连接页；结果 JSON 化
+   * （v2.1.41 召回根因①：旧 try/catch 只能拦同步异常，桥内 tryStartActivity
+   * 的失败只能靠原生 toast——现桥返回 ok/fail，H5 给可行动提示）。 */
+  const privRow = $("#feat-priv-row");
+  if (privRow) privRow.addEventListener("click", () => {
     if (!HAS_BRIDGE || !AndroidApp.privilegeOpen) { toast("仅 APK 内可用"); return; }
-    try { AndroidApp.privilegeOpen(); } catch (e) { toast("打开失败——重试一次"); }
-  });
-  const stopBtn = $("#priv-stop-btn");
-  if (stopBtn) stopBtn.addEventListener("click", () => {
-    netCall("privilegeStopAsync").then(r => {
-      toast(r && r.ok ? "已停止特权服务——点击回退无障碍模式" : ((r && r.error) || "停止失败"));
-      setTimeout(syncPrivilegePage, 200);
-    });
+    let r = null;
+    try { r = JSON.parse(AndroidApp.privilegeOpen() || "{}"); } catch (e) {}
+    if (!r || !r.ok) toast((r && r.error) || "拉起连接页失败——重试一次");
   });
   /* 常驻通知页：开关走 bindToggle（statusService 已入原生 H5_STATE_KEYS）、
    * 权限跳转、文案保存/恢复。 */
@@ -7035,9 +6766,12 @@ function heroNormalizeOnce() {
     if (document.visibilityState === "visible") {
       refreshHome();
       renderKeepAlive();
-      /* v2.1.21：回前台即时重算深色模式（后台期间 60s 节拍冻结，跨过
-       * 日出日落/自定义时段边界的会话回前台即刻收敛正确主题） */
+      /* v2.1.21（2026-12-12 v2.1.42 口径更新）：回前台即时重算深色模式
+       * （后台期间 60s 节拍冻结，跨过跟随系统/自定义时段变化的会话回前台
+       * 即刻收敛正确主题） */
       try { dfDarkTick(); } catch (e) {}
+      /* v2.1.42：从原生特权连接页返回（或任何回前台）即刷功能页行状态 */
+      try { if (typeof syncPrivilegeRow === "function") syncPrivilegeRow(); } catch (e) {}
       /* v2.1.18：自定义规则页服务警示横幅同步实况（回前台 = 最可能刚从
        * 系统开关页返回的时刻——开了服务横幅应即刻消失） */
       renderCrSvcBanner();
