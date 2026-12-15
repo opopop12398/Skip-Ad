@@ -335,9 +335,9 @@ plugins {
 // 页对齐 GKD 四通道分类（ROOT/ADB/手动/外部，品牌绿主题）+ 常驻通知开关
 // 滑块补齐 + 深色模式日出日落→跟随系统（matchMedia）。引擎/规则零触碰
 // ——v2.1.41 引擎侧修复（快照点选/批次 v9）全量继承（召回仅涉 UI 入口层）。
-extra["gkdVersionName"] = "2.1.42" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.42"
 
-extra["gkdVersionCode"] = 97400
+extra["gkdVersionCode"] = 97401
 
 object Cfg {
     val compileSdk
