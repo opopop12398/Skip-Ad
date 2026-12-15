@@ -214,6 +214,7 @@
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
 | **Gitee 镜像（大陆直连推荐）** | 官方 Gitee 镜像仓 raw 直出（v2.1.20 起首选——境内直连，实测 2.2MB/s + 206 Range 断点续传） | [下载 adshield-v2.1.41.apk](https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.41.apk) |
+| **Gitee Release** | 官方 Gitee 镜像仓 Release 页（APK 附件直下） | [下载 adshield-v2.1.41.apk](https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v2.1.41/adshield-v2.1.41.apk) |
 | **GitHub Releases** | 官方主源（Release 资产，恒殿后兑底） | [下载 adshield-v2.1.41.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.41/adshield-v2.1.41.apk) |
 | **gh-proxy.com 镜像** | Release 资产加速（v2.1.18 起首选稳定源） | [下载 adshield-v2.1.41.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.41/adshield-v2.1.41.apk) |
 | **ghfast.top 镜像** | GitHub Release 资产加速（大陆免 VPN · 恒新鲜） | [下载 adshield-v2.1.41.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.41/adshield-v2.1.41.apk) |

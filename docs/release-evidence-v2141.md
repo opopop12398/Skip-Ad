@@ -27,6 +27,7 @@
 
 ## 推送拓扑（本轮特殊：GitHub PAT 失效）
 - **GitHub**：remote 内嵌 PAT 实测 401 Bad credentials（/user 与 Releases API 均拒；git push 密码提示=凭据被拒）——**代码/Release/Issue 答复全部 BLOCKED**，待所有者轮换令牌后补推（补推清单见下）
-- **Gitee**：main（发布树）+ cdn（APK）双分支推送 ✓；Gitee Release 创建 ✓
+- **Gitee**（全部成功）：main（发布树 60f4e704→74f0adb9）+ tag v2.1.41 + cdn（APK 单文件孤儿分支 e95380fa→cead160d）双分支推送 ✓；Gitee Release #1457547 创建 ✓ + APK 附件（4,308,717 bytes）201 ✓
+- **通道抽检**：Gitee cdn raw APK 下载实测 SHA-256 `27ac9a3a…c81` 与构建产物逐字节一致 ✓；Gitee main `update/latest.json` 实测返回 2.1.41/97300 ✓（App 更新发现链即通）
 - 用户更新链（PAT 失效期间照常工作）：App 检查更新读 Gitee main `update/latest.json`（StableUpdateGitee 源）→ v2.1.41 清单已推 → 下载首道 Gitee cdn raw APK（其余 GitHub 依赖通道待 PAT 恢复后自愈）
 - 补推清单（PAT 恢复后）：①main + tag v2.1.41 推 GitHub ②GitHub Release 创建 + APK 资产（create-release.mjs）③Actions update-manifest 自动重生成权威清单 ④#2816/#2817/#2823 Issue 答复（scripts/release-tmp/reply-issues-v2141.mjs 已就绪）
