@@ -325,9 +325,19 @@ plugins {
 // v2.1.35 的其余非引擎修复（弹窗防护移除/只看本机 0/黑块 #2668/#2661）
 // 全量继承——本轮只动引擎与诊断，UI 零变更。
 // versionCode 96800 = 96700 + 100（公开版序列，96700 已召回但码不复用）。
-extra["gkdVersionName"] = "2.1.39"
+// v2.1.40（97200）：图标/无字按钮全覆盖（快照「图标」区 + 表单第三档
+// 「图标控件钮」[vid=…] + 快照树浏览 GKD 模块 H5 化）+ 拼多多 back 误触
+// 根治（#2804：上游组一次性停用 + 官方安全版合入，VendorSplashRules 批次
+// v8 同批云马校园六档）。能耗/提速基线（v2.1.38 三阶治理）零回退——
+// 本轮全部改动为纯函数/桥层/UI 层，不触碰引擎调度与扫描路径。
+// v2.1.42（97400）：v2.1.41 召回修复版（四不像整改）——#2858 特权服务
+// 入口「跳转失败」根治（privilegeOpen 补 FLAG_ACTIVITY_NEW_TASK）+ 特权
+// 页对齐 GKD 四通道分类（ROOT/ADB/手动/外部，品牌绿主题）+ 常驻通知开关
+// 滑块补齐 + 深色模式日出日落→跟随系统（matchMedia）。引擎/规则零触碰
+// ——v2.1.41 引擎侧修复（快照点选/批次 v9）全量继承（召回仅涉 UI 入口层）。
+extra["gkdVersionName"] = "2.1.42" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 97101
+extra["gkdVersionCode"] = 97400
 
 object Cfg {
     val compileSdk

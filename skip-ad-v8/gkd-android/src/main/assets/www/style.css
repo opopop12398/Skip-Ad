@@ -1645,6 +1645,56 @@ html[data-theme="dark"] .ud-note { color: #cfe0d6; }
 }
 .snap-node:active { transform: scale(.96); }
 
+/* ═══ v2.1.40 图标候选/快捷库/分区标题（用户实锤「图标/无字按钮中没有
+ * 我广告里对应的图标」——快照选点新增「图标」区 + 表单常见按钮库）═══ */
+/* 节点清单分区标题（文字/描述 · 图标两段式） */
+.snap-sec {
+  margin: 10px 2px 6px; font-size: 12px; font-weight: 800; color: var(--sub);
+  display: flex; align-items: center; gap: 8px;
+}
+.snap-sec::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+/* 图标钮条目：圆角方片（与文字钮的药丸形区分）+ 靛绿底 */
+.snap-node.ic {
+  border-radius: 12px; border-color: #9AD4B4; background: #EAF7F0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+}
+.snap-node.ic .snap-dim { color: var(--sub); font-weight: 600; font-size: 11px; }
+.snap-node.ic i { background: #3E8E68; }
+/* 表单「常见按钮」快捷库：横排小 chips，点一下填入 */
+.cr-quick-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px;
+}
+.cr-quick-label { font-size: 12px; font-weight: 700; color: var(--sub); margin-right: 2px; }
+.cr-quick {
+  padding: 5px 10px; border-radius: 999px; border: 1px solid #D6EBDF;
+  background: #F7FCF9; font-size: 12px; font-weight: 600; color: var(--brand-deep);
+  cursor: pointer; min-height: 28px; display: inline-flex; align-items: center;
+}
+.cr-quick:active { transform: scale(.95); background: #EAF7F0; }
+
+/* ═══ v2.1.40 快照节点树浏览（GKD 快照模块 H5 化 · 原生 UI 美化）═══
+ * 缩进=层级（padding-left 动态 14px/层）；连接线用左侧 2px 色条表达，
+ * 比传统树线更轻盈；行内三段式：类名徽标（等宽字体）/ 标签 / 尺寸。 */
+.snap-tree { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: #FDFEFD; padding: 6px 4px; }
+.snap-tr {
+  position: relative; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 8px; border-radius: 8px; font-size: 12.5px; color: var(--fg);
+  border-left: 2px solid transparent;
+}
+.snap-tr.clk { cursor: pointer; border-left-color: #9AD4B4; background: #F4FBF7; }
+.snap-tr.clk:active { background: #EAF7F0; }
+.snap-tr.more { color: var(--sub); font-size: 11.5px; }
+.snap-tr-nm {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+  font-weight: 700; color: var(--sub); background: #F0F4F2; border-radius: 6px; padding: 1px 6px;
+}
+.snap-tr-lb { font-weight: 700; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snap-tr-via { font-size: 10px; font-weight: 800; color: #3E8E68; border: 1px solid #9AD4B4; border-radius: 999px; padding: 0 6px; }
+.snap-tr i {
+  font-style: normal; font-size: 10px; font-weight: 800; color: #fff;
+  background: var(--brand); border-radius: 999px; padding: 1.5px 6px; margin-left: auto;
+}
+
 /* ══════════ v2.1.15 功能模块（垂直功能列 + 子页返回头 + 行内开关行）══════════
  * 「功能」Tab 一屏五行固定顺序（用户原话）：应用白名单 / 反馈 / 规则 /
  * 弹窗广告屏蔽（行内开关，默认开）/ 跳过广告触发提示。行高 56px——
@@ -1884,27 +1934,6 @@ html[data-theme="dark"] .dk-time-btn {
 html[data-theme="dark"] .dk-time-btn:active { border-color: rgba(52,211,153,.6); }
 html[data-theme="dark"] .dk-time-val { color: #e8f2ec; }
 .dk-arrow { color: #a9bcb0; font-size: 16px; font-weight: 700; flex: none; align-self: center; }
-/* v2.1.33 日出日落手动刷新小圆钮：标题行内联 · 旋转中 .spinning */
-.dk-sun-refresh {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; margin-left: 8px; padding: 0;
-  border: 1px solid var(--line); border-radius: 8px;
-  background: rgba(255,255,255,.6); color: var(--sub);
-  vertical-align: -4px; cursor: pointer;
-  transition: transform .18s cubic-bezier(.34,1.56,.64,1), color .18s, border-color .18s;
-}
-.dk-sun-refresh:active { transform: scale(.82); color: #10b981; border-color: rgba(16,185,129,.5); }
-.dk-sun-refresh svg { display: block; }
-.dk-sun-refresh.spinning svg { animation: dk-spin .9s linear infinite; }
-@keyframes dk-spin { to { transform: rotate(360deg); } }
-html[data-theme="dark"] .dk-sun-refresh { background: rgba(38,52,44,.8); }
-html[data-theme="dark"] .dk-sun-refresh:active { color: #34d399; }
-/* v2.1.30 日出日落按用户实际位置：主动授权入口行（已定位时 JS 隐藏） */
-.dk-loc-row {
-  padding: 10px 0 12px; border-top: 1px dashed rgba(16, 185, 129, .18);
-  display: flex; flex-direction: column; gap: 2px;
-}
-.dk-loc-row .btn { align-self: flex-start; }
 
 /* ───────── v2.1.33 液态玻璃滚轮时间选择器（dlg-card 内）─────────
  * 双列（时/分）scroll-snap 滚轮：中心品牌高亮带 + 上下渐隐 + 点按缩放。
@@ -2713,3 +2742,64 @@ html[data-theme="dark"] .chip-core {
 }
 /* 弹窗防护页「去首页操作」按钮行呼吸留白（switch-row 内按钮对齐） */
 #popup-goto-home { flex: none; margin-left: 12px; }
+
+/* ═══ v2.1.41 快照点选（GKD 快照检查器正统交互 H5 化——用户实锤「拍屏
+ * 识别不到按钮」根治）：截图本体直显 + 点位十字标记 + 候选面板 ═══ */
+.snap-shot-wrap {
+  position: relative; display: flex; justify-content: center;
+  border-radius: 14px; overflow: hidden; border: 1.5px solid var(--line);
+  background: #0e1512; line-height: 0;
+}
+.snap-shot-wrap img.snap-shot,
+#snap-shot {
+  max-width: 100%; max-height: 46vh; object-fit: contain;
+  user-select: none; -webkit-user-select: none;
+  cursor: crosshair; touch-action: manipulation; display: block;
+}
+.snap-shot-mark {
+  position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px;
+  border: 2.5px solid #7CFFB2; border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(12,32,21,.55), 0 0 16px 3px rgba(124,255,178,.75);
+  pointer-events: none; animation: snapMarkPop .22s cubic-bezier(.34,1.56,.64,1);
+}
+.snap-shot-mark::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px;
+  margin: -2px 0 0 -2px; border-radius: 50%; background: #7CFFB2;
+}
+@keyframes snapMarkPop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+/* 候选面板：一候选一行（模式徽标 + 摘要 + 尺寸 + 选这个） */
+.snap-hits { margin: 10px 0 2px; display: flex; flex-direction: column; gap: 8px; }
+.snap-hit {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px; border-radius: 12px; border: 1.5px solid #CFE8DA;
+  background: #F4FBF7; position: relative;
+}
+.snap-hit-mode {
+  font-size: 11px; font-weight: 800; color: #fff; border-radius: 7px;
+  padding: 2px 7px; background: #6FA98A; flex-shrink: 0;
+}
+.snap-hit-mode.m-text { background: #2F9E68; }
+.snap-hit-mode.m-desc { background: #3E8E68; }
+.snap-hit-mode.m-vid { background: #1F7A55; }
+.snap-hit-mode.m-shape { background: #8A7A3E; }
+.snap-hit-sum {
+  font-size: 13.5px; font-weight: 800; color: var(--brand-deep);
+  max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.snap-hit .snap-dim { font-size: 11px; color: var(--sub); font-weight: 600; }
+.snap-hit i {
+  font-style: normal; font-size: 10px; font-weight: 800; color: #fff;
+  background: var(--brand); border-radius: 999px; padding: 1.5px 6px;
+}
+.snap-hit .btn { margin-left: auto; }
+.snap-hit-hint { flex-basis: 100%; font-size: 11px; color: var(--sub); margin-top: 2px; }
+
+/* v2.1.42 特权服务中转页样式随页下架（四不像整改——行直达原生页）；
+   常驻通知页样式保留 */
+/* 常驻通知：权限提示行 */
+.notif-perm {
+  display: flex; align-items: center; gap: 8px; margin-top: 10px;
+  padding: 9px 12px; border-radius: 11px; font-size: 12.5px; font-weight: 700;
+  color: #8A6A1E; background: #FBF3DF; border: 1px solid #EBD9A8;
+}
+.notif-perm .btn { margin-left: auto; flex-shrink: 0; }

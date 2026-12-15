@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import androidx.core.app.NotificationCompat
@@ -327,6 +330,11 @@ class WebUiBridge(activity: MainActivity) {
             // 名单外一律不扫描不点击（兼功耗治理）。切换即时生效（引擎
             // 响应式读 settings）；切模式不清名单（同一 storage 两种模式共用）。
             "matchAllowMode" -> SettingsRepository.updateSettings { it.copy(matchAllowMode = value) }
+            // v2.1.41 常驻通知模块（用户指令「把GKD的常驻通知模块拿来放在
+            // 功能模块里」）：StatusService（GKD 同源前台服务）开关——启停
+            // 与设置本体同写（ServiceController.setStatusEnabled 全链），
+            // 常驻通知栏实时显示守护状态，防系统杀后台兼一眼知岗哨。
+            "statusService" -> li.gkd.app.platform.service.ServiceController.setStatusEnabled(value)
         }
         if (key != null) {
             val label =
@@ -1576,6 +1584,13 @@ class WebUiBridge(activity: MainActivity) {
                             sb.append(",\"clickable\":").append(p.clickable)
                             sb.append(",\"w\":").append(p.width)
                             sb.append(",\"h\":").append(p.height)
+                            /* v2.1.40 图标候选三字段：iconOnly（无文字/描述的
+                             * 可点小图标钮——快照选点列表「图标」区数据源）、
+                             * vid（有控件 id 时 H5 生成 [vid=…] 图标控件钮规则）、
+                             * name（类名末段——H5 展示 + 无 vid 源码模式兜底）。 */
+                            if (p.iconOnly) sb.append(",\"iconOnly\":true")
+                            if (p.vid != null) sb.append(",\"vid\":").append(WebUiState.jsonStr(p.vid))
+                            if (p.name != null) sb.append(",\"name\":").append(WebUiState.jsonStr(p.name))
                             sb.append('}')
                         }
                         sb.append("]}")
@@ -1583,6 +1598,158 @@ class WebUiBridge(activity: MainActivity) {
                     }
                 } catch (e: Throwable) {
                     "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "读取节点失败")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /**
+     * v2.1.40 快照节点树浏览（GKD 快照模块引入 + 原生 UI 美化——用户指令
+     * 「可以根据 GKD 源码进行新增功能模块，但是要对其原生 UI 进行美化」）。
+     * GKD 上游快照页的核心能力是整棵节点树检查器；本项目 H5 化为「快照选点
+     * → 浏览整棵树」折叠区。输出按 NodeInfo.id/pid 重建的树（形态闸：深度
+     * ≤4 / 每层子节点≤12 / 总量≤200——防 H5 渲染超大树掉帧），每节点带
+     * vid/text/desc/name/尺寸/clickable——文字档、描述档、图标控件档三路
+     * 预填与 picks 清单同源。netCb 异步回调（与 snapshotNodesAsync 同签名
+     * 纪律：数据参数在前、回调名殿后）。
+     */
+    @JavascriptInterface
+    fun snapshotTreeAsync(id: Long, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
+                    if (snap == null) {
+                        "{\"ok\":false,\"error\":\"快照不存在或已清理\"}"
+                    } else {
+                        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
+                        val sb = StringBuilder("{\"ok\":true")
+                        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
+                        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
+                        sb.append(",\"tree\":[")
+                        li.gkd.app.snapshot.SnapshotTreeRender.appendNodes(sb, snap.nodes)
+                        sb.append("]}")
+                        sb.toString()
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "读取节点树失败")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /**
+     * v2.1.41 快照点选·截图本体（用户实锤「拍屏识别不到按钮」根治——
+     * v2.1.40 快照选择器只有文字清单，图标/无字钮不进 SnapshotRulePicks
+     * 形态闸就永不可见）。返回快照截图的 base64 JPEG（长边 ≤720px 降采样，
+     * q80——单张约 40~90KB，WebView data URL 直显零临时文件），w/h 为
+     * 截图原始像素尺寸（H5 相对坐标换算基准，与节点 bounds 同一坐标系）。
+     * netCb 异步回调（数据参数在前、回调名殿后——与 snapshotNodesAsync
+     * 同签名纪律）。
+     */
+    @JavascriptInterface
+    fun snapshotImageAsync(id: Long, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) {
+                        val file = li.gkd.app.snapshot.SnapshotStore.screenshotFile(id)
+                        if (!file.isFile) {
+                            "{\"ok\":false,\"error\":\"这张快照没有截图文件——重新拍一张试试\"}"
+                        } else {
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeFile(file.absolutePath, bounds)
+                            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                                "{\"ok\":false,\"error\":\"截图文件损坏——重新拍一张\"}"
+                            } else {
+                                val longSide = maxOf(bounds.outWidth, bounds.outHeight)
+                                var sample = 1
+                                while (longSide / (sample * 2) >= 720) sample *= 2
+                                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                                val bmp = BitmapFactory.decodeFile(file.absolutePath, opts)
+                                if (bmp == null) {
+                                    "{\"ok\":false,\"error\":\"截图解码失败\"}"
+                                } else {
+                                    val bos = java.io.ByteArrayOutputStream()
+                                    bmp.compress(Bitmap.CompressFormat.JPEG, 80, bos)
+                                    bmp.recycle()
+                                    val b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                                    val sbImg = StringBuilder("{\"ok\":true,\"img\":\"data:image/jpeg;base64,")
+                                    sbImg.append(b64).append("\",\"w\":").append(bounds.outWidth)
+                                    sbImg.append(",\"h\":").append(bounds.outHeight).append("}")
+                                    sbImg.toString()
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "读取截图失败") + "}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /**
+     * v2.1.41 快照点选·点位查节点（GKD 快照检查器核心交互 H5 化）。H5 在
+     * 截图上点一下 → 相对坐标（0..1，除以显示尺寸——与缩放/分辨率解耦）
+     * → SnapshotPickSupport.hitPicks（SnapshotNodeTree.hit 同源命中算法：
+     * 含该点节点集合 → 剔除祖先容器 → 面积升序；落空时近邻兜底）→
+     * 候选链 JSON（每项带 mode 建规则属性面：text/desc/vid/shape——shape
+     * 为三面全无的结构选择器（类名+尺寸±24px+可锚定带 vid 祖先），
+     * 任何截图上看得见、无障碍树里摸得着的按钮都能选）。
+     */
+    @JavascriptInterface
+    fun snapshotHitAsync(
+        id: Long,
+        relX: Double,
+        relY: Double,
+        cb: String?,
+    ) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
+                    if (snap == null) {
+                        "{\"ok\":false,\"error\":\"快照不存在或已清理——去广告页按音量下键重新拍一张\"}"
+                    } else {
+                        val result = li.gkd.app.snapshot.SnapshotPickSupport.hitPicks(snap, relX, relY)
+                        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
+                        val sb = StringBuilder("{\"ok\":true")
+                        sb.append(",\"kind\":").append(WebUiState.jsonStr(result.kind))
+                        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
+                        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
+                        sb.append(",\"screenW\":").append(result.screenW)
+                        sb.append(",\"screenH\":").append(result.screenH)
+                        sb.append(",\"picks\":[")
+                        result.picks.forEachIndexed { i, p ->
+                            if (i > 0) sb.append(',')
+                            sb.append("{\"mode\":").append(WebUiState.jsonStr(p.mode))
+                            if (p.text != null) sb.append(",\"text\":").append(WebUiState.jsonStr(p.text))
+                            if (p.desc != null) sb.append(",\"desc\":").append(WebUiState.jsonStr(p.desc))
+                            if (p.vid != null) sb.append(",\"vid\":").append(WebUiState.jsonStr(p.vid))
+                            if (p.name != null) sb.append(",\"name\":").append(WebUiState.jsonStr(p.name))
+                            if (p.shapeSelector != null) sb.append(",\"shapeSelector\":").append(WebUiState.jsonStr(p.shapeSelector))
+                            if (p.anchorVid != null) sb.append(",\"anchorVid\":").append(WebUiState.jsonStr(p.anchorVid))
+                            sb.append(",\"clickable\":").append(p.clickable)
+                            sb.append(",\"visible\":").append(p.visibleToUser)
+                            sb.append(",\"left\":").append(p.left)
+                            sb.append(",\"top\":").append(p.top)
+                            sb.append(",\"right\":").append(p.right)
+                            sb.append(",\"bottom\":").append(p.bottom)
+                            sb.append(",\"w\":").append(p.width)
+                            sb.append(",\"h\":").append(p.height)
+                            sb.append(",\"childCount\":").append(p.childCount)
+                            sb.append(",\"depth\":").append(p.depth)
+                            sb.append('}')
+                        }
+                        sb.append("]}")
+                        sb.toString()
+                    }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "点选查询失败") + "}"
                 }
             netCb(cbName, json)
         }
@@ -1864,6 +2031,123 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
+    /**
+     * v2.1.41 特权服务状态（用户指令「把GKD的特权服务模块拿来放在功能
+     * 模块里，对其UI进行优化」——引擎特权优先链（privilege.tap → a11y
+     * 手势回退）v2.1.29 起就在，本桥把连接面暴露给 H5 功能模块页）。
+     * 三态：connected（已连接，坐标类动作走特权通道）/ desired（已断开
+     * ·期望连接——恢复中）/ off（未连接）。
+     */
+    @JavascriptInterface
+    fun privilegeStatusAsync(cb: String?) {
+        val cbName = cb ?: return
+        val json =
+            try {
+                val status = li.gkd.app.priv.privilegeServiceStatusFlow.value
+                val s =
+                    when (status) {
+                        li.gkd.app.priv.PrivilegeServiceStatus.Connected -> "connected"
+                        li.gkd.app.priv.PrivilegeServiceStatus.DisconnectedDesired -> "desired"
+                        else -> "off"
+                    }
+                "{\"ok\":true,\"status\":\"" + s + "\"}"
+            } catch (e: Throwable) {
+                "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "读取特权服务状态失败") + "}"
+            }
+        appScope.launch { netCb(cbName, json) }
+    }
+
+    /** v2.1.42 打开特权服务连接页（原生 PrivilegeScaffold——GKD 特权服务
+     * 页同一组件：ROOT/ADB（无线配对）/手动/外部 四通道分类，品牌绿主题）。
+     *
+     * v2.1.41 召回根因修复（#2858 实锤「点击报跳转失败」）：旧实现从
+     * Application 上下文 startActivity 却缺 FLAG_ACTIVITY_NEW_TASK——
+     * 非Activity上下文启动必抛 AndroidRuntimeException，tryStartActivity
+     * 捕获后 toast「跳转失败\nCalling startActivity() from outside…」，
+     * 特权服务入口在全设备从未可用。修复：①Intent 显式加
+     * FLAG_ACTIVITY_NEW_TASK（非 Activity 上下文硬性要求，与 openUrl/
+     * openNotifSettings 同规约）；②返回启动结果 JSON（H5 侧失败时给
+     * 用户可行动提示，不再只靠原生 toast）。 */
+    @JavascriptInterface
+    fun privilegeOpen(): String {
+        return try {
+            val intent =
+                Intent(app, li.gkd.app.ui.PrivilegeServiceActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val ok = tryStartActivitySafe(intent)
+            if (ok) "{\"ok\":true}" else "{\"ok\":false,\"error\":\"拉起连接页失败\"}"
+        } catch (e: Throwable) {
+            LogUtils.e("open PrivilegeServiceActivity failed", e)
+            "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "拉起失败") + "}"
+        }
+    }
+
+    /** v2.1.41 停止特权服务（priv.kit Privilege.shutdownServer——serverState
+     * 转 null 后 privilegeServiceStatusFlow 即回落未连接态；恢复链随
+     * desiredEnabled（UI 层管理）不再重连）。 */
+    @JavascriptInterface
+    fun privilegeStopAsync(cb: String?) {
+        val cbName = cb ?: return
+        val json =
+            try {
+                priv.kit.core.Privilege.shutdownServer()
+                "{\"ok\":true}"
+            } catch (e: Throwable) {
+                "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "停止失败") + "}"
+            }
+        appScope.launch { netCb(cbName, json) }
+    }
+
+    /**
+     * v2.1.41 常驻通知模块信息（H5 功能模块页数据源）：开关态 + 通知权限
+     * + 自定义标题/文案（GKD 同款设置面 useCustomNotifText/customNotifTitle/
+     * customNotifText——StatusService 前台通知实时反映）。
+     */
+    @JavascriptInterface
+    fun notifInfoAsync(cb: String?) {
+        val cbName = cb ?: return
+        val json =
+            try {
+                val st = SettingsRepository.settings.value
+                "{\"ok\":true" +
+                    ",\"enabled\":" + st.enableStatusService +
+                    ",\"perm\":" + notifPermGranted() +
+                    ",\"title\":" + WebUiState.jsonStr(st.customNotifTitle) +
+                    ",\"text\":" + WebUiState.jsonStr(st.customNotifText) +
+                    ",\"useCustom\":" + st.useCustomNotifText + "}"
+            } catch (e: Throwable) {
+                "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "读取通知设置失败") + "}"
+            }
+        appScope.launch { netCb(cbName, json) }
+    }
+
+    /** v2.1.41 常驻通知自定义文案（空 text = 回默认文案）。 */
+    @JavascriptInterface
+    fun setNotifCustomAsync(
+        title: String?,
+        text: String?,
+        cb: String?,
+    ) {
+        val cbName = cb ?: return
+        val json =
+            try {
+                val t = (title ?: "").trim().take(24)
+                val x = (text ?: "").trim().take(40)
+                SettingsRepository.updateSettings {
+                    it.copy(
+                        customNotifTitle = t.ifEmpty { "开屏卫士" },
+                        customNotifText = x,
+                        useCustomNotifText = x.isNotEmpty(),
+                        useCustomNotifSubtitle = x.isNotEmpty(),
+                    )
+                }
+                "{\"ok\":true}"
+            } catch (e: Throwable) {
+                "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "保存失败") + "}"
+            }
+        appScope.launch { netCb(cbName, json) }
+    }
+
     private companion object {
         const val CHANNEL_WEBUI = "webui"
 
@@ -1878,6 +2162,7 @@ class WebUiBridge(activity: MainActivity) {
                 "actionToastCompact",
                 "actionToastClassic",
                 "matchAllowMode",
+                "statusService",
             )
     }
 }

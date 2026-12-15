@@ -1033,3 +1033,65 @@ v2.1.20 保持未发布态累积：豆瓣 v5（12-08 晨）+ 功耗第二刀 + �
 4. **activityIds 前缀即序号覆盖**：`.plugin.appbrand.ui.AppBrandUI` 经 startsWith 前缀匹配天然覆盖 AppBrandUI00/01 序号窗——无需枚举变体（667 组10 三类容器口径：AppBrandUI/AppBrandLaunchProxyUI/AppBrandPluginUI）。
 5. **GDT 容器 X 钮选择器**（快照实证 i/13459614/16943989/16920797）：`@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]`——引用时保留其 `excludeMatches:'[text="跳过" || text="跳過"]'` 豁免（跳过文案在场时让路给跳过点击）。
 6. **无快照不猜结构**：激励视频/Banner 关闭钮结构多样，本批只上「显式文案 + 已实证 GDT 结构」两档；组 desc 明示「如点不到请音量下键拍快照反馈」——**用快照迭代，不用盲结构**（#2237/#2302 盲坐标/启发式事故同源教训）。
+
+## 五十三、v2.1.40 定案：图标/无字按钮全覆盖三件套 + 上游 back 误触治理 + 常见广告按钮库（用户指令 2026-12-15「扫描最新的日志和反馈并对其进行修复和优化，可以根据GKD 源码进行新增功能模块，但是要对其原生UI 进行美化，并且在新增自定义规则里，那个图标/无字按钮中没有我广告里对应的图标，优化这个问题，可以尽量收集常见广告的按钮问题，前提跳转速度和功耗能继续保持优化针对性测试然后推送」· 驱动实锤 = 用户双截图（云马校园 cn.com.yunma.school.app 开屏：左下角圆形半透明 ✕ 无文字无倒计时）+ #2804 拼多多 back 误触）
+
+**根因**：SnapshotRulePicks.picksOf 只挑「有 text 或 desc」的节点——广告关闭钮自绘形态（无文字、无 contentDescription、甚至无 vid）被直接丢弃，用户在快照选点清单里**根本看不到那个图标**，「图标/无字按钮」分类空转。三面修复（本轮已全部落地）：
+
+1. **快照「图标」区**（SnapshotRulePicks 第三类 iconOnly）：无 text 无 desc + clickable + 边长 32~256px（`ICON_MIN_PX`/`ICON_MAX_PX`）+ 子节点 ≤4 → iconOnly 候选（带 vid/name，vid 去重、无 vid 按 name+尺寸去重）；文字/描述候选排前、图标候选殿后。形态闸宁缺毋滥——不可点/超尺寸/多子/无标识一律不推（**推一个误钮用户就不再信任清单**）。
+2. **表单第三档「图标控件钮」**（btnField=vid）：`[vid="…"][clickable=true][visibleToUser=true]` 恒精确（id 是标识不是文案，无包含/全等之分）；crSelector/crParseSelector 双向支持（编辑回填）；三档联动（vid 档专属占位符 + 「完全一致」行隐藏）。**控件 id 是「无文字无描述」图标钮唯一可靠的属性面**（应用内全局唯一且形态稳定）。
+3. **快照树浏览**（GKD 快照模块 H5 化 + 原生 UI 美化）：snapshotTreeAsync 桥 + SnapshotTreeRender（纯函数，深度 ≤4/每层子 ≤12（超出 {more:N} 截断）/总量 ≤200/只输出可见节点）+ H5 折叠区（缩进=层级、左侧 2px 色条连接、类名徽标等宽字体）。点树节点建规则三档自动判别（text > vid > desc 优先序）。
+
+**永久规约**：
+
+1. **无 vid 无 desc 无 text 的节点不推不建**：三档全建不出来（无任何属性面）——toast 引导重拍/反馈，**不开空表单误导**。绝不推「裸 clickable/裸类名」形态（点容器=打开广告；误触红线同 §五十二.1 胶囊纪律）。
+2. **上游订阅 back 类误触治理 = 停上游组 + 本地安全版双动作**（v4 豆瓣/v6 微信/v8 拼多多三例同构）：上游组一次性默认停用（disableUpstream*Group，批次守卫 merged_v{N} 只跑一次，v9+ 绝不重写——尊重用户重开）；本地合入安全版组（**剔除全部 back 动作，只点结构关闭钮**——宁可不跳绝不误触）。上游组停用写入 AppGroupConfig（键独立于订阅内容，每日同步更新后依然生效；上游改组键/删组时配置判 obsolete 自动清理）。#2804 根因谱系：action:'back' + activityIds 挂首页主框架（HomeActivity/MainFrameActivity = 所有 tab 页）+ matches 营销文案（「立即领取」等在个人中心页同样在场）→ 用户点个人中心 → 引擎命中 → back → 弹回首页。
+3. **常见广告按钮快捷库**（表单一键填入）：收集口径 = 本项目反馈实证 + 667 订阅全量扫描的高频形态（跳过/关闭广告/跳过广告/我知道了/以后再说/暂不/不感兴趣 + desc 变体）——**每版随反馈迭代**，不引入未实证形态。
+4. **图标钮规则库批次化**（VendorSplashRules 云马校园六档先例）：文字/描述/vid 三面全铺（text 跳过长度闸 + desc 跳过长度闸 + vid skip 档 + 关闭广告/跳过广告显式文案 + vid close 长度闸）；**无快照实证的结构规则不上**（§五十二.6 同款纪律）。
+5. **图标候选形态闸数值**（32/256px/子≤4）：1080p 设备图标钮通常 80~180px 的实证区间；**未来调整必须附带快照实证**，不得凭感觉改（宁缺毋滥纪律的数值面）。
+6. **能耗/提速零回退红线**（§五十一 继续有效）：本轮全部改动为纯函数/桥层/UI 层——**不触碰引擎调度与扫描路径**；任何未来「图标候选/树浏览」改动同守此线（树渲染在 H5 侧 max-height 320px 滚动区，原生侧形态闸限总量）。
+
+**遗留观察项**（#2806 OnePlus 日志）：微信小程序组 86 轮评估未命中（activityId=appbrand 容器）——用户上传时无广告在场属正常评估；无障碍服务偶发停止（「无障碍服务未运行」上传通道）——KeepAlive 机制既有，观察下批日志再定。
+
+## 五十四、v2.1.41 定案：快照截图点选（GKD 正统交互）+ 特权服务/常驻通知模块常驻 + GKD 引擎同步纪律（用户指令 2026-12-15「扫描24小时内的反馈和日志，解决其中的问题，还是解决自定义规则的新增规则问题，拍屏识别不到按钮问题，40版问题依旧存在。现在对功能性源码进行实现，把GKD源码的跳转速度拿过来，把GKD的特权服务模块、常驻通知模块拿来放在功能模块里，并对其UI进行优化，其次就是优化我们快照问题，识别不到广告的常用按钮问题，这个要彻底解决，且使用操作上不能太繁琐40版就整的太繁琐。然后就是在跳转速度不变的基础上对功耗进行优化。我们的核心实现以及运行逻辑，一定同步默认GKD源码，可以搜索学习怎么配置最佳，然后把通用配置默认开启，在进行针对性测试推送发布」· 驱动反馈 #2816 小程序跳过慢（v2.1.39 回归 actionDelay 800）/ #2817 激励视频变体 / #2823 支付宝 667 应用级禁用 + 用户截图美团开屏左下角无字 ✕）
+
+### 1. 快照选点的正统路线 = 截图点选（清单永远只是备选）
+v2.1.40 的「图标候选第三类」清单路线被实锤仍识别不到（形态闸 clickable+32~256px+子≤4 之外的按钮永不可见）。**v2.1.41 定案：快照选点主交互 = 截图本体直显 + 点按钮位置出候选**（SnapshotPickSupport.hitPicks：SnapshotNodeTree.hit 同源命中链 + 近邻兜底 + shape 结构选择器兜底——三无钮按 类名+尺寸±24px+vid 祖先锚 建规则）。任何「清单识别不到按钮」类反馈先查截图点选链路是否可用，不得再加清单形态闸补丁。**操作繁琐度红线**：拍屏回流后直达最新快照截图点选（省一拍），清单/树折叠为备选。
+
+### 2. 特权服务 + 常驻通知模块 = 功能模块常驻项（v2.1.30 下架令已被 2026-12-15 新指令推翻）
+v2.1.30 曾按当时指令下架「触摸优化（特权服务）」入口；2026-12-15 用户明令「把GKD的特权服务模块、常驻通知模块拿来放在功能模块里，并对其UI进行优化」——**当前定案：两模块永久驻留功能页**，未来会话不得以「历史上曾下架」为由再移除。实现面：PrivilegeServiceActivity（GKD priv-kit PrivilegeScaffold 原生页）+ H5 特权服务页（privilegeStatusAsync/privilegeOpen/privilegeStopAsync 三桥 + 三态状态卡）；常驻通知页（setStateBool statusService → ServiceController.setStatusEnabled 全链 + notifInfoAsync/setNotifCustomAsync 自定义文案）。引擎特权优先链（privilege.tap → a11y 回退）v2.1.29 起既有不动。
+
+### 3. GKD 引擎同步纪律（用户明令「核心实现以及运行逻辑，一定同步默认GKD源码」）
+- matching 引擎（MatchScheduleMachine/MatchCoordinator/MatchInputs/MatchTimingPolicy/RuleQuery/A11yQueryContext）以 GKD 上游为基准——**我们的自有改动（稳态扫描地板/自身事件闸/节点缓存 TTL/每规则 refresh）是叠加优化，回退它们前必须先对齐上游同文件**；上游如有新增改进优先合入。
+- 时序默认值（contentMerge 100ms / followUp 300ms / pageSettle 5s / foregroundWait 3s）= GKD 同款——**改任何时序常数前先 diff 上游**。
+- 上游对照源码：github.com/gkd-kit/gkd（浅克隆到 /tmp/gkd-upstream，diff -rq 按目录比对）。
+- 误触红线不动：小程序胶囊关闭钮（desc="关闭"）永不裸匹配；「关闭」类 matches 必须广告上下文锚定（excludeMatches 的关闭排除闸是保护性的，豁免）。
+
+### 4. 微信小程序规则键重映射陷阱（upgradeWechatMiniProgramGroupsToV9 教训）
+appendAppGroups 合入时组键被 normalizeAppGroupKeys 重映射（朋友圈组先入占 0/1，小程序组拿 max+1）——**对已合入组做升级必须按组名定位 + 键保号替换**（replaceAppGroup expectedGroup = 存储组本体），豆瓣 v5 的按键升级路径在多条目应用上不可复用。
+
+## 五十五、v2.1.42 定案：特权服务 GKD 四通道直达形态 + 三大 bug 永久档案 + 发布资产定稿裁决（用户指令 2026-12-15「召回41版本，特权模式有很大问题，要像GKD那样进行分类ROOT,ADB,手动，外部这样进行分类，现在我们这里纯属四不像，其次就是常驻通知按钮偏移且，其次就是深色模式设置里的日出日落设置改为同GKD里的跟随系统，最重要的是把功能拿过来能用，你懂吗？UI符合我们主题就行」· 驱动反馈 #2858 vivo V2338A「特权服务开不起来,点击报跳转失败」）
+
+### 1. 特权服务形态定案：H5 行直达原生 PrivilegeScaffold（四通道分类组件）
+- 功能页「特权服务」行点按 = 直拉 `PrivilegeServiceActivity`（承载 GKD priv-kit `PrivilegeScaffold`——ROOT/ADB（无线配对）/手动/外部 四通道 Tab + 设备指纹 + 本地网络/电池优化引导，官方组件即「像GKD那样分类」的唯一正解）。
+- **H5 中转状态页（营销卡+连接/停止钮）形态已废止**（v2.1.41 形态被用户点名「四不像」）——H5 只做行描述三态亮牌（syncPrivilegeRow + visibilitychange 回前台顺刷），连接/停止全部在原生页内完成。
+- 原生页主题 = 品牌色板（shieldLightColors/shieldDarkColors 与 H5 :root 同源 #059669/#047857/#e2f5ea/#F2F7F3）；恒浅色基调 + 系统深色自动品牌绿深板——「UI符合我们主题」的落点。
+- **任何未来会话不得把 H5 中转页加回，不得改回 Material 默认色板。**
+
+### 2. 三大 bug 永久档案（v2.1.41 召回根因——复发防线）
+1. **Application 上下文启动 Activity 必须加 `FLAG_ACTIVITY_NEW_TASK`**（#2858：「跳转失败」toast 的本体就是 AndroidRuntimeException 被 tryStartActivity 捕获）。WebUiBridge 三个 startActivity 点（openUrl/openNotifSettings/privilegeOpen）全部带 flag——**新增任何桥内 startActivity 一律同规约**；且桥方法返回结果 JSON（H5 侧可行动提示，不只靠原生 toast）。
+2. **H5 开关滑块契约：`<label class="switch"><input …><span class="slider"></span></label>`**——span 缺 `class="slider"` = 轨道零渲染（v2.1.41 全仓 8 处开关唯一漏，用户观感「按钮偏移」实为开关消失）。**新增开关一律复制现成结构，改动开关区前 grep 比对同构性。**
+3. **配置缓存钝化 tag 感知**：Git.kt gitInfo 在配置期计算——打/移 tag 后必须 `--no-configuration-cache` 重建，否则 versionName 带旧态脏后缀（闸4a 可拦但白费一次 9 分钟构建）。
+
+### 3. 发布资产定稿裁决（内嵌构建元数据与自洽性——重要先例）
+- **APK AndroidManifest meta-data 内嵌构建 HEAD 哈希 + 构建时间戳** → 跨提交/跨时刻重建必然变字节（同树同刻重建逐字节一致；跨提交仅 meta-data 三行差异，app 内容等价）。**先例：v2.1.41 发行资产内嵌哈希 2d53f269… 不属于任何最终提交——内嵌元数据历来只是装饰。**
+- **发布自洽唯一准绳 = 单一资产文件 + 全渠道（GitHub/Gitee Release、cdn 孤儿分支、三处清单）同 SHA**——资产取 release-build.sh 四闸运行产物（HEAD==tag 发布树所建）；收尾提交只改 dist/清单/文档（零 app 输入变更），**绝不因内嵌哈希不符而追 rebuild（无限循环陷阱）**。
+- tag 流程序列：功能提交 → tag（临时位）→ 构建 → dist 归档提交 → tag -f 移至归档提交 → release-build.sh 四闸 → 资产定稿收尾提交 → tag -f 终位 → 推送。
+
+### 4. 深色模式跟随系统定案（sun 机群退役）
+- 三态 = sys（跟随系统）/ custom / on；sys 实现 = `matchMedia("(prefers-color-scheme: dark)")` change 监听（addListener 旧 WebView 兜底）+ 60s 兜底拍 + 回前台即拍；存量 `uiDark="sun"` 读侧归一 `sys`（dfReadPrefs 幂等映射，不写回）。
+- **日出日落机群（DF_TZ_ANCHORS/dfSolar/dfSolarDyn/Open-Meteo/定位链/dfHm/dfSyncDarkNote 共 248 行）已整段退役，不得以任何理由恢复**（用户指令「改为同GKD里的跟随系统」）；`.switch.sky` 穹顶仅存于「直接开启」开关（toggle-dark-on）。
+
+### 5. 已知环境性 flaky 基线（jvmTest 全量跑法）
+- 全量 737 用例恒 2 败：`MatchNodeReaderTest.stoppedCaptureCannotDelayResultOrOccupyReaderWorkers` + `ApplicationIntegrationTest.applicationImports…`——**2 核沙箱负载敏感存量**（v2.1.4/v8.2.0/v8.1.3/v2.1.15/2117/2119/2120 基线同败，§三十六.3 规约：干净基线复现归因=环境性，如实记录放行，禁止无限重试也禁止静默忽略）。
+- 一次复核即归因；证据档照录（v2.1.42 档有完整表）。

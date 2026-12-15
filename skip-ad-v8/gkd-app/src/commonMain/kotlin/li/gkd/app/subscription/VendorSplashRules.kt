@@ -82,8 +82,40 @@ object VendorSplashRules {
      *  退出小程序）——所有关闭钮匹配必须「关闭广告/跳过广告」显式文案或
      *  广告标记锚定的 GDT 容器结构；resetMatch 用默认 activity（AppBrandUI
      *  窗口进入即重新武装，小程序随时打开随时在岗）不用 'app'（微信常驻
-     *  前台时组早已超时）。 */
-    const val RULES_VERSION = 7
+     *  前台时组早已超时）。
+     *  v8（v2.1.40）：图标关闭钮覆盖 + 拼多多 back 误触治理（双实锤）。
+     *  ① 用户实锤「新增自定义规则里，图标/无字按钮中没有我广告里对应的图标」
+     *  （云马校园 cn.com.yunma.school.app 开屏：左下角圆形半透明 ✕，无文字
+     *  无倒计时，美团视频创意）——本条目按六档模板全铺 text/desc/vid 三面
+     *  （与荣耀音乐等既有条目同款），形态终极兜底交给快照图标候选
+     *  （SnapshotRulePicks v2.1.40 第三类）与表单「图标控件钮」档。
+     *  ② #2804 拼多多 back 误触（OPPO PKB110 · Android 17 · 用户实锤「点击
+     *  个人中心会自动跳回首页」）：上游 667 订阅「拼多多 · 全屏广告-弹窗广告」
+     *  组（key 2）规则 key:3 为 action:'back'，activityIds 覆盖首页主框架
+     *  （HomeActivity/MainFrameActivity = 所有 tab 页），matches 是营销文案
+     *  （「开心收下/立即领取/去领大额金币」等）——个人中心页正是营销活动
+     *  入口（同款文案在场），用户点个人中心 → 引擎命中 → back → 弹回首页。
+     *  治理复用 v4 豆瓣/v6 微信先例双动作：上游组一次性默认停用
+     *  disableUpstreamPddFullscreenPopupGroup + 本批次合入安全版组
+     *  「全屏广告-弹窗广告（安全版）」——剔除全部 back 动作，只保留上游
+     *  结构点击式规则（「其他」菜单结构 / NewPageMaskActivity 继续拼单 /
+     *  ImageView 图标钮结构）；纯营销弹窗（原 back 场景）安全版不处理
+     *  （宁可不跳绝不误触——v7 红线同款纪律），组 desc 说明可重开上游组。
+     *  v9（v2.1.41）：小程序提速 + 支付宝补盲（24h 反馈三连修）。
+     *  ① #2816 提速回归（用户实锤「5秒开屏2秒后才跳过，上一版本开屏就跳」）：
+     *     v7 插屏组规则① actionDelay 800 = 回归根因（跳过文案已命中却等
+     *     0.8s 才点）——插屏组①/③ actionDelay 800→0/100，开屏就跳红线恢复；
+     *     存量设备按组名精确定位替换（组键在 appendAppGroups 时被重映射，
+     *     v5 豆瓣的按键升级路径不可复用——本函数按组名找组、键保号替换，
+     *     用户改动/删除一概尊重不覆盖）。
+     *  ② #2817 激励视频变体（v2.1.39 小程序广告仍不跳·无触发记录）：X 钮
+     *     无标准 GDT 容器结构的变体补 vid close 档（≤130px 小钮闸 + 胶囊
+     *     desc="关闭" 排除闸——胶囊红线不动）+ WebViewUI activity 补入
+     *     （网页小程序内广告）。
+     *  ③ #2823 支付宝零规则（667 订阅应用级 enable:false 全 46 组禁用——
+     *     引擎日志实锤零触发）：官方补充规则合入（六档模板 + 图标 X 结构
+     *     变体；误触红线：text.length 闸 + matchTime 10s + actionMaximum 1）。 */
+    const val RULES_VERSION = 9
 
     /**
      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
@@ -92,6 +124,101 @@ object VendorSplashRules {
      * 只有图标/vid）与「无跳过字样的开屏」（#2155：正气 407 轮 not_matched）
      * 都在射程。关闭档刻意收窄（全等/长度<6）：防误吃正文里的「关闭」长句。
      */
+
+    /** v2.1.41 批次 v9 微信小程序提速版条目（#2816/#2817 修订）——
+     * APPS_JSON5 元素与 upgradeWechatMiniProgramGroupsToV9 的替换基准共用
+     * （同一常量防两份漂移）。 */
+    private val WECHAT_MINIPROGRAM_V9_JSON5: String =
+        """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '全屏广告-小程序插屏广告',
+                desc: '官方补充规则(v2.1.41 提速版)：打开小程序时的插屏/弹层广告自动关闭——跳过文案命中即点(开屏就跳) + 关闭广告文案 + 广告标记锚定X钮(GKD容器) + vid close 小钮变体；绝不碰右上角胶囊关闭钮',
+                matchTime: 30000,
+                forcedTime: 30000,
+                actionMaximum: 2,
+                activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.appbrand.launching.AppBrandLaunchProxyUI', '.plugin.appbrand.ui.AppBrandPluginUI', '.plugin.webview.ui.tools.WebViewUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[跳过]',
+                    fastQuery: true,
+                    matches: [
+                      '[text*="跳过"][text.length<10][visibleToUser=true]',
+                      '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 1,
+                    name: '②点击[关闭广告]',
+                    fastQuery: true,
+                    matches: [
+                      '[text="关闭广告" || text="关闭此广告" || text="跳过广告"][visibleToUser=true]',
+                      '[desc="关闭广告" || desc="关闭此广告" || desc="跳过广告"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 2,
+                    name: '③广告X钮(GDT容器)',
+                    fastQuery: true,
+                    actionDelay: 100,
+                    actionCd: 300,
+                    excludeMatches: '[text="跳过" || text="跳過"][visibleToUser=true]',
+                    matches: '@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]',
+                  },
+                  {
+                    key: 3,
+                    name: '④X钮(vid close 变体)',
+                    fastQuery: true,
+                    actionDelay: 100,
+                    actionCd: 500,
+                    excludeMatches: '[desc="关闭" || text="关闭"][visibleToUser=true]',
+                    matches: '[vid*="close" || vid*="Close"][width<=130 && height<=130][visibleToUser=true]',
+                  },
+                ],
+              }, {
+                key: 1,
+                name: '全屏广告-小程序激励视频',
+                desc: '官方补充规则(v2.1.41)：激励视频倒计时结束出现的关闭钮自动点击（倒计时中无钮可点不会误触；不想自动关可在订阅页停用本组；如点不到请音量下键拍快照反馈）',
+                matchTime: 60000,
+                forcedTime: 30000,
+                actionMaximum: 1,
+                activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.webview.ui.tools.WebViewUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[关闭广告]',
+                    fastQuery: true,
+                    matches: [
+                      '[text="关闭广告" || text="跳过广告"][visibleToUser=true]',
+                      '[desc="关闭广告" || desc="跳过广告"][clickable=true][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 1,
+                    name: '②广告X钮(GDT容器)',
+                    fastQuery: true,
+                    actionDelay: 100,
+                    actionCd: 500,
+                    excludeMatches: '[text="跳过" || text="跳過"][visibleToUser=true]',
+                    matches: '@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]',
+                  },
+                  {
+                    key: 2,
+                    name: '③X钮(vid close 变体)',
+                    fastQuery: true,
+                    actionDelay: 100,
+                    actionCd: 500,
+                    excludeMatches: '[desc="关闭" || text="关闭"][visibleToUser=true]',
+                    matches: '[vid*="close" || vid*="Close"][width<=130 && height<=130][visibleToUser=true]',
+                  },
+                ],
+              }],
+            }
+        """.trimIndent()
 
     /** 官方补充应用清单（JSON5 应用对象——经 SubscriptionInputParser 标准校验链）。 */
     val APPS_JSON5: List<String> =
@@ -458,78 +585,109 @@ object VendorSplashRules {
               }],
             }
             """.trimIndent(),
-            // 微信小程序广告三连（v2.1.39 批次 v7 · 用户实锤「用户打开微信小程序有
-            // 广告不能去掉」）。独立条目原因与双路径合入语义、误触红线论证见上方
-            // RULES_VERSION v7 注释——本条目只含新组名：v6 已合入设备（朋友圈组
-            // 在场）同名条目按设计跳过 + 本条目追加新组；全新设备两条目依序全量合入。
+            // 微信小程序广告三连（v2.1.39 v7 首入；v2.1.41 v9 提速修订——
+            // #2816 插屏① actionDelay 800→0 开屏就跳 / #2817 vid close 变体
+            // + WebViewUI 补入；存量 v7 设备走 upgradeWechatMiniProgramGroupsToV9
+            // 按组名精确定位替换——正文见 WECHAT_MINIPROGRAM_V9_JSON5 常量）。
+            WECHAT_MINIPROGRAM_V9_JSON5,
+            // 支付宝（v2.1.41 批次 v9 · #2823 用户实锤「支付宝无法跳过」——
+            // 667 订阅应用级 enable:false 全组禁用（引擎日志实锤零触发记录），
+            // 官方本地订阅补盲。六档模板 + 图标 X 结构变体；误触红线：
+            // text.length 闸防吃正文 + matchTime 10s + actionMaximum 1 +
+            // resetMatch app（冷启动窗口外不活跃，首页/支付页零风险）。
             """
             {
-              id: 'com.tencent.mm',
-              name: '微信',
+              id: 'com.eg.android.AlipayGphone',
+              name: '支付宝',
               groups: [{
                 key: 0,
-                name: '全屏广告-小程序插屏广告',
-                desc: '官方补充规则(v2.1.39)：打开小程序时的插屏/弹层广告自动关闭——跳过文案 + 关闭广告文案 + 广告标记锚定X钮（GKD 容器结构）；绝不碰右上角胶囊关闭钮',
-                matchTime: 30000,
-                forcedTime: 30000,
-                actionMaximum: 2,
-                activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.appbrand.launching.AppBrandLaunchProxyUI', '.plugin.appbrand.ui.AppBrandPluginUI'],
+                name: '开屏广告',
+                desc: '官方补充规则(v2.1.41 #2823)：点击跳过/关闭（上游订阅默认禁用支付宝段，官方补盲）',
+                matchTime: 10000,
+                actionMaximum: 1,
+                resetMatch: 'app',
+                rules: [{
+                  fastQuery: true,
+                  matches: [
+                    '[text*="跳过"][text.length<10][visibleToUser=true]',
+                    '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    '[vid*="skip"][clickable=true][visibleToUser=true]',
+                    '[vid*="close"][clickable=true][visibleToUser=true]',
+                    '@ImageView[width<130 && height<130][visibleToUser=true] <2 FrameLayout[childCount<=3]',
+                  ],
+                }],
+              }],
+            }
+            """.trimIndent(),
+            // 云马校园（v2.1.40 批次 v8 · 用户实锤「图标/无字按钮中没有我广告
+            // 里对应的图标」——开屏为美团视频创意，关闭钮是左下角圆形半透明 ✕，
+            // 无文字无倒计时）。六档模板全铺 text/desc/vid 三面；图标钮的终极
+            // 兜底 = 快照图标候选（SnapshotRulePicks 第三类）+ 表单「图标控件
+            // 钮」档——快照里选不到时请拍快照自建（组 desc 引导）。
+            """
+            {
+              id: 'cn.com.yunma.school.app',
+              name: '云马校园',
+              groups: [{
+                key: 0,
+                name: '开屏广告',
+                desc: '官方补充规则(v2.1.40)：点击跳过/关闭（含图标钮 vid 档）；左下角圆形✕图标钮选不到时——音量下键拍快照，在「图标」区点它建规则',
+                matchTime: 10000,
+                actionMaximum: 1,
+                resetMatch: 'app',
+                rules: [{
+                  fastQuery: true,
+                  matches: [
+                    '[text*="跳过"][text.length<10][visibleToUser=true]',
+                    '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    '[vid*="skip"][clickable=true][visibleToUser=true]',
+                    '[text="关闭广告" || text="跳过广告"][visibleToUser=true]',
+                    '[desc="关闭广告" || desc="跳过广告"][visibleToUser=true]',
+                    '[vid*="close"][vid.length<24][clickable=true][visibleToUser=true]',
+                  ],
+                }],
+              }],
+            }
+            """.trimIndent(),
+            // 拼多多全屏弹窗安全版（v2.1.40 批次 v8 · #2804 back 误触治理）。
+            // 上游组（key 2，含 action:'back' + 首页主框架 activityIds）已随本
+            // 批次一次性默认停用；本组只收上游三条结构点击式规则（无 back）：
+            // ① HomeActivity「其他」菜单结构（上游 key:4 原样）
+            // ② NewPageMaskActivity 继续拼单/先去逛逛（上游 key:5 原样）
+            // ③ 首页图标钮结构（上游 key:7 原样——ImageView 小图标 <
+            //    ViewGroup 链，点击式关闭，无 vid 面的自绘变体也在射程）。
+            // 纯营销弹窗（上游 back 场景）安全版不处理：宁可不跳绝不误触。
+            """
+            {
+              id: 'com.xunmeng.pinduoduo',
+              name: '拼多多',
+              groups: [{
+                key: 0,
+                name: '全屏广告-弹窗广告（安全版）',
+                desc: '官方补充规则(v2.1.40 #2804)：只点结构关闭钮，绝不按返回键（根治「点个人中心被弹回首页」）；营销弹窗不处理（宁可不跳绝不误触）——需要 back 跳过的可在订阅页重开上游组',
+                matchTime: 10000,
+                actionMaximum: 3,
+                resetMatch: 'activity',
                 rules: [
                   {
                     key: 0,
-                    name: '①点击[跳过]',
+                    name: '①「其他」菜单结构(Home)',
                     fastQuery: true,
-                    actionDelay: 800,
-                    matches: [
-                      '[text*="跳过"][text.length<10][visibleToUser=true]',
-                      '[desc*="跳过"][desc.length<10][visibleToUser=true]',
-                    ],
+                    activityIds: '.ui.activity.HomeActivity',
+                    matches: '@ViewGroup[clickable=true] - ViewGroup[childCount=3] >2 [text="其他"]',
                   },
                   {
                     key: 1,
-                    name: '②点击[关闭广告]',
+                    name: '②继续拼单/先去逛逛(Mask)',
                     fastQuery: true,
-                    matches: [
-                      '[text="关闭广告" || text="关闭此广告" || text="跳过广告"][visibleToUser=true]',
-                      '[desc="关闭广告" || desc="关闭此广告" || desc="跳过广告"][visibleToUser=true]',
-                    ],
+                    activityIds: '.activity.NewPageMaskActivity',
+                    matches: ['[text="继续拼单"]', '@[clickable=true] > [text="先去逛逛"]'],
                   },
                   {
                     key: 2,
-                    name: '③广告X钮(GDT容器)',
-                    fastQuery: true,
-                    actionDelay: 300,
-                    actionCd: 300,
-                    excludeMatches: '[text="跳过" || text="跳過"][visibleToUser=true]',
-                    matches: '@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]',
-                  },
-                ],
-              }, {
-                key: 1,
-                name: '全屏广告-小程序激励视频',
-                desc: '官方补充规则(v2.1.39)：激励视频倒计时结束出现的关闭钮自动点击（倒计时中无钮可点不会误触；不想自动关可在订阅页停用本组；如点不到请音量下键拍快照反馈）',
-                matchTime: 60000,
-                forcedTime: 30000,
-                actionMaximum: 1,
-                activityIds: ['.plugin.appbrand.ui.AppBrandUI'],
-                rules: [
-                  {
-                    key: 0,
-                    name: '①点击[关闭广告]',
-                    fastQuery: true,
-                    matches: [
-                      '[text="关闭广告" || text="跳过广告"][visibleToUser=true]',
-                      '[desc="关闭广告" || desc="跳过广告"][clickable=true][visibleToUser=true]',
-                    ],
-                  },
-                  {
-                    key: 1,
-                    name: '②广告X钮(GDT容器)',
-                    fastQuery: true,
-                    actionDelay: 300,
-                    actionCd: 500,
-                    excludeMatches: '[text="跳过" || text="跳過"][visibleToUser=true]',
-                    matches: '@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]',
+                    name: '③首页图标钮结构',
+                    activityIds: ['.ui.activity.HomeActivity', '.ui.activity.MainFrameActivity'],
+                    matches: 'ImageView[childCount=0][width<130&&height<130] < ViewGroup[childCount=1] < @ViewGroup[childCount=1][clickable=true][visibleToUser=true] <(1,2) ViewGroup <(1,2) ViewGroup < ViewGroup < FrameLayout < FrameLayout < FrameLayout < FrameLayout < FrameLayout <(1,2,3) [parent=null]',
                   },
                 ],
               }],
@@ -616,6 +774,196 @@ object VendorSplashRules {
                 "📦 厂商预装应用补充规则已合入本地订阅（批次 v$RULES_VERSION）：" +
                     parts.joinToString("；") + "——可在订阅页查看或删除",
         )
+    }
+
+    /** v2.1.39 批次 v7 微信小程序条目原文（upgradeWechatMiniProgramGroupsToV9
+     * 的精确匹配基准——存量设备上这两组的存储态 = 本原文解析后按组名定位、
+     * 键替换为实际存储键；用户编辑过的组与原文不一致 → 不覆盖）。 */
+    internal val V7_WECHAT_MINIPROGRAM_JSON5: String =
+        """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '全屏广告-小程序插屏广告',
+                desc: '官方补充规则(v2.1.39)：打开小程序时的插屏/弹层广告自动关闭——跳过文案 + 关闭广告文案 + 广告标记锚定X钮（GKD 容器结构）；绝不碰右上角胶囊关闭钮',
+                matchTime: 30000,
+                forcedTime: 30000,
+                actionMaximum: 2,
+                activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.appbrand.launching.AppBrandLaunchProxyUI', '.plugin.appbrand.ui.AppBrandPluginUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[跳过]',
+                    fastQuery: true,
+                    actionDelay: 800,
+                    matches: [
+                      '[text*="跳过"][text.length<10][visibleToUser=true]',
+                      '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 1,
+                    name: '②点击[关闭广告]',
+                    fastQuery: true,
+                    matches: [
+                      '[text="关闭广告" || text="关闭此广告" || text="跳过广告"][visibleToUser=true]',
+                      '[desc="关闭广告" || desc="关闭此广告" || desc="跳过广告"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 2,
+                    name: '③广告X钮(GDT容器)',
+                    fastQuery: true,
+                    actionDelay: 300,
+                    actionCd: 300,
+                    excludeMatches: '[text="跳过" || text="跳過"][visibleToUser=true]',
+                    matches: '@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]',
+                  },
+                ],
+              }, {
+                key: 1,
+                name: '全屏广告-小程序激励视频',
+                desc: '官方补充规则(v2.1.39)：激励视频倒计时结束出现的关闭钮自动点击（倒计时中无钮可点不会误触；不想自动关可在订阅页停用本组；如点不到请音量下键拍快照反馈）',
+                matchTime: 60000,
+                forcedTime: 30000,
+                actionMaximum: 1,
+                activityIds: ['.plugin.appbrand.ui.AppBrandUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[关闭广告]',
+                    fastQuery: true,
+                    matches: [
+                      '[text="关闭广告" || text="跳过广告"][visibleToUser=true]',
+                      '[desc="关闭广告" || desc="跳过广告"][clickable=true][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 1,
+                    name: '②广告X钮(GDT容器)',
+                    fastQuery: true,
+                    actionDelay: 300,
+                    actionCd: 500,
+                    excludeMatches: '[text="跳过" || text="跳過"][visibleToUser=true]',
+                    matches: '@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]',
+                  },
+                ],
+              }],
+            }
+        """.trimIndent()
+
+    /** v9 升级结果（App.kt 记引擎日志，不改批次标记——失败不阻断批次）。 */
+    enum class WechatMiniProgramUpgradeOutcome {
+        /** 未被用户改动的组已替换为 v9 提速版（至少一组）。 */
+        Upgraded,
+
+        /** 本地订阅无微信应用（用户删除/全新安装走 APPS_JSON5 直合）→ 不回加。 */
+        AppAbsent,
+
+        /** 两组都不在场（用户删除）→ 不重建。 */
+        GroupsAbsent,
+
+        /** 在场组全部被用户编辑过（与 v7 原文不一致）→ 不覆盖。 */
+        GroupsModified,
+
+        /** 替换被并发编辑拒绝 → 下次批次不再重试。 */
+        Conflict,
+
+        /** 条目解析失败（防御分支，测试钉死不可达）。 */
+        InternalError,
+    }
+
+    /**
+     * v2.1.41 批次 v9 配套动作：存量设备微信小程序两组精确升级（#2816
+     * 插屏提速 + #2817 激励视频变体）。
+     *
+     * 与豆瓣 v5 升级的路径差异（关键）：v7 两组在 appendAppGroups 合入时
+     * **组键被 normalizeAppGroupKeys 重映射**（朋友圈组先入占 0/1，小程序组
+     * 拿 max+1 键）——按键定位不可行。本函数按**组名**定位（组名在应用内
+     * 唯一，validateGroupNames 保证），键保号替换：expectedGroup = 存储组
+     * 本体（已先比对「v7 原文换实际键」与存储组完全一致，不一致 = 用户
+     * 改过，该组不覆盖）。用户删除的组不重建、改动组原样保留。
+     */
+    suspend fun upgradeWechatMiniProgramGroupsToV9(): WechatMiniProgramUpgradeOutcome {
+        val blocked =
+            SubscriptionRepository.withSubscription(SubscriptionIds.LOCAL) { subscription ->
+                upgradeWechatMiniProgramIn(subscription).let {
+                    if (it == WechatMiniProgramUpgradeOutcome.Upgraded) null else it
+                }
+            }
+        blocked?.let { return it }
+        val result =
+            SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { current ->
+                val v7App = parseApp(V7_WECHAT_MINIPROGRAM_JSON5)
+                val v9App = parseApp(WECHAT_MINIPROGRAM_V9_JSON5)
+                val app = current.apps.find { it.id == WECHAT_APP_ID }
+                if (v7App == null || v9App == null || app == null) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                val pairs =
+                    v7App.groups.mapNotNull { v7Group ->
+                        val stored = app.groups.find { it.name == v7Group.name } ?: return@mapNotNull null
+                        val v9Group = v9App.groups.find { it.name == v7Group.name } ?: return@mapNotNull null
+                        if (stored != v7Group.copy(key = stored.key)) return@mapNotNull null
+                        stored to v9Group
+                    }
+                if (pairs.isEmpty()) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                current.editResult {
+                    for ((stored, v9Group) in pairs) {
+                        val r = replaceAppGroup(app, stored.key, stored, v9Group.copy(key = stored.key))
+                        if (r is SubscriptionEditResult.Rejected) return@editResult r
+                    }
+                    SubscriptionEditResult.Success(Unit)
+                }
+            }
+        return when (result) {
+            is SubscriptionEditResult.Success -> WechatMiniProgramUpgradeOutcome.Upgraded
+            is SubscriptionEditResult.Rejected -> WechatMiniProgramUpgradeOutcome.Conflict
+        }
+    }
+
+    /** 升级判定的纯函数核心（无 IO——测试直测）。
+     * Upgraded = 至少一组在场且未被改动（可替换）；全部在场组被改动 =
+     * GroupsModified；全部缺失 = GroupsAbsent；应用缺失 = AppAbsent。 */
+    fun upgradeWechatMiniProgramIn(
+        subscription: RawSubscription,
+    ): WechatMiniProgramUpgradeOutcome {
+        val v7App = parseApp(V7_WECHAT_MINIPROGRAM_JSON5)
+            ?: return WechatMiniProgramUpgradeOutcome.InternalError
+        val v9App = parseApp(WECHAT_MINIPROGRAM_V9_JSON5)
+            ?: return WechatMiniProgramUpgradeOutcome.InternalError
+        // v9 与 v7 组名集合一致（升级不改名）——防御断言
+        if (v7App.groups.map { it.name }.toSet() != v9App.groups.map { it.name }.toSet()) {
+            return WechatMiniProgramUpgradeOutcome.InternalError
+        }
+        val app = subscription.apps.find { it.id == WECHAT_APP_ID }
+            ?: return WechatMiniProgramUpgradeOutcome.AppAbsent
+        var absent = 0
+        var modified = 0
+        var clean = 0
+        for (v7Group in v7App.groups) {
+            val stored = app.groups.find { it.name == v7Group.name }
+            if (stored == null) {
+                absent++
+            } else if (stored == v7Group.copy(key = stored.key)) {
+                clean++
+            } else {
+                modified++
+            }
+        }
+        return when {
+            absent == v7App.groups.size -> WechatMiniProgramUpgradeOutcome.GroupsAbsent
+            clean == 0 -> WechatMiniProgramUpgradeOutcome.GroupsModified
+            else -> WechatMiniProgramUpgradeOutcome.Upgraded
+        }
     }
 
     /** v4 批次豆瓣条目原文（upgradeDoubanGroupToV5 的 expectedGroup 精确
@@ -846,4 +1194,57 @@ object VendorSplashRules {
     private const val WECHAT_UPSTREAM_SUBS_ID = 667L
     private const val WECHAT_APP_ID = "com.tencent.mm"
     private const val WECHAT_UPSTREAM_GROUP_KEY = 0
+
+    /**
+     * v2.1.40 批次 v8 配套动作：上游 667 订阅「拼多多 · 全屏广告-弹窗广告」组
+     * （key 2，规则 key:3 action:'back' + activityIds 覆盖首页主框架——#2804
+     * 误触源：用户点个人中心 → 营销文案命中 → back → 弹回首页）一次性默认停用。
+     *
+     * 与 v6 微信同构：停用只对「该组处于开启态」的设备生效（上游拼多多应用级
+     * enable:false 的 opt-in 语义原样保留——667 全量扫描时组默认关，#2804
+     * 投诉人群是手动/分类开启的设备）。官方安全版组（本地订阅，本批次合入：
+     * 只点结构关闭钮，无 back）已就位——需要弹窗跳过的用户开安全版组即可。
+     *
+     * 写入 AppGroupConfig(subsId=667, appId=com.xunmeng.pinduoduo, groupKey=2,
+     * enable=false)——组配置键独立于订阅内容，667 每日同步更新后依然生效
+     * （上游改组键/删组时配置被 SubscriptionPersistence 判 obsolete 自动清理，
+     * 届时上游若已剔除 back 规则则无需我们再拦）。用户可在「订阅页 → 按应用
+     * 搜索 → 拼多多」随时重开（组覆写开压过本默认——重开即恢复 back 行为，
+     * 重开者自负其误触，组 desc 已注明安全版差异）。
+     *
+     * 幂等：组配置已是 off 时 setGroupJson 原样覆写同值；App.kt 批次守卫
+     * （merged_v8）保证整个动作只跑一次——批次 v9+ 绝不重写（用户可能已手动
+     * 重开，重写即覆盖用户选择——v4 豆瓣已立此规）。失败（667 被用户删除/
+     * 订阅库未就绪）由调用方 runCatching 兜住——不影响批次标记。
+     *
+     * @return true = 停用成功；false = 未生效（调用方只记日志）
+     */
+    suspend fun disableUpstreamPddFullscreenPopupGroup(): Boolean {
+        val json =
+            SubsCategoryControls.setGroupJson(
+                subsId = PDD_UPSTREAM_SUBS_ID,
+                appId = PDD_APP_ID,
+                groupKey = PDD_UPSTREAM_GROUP_KEY,
+                action = "off",
+            )
+        val ok = json.contains("\"ok\":true")
+        if (ok) {
+            EngineEventLogWriter.log(
+                kind = "pdd_back_governed",
+                message =
+                    "🛡️ 拼多多 back 误触治理（#2804）：上游订阅弹窗广告规则组已默认停用" +
+                        "（返回键动作挂在首页主框架上——点个人中心被弹回首页的误触源），" +
+                        "官方安全版已合入本地订阅（只点结构关闭钮，绝不按返回键）" +
+                        "——需要弹窗跳过的请在订阅页开启安全版组",
+            )
+        }
+        return ok
+    }
+
+    /** 拼多多上游治理常量（667 订阅拼多多「全屏广告-弹窗广告」组 key 2——
+     * 2026-12-14 全量解析实证：组内规则 key:3 为唯一 action:'back'，
+     * activityIds ['.ui.activity.HomeActivity','.ui.activity.MainFrameActivity']）。 */
+    private const val PDD_UPSTREAM_SUBS_ID = 667L
+    private const val PDD_APP_ID = "com.xunmeng.pinduoduo"
+    private const val PDD_UPSTREAM_GROUP_KEY = 2
 }

@@ -13,4 +13,5 @@
     <string name="rule_match">Rule matching</string>
     <string name="record_activity">Activity service</string>
     <string name="record_a11y_event">Event service</string>
+    <string name="privilege_service_page">Privileged service</string>
 </resources>

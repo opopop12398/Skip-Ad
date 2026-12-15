@@ -82,8 +82,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- v2.1.30：PrivilegeServiceActivity（特权服务连接页）已随触摸优化
-             特权模块整体下架（用户指令取消）——不再注册。 -->
+        <!-- v2.1.41 特权服务回归（用户指令「把GKD的特权服务模块拿来放在
+             功能模块里」）：v2.1.29 同款载体——承载 priv-kit PrivilegeScaffold
+             （ADB 无线配对 / Shizuku / 脚本三通道，与 GKD 官方特权服务页
+             同一组件），连接成功后引擎坐标类动作自动切换特权点击通道。
+             exported=false（仅 H5 功能模块入口拉起）。 -->
+        <activity
+            android:name="li.gkd.app.ui.PrivilegeServiceActivity"
+            android:exported="false"
+            android:label="@string/privilege_service_page"
+            android:theme="@style/AppTheme" />
         <activity
             android:name="li.gkd.app.entry.OpenSchemeActivity"
             android:exported="true"

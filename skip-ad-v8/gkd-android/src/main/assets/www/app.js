@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.39"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97100"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.42"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97400"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -76,7 +76,10 @@ function dfReadPrefs() {
      * v2.1.21 观感。 */
     glassTint: Math.max(20, Math.min(85, Math.round(Number(store.get("uiGlassTint", 55)) || 55))),
     glassFrost: Math.max(4, Math.min(30, Math.round(Number(store.get("uiGlassFrost", 16)) || 16))),
-    dark: String(store.get("uiDark", "") || ""),
+    /* v2.1.42：uiDark 存量 "sun"（日出日落）读侧归一为 "sys"（跟随系统）——
+     * 用户指令「日出日落设置改为同GKD里的跟随系统」；不写回（下一次手动
+     * 保存自然覆写，读侧归一幂等）。 */
+    dark: (function (v) { return v === "sun" ? "sys" : v; })(String(store.get("uiDark", "") || "")),
     darkFrom: String(store.get("uiDarkFrom", "19:00") || "19:00"),
     darkTo: String(store.get("uiDarkTo", "07:00") || "07:00"),
     fontId: String(store.get("uiFontId", "") || ""),
@@ -124,254 +127,14 @@ function dfApplyGlassTune() {
   r.style.setProperty("--lg-dlgd", rgba("40,56,47", Math.min(.95, a * 1.55)));
 }
 
-/* ── 深色模式 ──
- * 三态互斥：sun（日出日落智能估算）/ custom（自定义时段）/ on（直接开启）；
- * 空串 = 始终浅色。日出日落无定位权限：时区 → 锚点城市坐标（中国主要时区
- * 映射，其余按时区偏移折算经度、纬度取 35°N）+ USNO 天文算法（分钟级）。 */
-var DF_TZ_ANCHORS = {
-  "Asia/Shanghai": [39.9, 116.4], "Asia/Chongqing": [29.6, 106.5],
-  "Asia/Urumqi": [43.8, 87.6], "Asia/Kashgar": [39.5, 75.9],
-  "Asia/Harbin": [45.8, 126.5], "Asia/Hong_Kong": [22.3, 114.2],
-  "Asia/Macau": [22.2, 113.5], "Asia/Taipei": [25.0, 121.5],
-};
-function dfSolar(now) {
-  try {
-    var tz = "";
-    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
-    var lat = 35.0, lon = null;
-    if (DF_TZ_ANCHORS[tz]) { lat = DF_TZ_ANCHORS[tz][0]; lon = DF_TZ_ANCHORS[tz][1]; }
-    else {
-      var off = -now.getTimezoneOffset() / 60;
-      lon = Math.max(-180, Math.min(180, Math.round(off * 15 * 10) / 10));
-    }
-    var rad = Math.PI / 180;
-    var day = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
-    var lngHour = lon / 15;
-    function one(isRise) {
-      var t = day + ((isRise ? 6 : 18) - lngHour) / 24;
-      var M = 0.9856 * t - 3.289;
-      var L = M + 1.916 * Math.sin(M * rad) + 0.020 * Math.sin(2 * M * rad) + 282.634;
-      L = ((L % 360) + 360) % 360;
-      var RA = Math.atan(0.91764 * Math.tan(L * rad)) / rad;
-      RA = ((RA % 360) + 360) % 360;
-      var Lq = Math.floor(L / 90) * 90, RAq = Math.floor(RA / 90) * 90;
-      RA = RA + (Lq - RAq);
-      RA = RA / 15;
-      var sinDec = 0.39782 * Math.sin(L * rad);
-      var cosDec = Math.cos(Math.asin(sinDec));
-      var cosH = (Math.cos(90.833 * rad) - sinDec * Math.sin(lat * rad)) / (cosDec * Math.cos(lat * rad));
-      if (cosH > 1 || cosH < -1) return null;
-      var H = isRise ? 360 - Math.acos(cosH) / rad : Math.acos(cosH) / rad;
-      H = H / 15;
-      var T = H + RA - 0.06571 * t - 6.622;
-      var UT = T - lngHour;
-      UT = ((UT % 24) + 24) % 24;
-      var local = UT * 60 + (-now.getTimezoneOffset());
-      local = ((local % 1440) + 1440) % 1440;
-      return Math.round(local);
-    }
-    return { rise: one(true), set: one(false) };
-  } catch (e) { return { rise: null, set: null }; }
-}
-/* ═══ v2.1.27 日出日落气象源动态同步（用户指令「获取用户手机天气同步
- * 日出日落的时间，一定要动态实现，不能保持不变时间」）═══
- * 三层动态链：① Open-Meteo 免费无 key 气象 API（服务端完整天文计算
- * 含大气折射修正——与手机天气 App 同源量级）按锚点坐标请求，当日结果
- * kv 缓存（次日自动失效重取——每天动态变化）；② 请求中/失败回落本地
- * USNO 算法（离线兜底，本就逐日变化）；③ 异步刷新完成后写缓存并在下
- * 一拍生效 + 深色页就地亮数据源（「气象源动态同步」/「算法估算」）。
- * 去重：内存 in-flight 闸防重复请求（60s 节拍 + 回前台只发一次）。 */
-/* ═══ v2.1.30 用户实际位置解析（用户指令「实现识别到每个用户日出日落
- * 模式具体时间，现在这个时间还是定死的」——旧实现同时区统一锚点城市
- * 坐标，喀什与哈尔滨差 2h+）═══
- * 三层：①已授权定位 → 原生 lastLocationJson 读系统最近已知位置（零
- * 请求零耗电，当日 kv 缓存 dkSunLoc）；②未授权 → 时区锚点（每日动态
- * 不变，兜底完整）＋深色页提供「使用我的位置精算」主动授权入口；
- * ③气象源请求按解析坐标发起，缓存 dkSunApi 带坐标——位移 >0.25°
- * （约 25km，日出日落分钟级可感）自动重取。 */
-var dfLocBusy = false;
-function dfTodayKey(now) {
-  return now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
-}
-function dfLocCached(todayKey) {
-  try {
-    var c = store.get("dkSunLoc", null);
-    if (c && c.date === todayKey && c.lat != null && c.lon != null) return c;
-  } catch (e) {}
-  return null;
-}
-/* 坐标解析：同步返回当前可用坐标（已定位缓存优先，否则时区锚点）；
- * 未命中时后台异步刷新定位缓存（成功后下拍生效，不阻塞当前计算）。 */
-function dfResolveCoords(now) {
-  var tk = dfTodayKey(now);
-  var c = dfLocCached(tk);
-  if (c) return { lat: +c.lat, lon: +c.lon, src: "loc" };
-  dfLocRefresh(tk);
-  var tz = "";
-  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
-  if (DF_TZ_ANCHORS[tz]) return { lat: DF_TZ_ANCHORS[tz][0], lon: DF_TZ_ANCHORS[tz][1], src: "tz" };
-  var lon = Math.max(-180, Math.min(180, Math.round(-now.getTimezoneOffset() / 60 * 15 * 10) / 10));
-  return { lat: 35.0, lon: lon, src: "tz" };
-}
-function dfLocRefresh(todayKey) {
-  if (dfLocBusy || !HAS_BRIDGE || !AndroidApp.lastLocationJson) return;
-  dfLocBusy = true;
-  try {
-    var r = null;
-    try { r = JSON.parse(AndroidApp.lastLocationJson()); } catch (e) {}
-    if (r && r.ok && isFinite(+r.lat) && isFinite(+r.lon)) {
-      store.set("dkSunLoc", { date: todayKey, lat: +r.lat, lon: +r.lon, at: Date.now() });
-    }
-  } catch (e) {}
-  dfLocBusy = false;
-}
-/* 「使用我的位置精算」主动授权：仅按钮触发（不骚扰）；授权弹窗后轮询
- * 读取定位（系统弹窗关闭时机不可知），读到即缓存 + 立即重算生效。 */
-var dfLocReqTries = 0;
-function dfRequestLocationFlow() {
-  if (!HAS_BRIDGE || !AndroidApp.requestLocationPermission) { toast("仅 APK 内可用"); return; }
-  var r = null;
-  try { r = JSON.parse(AndroidApp.requestLocationPermission()); } catch (e) {}
-  if (!r || !r.ok) { toast("拉起授权失败，请重试"); return; }
-  if (r.already) { dfLocPickupNow(); return; }
-  toast("已弹出定位授权——允许后自动按你的位置精算日出日落");
-  dfLocReqTries = 0;
-  dfLocPoll();
-}
-function dfLocPoll() {
-  if (dfLocReqTries >= 15) return;
-  dfLocReqTries++;
-  setTimeout(function () {
-    var got = dfLocPickupNow();
-    if (!got) dfLocPoll();
-  }, 2000);
-}
-function dfLocPickupNow() {
-  var tk = dfTodayKey(new Date());
-  var before = dfLocCached(tk);
-  dfLocRefresh(tk);
-  var after = dfLocCached(tk);
-  if (after && !before) {
-    /* 新定位到手：坐标位移大则作废气象缓存，立即重算 */
-    try {
-      var c = store.get("dkSunApi", null);
-      if (c && (Math.abs((+c.lat) - after.lat) > .25 || Math.abs((+c.lon) - after.lon) > .25)) {
-        store.set("dkSunApi", "");
-      }
-    } catch (e) {}
-    try { dfDarkTick(); } catch (e) {}
-    try { dfSyncDarkNote(); } catch (e) {}
-    try { toast("已按你的位置精算日出日落（今日日出 " + dfHm(dfSolarDyn(new Date()).rise) + "）"); } catch (e) {}
-    return true;
-  }
-  return false;
-}
-var dfSunApiBusy = false;
-/* v2.1.33 气象源请求核心抽出（供后台异步刷新与「手动刷新按钮」复用）：
- * onDone({rise,set}) 成功 / onDone(null) 失败——成功即写当日缓存并立即
- * 重算深色（dfDarkTick）。 */
-function dfSunApiFetchCore(todayKey, lat, lon, onDone) {
-  if (!window.fetch) { if (onDone) onDone(null); return; }
-  var ctl = (typeof AbortController === "function") ? new AbortController() : null;
-  var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 8000) : null;
-  fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat.toFixed(2)
-    + "&longitude=" + lon.toFixed(2) + "&daily=sunrise,sunset&timezone=auto", ctl ? { signal: ctl.signal } : {})
-    .then(function (r) { return r.json(); })
-    .then(function (d) {
-      var sr = d && d.daily && d.daily.sunrise && d.daily.sunrise[0];
-      var ss = d && d.daily && d.daily.sunset && d.daily.sunset[0];
-      if (!sr || !ss) { if (onDone) onDone(null); return; }
-      function hm(iso) {
-        var m = /T(\d{1,2}):(\d{2})/.exec(iso);
-        return m ? (+m[1] * 60 + +m[2]) : null;
-      }
-      var rise = hm(sr), set = hm(ss);
-      if (rise == null || set == null) { if (onDone) onDone(null); return; }
-      try { store.set("dkSunApi", { date: todayKey, rise: rise, set: set, lat: lat, lon: lon }); } catch (e) {}
-      /* 立即生效：重算深色 + 刷新 note（不等下拍） */
-      try { dfDarkTick(); } catch (e) {}
-      if (onDone) onDone({ rise: rise, set: set });
-    })
-    .catch(function () { if (onDone) onDone(null); })
-    .finally(function () { if (timer) clearTimeout(timer); });
-}
-function dfSolarDynFetch(todayKey, now, co) {
-  if (dfSunApiBusy || !window.fetch) return;
-  dfSunApiBusy = true;
-  try {
-    dfSunApiFetchCore(todayKey, co ? co.lat : 35.0, co ? co.lon : 116.4, function () {
-      dfSunApiBusy = false;
-    });
-  } catch (e) { dfSunApiBusy = false; }
-}
-/* ═══ v2.1.33 日出日落手动刷新（用户指令「深色模式日出日落新增刷新功能，
- * 用户授权位置之后可能会去别的地方」）═══
- * 链路：清当日定位缓存 → 重读系统最新位置（已授权即时拿到新坐标）→
- * 作废气象缓存（主动刷新=明确要新数据；位移大同样作废）→ 立即重取
- * 气象源 → 就地亮牌 + 结果 toast。每日自动刷新由既有按日缓存机制
- * 承担（新的一天首拍 dfResolveCoords 缓存未命中自动重读位置+气象源）。 */
-var dfSunRefreshBusy = false;
-function dfSunRefreshFlow(btn) {
-  if (dfSunRefreshBusy) return;
-  dfSunRefreshBusy = true;
-  if (btn) btn.classList.add("spinning");
-  var finish = function (msg) {
-    dfSunRefreshBusy = false;
-    if (btn) btn.classList.remove("spinning");
-    try { dfDarkTick(); } catch (e) {}
-    if (msg) toast(msg);
-  };
-  var now = new Date(), tk = dfTodayKey(now);
-  /* ① 强制重读系统最新位置 */
-  try { store.set("dkSunLoc", ""); } catch (e) {}
-  dfLocRefresh(tk);
-  var loc = dfLocCached(tk);
-  var co = null;
-  if (loc) co = { lat: +loc.lat, lon: +loc.lon, src: "loc" };
-  else {
-    var tz = "";
-    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
-    if (DF_TZ_ANCHORS[tz]) co = { lat: DF_TZ_ANCHORS[tz][0], lon: DF_TZ_ANCHORS[tz][1], src: "tz" };
-    else co = {
-      lat: 35.0,
-      lon: Math.max(-180, Math.min(180, Math.round(-now.getTimezoneOffset() / 60 * 15 * 10) / 10)),
-      src: "tz"
-    };
-  }
-  /* ② 作废气象缓存 → ③ 立即重取（失败回落天文算法） */
-  try { store.set("dkSunApi", ""); } catch (e) {}
-  dfSunApiFetchCore(tk, co.lat, co.lon, function (r) {
-    if (r) finish("已刷新 · 今日日出 " + dfHm(r.rise) + " · 日落 " + dfHm(r.set)
-      + (loc ? "" : "（时区估算，授权定位更准）"));
-    else {
-      var algo = dfSolar(now);
-      finish("气象源暂不可达 · 已用天文算法（日出 " + dfHm(algo.rise) + " · 日落 " + dfHm(algo.set) + "）");
-    }
-  });
-}
-function dfSolarDyn(now) {
-  var todayKey = dfTodayKey(now);
-  var co = dfResolveCoords(now);
-  /* ① 当日缓存直读（带坐标——位移 >0.25° 视为陈旧重取） */
-  try {
-    var c = store.get("dkSunApi", null);
-    if (c && c.date === todayKey && c.rise != null &&
-        Math.abs((+c.lat) - co.lat) <= .25 && Math.abs((+c.lon) - co.lon) <= .25) {
-      dfSolarDyn.note = co.src === "loc" ? "已定位 · 气象源动态同步" : "时区估算 · 气象源动态同步";
-      return { rise: c.rise, set: c.set, src: "api" };
-    }
-  } catch (e) {}
-  /* ② 异步刷新（回落值先行返回，成功后下拍生效） */
-  dfSolarDynFetch(todayKey, now, co);
-  var algo = dfSolar(now);
-  dfSolarDyn.note = (co.src === "loc" ? "已定位 · " : "时区估算 · ") + "算法估算（气象源同步中…）";
-  return { rise: algo.rise, set: algo.set, src: "algo" };
-}
-function dfHm(mins) {
-  if (mins == null || isNaN(mins)) return "--:--";
-  var h = Math.floor(mins / 60) % 24, m = Math.round(mins % 60);
-  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
-}
+/* ── 深色模式（v2.1.42 跟随系统版）──
+ * 三态互斥：sys（跟随系统）/ custom（自定义时段）/ on（直接开启）；空串 = 始终浅色。
+ * v2.1.42（用户指令「深色模式设置里的日出日落设置改为同GKD里的跟随系统」）：
+ * 旧「日出日落模式」整链退役（DF_TZ_ANCHORS 天文算法 / Open-Meteo 气象源 /
+ * 系统定位 dfRequestLocationFlow / 手动刷新 dfSunRefreshFlow——v2.1.27/28/
+ * 30/33 四轮迭代成果随行下架），换 GKD 同款「跟随系统」：matchMedia
+ * prefers-color-scheme 实时监听，系统切深色即变暗、切浅色即恢复；
+ * 旧存量 uiDark="sun" 读侧归一为 "sys"（免迁移，下一次保存自然覆写）。 */
 function dfParseHm(s) {
   var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || ""));
   if (!m) return null;
@@ -486,13 +249,12 @@ function dfDarkNow(now) {
     if (f == null || t == null) return false;
     return f <= t ? (mins >= f && mins < t) : (mins >= f || mins < t);
   }
-  if (p.dark === "sun") {
-    var s = dfSolarDyn(now);
-    if (s.rise == null || s.set == null) {
-      /* 极昼极夜兜底：估不出就 19:00–07:00（与自定义默认一致） */
-      return mins >= 19 * 60 || mins < 7 * 60;
-    }
-    return mins < s.rise || mins >= s.set;
+  if (p.dark === "sys") {
+    /* v2.1.42 跟随系统（GKD 同款）：matchMedia 实时读系统深浅色；
+     * WebView 不支持或被禁时（罕见）回落 false（保持浅色不误暗）。 */
+    try {
+      return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    } catch (e) { return false; }
   }
   return false;
 }
@@ -503,7 +265,6 @@ function dfApplyDark(now) {
 }
 function dfDarkTick() {
   try { dfApplyDark(new Date()); } catch (e) {}
-  try { dfSyncDarkNote(); } catch (e) {}
 }
 
 /* ── 字体：字族 / 大小 / 粗细 ──
@@ -554,27 +315,28 @@ function applyDisplayPrefs() {
   dfApplyFont();
 }
 
-/* 60 秒节拍：日出日落/自定义时段的自动切换（后台暂停由 init 的
- * visibilitychange 统一管理；此处仅前台轻量重算） */
+/* 60 秒节拍：自定义时段边界的自动切换 + 跟随系统兜底重算（sys 模式另有
+ * matchMedia 即时监听，此处仅兜底——后台暂停由 init 的 visibilitychange
+ * 统一管理；仅前台轻量重算）。 */
 setInterval(function () {
   try { if (!document.hidden) dfDarkTick(); } catch (e) {}
 }, 60000);
 
-/* ── 深色页同步（日出日落值就地亮牌——v2.1.27 加数据源标注；v2.1.30
- * 加定位状态与「使用我的位置精算」入口显隐）── */
-function dfSyncDarkNote() {
-  var note = document.getElementById("dk-sun-note");
-  if (note) {
-    var s = dfSolarDyn(new Date());
-    var srcTag = dfSolarDyn.note || "";
-    note.textContent = (s.rise != null && s.set != null)
-      ? "（今日日出 " + dfHm(s.rise) + " · 日落 " + dfHm(s.set) + "）· " + srcTag : "";
+/* v2.1.42 跟随系统·实时监听（GKD 同款体验核心）：系统深浅色切换瞬间
+ * 即刻应用（下拉通知栏切深色 → 页面同帧变暗），不等 60s 兜底拍。 */
+try {
+  var dfSysMq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+  if (dfSysMq) {
+    var dfSysMqApply = function () {
+      try {
+        var p = dfReadPrefs();
+        if (p.dark === "sys") dfApplyDark(new Date());
+      } catch (e) {}
+    };
+    if (dfSysMq.addEventListener) dfSysMq.addEventListener("change", dfSysMqApply);
+    else if (dfSysMq.addListener) dfSysMq.addListener(dfSysMqApply); /* 旧 WebView */
   }
-  /* v2.1.30 位置入口：已定位隐藏；未定位时展示（授权后 dfLocPickupNow
-   * 重刷本函数自动隐藏） */
-  var locRow = document.getElementById("dk-loc-row");
-  if (locRow) locRow.style.display = dfLocCached(dfTodayKey(new Date())) ? "none" : "";
-}
+} catch (e) {}
 function syncDisplayToggles() {
   var p = dfReadPrefs();
   var g = document.getElementById("toggle-glass");
@@ -583,10 +345,10 @@ function syncDisplayToggles() {
   var tuneCard = document.getElementById("lg-tune-card");
   if (tuneCard) tuneCard.style.display = p.glass ? "" : "none";
   dfSyncTuneSliders(p);
-  var s = document.getElementById("toggle-dark-sun");
+  var s = document.getElementById("toggle-dark-sys");
   var c = document.getElementById("toggle-dark-custom");
   var o = document.getElementById("toggle-dark-on");
-  if (s) s.checked = p.dark === "sun";
+  if (s) s.checked = p.dark === "sys";
   if (c) c.checked = p.dark === "custom";
   if (o) o.checked = p.dark === "on";
   var times = document.getElementById("dk-times");
@@ -595,7 +357,6 @@ function syncDisplayToggles() {
   var fv = document.getElementById("dk-from-val"), tv = document.getElementById("dk-to-val");
   if (fv) fv.textContent = p.darkFrom;
   if (tv) tv.textContent = p.darkTo;
-  dfSyncDarkNote();
 }
 
 /* ── 字体页 ── */
@@ -957,7 +718,7 @@ function dfResetFontPrefs() {
     el.addEventListener("change", function () {
       if (el.checked) {
         store.set("uiDark", key);
-        toast(key === "sun" ? "日出日落模式已开启（自动切换）"
+        toast(key === "sys" ? "跟随系统已开启——自动随系统深浅色切换"
           : key === "custom" ? "自定义时段已开启（按设定时间自动切换）"
           : "深色模式已开启");
       } else {
@@ -968,7 +729,7 @@ function dfResetFontPrefs() {
       syncDisplayToggles();
     });
   }
-  darkSwitch("sun", document.getElementById("toggle-dark-sun"));
+  darkSwitch("sys", document.getElementById("toggle-dark-sys"));
   darkSwitch("custom", document.getElementById("toggle-dark-custom"));
   darkSwitch("on", document.getElementById("toggle-dark-on"));
   /* v2.1.33 自定义时间选择：弃 <input type="time">（宽度溢出 + 原生选择器
@@ -986,13 +747,6 @@ function dfResetFontPrefs() {
       dfApplyDark(new Date());
     });
   });
-  /* v2.1.30 日出日落按用户实际位置：主动授权入口（dfRequestLocationFlow
-   * 内含授权弹窗 → 轮询读取 → 缓存 + 立即重算 + 就地亮牌全链） */
-  var locBtn = document.getElementById("dk-loc-btn");
-  if (locBtn) locBtn.addEventListener("click", dfRequestLocationFlow);
-  /* v2.1.33 日出日落手动刷新（去了外地/数据存疑时一键重算） */
-  var sunRef = document.getElementById("dk-sun-refresh");
-  if (sunRef) sunRef.addEventListener("click", function () { dfSunRefreshFlow(sunRef); });
 })();
 /* 字体清单事件委托：分类折叠 / 下载 / 使用 / 删除 / 导入 */
 (function () {
@@ -1226,35 +980,38 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.39",
-  versionCode: 97100,
-  date: "2026-12-14",
-  title: "微信小程序广告关闭版",
-  /* v2.1.39（97100）：微信小程序广告三连（用户实锤「用户打开微信
-   * 小程序有广告不能去掉」）。社区订阅能力空白实证：667 订阅微信
-   * 46 组中仅组10（跳过文案，默认开）与组37（GDT 结构 X 钮——挂在
-   * 默认关的全屏广告分类下）触及小程序，插屏其余变体/激励视频全部
-   * 零规则；AIsouler 订阅微信段同样只有朋友圈组。官方本地订阅批次
-   * v7（VendorSplashRules RULES_VERSION 6→7，存量设备自动合入）：
-   * ①「全屏广告-小程序插屏广告」（默认开）——跳过文案（长度闸）
-   *    + 关闭广告/跳过广告文案 + GDT 容器结构 X 钮（选择器与 667
-   *    组37 逐字节同源，快照实证）；
-   * ②「全屏广告-小程序激励视频」（默认开）——倒计时结束出现的
-   *    关闭钮自动点击（倒计时中无钮可点不会误触）。
-   * 误触红线：绝不匹配裸「关闭」文本/描述（胶囊钮 desc="关闭"，
-   * 点它 = 退出小程序）——所有关闭钮匹配必须「关闭广告/跳过广告」
-   * 显式文案或广告标记锚定的 GDT 容器结构；resetMatch 默认 activity
-   * （AppBrandUI 窗口进入即重新武装，微信常驻前台时也随时在岗）。
-   * 上一版（v2.1.38）完整记录见 docs/CHANGELOG.md。 */
+  version: "2.1.42",
+  versionCode: 97400,
+  date: "2026-12-15",
+  title: "四不像整改·跟随系统版",
+  /* v2.1.42（97400）：v2.1.41 召回修复版（全渠道召回——特权服务入口
+   * 拉起必败 + 常驻通知开关不渲染 + 特权页未跟主题 + 深色模式缺跟随系统）。
+   * 用户指令（2026-12-15 原话）：「召回41版本，特权模式有很大问题，要像
+   * GKD那样进行分类ROOT,ADB,手动，外部这样进行分类，现在我们这里纯属
+   * 四不像，其次就是常驻通知按钮偏移且，其次就是深色模式设置里的日出日落
+   * 设置改为同GKD里的跟随系统，最重要的是把功能拿过来能用，你懂吗？
+   * UI符合我们主题就行」。
+   * ① #2858 根治（vivo V2338A「特权服务开不起来，点击报跳转失败」）：
+   *  privilegeOpen Intent 补 FLAG_ACTIVITY_NEW_TASK（Application 上下文
+   *  启动硬性要求）+ 结果 JSON 化（H5 可行动提示）。
+   * ② 特权服务形态对齐 GKD（ROOT/ADB/手动/外部 四通道分类）：H5 中转
+   *  状态页（四不像）整页下架——功能页行点按直拉原生 PrivilegeScaffold
+   *  （GKD 官方页同一组件），行描述就地亮牌三态；原生页换品牌绿主题
+   *  （恒浅色 + 系统深色品牌绿深板）。
+   * ③ 常驻通知开关根治：span 缺 class="slider"（全仓唯一漏）→ 轨道
+   *  零渲染（用户实锤「按钮偏移」）——补齐，开关回归可见。
+   * ④ 深色模式：日出日落档换 GKD 同款「跟随系统」（matchMedia
+   *  prefers-color-scheme 实时监听 + 60s 兜底 + 存量 "sun" 读侧归一
+   *  "sys"；日出日落机群 DF_TZ_ANCHORS/Open-Meteo/定位链整段退役）。 */
   features: [
-    "微信小程序插屏广告自动关闭（默认开）",
-    "小程序激励视频播完自动点关闭",
-    "跳过/关闭广告文案 + GDT 结构 X 钮三档",
-    "绝不碰胶囊关闭钮（退出小程序红线）",
-    "存量设备升级自动合入，可在订阅页停用",
+    "特权服务能打开了（跳转失败根治）",
+    "特权页 ROOT/ADB/手动/外部 四通道",
+    "常驻通知开关可见（滑块缺失补齐）",
+    "深色模式：日出日落改跟随系统",
+    "速度与功耗零回退（引擎零触碰）",
   ],
-  summary: "v2.1.39：微信小程序广告三连——社区订阅能力空白（667/AIsouler 均无小程序插屏/激励视频规则）的官方补充：插屏组（跳过文案+关闭广告文案+GDT 容器结构 X 钮，默认开）+ 激励视频组（倒计时结束自动点关闭）；误触红线：绝不匹配裸「关闭」（胶囊钮防误退）；批次 v7 存量设备自动合入",
-  notes: "v2.1.39 实现：【规则】VendorSplashRules RULES_VERSION 6→7 + 微信独立条目双组（插屏 matchTime 30s/forcedTime 30s/actionMaximum 2 + 激励视频 matchTime 60s/actionMaximum 1；activityIds 三类 AppBrand 容器前缀匹配覆盖 00/01 序号窗）；【合入】mergeApp 双条目双路径（老设备 v6 朋友圈同名拒绝+新组追加；新设备全量）；【安全】胶囊红线静态断言（含「关闭」的选择器必须广告上下文锚定）；【测试】VendorSplashRulesTest v7 契约 + 双路径合入仿真全绿",
+  summary: "v2.1.42：v2.1.41 召回修复——特权服务点击「跳转失败」根治（Intent 补 NEW_TASK），功能页特权服务行直达 GKD 官方连接页（ROOT/ADB/手动/外部 四通道分类，品牌绿主题）；常驻通知开关滑块补齐可见；深色模式「日出日落」按用户指令换 GKD 同款「跟随系统」（实时随系统深浅切换）",
+  notes: "v2.1.42 实现：【特权服务】WebUiBridge.privilegeOpen 补 FLAG_ACTIVITY_NEW_TASK（#2858 召回根因：Application 上下文启动 Activity 硬性要求）+ 返回结果 JSON；PrivilegeServiceActivity 品牌色板（shieldLightColors/shieldDarkColors——与 H5 :root 同源 #059669/#047857/#e2f5ea/#F2F7F3）；H5 特权中转页（page-feat-privilege）整页下架，功能行 #feat-priv-row 直达 + feat-priv-desc 三态就地亮牌（syncPrivilegeRow + visibilitychange 回前台顺刷）；【常驻通知】toggle-status-service span 补 class=slider；【深色模式】toggle-dark-sun→toggle-dark-sys（dfDarkNow sys 分支 matchMedia + dfSysMq change 监听 + dfReadPrefs 存量 sun→sys 读侧归一；日出日落机群 248 行退役：DF_TZ_ANCHORS/dfSolar/dfSolarDyn/Open-Meteo dfSunApiFetchCore/dfRequestLocationFlow/dfSunRefreshFlow/dfHm/dfSyncDarkNote；显示行描述与 60s 节拍口径同步）；v2.1.41 其余修复（快照截图点选/批次 v9/支付宝补盲）全量继承（引擎侧未召回）",
 };
 
 
@@ -1417,6 +1174,10 @@ function onPageShow(id) {
   if (id === "page-display-material") syncDisplayToggles();
   if (id === "page-display-dark") syncDisplayToggles();
   if (id === "page-display-font") dfInitFontPage();
+  /* v2.1.41 特权服务/常驻通知模块页——进页即同步状态（用户指令「把GKD
+   * 的特权服务模块、常驻通知模块拿来放在功能模块里」）。 */
+  if (id === "page-features") syncPrivilegeRow();
+  if (id === "page-feat-notify") syncNotifyPage();
 }
 function showTab(pg) {
   featStack = [];
@@ -1452,11 +1213,88 @@ $$(".feat-back").forEach(b => b.addEventListener("click", featBack));
  * 分类开关唯一入口 = 规则 → 订阅规则分类（renderSubsCategories，v2.1.12 起
  * 既有）；规则匹配总开关本体 = 首页「暂停防护」（setMasterOn 双写，不变）。 */
 
-/* v2.1.30：触摸优化（特权服务）模块已按用户指令取消——H5 行/状态卡/点击
- * 拉起（syncPrivilegeCard + openPrivilegeService 链）与原生
- * PrivilegeServiceActivity/清单注册/桥方法整体下架；引擎 ClickCenter 的
- * 特权优先链（privilege.tap → a11y 手势回退）为 v2.1.29 之前既有基础设施，
- * 原样保留不受影响。 */
+/* ══════════ v2.1.42 特权服务行直达 + 常驻通知（GKD 模块移植）══════════
+ * 用户指令（2026-12-15）：「特权模式有很大问题，要像GKD那样进行分类
+ * ROOT,ADB,手动，外部这样进行分类，现在我们这里纯属四不像……最重要的
+ * 是把功能拿过来能用，你懂吗？UI符合我们主题就行」。
+ * v2.1.41 的 H5 中转状态页（营销卡+连接/停止钮）被点名四不像——本版
+ * 整页下架，功能页「特权服务」行点按直接拉起原生 PrivilegeScaffold
+ * （GKD 官方「特权服务」页同一组件：ROOT/ADB（无线配对）/手动/外部
+ * 四通道分类 + 设备指纹 + 本地网络/电池优化引导），品牌绿主题由
+ * PrivilegeServiceActivity 承担；行描述就地亮牌三态（已连接/恢复中/
+ * 未连接）。停止/管理在原生页内完成（GKD 同款），H5 不再重复。 */
+function syncPrivilegeRow() {
+  const descEl = $("#feat-priv-desc");
+  if (!descEl) return;
+  if (!HAS_BRIDGE || !AndroidApp.privilegeStatusAsync) {
+    descEl.textContent = "ROOT/ADB/手动/外部 四通道 · 仅 APK 内可用";
+    return;
+  }
+  netCall("privilegeStatusAsync").then(d => {
+    if (!d || !d.ok) return; /* 读取失败保持现文案（下次进页重试） */
+    const s = d.status;
+    if (s === "connected") {
+      descEl.textContent = "已连接 · 点击走特权通道（更快更稳）";
+    } else if (s === "desired") {
+      descEl.textContent = "恢复中 · 自动重连（断开自动回退无障碍）";
+    } else {
+      descEl.textContent = "未连接 · ROOT/ADB/手动/外部 四通道";
+    }
+  });
+}
+function syncNotifyPage() {
+  applyHomeState(getRealState()); // toggle-status-service 勾选态同步
+  if (!HAS_BRIDGE || !AndroidApp.notifInfoAsync) return;
+  netCall("notifInfoAsync").then(d => {
+    if (!d || !d.ok) return;
+    const permRow = $("#notif-perm-row");
+    if (permRow) permRow.hidden = d.perm !== false;
+    const tEl = $("#notif-title"), xEl = $("#notif-text");
+    if (tEl && d.useCustom) tEl.value = d.title || "";
+    if (xEl && d.useCustom) xEl.value = d.text || "";
+    const descEl = $("#feat-notify-desc");
+    if (descEl) descEl.textContent = d.enabled ? "已开启 · 通知栏常驻守护状态" : "通知栏常驻守护状态 · 防杀后台 · 可自定义";
+  });
+}
+function initPrivNotifyPages() {
+  /* 特权服务行直达（v2.1.42）：点行拉起原生 GKD 连接页；结果 JSON 化
+   * （v2.1.41 召回根因①：旧 try/catch 只能拦同步异常，桥内 tryStartActivity
+   * 的失败只能靠原生 toast——现桥返回 ok/fail，H5 给可行动提示）。 */
+  const privRow = $("#feat-priv-row");
+  if (privRow) privRow.addEventListener("click", () => {
+    if (!HAS_BRIDGE || !AndroidApp.privilegeOpen) { toast("仅 APK 内可用"); return; }
+    let r = null;
+    try { r = JSON.parse(AndroidApp.privilegeOpen() || "{}"); } catch (e) {}
+    if (!r || !r.ok) toast((r && r.error) || "拉起连接页失败——重试一次");
+  });
+  /* 常驻通知页：开关走 bindToggle（statusService 已入原生 H5_STATE_KEYS）、
+   * 权限跳转、文案保存/恢复。 */
+  bindToggle("toggle-status-service", "statusService", "常驻通知已开启——通知栏实时显示守护状态", "常驻通知已关闭（跳广告照常，仅少了防杀后台保险）");
+  const permBtn = document.querySelector('#page-feat-notify [data-act="notif-perm"]');
+  if (permBtn) permBtn.addEventListener("click", () => {
+    if (HAS_BRIDGE && AndroidApp.openNotifSettings) { try { AndroidApp.openNotifSettings(); } catch (e) {} }
+  });
+  const saveBtn = $("#notif-save-btn");
+  if (saveBtn) saveBtn.addEventListener("click", () => {
+    const t = ($("#notif-title") || {}).value || "";
+    const x = ($("#notif-text") || {}).value || "";
+    netCall("setNotifCustomAsync", t.trim(), x.trim()).then(r => {
+      if (r && r.ok) { toast(x.trim() ? "通知文案已保存并生效" : "已恢复默认文案（实时守护状态）"); syncNotifyPage(); }
+      else toast((r && r.error) || "保存失败，请重试");
+    });
+  });
+  const clearBtn = document.querySelector('#page-feat-notify [data-act="notif-clear"]');
+  if (clearBtn) clearBtn.addEventListener("click", () => {
+    const tEl = $("#notif-title"), xEl = $("#notif-text");
+    if (tEl) tEl.value = "";
+    if (xEl) xEl.value = "";
+    netCall("setNotifCustomAsync", "", "").then(r => {
+      if (r && r.ok) { toast("已恢复默认文案（实时守护状态）"); syncNotifyPage(); }
+      else toast((r && r.error) || "操作失败，请重试");
+    });
+  });
+}
+initPrivNotifyPages();
 
 /* ══════════ v2.1.16 侧边返回手势（全面屏习惯迁移）══════════
  * 用户指令：全面屏手机都习惯侧边返回——此前侧滑/返回键直接退出卫士，
@@ -1643,6 +1481,8 @@ function applyHomeState(st) {
   /* v2.1.1 跳过触发提示（toastWhenClick）：与真实设置同步；
    * 旧版 state 无此键时默认开（设置本体默认即 true）。 */
   setChkIf($("#toggle-action-toast"), st.actionToast !== false);
+  /* v2.1.41 常驻通知开关勾选态（state.statusService 由原生 buildStateJson 下发） */
+  setChkIf($("#toggle-status-service"), st.statusService === true);
   /* v2.1.15 精简小气泡（反馈 #2195 后续）：默认关（保持默认触发提示
    * 样式）；state 下发字段 actionToastCompact 由原生侧并行实现，
    * 缺失时恒为关。 */
@@ -2612,6 +2452,14 @@ function crRegexEscape(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$
  * 回程（crParseSelector）逐层还原：字面量反转义 → 剥锚（单反斜杠）→ 正则反转义。*/
 const CR_TRIM_CLS = "[\\s\\u3000\\u00A0]";
 function crSelector(text, contains, field) {
+  /* v2.1.40 第三档 vid（图标控件钮）：按控件 id 精确匹配 + 可点 + 可见
+   * 三重闸。控件 id 在应用内全局唯一且形态稳定（广告 SDK 复用同一
+   * viewId），是「无文字无描述」图标钮（云马校园左下角 ✕ 这类）唯一
+   * 可靠的属性面。vid 恒精确（包含匹配对 id 无意义——id 是标识不是文案），
+   * 「完全一致」勾选对其不生效（隐藏，见 openCrDialog）。 */
+  if (field === "vid") {
+    return '[vid="' + crSelQuote(text) + '"][clickable=true][visibleToUser=true]';
+  }
   const f = field === "desc" ? "desc" : "text";
   /* v2.1.18 包含匹配长度闸（误触防治——搜索学习定案：gkd.li 选择器文档与
    * 社区订阅惯例（667 订阅 [text*="跳过"][text.length<10]、本项目官方补充
@@ -2629,9 +2477,12 @@ function crSelector(text, contains, field) {
   const lit = src.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   return "[" + f + '~="' + lit + '"][visibleToUser=true]';
 }
-/* 从 GKD 选择器反提文字（编辑回填用；非 text/desc 选择器返回 null）
- * v2.1.11：兼容 ~= 锚定 trim 正则形态（剥锚 + 正则反转义）*/
+/* 从 GKD 选择器反提文字（编辑回填用；非 text/desc/vid 选择器返回 null）
+ * v2.1.11：兼容 ~= 锚定 trim 正则形态（剥锚 + 正则反转义）
+ * v2.1.40：兼容 vid 选择器形态（图标控件钮规则的编辑回填） */
 function crParseSelector(sel) {
+  const mv = /^\[vid="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
+  if (mv) return { contains: false, text: mv[1].replace(/\\(.)/g, "$1"), field: "vid" };
   const m = /^\[(text|desc)(\*|~)?="((?:[^"\\]|\\.)*)"\]/.exec(String(sel || ""));
   if (!m) return null;
   let v = m[3].replace(/\\(.)/g, "$1"); /* GKD 字面量层反转义（\\→\） */
@@ -3546,7 +3397,10 @@ function crDialogVals() {
     appId: (($("#cr-f-app") || {}).value || "").trim(),
     btnText: (($("#cr-f-btn") || {}).value || "").trim(),
     btnContains: (function () { const el = $("#cr-f-exact"); return el ? !el.checked : false; })(),
-    btnField: active('.cr-chip[data-btnfield="desc"]') ? "desc" : "text",
+    /* v2.1.40 三档：text（文字）/ desc（图标·无字——按内容描述）/ vid
+     * （图标控件钮——按控件 id）。旧两档 chip 的 data-btnfield 值不变
+     * （text/desc），新增第三档 chip data-btnfield="vid"。 */
+    btnField: active('.cr-chip[data-btnfield="vid"]') ? "vid" : (active('.cr-chip[data-btnfield="desc"]') ? "desc" : "text"),
     preOn: !!((($("#cr-f-pre") || {}).value || "").trim()),
     preText: (($("#cr-f-pre") || {}).value || "").trim(),
     preContains: active('.cr-chip[data-preop="contains"]'),
@@ -3821,8 +3675,12 @@ function openCrDialog(entry, prefill) {
     if ((e.rules || []).length > 2 || (main.matches || []).length > 1) forceSrc = true; // 多规则/多选择器 → 源码模式
   }
   /* v2.1.5 快照预填：按钮文字 + 包名（快照所在应用）——GKD 快照建规则路线
-   * v2.1.7：fromDesc（快照节点无 text、用的内容描述）→ 按钮类型自动切「图标」 */
+   * v2.1.7：fromDesc（快照节点无 text、用的内容描述）→ 按钮类型自动切「图标」
+   * v2.1.40：btnVid（快照「图标」区点选的无文字无描述图标钮）→ 按钮类型
+   * 自动切「图标控件钮」（btnField=vid，生成 [vid=…][clickable=true]
+   * [visibleToUser=true]——云马校园左下角圆形 ✕ 这类自绘钮的唯一可靠面）。 */
   if (pf) {
+    if (pf.btnVid) btnField = "vid";
     if (pf.btnText) btnText = pf.btnText;
     if (pf.appId) appId = pf.appId;
     if (pf.fromDesc) btnField = "desc";
@@ -3847,15 +3705,28 @@ function openCrDialog(entry, prefill) {
         '<datalist id="cr-app-list"></datalist>' +
         '<div class="cr-form" id="cr-form-wrap">' +
           '<input class="fb-input" id="cr-f-pre" type="text" maxlength="30" placeholder="屏幕上要先出现的文字（填了它，只有这字出现时才会点按钮——拿不准就留空）" autocomplete="off" value="' + esc(preText) + '">' +
-          '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="要点点的按钮文字（如 允许 / 关闭）" autocomplete="off" value="' + esc(btnText) + '">' +
+          '<input class="fb-input" id="cr-f-btn" type="text" maxlength="30" placeholder="' + (btnField === "vid" ? "按钮的控件 id（如 iv_close）——不懂就回快照「图标」区点它" : "要点点的按钮文字（如 允许 / 关闭）") + '" autocomplete="off" value="' + esc(btnText) + '">' +
+          /* v2.1.40 常见广告按钮快捷库（用户指令「尽量收集常见广告的按钮问题」）：
+           * 点击即填入——收集自本项目 2800+ 反馈实证 + 667 订阅全量扫描的
+           * 高频形态（开屏/弹窗关闭钮文案 TOP）。desc 档形态加「按描述」
+           * 前缀；vid 档（icon_close）引导回快照。 */
+          '<div class="cr-quick-row" id="cr-quick-row"><span class="cr-quick-label">常见按钮</span>' +
+            ["跳过", "关闭广告", "跳过广告", "我知道了", "以后再说", "暂不", "不感兴趣", "跳过广告·描述"].map(function (q) {
+              const isDesc = q.indexOf("·描述") > 0;
+              const label = q.replace("·描述", "");
+              return '<button type="button" class="cr-quick" data-quick="' + esc(label) + '"' + (isDesc ? ' data-quickdesc="1"' : "") + ">" + esc(q) + "</button>";
+            }).join("") +
+          "</div>" +
           '<div class="cr-chip-row" style="margin-top:10px">' +
             '<span class="cr-chip-label">按钮类型</span>' +
             '<button type="button" class="cr-chip' + (btnField === "text" ? " active" : "") + '" data-btnfield="text">文字按钮</button>' +
             '<button type="button" class="cr-chip' + (btnField === "desc" ? " active" : "") + '" data-btnfield="desc">图标/无字按钮</button>' +
+            '<button type="button" class="cr-chip' + (btnField === "vid" ? " active" : "") + '" data-btnfield="vid">图标控件钮</button>' +
           "</div>" +
-          '<div class="cr-check-note">图标按钮（关闭 ×、跳过 ▶ 这类没有文字的）选「图标/无字按钮」——按内容描述匹配；快照选点会自动选好，一般不用动。</div>' +
-          '<label class="cr-check"><input type="checkbox" id="cr-f-exact"' + (btnContains ? "" : " checked") + '><span>按钮文字/描述必须完全一致（推荐）</span></label>' +
-          '<div class="cr-check-note">要求完全一致，是为了不让「允许」把「不允许」也点掉。按钮若带着别的字（比如「允许（3s）」），再取消勾选改成包含匹配。</div>' +
+          '<div class="cr-check-note">三种类型怎么选——「文字按钮」：按钮上有字（跳过/允许）；「图标/无字按钮」：只有图标没文字（关闭 ×、跳过 ▶），按它的内容描述匹配；「图标控件钮」：前两种建不出来的图标（无文字无描述），按控件 id 精确匹配（可点+可见双闸）——快照「图标」区选它会自动填好。</div>' +
+          '<label class="cr-check" id="cr-f-exact-row"' + (btnField === "vid" ? ' style="display:none"' : "") + '><input type="checkbox" id="cr-f-exact"' + (btnContains ? "" : " checked") + '><span>按钮文字/描述必须完全一致（推荐）</span></label>' +
+          '<div class="cr-check-note" id="cr-f-exact-note"' + (btnField === "vid" ? ' style="display:none"' : "") + '>要求完全一致，是为了不让「允许」把「不允许」也点掉。按钮若带着别的字（比如「允许（3s）」），再取消勾选改成包含匹配。</div>' +
+          '<div class="cr-check-note" id="cr-vid-note"' + (btnField === "vid" ? "" : ' style="display:none"') + '>控件 id 是应用给按钮起的内部名（iv_close 这类），在应用内唯一——匹配又快又准，不会误点同字的其他东西。控件 id 从快照「图标」区点选自动带入；手填仅限确认过的 id（填错只是不命中，不会乱点）。</div>' +
           /* v2.1.19 动作行出高级区（#2244 实锤「表单只能点击 导致只能做成
            * 全局又误报」）：上滑与点击同级可选——选上滑时主规则命中后在
            * 屏幕中间向上滑一下（短剧「上滑继续观看」、信息流换页场景）。 */
@@ -3905,6 +3776,49 @@ function openCrDialog(entry, prefill) {
   setChips(".cr-chip[data-preop]");
   setChips(".cr-chip[data-action]");
   setChips(".cr-chip[data-btnfield]");
+  /* v2.1.40 按钮类型三档联动：vid 档专属占位符 + 「完全一致」行隐藏
+   * （vid 恒精确，无包含/全等之分）+ vid 说明显隐。btnfield 档切换是
+   * 独立 chip 点击（不与动作/前置档冲突），在 setChips 通用监听之外
+   * 再挂一个 listener 处理这三处联动（crUpdatePreview 只管预览行）。 */
+  wrap.querySelectorAll(".cr-chip[data-btnfield]").forEach(c => {
+    c.addEventListener("click", () => {
+      const isVid = c.getAttribute("data-btnfield") === "vid";
+      const btnInput = document.getElementById("cr-f-btn");
+      if (btnInput) {
+        btnInput.setAttribute("placeholder", isVid
+          ? "按钮的控件 id（如 iv_close）——不懂就回快照「图标」区点它"
+          : "要点点的按钮文字（如 允许 / 关闭）");
+        if (isVid && !/^[A-Za-z0-9_]+$/.test(btnInput.value || "")) btnInput.value = "";
+      }
+      const exactRow = document.getElementById("cr-f-exact-row");
+      const exactNote = document.getElementById("cr-f-exact-note");
+      const vidNote = document.getElementById("cr-vid-note");
+      if (exactRow) exactRow.style.display = isVid ? "none" : "";
+      if (exactNote) exactNote.style.display = isVid ? "none" : "";
+      if (vidNote) vidNote.style.display = isVid ? "" : "none";
+      crUpdatePreview();
+    });
+  });
+  /* v2.1.40 常见按钮快捷库：点击即填——文字档形态直接填入 #cr-f-btn；
+   * 「·描述」形态切到 desc 档再填（文案钮的 desc 面——图标化变体）。 */
+  wrap.querySelectorAll(".cr-quick").forEach(q => {
+    q.addEventListener("click", () => {
+      const label = q.getAttribute("data-quick") || "";
+      const asDesc = q.getAttribute("data-quickdesc") === "1";
+      const btnInput = document.getElementById("cr-f-btn");
+      if (!btnInput) return;
+      btnInput.value = label;
+      if (asDesc) {
+        const descChip = wrap.querySelector('.cr-chip[data-btnfield="desc"]');
+        if (descChip && !descChip.classList.contains("active")) descChip.click();
+      } else {
+        const textChip = wrap.querySelector('.cr-chip[data-btnfield="text"]');
+        if (textChip && !textChip.classList.contains("active")) textChip.click();
+      }
+      btnInput.focus();
+      crUpdatePreview();
+    });
+  });
   ["cr-f-btn", "cr-f-pre"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("input", crUpdatePreview);
@@ -4040,10 +3954,23 @@ window.__snapToRules = function () {
       navFeat("page-feat-crules");
     }
     try { snapMarkSeen(); } catch (e) {}
-    toast("快照已拍好——点一下要跳的按钮建规则（30 秒未再拍，音量下键拍屏自动关闭）");
+    toast("快照已拍好——在截图上点一下要跳的按钮");
     setTimeout(function () {
       try {
-        if (!document.getElementById("snap-dialog")) openSnapPicker();
+        if (document.getElementById("snap-dialog")) return;
+        openSnapPicker();
+        /* v2.1.41 直达省一拍（用户实锤「40 版操作太繁琐」）：开选择器后
+         * 自动展开最新一张的截图点选——拍屏回流的下一步永远是对着刚拍
+         * 的那张选按钮，列表再选一次是多余步骤；快照列表仍在（关闭截图
+         * 视图即回列表）。仅 60s 内的新快照直达（陈年快照不劫持）。 */
+        netCall("snapshotListAsync").then(function (d) {
+          try {
+            if (!d || !d.ok || !(d.items || []).length) return;
+            var newest = d.items[0];
+            if (!(newest.id > 1e12) || Date.now() - newest.id > 60000) return;
+            if (document.getElementById("snap-dialog")) openSnapNodes(newest.id);
+          } catch (e) {}
+        });
       } catch (e) {}
     }, 260);
   } catch (e) {}
@@ -4076,7 +4003,7 @@ function loadSnapList() {
         '<div class="cr-card">' +
           '<div class="cr-main" role="button" tabindex="0"><div class="cr-name">' + esc(s.appLabel || s.appId) +
           '<span class="cr-btn-text">' + esc(t) + "</span></div>" +
-          '<div class="cr-meta">点开 → 选要自动点掉的按钮文字 · 左滑可删除</div></div>' +
+          '<div class="cr-meta">点开 → 在截图上点要跳的按钮 · 左滑可删除</div></div>' +
         "</div>" +
       "</div>";
     }).join("");
@@ -4102,28 +4029,186 @@ function deleteSnapshot(id) {
 function openSnapNodes(id) {
   const box = $("#snap-list");
   if (!box) return;
-  box.innerHTML = '<div class="empty">读取屏幕节点中…</div>';
-  netCall("snapshotNodesAsync", id).then(d => {
+  /* v2.1.41 截图点选（GKD 快照检查器正统交互 H5 化——用户实锤「拍屏识别
+   * 不到按钮」「40 版操作太繁琐」双根治）：截图本体置顶直显，用户在按钮
+   * 位置点一下即出候选（SnapshotNodeTree.hit 同源命中 + 近邻兜底 + 结构
+   * 选择器兜底）——所见即所选，不再要求按钮先过 picks 清单形态闸。
+   * 文字清单/节点树降级为折叠备选（清单党仍可用）。 */
+  box.innerHTML = '<div class="empty">读取快照截图与节点中…</div>';
+  Promise.all([
+    netCall("snapshotImageAsync", id),
+    netCall("snapshotNodesAsync", id),
+  ]).then(([img, nd]) => {
     const el = $("#snap-list");
     if (!el) return;
-    if (!d || !d.ok) { el.innerHTML = '<div class="empty">' + esc((d && d.error) || "读取失败") + "——点「刷新快照」或换一张</div>"; return; }
-    const nodes = d.nodes || [];
-    if (!nodes.length) { el.innerHTML = '<div class="empty">这张快照里没有可识别的按钮文字——换一张，或用「手动填写」</div>'; return; }
-    el.innerHTML = '<div class="cr-name" style="margin:2px 0 8px">' + esc(d.appLabel || d.appId) + "——点一下要自动点掉的按钮：</div>" +
-      '<div class="snap-nodes">' + nodes.map(n =>
-        '<button type="button" class="snap-node' + (n.clickable ? " clk" : "") + '" data-t="' + esc(n.text) + '" data-d="' + (n.desc ? "1" : "") + '">' +
-        esc(n.text) + (n.clickable ? "<i>可点</i>" : "") + (n.desc ? "<i>描述</i>" : "") + "</button>").join("") + "</div>" +
-      '<div class="sub-note" style="margin-top:8px">按面积从小到大排列（小而准的排前面）；带「描述」的是图标按钮（没文字，读内容描述）——选它会自动按描述建规则；没找到就点「刷新快照」换一张</div>';
-    el.querySelectorAll(".snap-node").forEach(b => {
-      b.addEventListener("click", () => {
-        const t = b.getAttribute("data-t") || "";
-        const fromDesc = b.getAttribute("data-d") === "1";
-        closeSnapPicker();
-        openCrDialog(null, { btnText: t, appId: d.appId, fromDesc: fromDesc, snapshotId: id });
+    let html = '<div class="cr-name" style="margin:2px 0 8px">' + esc((nd && (nd.appLabel || nd.appId)) || "快照") + "——在截图上点一下要自动点掉的按钮：</div>";
+    /* ── 截图点选主区 ── */
+    if (img && img.ok && img.img) {
+      html += '<div class="snap-shot-wrap">' +
+        '<img id="snap-shot" src="' + img.img + '" alt="快照截图（广告页面）——点一下要跳过的按钮" draggable="false">' +
+        '<span class="snap-shot-mark" id="snap-shot-mark" hidden aria-hidden="true"></span>' +
+        "</div>" +
+        '<div class="sub-note" style="margin:4px 0 2px">点按钮<b class="hl">本体</b>（✕ / 跳过 / 关闭都在截图上直接点）；点得偏了会自动找最近的控件</div>' +
+        '<div class="snap-hits" id="snap-hits" hidden></div>';
+    } else {
+      html += '<div class="empty">' + esc((img && img.error) || "截图读取失败") + "——用下方文字清单选，或重新拍一张</div>";
+    }
+    /* ── 文字/图标清单（折叠备选）── */
+    const nodes = (nd && nd.nodes) || [];
+    if (nd && nd.ok && nodes.length) {
+      const textNodes = nodes.filter(n => !n.iconOnly);
+      const iconNodes = nodes.filter(n => !!n.iconOnly);
+      let listHtml = "";
+      if (textNodes.length) {
+        listHtml += '<div class="snap-sec">文字/描述</div>' +
+          '<div class="snap-nodes">' + textNodes.map(n =>
+            '<button type="button" class="snap-node' + (n.clickable ? " clk" : "") + '" data-t="' + esc(n.text) + '" data-d="' + (n.desc ? "1" : "") + '">' +
+            esc(n.text) + (n.clickable ? "<i>可点</i>" : "") + (n.desc ? "<i>描述</i>" : "") + "</button>").join("") + "</div>";
+      }
+      if (iconNodes.length) {
+        listHtml += '<div class="snap-sec">图标（无文字无描述 · 按控件 id 建规则）</div>' +
+          '<div class="snap-nodes">' + iconNodes.map(n =>
+            '<button type="button" class="snap-node ic clk" data-ic="1" data-vid="' + esc(n.vid || "") + '" data-nm="' + esc(n.name || "") + '">' +
+            "\u25a3 " + esc(n.vid || (n.name || "图标")) + '<span class="snap-dim">' + n.w + "\u00d7" + n.h + "</span><i>可点</i><i>图标</i></button>").join("") + "</div>";
+      }
+      html += '<details class="cr-adv" style="margin-top:10px"><summary>用文字清单选（跳过 / 关闭 / 允许 这类有字的按钮）</summary>' + listHtml + "</details>";
+    }
+    /* ── 节点树（折叠备选·首开懒加载）── */
+    html += '<details class="cr-adv" id="snap-tree-wrap" style="margin-top:6px"><summary>浏览整棵节点树（实在找不到时的终极翻找）</summary>' +
+      '<div class="sub-note" style="margin:6px 0">每一行是一个屏幕控件；缩进=层级。点行=按它建规则。</div>' +
+      '<div class="snap-tree" id="snap-tree-box"><div class="empty">展开后读取节点树…</div></div></details>';
+    el.innerHTML = html;
+    const appId = (nd && nd.appId) || "";
+
+    /* 截图点选：相对坐标（0..1）→ snapshotHitAsync → 候选面板 */
+    const shotEl = document.getElementById("snap-shot");
+    if (shotEl) {
+      shotEl.addEventListener("click", ev => {
+        const rect = shotEl.getBoundingClientRect();
+        const relX = (ev.clientX - rect.left) / rect.width;
+        const relY = (ev.clientY - rect.top) / rect.height;
+        const mark = document.getElementById("snap-shot-mark");
+        if (mark) {
+          mark.style.left = (relX * 100) + "%";
+          mark.style.top = (relY * 100) + "%";
+          mark.hidden = false;
+        }
+        const hitsEl = document.getElementById("snap-hits");
+        if (hitsEl) { hitsEl.hidden = false; hitsEl.innerHTML = '<div class="empty">找按钮中…</div>'; }
+        netCall("snapshotHitAsync", id, Number(relX.toFixed(4)), Number(relY.toFixed(4))).then(hr => {
+          const panel = document.getElementById("snap-hits");
+          if (!panel) return;
+          if (!hr || !hr.ok) { panel.innerHTML = '<div class="empty">' + esc((hr && hr.error) || "查询失败") + "——再点一次或用文字清单</div>"; return; }
+          const picks = hr.picks || [];
+          if (!picks.length) {
+            panel.innerHTML = '<div class="empty">这个位置没有控件——点在<b class="hl">按钮本体</b>上（✕ 或「跳过」字样正中心）；纯图片绘制的按钮在树里也找不到，请到「意见反馈」发截图给我们补规则</div>';
+            return;
+          }
+          const modeLabel = { text: "文字", desc: "描述", vid: "控件ID", shape: "结构" };
+          const modeHint = {
+            text: "按钮上的字，最稳",
+            desc: "图标按钮的内容描述",
+            vid: "应用内部控件 id，唯一又准",
+            shape: "无文字无 id——按类名+尺寸+位置结构匹配",
+          };
+          panel.innerHTML =
+            (hr.kind === "near" ? '<div class="sub-note" style="margin:0 0 6px">点得偏了一点——这些是离你手指最近的控件：</div>' : '<div class="sub-note" style="margin:0 0 6px">按精细程度排好——点「选这个」建规则：</div>') +
+            picks.map((p, i) => {
+              const summary = p.mode === "vid" ? (p.vid || "?") : (p.text || p.desc || (p.name || "?").split(".").pop());
+              return '<div class="snap-hit" data-hi="' + i + '">' +
+                '<span class="snap-hit-mode m-' + p.mode + '">' + (modeLabel[p.mode] || p.mode) + "</span>" +
+                '<span class="snap-hit-sum">' + esc(String(summary).slice(0, 24)) + '</span>' +
+                '<span class="snap-dim">' + p.w + "\u00d7" + p.h + "</span>" +
+                (p.clickable ? "<i>可点</i>" : "") +
+                '<button type="button" class="btn btn-primary btn-sm" data-pick="' + i + '">选这个</button>' +
+                '<div class="snap-hit-hint">' + (modeHint[p.mode] || "") + "</div>" +
+                "</div>";
+            }).join("");
+          panel.querySelectorAll("[data-pick]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const p = picks[+btn.getAttribute("data-pick")];
+              if (!p) return;
+              closeSnapPicker();
+              if (p.mode === "text") { openCrDialog(null, { btnText: p.text, appId: appId, snapshotId: id }); return; }
+              if (p.mode === "desc") { openCrDialog(null, { btnText: p.desc, appId: appId, fromDesc: true, snapshotId: id }); return; }
+              if (p.mode === "vid") { openCrDialog(null, { btnText: p.vid, btnVid: p.vid, appId: appId, snapshotId: id }); return; }
+              /* shape（三面全无的结构钮）：表单三档建不出——源码模式预填
+               * 生成的结构选择器（类名+尺寸±24px+可锚 vid 祖先），用户
+               * 核对后直接保存。 */
+              openCrDialog(null, { appId: appId, snapshotId: id });
+              try {
+                const srcBtn = document.querySelector('.cr-mode-btn[data-mode="src"]');
+                if (srcBtn) srcBtn.click();
+                const g = {
+                  name: ((nd && (nd.appLabel || nd.appId)) || appId) + "\u00b7图标钮",
+                  enable: true, actionCd: 2000, actionMaximum: 6, fastQuery: false,
+                  rules: [{ key: 0, name: "点击", action: "click", matches: [p.shapeSelector] }],
+                };
+                const ta = $("#cr-f-json5");
+                if (ta) ta.value = JSON.stringify(g, null, 2);
+                toast("已按这个图标钮的结构生成规则——检查一眼「源码」再保存");
+              } catch (e) {}
+            });
+          });
+        });
       });
-    });
+    }
+    /* 文字/图标清单点选（折叠备选——行为与 v2.1.40 原样） */
+    const pick = b => {
+      const isIcon = b.getAttribute("data-ic") === "1";
+      const t = b.getAttribute("data-t") || "";
+      const fromDesc = b.getAttribute("data-d") === "1";
+      const vid = b.getAttribute("data-vid") || "";
+      closeSnapPicker();
+      if (isIcon) {
+        if (vid) { openCrDialog(null, { btnText: vid, btnVid: vid, appId: appId, snapshotId: id }); }
+        else { toast("这个图标没有控件 id 也没有描述——回截图上点它本体，通常能按结构建规则"); }
+        return;
+      }
+      openCrDialog(null, { btnText: t, appId: appId, fromDesc: fromDesc, snapshotId: id });
+    };
+    el.querySelectorAll(".snap-node").forEach(b => { b.addEventListener("click", () => pick(b)); });
+    /* 树浏览：首开异步拉取 + 渲染（原 v2.1.40 行为原样） */
+    const treeWrap = document.getElementById("snap-tree-wrap");
+    if (treeWrap) {
+      treeWrap.addEventListener("toggle", () => {
+        if (!treeWrap.open || treeWrap.dataset.loaded) return;
+        treeWrap.dataset.loaded = "1";
+        const treeBox = document.getElementById("snap-tree-box");
+        netCall("snapshotTreeAsync", id).then(td => {
+          if (!treeBox) return;
+          if (!td || !td.ok) { treeBox.innerHTML = '<div class="empty">' + esc((td && td.error) || "读取节点树失败") + "</div>"; return; }
+          const renderTree = (kids, depth) => (kids || []).map(k => {
+            if (k.more != null) return '<div class="snap-tr more" style="padding-left:' + (depth * 14 + 8) + 'px">… 还有 ' + k.more + " 个子节点（过深，到截图上点选）</div>";
+            const label = k.text || k.vid || k.desc || k.nm || "(无名节点)";
+            const via = k.text ? "" : (k.vid ? "vid" : (k.desc ? "desc" : ""));
+            return '<div class="snap-tr' + (k.clk ? " clk" : "") + '" role="button" tabindex="0" style="padding-left:' + (depth * 14 + 8) + 'px" data-t="' + esc(k.text || "") + '" data-d="' + (k.desc ? "1" : "") + '" data-vid="' + esc(k.vid || "") + '">' +
+              '<span class="snap-tr-nm">' + esc(k.nm || "?") + "</span>" +
+              '<span class="snap-tr-lb">' + esc(String(label).slice(0, 18)) + "</span>" +
+              (via ? '<span class="snap-tr-via">' + via + "</span>" : "") +
+              '<span class="snap-dim">' + k.w + "\u00d7" + k.h + "</span>" +
+              (k.clk ? "<i>可点</i>" : "") +
+              "</div>" + renderTree(k.kids, depth + 1);
+          }).join("");
+          treeBox.innerHTML = renderTree(td.tree || [], 0) || '<div class="empty">这棵快照没有可见节点树</div>';
+          treeBox.querySelectorAll(".snap-tr.clk").forEach(row => {
+            row.addEventListener("click", () => {
+              const t = row.getAttribute("data-t") || "";
+              const dv = row.getAttribute("data-d") === "1";
+              const vd = row.getAttribute("data-vid") || "";
+              closeSnapPicker();
+              if (t) { openCrDialog(null, { btnText: t, appId: td.appId, snapshotId: id }); return; }
+              if (vd) { openCrDialog(null, { btnText: vd, btnVid: vd, appId: td.appId, snapshotId: id }); return; }
+              if (dv) { openCrDialog(null, { btnText: row.querySelector(".snap-tr-lb") ? row.querySelector(".snap-tr-lb").textContent : "", appId: td.appId, fromDesc: true, snapshotId: id }); return; }
+              toast("这个节点没有文字/控件 id/描述——回截图上点它本体，通常能按结构建规则");
+            });
+          });
+        });
+      });
+    }
   });
 }
+
 function openSnapPicker() {
   if (!HAS_BRIDGE) { toast("仅 APK 内可用——快照存于手机本地"); return; }
   closeSnapPicker();
@@ -4132,7 +4217,7 @@ function openSnapPicker() {
     '<div class="dlg-card" aria-label="从屏幕快照选按钮">' +
       '<div class="dlg-head">' +
         '<div class="dlg-title">从屏幕快照选按钮</div>' +
-        '<div class="dlg-sub">到广告页按【音量下键】拍一张（开启后音量不会减小）→ 回来选快照 → 点一下要自动点掉的按钮；左滑单张删除，底栏「清空全部」一键清空</div>' +
+        '<div class="dlg-sub">到广告页按【音量下键】拍一张（开启后音量不会减小）→ 在截图上点一下要跳的按钮（✕ / 跳过 / 关闭 直接点位置）就能建规则；左滑单张删除</div>' +
       "</div>" +
       '<div class="dlg-body">' +
         '<div class="snap-cap-row" id="snap-cap-row"></div>' +
@@ -6711,9 +6796,12 @@ function heroNormalizeOnce() {
     if (document.visibilityState === "visible") {
       refreshHome();
       renderKeepAlive();
-      /* v2.1.21：回前台即时重算深色模式（后台期间 60s 节拍冻结，跨过
-       * 日出日落/自定义时段边界的会话回前台即刻收敛正确主题） */
+      /* v2.1.21（2026-12-12 v2.1.42 口径更新）：回前台即时重算深色模式
+       * （后台期间 60s 节拍冻结，跨过跟随系统/自定义时段变化的会话回前台
+       * 即刻收敛正确主题） */
       try { dfDarkTick(); } catch (e) {}
+      /* v2.1.42：从原生特权连接页返回（或任何回前台）即刷功能页行状态 */
+      try { if (typeof syncPrivilegeRow === "function") syncPrivilegeRow(); } catch (e) {}
       /* v2.1.18：自定义规则页服务警示横幅同步实况（回前台 = 最可能刚从
        * 系统开关页返回的时刻——开了服务横幅应即刻消失） */
       renderCrSvcBanner();
