@@ -31,3 +31,18 @@
 - **通道抽检**：Gitee cdn raw APK 下载实测 SHA-256 `27ac9a3a…c81` 与构建产物逐字节一致 ✓；Gitee main `update/latest.json` 实测返回 2.1.41/97300 ✓（App 更新发现链即通）
 - 用户更新链（PAT 失效期间照常工作）：App 检查更新读 Gitee main `update/latest.json`（StableUpdateGitee 源）→ v2.1.41 清单已推 → 下载首道 Gitee cdn raw APK（其余 GitHub 依赖通道待 PAT 恢复后自愈）
 - 补推清单（PAT 恢复后）：①main + tag v2.1.41 推 GitHub ②GitHub Release 创建 + APK 资产（create-release.mjs）③Actions update-manifest 自动重生成权威清单 ④#2816/#2817/#2823 Issue 答复（scripts/release-tmp/reply-issues-v2141.mjs 已就绪）
+
+---
+
+## ⚠ 召回印章（2026-12-15 · v2.1.41 全渠道召回）
+
+**召回决定**：用户实锤（#2858 vivo V2338A + 三张截图）——「特权模式有很大问题…现在我们这里纯属四不像…最重要的是把功能拿过来能用」。根因四项：
+
+1. **H5「连接特权服务」按钮全设备拉起必败**：`WebUiBridge.privilegeOpen` 的 Intent 从 Application 上下文启动 Activity 却**缺 `FLAG_ACTIVITY_NEW_TASK`**——`startActivity` 必抛 `AndroidRuntimeException`，`tryStartActivity` 捕获后 toast「跳转失败…」（#2858 原文「点击报跳转失败」）。**特权服务入口在 v2.1.41 上从未可用**（#2857/#2855/#2854 日志均无连接记录佐证）。
+2. **常驻通知开关不渲染**：`page-feat-notify` 开关 HTML `<span></span>` 缺 `class="slider"`（全仓 8 处 switch 唯此一处漏）——轨道零渲染，用户实锤「常驻通知按钮偏移」（按钮缺失观感=偏移）。
+3. **原生特权页未跟主题**：PrivilegeServiceActivity 沿用 Material 默认色板（深色系统下深底蓝调，用户截图实锤）+ H5 中转页（状态卡+营销文案）非 GKD 式「ROOT/ADB/手动/外部」分类形态——「四不像」。
+4. **深色模式缺「跟随系统」档**：现有 sun（日出日落）/custom/on 三态，无 GKD 同款 follow-system。
+
+**召回动作**：Gitee Release #1457547 删除（HTTP 204）+ tag v2.1.41 Gitee 端删除（GitHub 端发布从未成功无 tag）；三处清单回滚 v2.1.40（update/latest.json + dist/latest.json + README 版本三件/下载表/升级行）；dist/adshield-v2.1.41.apk 撤下；Gitee cdn 分支换 v2.1.40 APK；本档加盖召回印章。
+
+**继承关系**：v2.1.41 其余修复（快照截图点选 SnapshotPickSupport 9/9 测试全绿 / 小程序提速批次 v9 / 支付宝补盲 #2823）引擎侧无恙——召回仅涉 UI 入口层，全部由 v2.1.42 全量继承。
