@@ -148,6 +148,22 @@
             <span class="feat-txt"><span class="feat-name">显示</span><span class="feat-desc">材质风格 · 深色模式 · 字体样式和大小</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
+          <!-- v2.1.41 特权服务模块（用户指令「把GKD的特权服务模块、常驻通知
+               模块拿来放在功能模块里，并对其UI进行优化」）：GKD priv-kit
+               全套连接面（ADB 无线配对/Shizuku/脚本三通道）+ H5 状态卡；
+               连接后引擎坐标动作自动走特权通道（更快更稳，防无障碍检测）。 -->
+          <button type="button" class="feat-row" data-feat="page-feat-privilege">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M13 2.5 4.5 13.5h5L9.5 21.5 18.5 9.5h-5.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">特权服务</span><span class="feat-desc" id="feat-priv-desc">点击更快更稳 · 防无障碍检测 · 免 Root</span></span>
+            <span class="feat-arrow" aria-hidden="true">›</span>
+          </button>
+          <!-- v2.1.41 常驻通知模块（GKD StatusService 同源）：通知栏常驻
+               守护状态，防系统杀后台；自定义标题/文案。 -->
+          <button type="button" class="feat-row" data-feat="page-feat-notify">
+            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3.5a5 5 0 0 1 5 5v3.2l1.6 2.8a.9.9 0 0 1-.8 1.4H6.2a.9.9 0 0 1-.8-1.4L7 11.7V8.5a5 5 0 0 1 5-5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.8 18.5a2.3 2.3 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+            <span class="feat-txt"><span class="feat-name">常驻通知</span><span class="feat-desc" id="feat-notify-desc">通知栏常驻守护状态 · 防杀后台 · 可自定义</span></span>
+            <span class="feat-arrow" aria-hidden="true">›</span>
+          </button>
           <!-- ③ 反馈（自底栏迁入 · v2.1.20 加层级（用户指令「反馈模块新增
                一层：反馈：关于上次反馈的回复、意见反馈」）——由直达表单
                改为下钻枢纽：反馈回复 + 意见反馈两个子页；v2.1.21 新增未读
@@ -679,6 +695,71 @@
             <span class="feat-txt"><span class="feat-name">字体样式和大小</span><span class="feat-desc">示例预览 · 大小粗细滑杆 · 内置免费字体与导入</span></span>
             <span class="feat-arrow" aria-hidden="true">›</span>
           </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ v2.1.41 特权服务模块（GKD priv-kit 连接面 H5 化 + 原生页承载）═══
+         状态卡三态（已连接/恢复中/未连接）+ 能力说明 + 连接（原生
+         PrivilegeScaffold：ADB 无线配对/Shizuku/脚本三通道）+ 停止。 -->
+    <section class="page feat-sub" id="page-feat-privilege">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回功能">‹ 功能</button>
+        <span class="feat-title">特权服务</span>
+      </div>
+      <div class="card switch-card">
+        <div class="card-title">特权服务</div>
+        <div class="priv-status" id="priv-status">
+          <span class="priv-dot" id="priv-dot" aria-hidden="true"></span>
+          <div><span class="priv-st-name" id="priv-st-name">读取状态中…</span>
+          <div class="sub-note" id="priv-st-sub">特权服务通过 ADB 临时授权运行，连接后点击走特权通道</div></div>
+        </div>
+        <div class="feat-list" style="margin-top:10px">
+          <div class="priv-feat-row"><span class="priv-feat-ico" aria-hidden="true">⚡</span><span>点击更快更稳——绕过无障碍手势队列，大麦等顽固开屏按钮也能点动</span></div>
+          <div class="priv-feat-row"><span class="priv-feat-ico" aria-hidden="true">🛡️</span><span>防无障碍检测——部分应用检测到无障碍会弹窗，特权通道不受影响</span></div>
+          <div class="priv-feat-row"><span class="priv-feat-ico" aria-hidden="true">🔓</span><span>免 Root——ADB 无线配对 / Shizuku / 脚本三种连接方式任选</span></div>
+          <div class="priv-feat-row"><span class="priv-feat-ico" aria-hidden="true">🔁</span><span>断开自动回退无障碍模式，跳过广告不中断</span></div>
+        </div>
+        <div class="dlg-foot" style="padding:12px 0 0">
+          <button type="button" class="btn btn-ghost" data-act="priv-stop" id="priv-stop-btn" hidden>停止</button>
+          <button type="button" class="btn btn-primary" data-act="priv-open" id="priv-open-btn">连接特权服务</button>
+        </div>
+        <div class="sub-note" style="margin-top:10px">连接页与 GKD 官方「特权服务」同一组件（三通道全套）；连接成功后引擎的坐标点击自动切换特权通道，规则零改动</div>
+      </div>
+    </section>
+
+    <!-- ═══ v2.1.41 常驻通知模块（GKD StatusService 同源 H5 化）═══
+         通知栏常驻守护状态卡：开关 + 通知权限检查 + 自定义标题/文案。 -->
+    <section class="page feat-sub" id="page-feat-notify">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回功能">‹ 功能</button>
+        <span class="feat-title">常驻通知</span>
+      </div>
+      <div class="card switch-card">
+        <div class="card-title">常驻通知</div>
+        <div class="switch-row">
+          <div>
+            <span class="sw-name">通知栏常驻守护状态</span>
+            <div class="sub-note" style="margin:2px 0 0">开启后通知栏常驻「开屏卫士守护中」，实时显示跳过统计——<b class="hl">防系统杀后台</b>（无障碍服务更稳），一眼知岗哨在岗</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="toggle-status-service"><span></span></label>
+        </div>
+        <div class="notif-perm" id="notif-perm-row" hidden>
+          <span>通知权限未开启——常驻通知显示不出来</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="notif-perm">去开启</button>
+        </div>
+        <div class="cr-quick-row" style="margin-top:12px">
+          <span class="cr-quick-label">通知标题</span>
+          <input class="fb-input" id="notif-title" type="text" maxlength="24" placeholder="开屏卫士" autocomplete="off" style="flex:1;min-width:0">
+        </div>
+        <div class="cr-quick-row">
+          <span class="cr-quick-label">通知文案</span>
+          <input class="fb-input" id="notif-text" type="text" maxlength="40" placeholder="守护中 · 已跳过 N 条广告" autocomplete="off" style="flex:1;min-width:0">
+        </div>
+        <div class="sub-note" style="margin:6px 0 0">文案留空 = 自动显示实时守护状态（GKD 同款）；自定义文案保存立即生效</div>
+        <div class="dlg-foot" style="padding:12px 0 0">
+          <button type="button" class="btn btn-ghost" data-act="notif-clear">恢复默认文案</button>
+          <button type="button" class="btn btn-primary" data-act="notif-save" id="notif-save-btn">保存文案</button>
         </div>
       </div>
     </section>

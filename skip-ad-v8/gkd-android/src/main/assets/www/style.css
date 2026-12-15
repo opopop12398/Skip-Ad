@@ -2763,3 +2763,81 @@ html[data-theme="dark"] .chip-core {
 }
 /* 弹窗防护页「去首页操作」按钮行呼吸留白（switch-row 内按钮对齐） */
 #popup-goto-home { flex: none; margin-left: 12px; }
+
+/* ═══ v2.1.41 快照点选（GKD 快照检查器正统交互 H5 化——用户实锤「拍屏
+ * 识别不到按钮」根治）：截图本体直显 + 点位十字标记 + 候选面板 ═══ */
+.snap-shot-wrap {
+  position: relative; display: flex; justify-content: center;
+  border-radius: 14px; overflow: hidden; border: 1.5px solid var(--line);
+  background: #0e1512; line-height: 0;
+}
+.snap-shot-wrap img.snap-shot,
+#snap-shot {
+  max-width: 100%; max-height: 46vh; object-fit: contain;
+  user-select: none; -webkit-user-select: none;
+  cursor: crosshair; touch-action: manipulation; display: block;
+}
+.snap-shot-mark {
+  position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px;
+  border: 2.5px solid #7CFFB2; border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(12,32,21,.55), 0 0 16px 3px rgba(124,255,178,.75);
+  pointer-events: none; animation: snapMarkPop .22s cubic-bezier(.34,1.56,.64,1);
+}
+.snap-shot-mark::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px;
+  margin: -2px 0 0 -2px; border-radius: 50%; background: #7CFFB2;
+}
+@keyframes snapMarkPop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+/* 候选面板：一候选一行（模式徽标 + 摘要 + 尺寸 + 选这个） */
+.snap-hits { margin: 10px 0 2px; display: flex; flex-direction: column; gap: 8px; }
+.snap-hit {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px; border-radius: 12px; border: 1.5px solid #CFE8DA;
+  background: #F4FBF7; position: relative;
+}
+.snap-hit-mode {
+  font-size: 11px; font-weight: 800; color: #fff; border-radius: 7px;
+  padding: 2px 7px; background: #6FA98A; flex-shrink: 0;
+}
+.snap-hit-mode.m-text { background: #2F9E68; }
+.snap-hit-mode.m-desc { background: #3E8E68; }
+.snap-hit-mode.m-vid { background: #1F7A55; }
+.snap-hit-mode.m-shape { background: #8A7A3E; }
+.snap-hit-sum {
+  font-size: 13.5px; font-weight: 800; color: var(--brand-deep);
+  max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.snap-hit .snap-dim { font-size: 11px; color: var(--sub); font-weight: 600; }
+.snap-hit i {
+  font-style: normal; font-size: 10px; font-weight: 800; color: #fff;
+  background: var(--brand); border-radius: 999px; padding: 1.5px 6px;
+}
+.snap-hit .btn { margin-left: auto; }
+.snap-hit-hint { flex-basis: 100%; font-size: 11px; color: var(--sub); margin-top: 2px; }
+
+/* ═══ v2.1.41 特权服务 + 常驻通知 功能模块页 ═══ */
+/* 特权状态卡：三态呼吸圆点（on=已连接绿色 / wait=恢复中琥珀 / 默认灰） */
+.priv-status {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px; border-radius: 14px; border: 1.5px solid #CFE8DA; background: #F4FBF7;
+}
+.priv-dot {
+  width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
+  background: #B9C9BF; transition: background .3s;
+}
+.priv-dot.on { background: #2F9E68; box-shadow: 0 0 0 4px rgba(47,158,104,.18); animation: privPulse 2.2s ease-in-out infinite; }
+.priv-dot.wait { background: #D9A53E; box-shadow: 0 0 0 4px rgba(217,165,62,.16); animation: privPulse 1.4s ease-in-out infinite; }
+@keyframes privPulse { 0%,100% { box-shadow: 0 0 0 3px rgba(47,158,104,.14);} 50% { box-shadow: 0 0 0 7px rgba(47,158,104,.05);} }
+.priv-st-name { font-size: 15px; font-weight: 800; color: var(--brand-deep); }
+.priv-feat-row {
+  display: flex; align-items: flex-start; gap: 10px; font-size: 13px;
+  color: var(--txt); padding: 9px 2px; line-height: 1.5;
+}
+.priv-feat-ico { flex-shrink: 0; width: 22px; text-align: center; }
+/* 常驻通知：权限提示行 */
+.notif-perm {
+  display: flex; align-items: center; gap: 8px; margin-top: 10px;
+  padding: 9px 12px; border-radius: 11px; font-size: 12.5px; font-weight: 700;
+  color: #8A6A1E; background: #FBF3DF; border: 1px solid #EBD9A8;
+}
+.notif-perm .btn { margin-left: auto; flex-shrink: 0; }

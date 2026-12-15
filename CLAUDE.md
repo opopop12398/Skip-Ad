@@ -1052,3 +1052,20 @@ v2.1.20 保持未发布态累积：豆瓣 v5（12-08 晨）+ 功耗第二刀 + �
 6. **能耗/提速零回退红线**（§五十一 继续有效）：本轮全部改动为纯函数/桥层/UI 层——**不触碰引擎调度与扫描路径**；任何未来「图标候选/树浏览」改动同守此线（树渲染在 H5 侧 max-height 320px 滚动区，原生侧形态闸限总量）。
 
 **遗留观察项**（#2806 OnePlus 日志）：微信小程序组 86 轮评估未命中（activityId=appbrand 容器）——用户上传时无广告在场属正常评估；无障碍服务偶发停止（「无障碍服务未运行」上传通道）——KeepAlive 机制既有，观察下批日志再定。
+
+## 五十四、v2.1.41 定案：快照截图点选（GKD 正统交互）+ 特权服务/常驻通知模块常驻 + GKD 引擎同步纪律（用户指令 2026-12-15「扫描24小时内的反馈和日志，解决其中的问题，还是解决自定义规则的新增规则问题，拍屏识别不到按钮问题，40版问题依旧存在。现在对功能性源码进行实现，把GKD源码的跳转速度拿过来，把GKD的特权服务模块、常驻通知模块拿来放在功能模块里，并对其UI进行优化，其次就是优化我们快照问题，识别不到广告的常用按钮问题，这个要彻底解决，且使用操作上不能太繁琐40版就整的太繁琐。然后就是在跳转速度不变的基础上对功耗进行优化。我们的核心实现以及运行逻辑，一定同步默认GKD源码，可以搜索学习怎么配置最佳，然后把通用配置默认开启，在进行针对性测试推送发布」· 驱动反馈 #2816 小程序跳过慢（v2.1.39 回归 actionDelay 800）/ #2817 激励视频变体 / #2823 支付宝 667 应用级禁用 + 用户截图美团开屏左下角无字 ✕）
+
+### 1. 快照选点的正统路线 = 截图点选（清单永远只是备选）
+v2.1.40 的「图标候选第三类」清单路线被实锤仍识别不到（形态闸 clickable+32~256px+子≤4 之外的按钮永不可见）。**v2.1.41 定案：快照选点主交互 = 截图本体直显 + 点按钮位置出候选**（SnapshotPickSupport.hitPicks：SnapshotNodeTree.hit 同源命中链 + 近邻兜底 + shape 结构选择器兜底——三无钮按 类名+尺寸±24px+vid 祖先锚 建规则）。任何「清单识别不到按钮」类反馈先查截图点选链路是否可用，不得再加清单形态闸补丁。**操作繁琐度红线**：拍屏回流后直达最新快照截图点选（省一拍），清单/树折叠为备选。
+
+### 2. 特权服务 + 常驻通知模块 = 功能模块常驻项（v2.1.30 下架令已被 2026-12-15 新指令推翻）
+v2.1.30 曾按当时指令下架「触摸优化（特权服务）」入口；2026-12-15 用户明令「把GKD的特权服务模块、常驻通知模块拿来放在功能模块里，并对其UI进行优化」——**当前定案：两模块永久驻留功能页**，未来会话不得以「历史上曾下架」为由再移除。实现面：PrivilegeServiceActivity（GKD priv-kit PrivilegeScaffold 原生页）+ H5 特权服务页（privilegeStatusAsync/privilegeOpen/privilegeStopAsync 三桥 + 三态状态卡）；常驻通知页（setStateBool statusService → ServiceController.setStatusEnabled 全链 + notifInfoAsync/setNotifCustomAsync 自定义文案）。引擎特权优先链（privilege.tap → a11y 回退）v2.1.29 起既有不动。
+
+### 3. GKD 引擎同步纪律（用户明令「核心实现以及运行逻辑，一定同步默认GKD源码」）
+- matching 引擎（MatchScheduleMachine/MatchCoordinator/MatchInputs/MatchTimingPolicy/RuleQuery/A11yQueryContext）以 GKD 上游为基准——**我们的自有改动（稳态扫描地板/自身事件闸/节点缓存 TTL/每规则 refresh）是叠加优化，回退它们前必须先对齐上游同文件**；上游如有新增改进优先合入。
+- 时序默认值（contentMerge 100ms / followUp 300ms / pageSettle 5s / foregroundWait 3s）= GKD 同款——**改任何时序常数前先 diff 上游**。
+- 上游对照源码：github.com/gkd-kit/gkd（浅克隆到 /tmp/gkd-upstream，diff -rq 按目录比对）。
+- 误触红线不动：小程序胶囊关闭钮（desc="关闭"）永不裸匹配；「关闭」类 matches 必须广告上下文锚定（excludeMatches 的关闭排除闸是保护性的，豁免）。
+
+### 4. 微信小程序规则键重映射陷阱（upgradeWechatMiniProgramGroupsToV9 教训）
+appendAppGroups 合入时组键被 normalizeAppGroupKeys 重映射（朋友圈组先入占 0/1，小程序组拿 max+1）——**对已合入组做升级必须按组名定位 + 键保号替换**（replaceAppGroup expectedGroup = 存储组本体），豆瓣 v5 的按键升级路径在多条目应用上不可复用。

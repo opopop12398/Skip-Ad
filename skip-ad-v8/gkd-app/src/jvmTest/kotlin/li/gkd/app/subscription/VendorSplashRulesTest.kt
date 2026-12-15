@@ -36,6 +36,8 @@ class VendorSplashRulesTest {
             // v8 批次（v2.1.40 · RULES_VERSION=8，图标关闭钮覆盖 + back 误触治理）
             "cn.com.yunma.school.app", // 云马校园（用户实锤截图：开屏左下角圆形 ✕ 无文字无倒计时——六档全铺 + 快照图标候选兜底）
             "com.xunmeng.pinduoduo", // 拼多多（#2804：上游 667 弹窗组 action:'back' 挂首页主框架误触，安全版接管）
+            // v9 批次（v2.1.41 · RULES_VERSION=9，24h 反馈三连修）
+            "com.eg.android.AlipayGphone", // 支付宝（#2823：上游 667 应用级 enable:false 全组禁用零触发——官方补盲）
         )
 
     /** v7 批次（v2.1.39 · RULES_VERSION=7）：微信拆双条目（朋友圈组条目 + 小程序
@@ -144,7 +146,7 @@ class VendorSplashRulesTest {
      * 分档互斥单点——无 667 坐标①→④盲探级联）。 */
     @Test
     fun v5BatchDoubanThreeLayerRulesWithMutuallyExclusiveWidthClasses() {
-        assertEquals(8, VendorSplashRules.RULES_VERSION, "批次版本 = v8（App.kt 守卫键联动；v5 断言迁至批次常量史——v2.1.40 起批次号随批抬升）")
+        assertEquals(9, VendorSplashRules.RULES_VERSION, "批次版本 = v9（App.kt 守卫键联动；v5 断言迁至批次常量史——批次号随批抬升）")
         val doubanSource =
             VendorSplashRules.APPS_JSON5.single { it.contains("com.douban.frodo") }
         val app = assertNotNull(VendorSplashRules.parseApp(doubanSource))
@@ -419,12 +421,13 @@ class VendorSplashRulesTest {
                 ".plugin.appbrand.ui.AppBrandUI",
                 ".plugin.appbrand.launching.AppBrandLaunchProxyUI",
                 ".plugin.appbrand.ui.AppBrandPluginUI",
+                ".plugin.webview.ui.tools.WebViewUI",
             ),
             interstitial.activityIds,
-            "三类 AppBrand 容器（前缀匹配覆盖 AppBrandUI00/01 序号窗——与 667 组10 同源）",
+            "三类 AppBrand 容器（前缀匹配覆盖 AppBrandUI00/01 序号窗——与 667 组10 同源）+ WebViewUI（v9 #2817 网页小程序）",
         )
         val iRules = interstitial.rules.associateBy { it.key!! }
-        assertEquals(setOf(0, 1, 2), iRules.keys, "三规则：跳过文案 + 关闭广告文案 + GDT 结构 X 钮")
+        assertEquals(setOf(0, 1, 2, 3), iRules.keys, "四规则（v9）：跳过文案 + 关闭广告文案 + GDT 结构 X 钮 + vid close 变体")
         // ①跳过文案：长度闸防误吃正文
         val skip = iRules.getValue(0)
         assertTrue(
@@ -444,23 +447,36 @@ class VendorSplashRulesTest {
         val rewarded = app.groups.first { it.name == "全屏广告-小程序激励视频" }
         assertEquals(60000L, rewarded.matchTime, "matchTime 60s（激励视频可放 30s+）")
         assertEquals(1, rewarded.actionMaximum, "单窗一次")
-        assertEquals(listOf(".plugin.appbrand.ui.AppBrandUI"), rewarded.activityIds)
+        assertEquals(
+            listOf(".plugin.appbrand.ui.AppBrandUI", ".plugin.webview.ui.tools.WebViewUI"),
+            rewarded.activityIds,
+            "v9 #2817：网页小程序内的激励视频也在射程",
+        )
 
-        // ── 误触红线（全组全规则）：任何含「关闭」的选择器必须广告上下文锚定 ──
-        val allSelectors =
-            app.groups.flatMap { g -> g.rules.flatMap { r -> r.matches.orEmpty() + r.excludeMatches.orEmpty() } }
-        for (sel in allSelectors) {
+        // ── 误触红线（全组全规则）：matches 里任何含「关闭」的选择器必须广告上下文
+        //    锚定；excludeMatches 里的「关闭」是胶囊排除闸（保护性——v9 vid close
+        //    档用它防误点胶囊），不属于点击目标，豁免本红线。 ──
+        val matchSelectors = app.groups.flatMap { g -> g.rules.flatMap { it.matches.orEmpty() } }
+        for (sel in matchSelectors) {
             if (sel.contains("关闭")) {
                 assertTrue(
                     sel.contains("广告"),
-                    "含「关闭」的选择器必须广告上下文锚定（胶囊钮 desc=\"关闭\" 裸匹配 = 误触退出小程序）：$sel",
+                    "含「关闭」的 matches 必须广告上下文锚定（胶囊钮 desc=\"关闭\" 裸匹配 = 误触退出小程序）：$sel",
                 )
             }
         }
         assertTrue(
-            allSelectors.none { it == "[desc=\"关闭\"]" || it == "[text=\"关闭\"]" },
+            matchSelectors.none { it == "[desc=\"关闭\"]" || it == "[text=\"关闭\"]" },
             "绝不裸匹配「关闭」文本/描述（胶囊安全红线）",
         )
+        // v9 vid close 档：胶囊排除闸必须在场（desc/text 关闭排除 = 胶囊不可点中）
+        val vidCloseRules = app.groups.flatMap { it.rules }.filter { r -> r.matches.orEmpty().any { it.contains("vid*=\"close\"") } }
+        assertTrue(vidCloseRules.isNotEmpty(), "v9 两组都必须有 vid close 变体档")
+        for (r in vidCloseRules) {
+            val ex = r.excludeMatches.orEmpty().joinToString()
+            assertTrue(ex.contains("关闭"), "vid close 档必须带胶囊排除闸（excludeMatches 关闭）：$ex")
+            assertTrue(r.matches.orEmpty().all { it.contains("width<=130") && it.contains("height<=130") }, "vid close 档必须带小钮尺寸闸（≤130px）")
+        }
     }
 
     /** v8 批次契约（v2.1.40）：云马校园六档（图标钮三面全铺）+ 拼多多安全版
@@ -494,6 +510,142 @@ class VendorSplashRulesTest {
         assertTrue(pddGroup.rules.any { it.activityIds?.contains(".ui.activity.HomeActivity") == true }, "Home 菜单结构档")
         assertTrue(pddGroup.rules.any { it.activityIds?.contains(".activity.NewPageMaskActivity") == true }, "Mask 继续拼单档")
         assertTrue(pddGroup.rules.any { it.matches.orEmpty().any { m -> m.contains("ImageView[childCount=0]") } }, "首页图标钮结构档")
+    }
+
+    /** v9 批次契约（v2.1.41 · 24h 反馈三连修）：
+     *  ① #2816 提速——插屏①跳过文案 actionDelay 归零（命中即点，恢复
+     *     「开屏就跳」；v7 的 800ms 是「5秒开屏2秒后才跳过」回归根因）；
+     *  ② #2817 变体——两组 vid close 小钮档（≤130px + 胶囊排除闸）+
+     *     WebViewUI activity 补入；
+     *  ③ #2823 支付宝——上游 667 应用级禁用零触发的官方补盲（六档模板 +
+     *     图标 X 结构；resetMatch app 冷启动窗口外语义）。 */
+    @Test
+    fun v9BatchWechatSpeedupAndAlipayContract() {
+        val apps = VendorSplashRules.APPS_JSON5.map { VendorSplashRules.parseApp(it)!! }
+
+        // ── 微信小程序提速（#2816）：插屏①命中即点 ──
+        val wechatMini = apps.single { it.id == "com.tencent.mm" && it.groups.any { g -> g.name == "全屏广告-小程序插屏广告" } }
+        val interstitial = wechatMini.groups.first { it.name == "全屏广告-小程序插屏广告" }
+        val skipRule = interstitial.rules.single { it.key == 0 }
+        assertEquals(
+            null,
+            skipRule.actionDelay,
+            "v9 提速红线：跳过文案命中即点（v7 actionDelay=800 是 #2816 回归根因——5秒开屏2秒后才跳过）",
+        )
+        val gdtRule = interstitial.rules.single { it.key == 2 }
+        assertEquals(100L, gdtRule.actionDelay, "GDT X 钮 300→100ms（结构确认后快速点）")
+
+        // ── 支付宝补盲（#2823）：上游应用级禁用的官方替代 ──
+        val alipay = apps.single { it.id == "com.eg.android.AlipayGphone" }
+        assertEquals("支付宝", alipay.name)
+        val group = alipay.groups.single()
+        assertEquals("开屏广告", group.name)
+        assertEquals(10000L, group.matchTime, "冷启动 10s 窗口")
+        assertEquals(1, group.actionMaximum, "单窗一次")
+        assertEquals("app", group.resetMatch, "app 锚——窗口外语义（首页/支付页零风险）")
+        val matches = group.rules.single().matches!!
+        assertTrue(matches.any { it.contains("text*=\"跳过\"") && it.contains("text.length<10") }, "text 跳过档带长度闸")
+        assertTrue(matches.any { it.contains("desc*=\"跳过\"") && it.contains("desc.length<10") }, "desc 跳过档带长度闸")
+        assertTrue(matches.any { it.contains("vid*=\"skip\"") && it.contains("clickable=true") }, "vid skip 档")
+        assertTrue(matches.any { it.contains("vid*=\"close\"") && it.contains("clickable=true") }, "vid close 档")
+        assertTrue(matches.any { it.contains("ImageView") && it.contains("width<130") }, "图标 X 结构档（无字关闭钮）")
+    }
+
+    /** v9 微信小程序升级函数契约（upgradeWechatMiniProgramGroupsToV9 纯函数核心）：
+     *  组键在 v7 合入时被 normalizeAppGroupKeys 重映射——按组名定位 + 键保号
+     *  替换；用户删除/编辑一概尊重。 */
+    @Test
+    fun v9UpgradeWechatMiniProgramOutcomes() {
+        fun legacyWithV7(): RawSubscription {
+            // 模拟 v7 批次在老设备的真实落库：朋友圈组先入（占 0/1），小程序组
+            // （v7 原文——V7_WECHAT_MINIPROGRAM_JSON5 基线，不是 APPS_JSON5 里
+            // 的 v9 修订版）追加（键被重映射为 max+1）
+            var sub = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+            val momentsEntry = VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") }
+            sub = sub.editResult { mergeApp(VendorSplashRules.parseApp(momentsEntry)!!) }.let { (it as SubscriptionEditResult.Success).value }
+            sub = sub.editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V7_WECHAT_MINIPROGRAM_JSON5)!!) }.let { (it as SubscriptionEditResult.Success).value }
+            return sub
+        }
+
+        // ① 老设备（v7 已合入、未改动）→ 可升级
+        val legacy = legacyWithV7()
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.Upgraded,
+            VendorSplashRules.upgradeWechatMiniProgramIn(legacy),
+            "v7 原样在场（键已重映射）→ 按组名命中，判定可升级",
+        )
+
+        // ② 用户删了两组 → GroupsAbsent（不重建）
+        val deleted = legacy.editResult {
+            removeAppGroups("com.tencent.mm") { it.name == "全屏广告-小程序插屏广告" || it.name == "全屏广告-小程序激励视频" }
+            SubscriptionEditResult.Success(Unit)
+        }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(VendorSplashRules.WechatMiniProgramUpgradeOutcome.GroupsAbsent, VendorSplashRules.upgradeWechatMiniProgramIn(deleted))
+
+        // ③ 用户只改过一组 → 另一组仍可升级（Upgraded——改动组尊重不覆盖）
+        val oneModified = legacy.editResult {
+            val app = legacy.apps.single { it.id == "com.tencent.mm" }
+            val g = app.groups.first { it.name == "全屏广告-小程序插屏广告" }
+            replaceAppGroup(app, g.key, g, g.copy(desc = "用户自定义说明"))
+        }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.Upgraded,
+            VendorSplashRules.upgradeWechatMiniProgramIn(oneModified),
+            "单组改动：未改的激励组仍应升级（改动组尊重不覆盖——部分升级语义）",
+        )
+        // ③' 两组全被用户改过 → GroupsModified（一组都不覆盖）
+        val bothModified = oneModified.editResult {
+            val app = oneModified.apps.single { it.id == "com.tencent.mm" }
+            val g = app.groups.first { it.name == "全屏广告-小程序激励视频" }
+            replaceAppGroup(app, g.key, g, g.copy(desc = "用户自定义说明"))
+        }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(VendorSplashRules.WechatMiniProgramUpgradeOutcome.GroupsModified, VendorSplashRules.upgradeWechatMiniProgramIn(bothModified))
+
+        // ④ 无微信应用 → AppAbsent
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.AppAbsent,
+            VendorSplashRules.upgradeWechatMiniProgramIn(RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)),
+        )
+    }
+
+    /** v9 升级落库路径仿真：升级判定 Upgraded 后，单事务键保号替换两组，
+     *  升级后 actionDelay 归零 + vid close 档在场。 */
+    @Test
+    fun v9UpgradeReplacementAppliesSpeedupAtomically() {
+        var sub = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+        val momentsEntry = VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") }
+        val miniEntry = VendorSplashRules.APPS_JSON5.single { it.contains(wechatMiniProgramEntryMarker) }
+        sub = sub.editResult { mergeApp(VendorSplashRules.parseApp(momentsEntry)!!) }.let { (it as SubscriptionEditResult.Success).value }
+        // 老设备：v7 原文基线（APPS_JSON5 里已是 v9 修订版）
+        sub = sub.editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V7_WECHAT_MINIPROGRAM_JSON5)!!) }.let { (it as SubscriptionEditResult.Success).value }
+
+        // 复刻 upgradeWechatMiniProgramGroupsToV9 的事务体（纯函数部分）
+        val v7App = VendorSplashRules.parseApp(VendorSplashRules.V7_WECHAT_MINIPROGRAM_JSON5)!!
+        val v9App = VendorSplashRules.parseApp(miniEntry)!!
+        val app = sub.apps.single { it.id == "com.tencent.mm" }
+        val pairs =
+            v7App.groups.mapNotNull { v7Group ->
+                val stored = app.groups.find { it.name == v7Group.name } ?: return@mapNotNull null
+                val v9Group = v9App.groups.find { it.name == v7Group.name } ?: return@mapNotNull null
+                if (stored != v7Group.copy(key = stored.key)) return@mapNotNull null
+                stored to v9Group
+            }
+        assertTrue(pairs.isNotEmpty(), "v7 原样在场——两组都可升级")
+        val upgraded =
+            sub.editResult {
+                for ((stored, v9Group) in pairs) {
+                    val r = replaceAppGroup(app, stored.key, stored, v9Group.copy(key = stored.key))
+                    assertIs<SubscriptionEditResult.Success<*>>(r)
+                }
+                SubscriptionEditResult.Success(Unit)
+            }.let { (it as SubscriptionEditResult.Success).value }
+
+        val after = upgraded.apps.single { it.id == "com.tencent.mm" }
+        val inter = after.groups.first { it.name == "全屏广告-小程序插屏广告" }
+        assertEquals(null, inter.rules.single { it.key == 0 }.actionDelay, "升级后跳过文案命中即点")
+        assertTrue(inter.rules.any { it.matches.orEmpty().any { m -> m.contains("vid*=\"close\"") } }, "升级后 vid close 档在场")
+        assertEquals(3, after.groups.size, "组数不变（朋友圈 + 插屏 + 激励）")
+        assertEquals(3, after.groups.map { it.key }.toSet().size, "键保号——升级不改键")
     }
 
     /** v7 双路径合入仿真：老设备（v6 朋友圈已合入）追加新组 + 新设备全量合入。 */

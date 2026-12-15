@@ -426,6 +426,24 @@ class App : Application() {
             // 批次标记（与 v6 微信同构——667 不在场 = 用户本就没有该组）。
             runCatching { VendorSplashRules.disableUpstreamPddFullscreenPopupGroup() }
                 .onFailure { LogUtils.e("PDD upstream popup-back group disable failed", it) }
+            // v2.1.41 批次 v9：存量设备微信小程序两组精确升级（#2816 插屏
+            // 提速——v7 组 actionDelay 800 是「5秒开屏2秒后才跳过」回归根因，
+            // 提速版命中即点；#2817 激励视频 vid close 变体）。按组名定位 +
+            // 键保号替换（v7 合入时组键被重映射，v5 豆瓣按键升级路径不可用）；
+            // 用户删除/编辑的组一概尊重不覆盖，失败只记日志不回滚批次标记。
+            runCatching { VendorSplashRules.upgradeWechatMiniProgramGroupsToV9() }
+                .onSuccess { result ->
+                    if (result == VendorSplashRules.WechatMiniProgramUpgradeOutcome.Upgraded) {
+                        EngineEventLogWriter.log(
+                            kind = "wechat_miniprogram_v9_upgraded",
+                            message =
+                                "📦 微信小程序广告规则已升级至 v9（#2816 提速 + #2817 变体）：" +
+                                    "插屏广告命中即点（不再等 0.8 秒——恢复「开屏就跳」）+ 激励视频新增 " +
+                                    "vid 关闭钮变体——可在订阅页查看或停用",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("WeChat mini-program v9 upgrade failed", it) }
             // 空结果（订阅库异常态全拒）不落标记——下次启动重试
             if (outcome.rejectedApps.size < VendorSplashRules.APPS_JSON5.size) {
                 prefs.edit().putBoolean(guardKey, true).apply()

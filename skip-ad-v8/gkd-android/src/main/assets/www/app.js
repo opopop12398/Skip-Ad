@@ -1226,31 +1226,33 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.40",
-  versionCode: 97200,
+  version: "2.1.41",
+  versionCode: 97300,
   date: "2026-12-15",
-  title: "图标按钮全覆盖版",
-  /* v2.1.40（97200）：图标/无字按钮全覆盖 + 拼多多 back 误触根治（双实锤）。
-   * ① 用户实锤「新增自定义规则里，图标/无字按钮中没有我广告里对应的图标」
-   *  （云马校园开屏左下角圆形 ✕：无文字无描述无倒计时）——三面修复：
-   *  快照「图标」区（SnapshotRulePicks 第三类 iconOnly：无文字无描述、
-   *  可点、32~256px、子节点≤4 的图标钮首次进清单）；表单第三档「图标
-   *  控件钮」（[vid=…] 精确匹配 + 可见/可点双闸）；快照树浏览（GKD 快照
-   *  模块 H5 化：整棵节点树折叠区，清单里没有的按钮进树里找）。
-   * ② #2804 拼多多 back 误触（点个人中心被弹回首页）：上游 667 订阅弹窗
-   *  广告组（action:'back' 挂在首页主框架）一次性默认停用 + 官方安全版
-   *  合入（只点结构关闭钮，无 back——宁可不跳绝不误触）。
-   * 常见广告按钮快捷库（表单一键填入）+ 云马校园六档规则同批合入。
-   * 上一版（v2.1.39）完整记录见 docs/CHANGELOG.md。 */
+  title: "截图点选·GKD模块双上架版",
+  /* v2.1.41（97300）：拍屏识别不到按钮根治 + GKD 特权服务/常驻通知双模块
+   * 上架 + 24h 反馈三连修。
+   * ① 用户实锤「拍屏识别不到按钮·40 版问题依旧 + 操作太繁琐」——GKD 快照
+   *  检查器正统交互 H5 化：快照截图本体直显，在按钮位置点一下即出候选
+   *  （文字/描述/控件id/结构四面——三无图标钮也能按类名+尺寸+锚点建规则），
+   *  文字清单与节点树降级为折叠备选；拍屏回流直达最新快照省一拍。
+   * ② 用户指令「把GKD的特权服务模块、常驻通知模块拿来放在功能模块里」——
+   *  特权服务页（三态状态卡 + GKD 官方连接页三通道 + 停止）+ 常驻通知页
+   *  （开关 + 通知权限检查 + 自定义标题/文案）双模块上架。
+   * ③ #2816 小程序跳过慢回归根治（插屏 actionDelay 800→0 命中即点）；
+   *  #2817 激励视频 vid close 变体 + WebViewUI 补入；#2823 支付宝官方
+   *  补盲规则（上游 667 应用级禁用）。 */
   features: [
-    "快照「图标」区：无字图标钮首次可选",
-    "表单第三档「图标控件钮」按控件 id 建规则",
-    "快照树浏览：清单没有的按钮进树里找",
-    "拼多多点个人中心被弹回首页根治",
-    "常见广告按钮库一键填入（跳过/关闭广告…）",
+    "快照截图直显：点一下按钮位置即建规则",
+    "无字图标钮按结构建规则（三无钮终态）",
+    "拍屏后直达最新快照（省一步）",
+    "新模块：特权服务（点击更快更稳）",
+    "新模块：常驻通知（防杀后台可自定义）",
+    "微信小程序跳过提速：命中即点不再等",
+    "支付宝开屏广告官方规则补盲",
   ],
-  summary: "v2.1.40：图标/无字按钮全覆盖——快照选点新增「图标」区（无文字无描述的 ✕/▶ 自绘钮首次可见可选），表单第三档「图标控件钮」按控件 id 精确建规则，快照树浏览把 GKD 节点树检查器 H5 化；拼多多 back 误触（#2804 点个人中心被弹回首页）上游组停用 + 官方安全版（无返回键）合入；常见广告按钮库 + 云马校园图标钮规则批次 v8",
-  notes: "v2.1.40 实现：【快照】SnapshotRulePicks 第三类 iconOnly（clickable+32~256px+子≤4，vid/name 去重，殿后输出）+ WebUiBridge 三字段（iconOnly/vid/name）；【表单】crSelector/crParseSelector 第三档 vid（[vid=…][clickable=true][visibleToUser=true]）+ 三档联动（占位符/完全一致显隐）+ 常见按钮快捷库；【树】snapshotTreeAsync 桥 + SnapshotTreeRender（深度≤4/子≤12/总量≤200）+ H5 折叠区渲染；【误触】VendorSplashRules 批次 v8（RULES_VERSION 7→8）：云马校园六档 + 拼多多安全版（上游 key:3 back 组停用 disableUpstreamPddFullscreenPopupGroup）；【测试】SnapshotRulePicksTest 图标候选用例 + 树渲染契约",
+  summary: "v2.1.41：拍屏识别不到按钮彻底根治——快照截图直显，在按钮位置点一下就出候选（文字/描述/控件id/结构四面，无字 ✕ 图标钮也能建规则），文字清单降为备选，拍屏后直达最新快照；GKD 特权服务 + 常驻通知双模块上架功能页；微信小程序跳过提速（#2816 不再等 0.8 秒）+ 激励视频变体（#2817）+ 支付宝官方规则（#2823）",
+  notes: "v2.1.41 实现：【快照点选】SnapshotPickSupport（hit 同源命中链 + 近邻兜底 + shape 结构选择器：类名+尺寸±24px+vid 祖先锚）+ WebUiBridge 双桥（snapshotImageAsync 截图 base64 降采样 / snapshotHitAsync 点位查节点）+ H5 截图点选 UI（十字标记 + 候选面板 + 四面预填）；【模块】PrivilegeServiceActivity 恢复（v2.1.29 基底 + 清单/strings 复位）+ privilegeStatusAsync/privilegeOpen/privilegeStopAsync 三桥 + H5 特权服务页（三态卡）；常驻通知 setStatusEnabled 全链 + notifInfoAsync/setNotifCustomAsync + H5 通知页（权限检查 + 自定义文案）；【规则】VendorSplashRules 批次 v9（RULES_VERSION 8→9）：微信小程序 v7 组提速升级（upgradeWechatMiniProgramGroupsToV9 按组名定位键保号替换——组键重映射的存量设备兼容）+ 支付宝条目；【测试】SnapshotPickSupportTest 9 用例 + v9 批次契约 3 用例",
 };
 
 
@@ -1413,6 +1415,10 @@ function onPageShow(id) {
   if (id === "page-display-material") syncDisplayToggles();
   if (id === "page-display-dark") syncDisplayToggles();
   if (id === "page-display-font") dfInitFontPage();
+  /* v2.1.41 特权服务/常驻通知模块页——进页即同步状态（用户指令「把GKD
+   * 的特权服务模块、常驻通知模块拿来放在功能模块里」）。 */
+  if (id === "page-feat-privilege") syncPrivilegePage();
+  if (id === "page-feat-notify") syncNotifyPage();
 }
 function showTab(pg) {
   featStack = [];
@@ -1448,11 +1454,116 @@ $$(".feat-back").forEach(b => b.addEventListener("click", featBack));
  * 分类开关唯一入口 = 规则 → 订阅规则分类（renderSubsCategories，v2.1.12 起
  * 既有）；规则匹配总开关本体 = 首页「暂停防护」（setMasterOn 双写，不变）。 */
 
-/* v2.1.30：触摸优化（特权服务）模块已按用户指令取消——H5 行/状态卡/点击
- * 拉起（syncPrivilegeCard + openPrivilegeService 链）与原生
- * PrivilegeServiceActivity/清单注册/桥方法整体下架；引擎 ClickCenter 的
- * 特权优先链（privilege.tap → a11y 手势回退）为 v2.1.29 之前既有基础设施，
- * 原样保留不受影响。 */
+/* ══════════ v2.1.41 特权服务 + 常驻通知 功能模块（GKD 模块移植 + UI 美化）══════════
+ * 用户指令：「把GKD的特权服务模块、常驻通知模块拿来放在功能模块里，并
+ * 对其UI进行优化」。引擎侧 v2.1.29 起就内建特权优先链（privilege.tap →
+ * a11y 手势回退），本块 = 功能模块入口：
+ * · 特权服务页（page-feat-privilege）：状态卡三态（privilegeStatusAsync）
+ *   + 连接（privilegeOpen 拉起原生 PrivilegeScaffold——GKD 官方特权服务
+ *   页同一组件，ADB 无线配对/Shizuku/脚本三通道）+ 停止（privilegeStopAsync）；
+ * · 常驻通知页（page-feat-notify）：开关（setStateBool statusService →
+ *   ServiceController.setStatusEnabled 全链启停）+ 通知权限检查跳转
+ *   （notifPermGranted/openNotifSettings）+ 自定义标题/文案
+ *   （notifInfoAsync 读取 / setNotifCustomAsync 保存）。
+ * v2.1.30 曾按当时指令下架触摸优化入口——本版按新指令以「功能模块」
+ * 形态重新上架（入口更清晰 + 状态卡 + 能力说明）。 */
+function syncPrivilegePage() {
+  const nameEl = $("#priv-st-name"), dotEl = $("#priv-dot"), subEl = $("#priv-st-sub");
+  const openBtn = $("#priv-open-btn"), stopBtn = $("#priv-stop-btn");
+  const descEl = $("#feat-priv-desc");
+  if (!nameEl) return;
+  if (!HAS_BRIDGE || !AndroidApp.privilegeStatusAsync) {
+    nameEl.textContent = "仅 APK 内可用";
+    if (subEl) subEl.textContent = "特权服务需要在手机上的卫士里连接";
+    return;
+  }
+  netCall("privilegeStatusAsync").then(d => {
+    if (!d || !d.ok) {
+      nameEl.textContent = "状态未知";
+      if (subEl) subEl.textContent = (d && d.error) || "读取状态失败——重进本页再试";
+      return;
+    }
+    const s = d.status;
+    if (s === "connected") {
+      nameEl.textContent = "已连接——点击走特权通道";
+      if (dotEl) dotEl.className = "priv-dot on";
+      if (subEl) subEl.textContent = "坐标类动作自动用特权点击（更快更稳）；断开自动回退无障碍模式";
+      if (openBtn) openBtn.textContent = "管理连接";
+      if (stopBtn) stopBtn.hidden = false;
+      if (descEl) descEl.textContent = "已连接 · 点击走特权通道（更快更稳）";
+    } else if (s === "desired") {
+      nameEl.textContent = "恢复中——正在重新连接";
+      if (dotEl) dotEl.className = "priv-dot wait";
+      if (subEl) subEl.textContent = "特权服务刚断开，正在自动恢复；也可点「管理连接」查看详情";
+      if (openBtn) openBtn.textContent = "管理连接";
+      if (stopBtn) stopBtn.hidden = false;
+      if (descEl) descEl.textContent = "恢复中 · 自动重连特权通道";
+    } else {
+      nameEl.textContent = "未连接——点击走无障碍模式";
+      if (dotEl) dotEl.className = "priv-dot";
+      if (subEl) subEl.textContent = "连接后点击更快更稳、防无障碍检测；不连接跳广告照常工作";
+      if (openBtn) openBtn.textContent = "连接特权服务";
+      if (stopBtn) stopBtn.hidden = true;
+      if (descEl) descEl.textContent = "点击更快更稳 · 防无障碍检测 · 免 Root";
+    }
+  });
+}
+function syncNotifyPage() {
+  applyHomeState(getRealState()); // toggle-status-service 勾选态同步
+  if (!HAS_BRIDGE || !AndroidApp.notifInfoAsync) return;
+  netCall("notifInfoAsync").then(d => {
+    if (!d || !d.ok) return;
+    const permRow = $("#notif-perm-row");
+    if (permRow) permRow.hidden = d.perm !== false;
+    const tEl = $("#notif-title"), xEl = $("#notif-text");
+    if (tEl && d.useCustom) tEl.value = d.title || "";
+    if (xEl && d.useCustom) xEl.value = d.text || "";
+    const descEl = $("#feat-notify-desc");
+    if (descEl) descEl.textContent = d.enabled ? "已开启 · 通知栏常驻守护状态" : "通知栏常驻守护状态 · 防杀后台 · 可自定义";
+  });
+}
+function initPrivNotifyPages() {
+  /* 特权服务页按钮 */
+  const openBtn = $("#priv-open-btn");
+  if (openBtn) openBtn.addEventListener("click", () => {
+    if (!HAS_BRIDGE || !AndroidApp.privilegeOpen) { toast("仅 APK 内可用"); return; }
+    try { AndroidApp.privilegeOpen(); } catch (e) { toast("打开失败——重试一次"); }
+  });
+  const stopBtn = $("#priv-stop-btn");
+  if (stopBtn) stopBtn.addEventListener("click", () => {
+    netCall("privilegeStopAsync").then(r => {
+      toast(r && r.ok ? "已停止特权服务——点击回退无障碍模式" : ((r && r.error) || "停止失败"));
+      setTimeout(syncPrivilegePage, 200);
+    });
+  });
+  /* 常驻通知页：开关走 bindToggle（statusService 已入原生 H5_STATE_KEYS）、
+   * 权限跳转、文案保存/恢复。 */
+  bindToggle("toggle-status-service", "statusService", "常驻通知已开启——通知栏实时显示守护状态", "常驻通知已关闭（跳广告照常，仅少了防杀后台保险）");
+  const permBtn = document.querySelector('#page-feat-notify [data-act="notif-perm"]');
+  if (permBtn) permBtn.addEventListener("click", () => {
+    if (HAS_BRIDGE && AndroidApp.openNotifSettings) { try { AndroidApp.openNotifSettings(); } catch (e) {} }
+  });
+  const saveBtn = $("#notif-save-btn");
+  if (saveBtn) saveBtn.addEventListener("click", () => {
+    const t = ($("#notif-title") || {}).value || "";
+    const x = ($("#notif-text") || {}).value || "";
+    netCall("setNotifCustomAsync", t.trim(), x.trim()).then(r => {
+      if (r && r.ok) { toast(x.trim() ? "通知文案已保存并生效" : "已恢复默认文案（实时守护状态）"); syncNotifyPage(); }
+      else toast((r && r.error) || "保存失败，请重试");
+    });
+  });
+  const clearBtn = document.querySelector('#page-feat-notify [data-act="notif-clear"]');
+  if (clearBtn) clearBtn.addEventListener("click", () => {
+    const tEl = $("#notif-title"), xEl = $("#notif-text");
+    if (tEl) tEl.value = "";
+    if (xEl) xEl.value = "";
+    netCall("setNotifCustomAsync", "", "").then(r => {
+      if (r && r.ok) { toast("已恢复默认文案（实时守护状态）"); syncNotifyPage(); }
+      else toast((r && r.error) || "操作失败，请重试");
+    });
+  });
+}
+initPrivNotifyPages();
 
 /* ══════════ v2.1.16 侧边返回手势（全面屏习惯迁移）══════════
  * 用户指令：全面屏手机都习惯侧边返回——此前侧滑/返回键直接退出卫士，
@@ -1639,6 +1750,8 @@ function applyHomeState(st) {
   /* v2.1.1 跳过触发提示（toastWhenClick）：与真实设置同步；
    * 旧版 state 无此键时默认开（设置本体默认即 true）。 */
   setChkIf($("#toggle-action-toast"), st.actionToast !== false);
+  /* v2.1.41 常驻通知开关勾选态（state.statusService 由原生 buildStateJson 下发） */
+  setChkIf($("#toggle-status-service"), st.statusService === true);
   /* v2.1.15 精简小气泡（反馈 #2195 后续）：默认关（保持默认触发提示
    * 样式）；state 下发字段 actionToastCompact 由原生侧并行实现，
    * 缺失时恒为关。 */
@@ -4110,10 +4223,23 @@ window.__snapToRules = function () {
       navFeat("page-feat-crules");
     }
     try { snapMarkSeen(); } catch (e) {}
-    toast("快照已拍好——点一下要跳的按钮建规则（30 秒未再拍，音量下键拍屏自动关闭）");
+    toast("快照已拍好——在截图上点一下要跳的按钮");
     setTimeout(function () {
       try {
-        if (!document.getElementById("snap-dialog")) openSnapPicker();
+        if (document.getElementById("snap-dialog")) return;
+        openSnapPicker();
+        /* v2.1.41 直达省一拍（用户实锤「40 版操作太繁琐」）：开选择器后
+         * 自动展开最新一张的截图点选——拍屏回流的下一步永远是对着刚拍
+         * 的那张选按钮，列表再选一次是多余步骤；快照列表仍在（关闭截图
+         * 视图即回列表）。仅 60s 内的新快照直达（陈年快照不劫持）。 */
+        netCall("snapshotListAsync").then(function (d) {
+          try {
+            if (!d || !d.ok || !(d.items || []).length) return;
+            var newest = d.items[0];
+            if (!(newest.id > 1e12) || Date.now() - newest.id > 60000) return;
+            if (document.getElementById("snap-dialog")) openSnapNodes(newest.id);
+          } catch (e) {}
+        });
       } catch (e) {}
     }, 260);
   } catch (e) {}
@@ -4146,7 +4272,7 @@ function loadSnapList() {
         '<div class="cr-card">' +
           '<div class="cr-main" role="button" tabindex="0"><div class="cr-name">' + esc(s.appLabel || s.appId) +
           '<span class="cr-btn-text">' + esc(t) + "</span></div>" +
-          '<div class="cr-meta">点开 → 选要自动点掉的按钮文字 · 左滑可删除</div></div>' +
+          '<div class="cr-meta">点开 → 在截图上点要跳的按钮 · 左滑可删除</div></div>' +
         "</div>" +
       "</div>";
     }).join("");
@@ -4172,47 +4298,131 @@ function deleteSnapshot(id) {
 function openSnapNodes(id) {
   const box = $("#snap-list");
   if (!box) return;
-  box.innerHTML = '<div class="empty">读取屏幕节点中…</div>';
-  netCall("snapshotNodesAsync", id).then(d => {
+  /* v2.1.41 截图点选（GKD 快照检查器正统交互 H5 化——用户实锤「拍屏识别
+   * 不到按钮」「40 版操作太繁琐」双根治）：截图本体置顶直显，用户在按钮
+   * 位置点一下即出候选（SnapshotNodeTree.hit 同源命中 + 近邻兜底 + 结构
+   * 选择器兜底）——所见即所选，不再要求按钮先过 picks 清单形态闸。
+   * 文字清单/节点树降级为折叠备选（清单党仍可用）。 */
+  box.innerHTML = '<div class="empty">读取快照截图与节点中…</div>';
+  Promise.all([
+    netCall("snapshotImageAsync", id),
+    netCall("snapshotNodesAsync", id),
+  ]).then(([img, nd]) => {
     const el = $("#snap-list");
     if (!el) return;
-    if (!d || !d.ok) { el.innerHTML = '<div class="empty">' + esc((d && d.error) || "读取失败") + "——点「刷新快照」或换一张</div>"; return; }
-    const nodes = d.nodes || [];
-    if (!nodes.length) { el.innerHTML = '<div class="empty">这张快照里没有可识别的按钮——换一张，或用「手动填写」</div>'; return; }
-    /* v2.1.40 两段式（用户实锤「图标/无字按钮中没有我广告里对应的图标」）：
-     * 文字/描述节点 = 主区（原行为原样）；iconOnly 节点（无文字无描述、
-     * 可点、32~256px、子节点≤4——SnapshotRulePicks 第三类）单独成「图标」
-     * 区殿后——用户广告里的 ✕/▶ 自绘钮（云马校园左下角圆形 ✕ 这类）从此
-     * 在清单里可见可选：有 vid 直接点选建「图标控件钮」规则（[vid=…]）；
-     * 无 vid 给出 toast 引导（这类钮无任何属性面，表单三档全建不出来，
-     * 不开空表单误导）。 */
-    const textNodes = nodes.filter(n => !n.iconOnly);
-    const iconNodes = nodes.filter(n => !!n.iconOnly);
-    let html = '<div class="cr-name" style="margin:2px 0 8px">' + esc(d.appLabel || d.appId) + "——点一下要自动点掉的按钮：</div>";
-    if (textNodes.length) {
-      html += '<div class="snap-sec">文字/描述</div>' +
-        '<div class="snap-nodes">' + textNodes.map(n =>
-          '<button type="button" class="snap-node' + (n.clickable ? " clk" : "") + '" data-t="' + esc(n.text) + '" data-d="' + (n.desc ? "1" : "") + '">' +
-          esc(n.text) + (n.clickable ? "<i>可点</i>" : "") + (n.desc ? "<i>描述</i>" : "") + "</button>").join("") + "</div>";
+    let html = '<div class="cr-name" style="margin:2px 0 8px">' + esc((nd && (nd.appLabel || nd.appId)) || "快照") + "——在截图上点一下要自动点掉的按钮：</div>";
+    /* ── 截图点选主区 ── */
+    if (img && img.ok && img.img) {
+      html += '<div class="snap-shot-wrap">' +
+        '<img id="snap-shot" src="' + img.img + '" alt="快照截图（广告页面）——点一下要跳过的按钮" draggable="false">' +
+        '<span class="snap-shot-mark" id="snap-shot-mark" hidden aria-hidden="true"></span>' +
+        "</div>" +
+        '<div class="sub-note" style="margin:4px 0 2px">点按钮<b class="hl">本体</b>（✕ / 跳过 / 关闭都在截图上直接点）；点得偏了会自动找最近的控件</div>' +
+        '<div class="snap-hits" id="snap-hits" hidden></div>';
+    } else {
+      html += '<div class="empty">' + esc((img && img.error) || "截图读取失败") + "——用下方文字清单选，或重新拍一张</div>";
     }
-    if (iconNodes.length) {
-      html += '<div class="snap-sec">图标（无文字无描述 · 按控件 id 建规则）</div>' +
-        '<div class="snap-nodes">' + iconNodes.map(n =>
-          '<button type="button" class="snap-node ic clk" data-ic="1" data-vid="' + esc(n.vid || "") + '" data-nm="' + esc(n.name || "") + '">' +
-          "\u25a3 " + esc(n.vid || (n.name || "图标")) + '<span class="snap-dim">' + n.w + "\u00d7" + n.h + "</span><i>可点</i><i>图标</i></button>").join("") + "</div>";
+    /* ── 文字/图标清单（折叠备选）── */
+    const nodes = (nd && nd.nodes) || [];
+    if (nd && nd.ok && nodes.length) {
+      const textNodes = nodes.filter(n => !n.iconOnly);
+      const iconNodes = nodes.filter(n => !!n.iconOnly);
+      let listHtml = "";
+      if (textNodes.length) {
+        listHtml += '<div class="snap-sec">文字/描述</div>' +
+          '<div class="snap-nodes">' + textNodes.map(n =>
+            '<button type="button" class="snap-node' + (n.clickable ? " clk" : "") + '" data-t="' + esc(n.text) + '" data-d="' + (n.desc ? "1" : "") + '">' +
+            esc(n.text) + (n.clickable ? "<i>可点</i>" : "") + (n.desc ? "<i>描述</i>" : "") + "</button>").join("") + "</div>";
+      }
+      if (iconNodes.length) {
+        listHtml += '<div class="snap-sec">图标（无文字无描述 · 按控件 id 建规则）</div>' +
+          '<div class="snap-nodes">' + iconNodes.map(n =>
+            '<button type="button" class="snap-node ic clk" data-ic="1" data-vid="' + esc(n.vid || "") + '" data-nm="' + esc(n.name || "") + '">' +
+            "\u25a3 " + esc(n.vid || (n.name || "图标")) + '<span class="snap-dim">' + n.w + "\u00d7" + n.h + "</span><i>可点</i><i>图标</i></button>").join("") + "</div>";
+      }
+      html += '<details class="cr-adv" style="margin-top:10px"><summary>用文字清单选（跳过 / 关闭 / 允许 这类有字的按钮）</summary>' + listHtml + "</details>";
     }
-    /* v2.1.40 快照树浏览（GKD 快照模块 H5 化 + 原生 UI 美化）：picks
-     * 清单（文字/图标区）找不到目标时展开整棵树逐层翻找——点选任意
-     * 节点建规则（预填优先级与 picks 同源：text > vid > desc；三个属性
-     * 全空的节点 toast 引导）。异步填充（首开才拉取）。 */
-    html += '<details class="cr-adv" id="snap-tree-wrap" style="margin-top:10px"><summary>浏览整棵节点树（清单里没有的按钮，进树里找）</summary>' +
-      '<div class="sub-note" style="margin:6px 0">每一行是一个屏幕控件；缩进=层级。点行=按它建规则（有字按字 / 有控件 id 按控件 id / 有描述按描述）。</div>' +
+    /* ── 节点树（折叠备选·首开懒加载）── */
+    html += '<details class="cr-adv" id="snap-tree-wrap" style="margin-top:6px"><summary>浏览整棵节点树（实在找不到时的终极翻找）</summary>' +
+      '<div class="sub-note" style="margin:6px 0">每一行是一个屏幕控件；缩进=层级。点行=按它建规则。</div>' +
       '<div class="snap-tree" id="snap-tree-box"><div class="empty">展开后读取节点树…</div></div></details>';
-    html += '<div class="sub-note" style="margin-top:8px">' +
-      "按面积从小到大排列（小而准的排前面）；带「描述」的是图标按钮（没文字，读内容描述）——选它会自动按描述建规则；" +
-      "「图标」区是无文字无描述的图标钮（\u2715/\u25b6 这类）——按控件 id 建规则，广告里那个对不上的图标就在这里选；" +
-      "清单里没有就展开「浏览整棵节点树」翻找；没找到就点「刷新快照」换一张</div>";
     el.innerHTML = html;
+    const appId = (nd && nd.appId) || "";
+
+    /* 截图点选：相对坐标（0..1）→ snapshotHitAsync → 候选面板 */
+    const shotEl = document.getElementById("snap-shot");
+    if (shotEl) {
+      shotEl.addEventListener("click", ev => {
+        const rect = shotEl.getBoundingClientRect();
+        const relX = (ev.clientX - rect.left) / rect.width;
+        const relY = (ev.clientY - rect.top) / rect.height;
+        const mark = document.getElementById("snap-shot-mark");
+        if (mark) {
+          mark.style.left = (relX * 100) + "%";
+          mark.style.top = (relY * 100) + "%";
+          mark.hidden = false;
+        }
+        const hitsEl = document.getElementById("snap-hits");
+        if (hitsEl) { hitsEl.hidden = false; hitsEl.innerHTML = '<div class="empty">找按钮中…</div>'; }
+        netCall("snapshotHitAsync", id, Number(relX.toFixed(4)), Number(relY.toFixed(4))).then(hr => {
+          const panel = document.getElementById("snap-hits");
+          if (!panel) return;
+          if (!hr || !hr.ok) { panel.innerHTML = '<div class="empty">' + esc((hr && hr.error) || "查询失败") + "——再点一次或用文字清单</div>"; return; }
+          const picks = hr.picks || [];
+          if (!picks.length) {
+            panel.innerHTML = '<div class="empty">这个位置没有控件——点在<b class="hl">按钮本体</b>上（✕ 或「跳过」字样正中心）；纯图片绘制的按钮在树里也找不到，请到「意见反馈」发截图给我们补规则</div>';
+            return;
+          }
+          const modeLabel = { text: "文字", desc: "描述", vid: "控件ID", shape: "结构" };
+          const modeHint = {
+            text: "按钮上的字，最稳",
+            desc: "图标按钮的内容描述",
+            vid: "应用内部控件 id，唯一又准",
+            shape: "无文字无 id——按类名+尺寸+位置结构匹配",
+          };
+          panel.innerHTML =
+            (hr.kind === "near" ? '<div class="sub-note" style="margin:0 0 6px">点得偏了一点——这些是离你手指最近的控件：</div>' : '<div class="sub-note" style="margin:0 0 6px">按精细程度排好——点「选这个」建规则：</div>') +
+            picks.map((p, i) => {
+              const summary = p.mode === "vid" ? (p.vid || "?") : (p.text || p.desc || (p.name || "?").split(".").pop());
+              return '<div class="snap-hit" data-hi="' + i + '">' +
+                '<span class="snap-hit-mode m-' + p.mode + '">' + (modeLabel[p.mode] || p.mode) + "</span>" +
+                '<span class="snap-hit-sum">' + esc(String(summary).slice(0, 24)) + '</span>' +
+                '<span class="snap-dim">' + p.w + "\u00d7" + p.h + "</span>" +
+                (p.clickable ? "<i>可点</i>" : "") +
+                '<button type="button" class="btn btn-primary btn-sm" data-pick="' + i + '">选这个</button>' +
+                '<div class="snap-hit-hint">' + (modeHint[p.mode] || "") + "</div>" +
+                "</div>";
+            }).join("");
+          panel.querySelectorAll("[data-pick]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const p = picks[+btn.getAttribute("data-pick")];
+              if (!p) return;
+              closeSnapPicker();
+              if (p.mode === "text") { openCrDialog(null, { btnText: p.text, appId: appId, snapshotId: id }); return; }
+              if (p.mode === "desc") { openCrDialog(null, { btnText: p.desc, appId: appId, fromDesc: true, snapshotId: id }); return; }
+              if (p.mode === "vid") { openCrDialog(null, { btnText: p.vid, btnVid: p.vid, appId: appId, snapshotId: id }); return; }
+              /* shape（三面全无的结构钮）：表单三档建不出——源码模式预填
+               * 生成的结构选择器（类名+尺寸±24px+可锚 vid 祖先），用户
+               * 核对后直接保存。 */
+              openCrDialog(null, { appId: appId, snapshotId: id });
+              try {
+                const srcBtn = document.querySelector('.cr-mode-btn[data-mode="src"]');
+                if (srcBtn) srcBtn.click();
+                const g = {
+                  name: ((nd && (nd.appLabel || nd.appId)) || appId) + "\u00b7图标钮",
+                  enable: true, actionCd: 2000, actionMaximum: 6, fastQuery: false,
+                  rules: [{ key: 0, name: "点击", action: "click", matches: [p.shapeSelector] }],
+                };
+                const ta = $("#cr-f-json5");
+                if (ta) ta.value = JSON.stringify(g, null, 2);
+                toast("已按这个图标钮的结构生成规则——检查一眼「源码」再保存");
+              } catch (e) {}
+            });
+          });
+        });
+      });
+    }
+    /* 文字/图标清单点选（折叠备选——行为与 v2.1.40 原样） */
     const pick = b => {
       const isIcon = b.getAttribute("data-ic") === "1";
       const t = b.getAttribute("data-t") || "";
@@ -4220,24 +4430,14 @@ function openSnapNodes(id) {
       const vid = b.getAttribute("data-vid") || "";
       closeSnapPicker();
       if (isIcon) {
-        if (vid) {
-          /* 有控件 id：走「图标控件钮」档（[vid=…]）——btnText 填 vid 值，
-           * pf.btnVid 让表单自动切档（占位符/显隐联动同路径）。 */
-          openCrDialog(null, { btnText: vid, btnVid: vid, appId: d.appId, snapshotId: id });
-        } else {
-          /* 无 vid 无 desc 无 text：三档全建不出来（无任何属性面）——
-           * 不打开空表单误导，toast 引导重拍/反馈。 */
-          toast("这个图标没有控件 id 也没有描述——表单建不出规则；广告重出时换个角度再拍一张，或到「意见反馈」发截图给我们补规则");
-        }
+        if (vid) { openCrDialog(null, { btnText: vid, btnVid: vid, appId: appId, snapshotId: id }); }
+        else { toast("这个图标没有控件 id 也没有描述——回截图上点它本体，通常能按结构建规则"); }
         return;
       }
-      openCrDialog(null, { btnText: t, appId: d.appId, fromDesc: fromDesc, snapshotId: id });
+      openCrDialog(null, { btnText: t, appId: appId, fromDesc: fromDesc, snapshotId: id });
     };
-    el.querySelectorAll(".snap-node").forEach(b => {
-      b.addEventListener("click", () => pick(b));
-    });
-    /* 树浏览：首开异步拉取 + 渲染（节点行 = 缩进 + 类名/vid/text 徽标 +
-     * 尺寸 + 可点标记；点行建规则——文字/vid/desc 三档自动判别）。 */
+    el.querySelectorAll(".snap-node").forEach(b => { b.addEventListener("click", () => pick(b)); });
+    /* 树浏览：首开异步拉取 + 渲染（原 v2.1.40 行为原样） */
     const treeWrap = document.getElementById("snap-tree-wrap");
     if (treeWrap) {
       treeWrap.addEventListener("toggle", () => {
@@ -4248,7 +4448,7 @@ function openSnapNodes(id) {
           if (!treeBox) return;
           if (!td || !td.ok) { treeBox.innerHTML = '<div class="empty">' + esc((td && td.error) || "读取节点树失败") + "</div>"; return; }
           const renderTree = (kids, depth) => (kids || []).map(k => {
-            if (k.more != null) return '<div class="snap-tr more" style="padding-left:' + (depth * 14 + 8) + 'px">… 还有 ' + k.more + " 个子节点（过深，到清单/刷新快照里找）</div>";
+            if (k.more != null) return '<div class="snap-tr more" style="padding-left:' + (depth * 14 + 8) + 'px">… 还有 ' + k.more + " 个子节点（过深，到截图上点选）</div>";
             const label = k.text || k.vid || k.desc || k.nm || "(无名节点)";
             const via = k.text ? "" : (k.vid ? "vid" : (k.desc ? "desc" : ""));
             return '<div class="snap-tr' + (k.clk ? " clk" : "") + '" role="button" tabindex="0" style="padding-left:' + (depth * 14 + 8) + 'px" data-t="' + esc(k.text || "") + '" data-d="' + (k.desc ? "1" : "") + '" data-vid="' + esc(k.vid || "") + '">' +
@@ -4269,7 +4469,7 @@ function openSnapNodes(id) {
               if (t) { openCrDialog(null, { btnText: t, appId: td.appId, snapshotId: id }); return; }
               if (vd) { openCrDialog(null, { btnText: vd, btnVid: vd, appId: td.appId, snapshotId: id }); return; }
               if (dv) { openCrDialog(null, { btnText: row.querySelector(".snap-tr-lb") ? row.querySelector(".snap-tr-lb").textContent : "", appId: td.appId, fromDesc: true, snapshotId: id }); return; }
-              toast("这个节点没有文字/控件 id/描述——建不出规则；换一张快照或到「意见反馈」发截图");
+              toast("这个节点没有文字/控件 id/描述——回截图上点它本体，通常能按结构建规则");
             });
           });
         });
@@ -4277,6 +4477,7 @@ function openSnapNodes(id) {
     }
   });
 }
+
 function openSnapPicker() {
   if (!HAS_BRIDGE) { toast("仅 APK 内可用——快照存于手机本地"); return; }
   closeSnapPicker();
@@ -4285,7 +4486,7 @@ function openSnapPicker() {
     '<div class="dlg-card" aria-label="从屏幕快照选按钮">' +
       '<div class="dlg-head">' +
         '<div class="dlg-title">从屏幕快照选按钮</div>' +
-        '<div class="dlg-sub">到广告页按【音量下键】拍一张（开启后音量不会减小）→ 回来选快照 → 点一下要自动点掉的按钮；左滑单张删除，底栏「清空全部」一键清空</div>' +
+        '<div class="dlg-sub">到广告页按【音量下键】拍一张（开启后音量不会减小）→ 在截图上点一下要跳的按钮（✕ / 跳过 / 关闭 直接点位置）就能建规则；左滑单张删除</div>' +
       "</div>" +
       '<div class="dlg-body">' +
         '<div class="snap-cap-row" id="snap-cap-row"></div>' +

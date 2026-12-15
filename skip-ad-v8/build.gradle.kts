@@ -330,9 +330,9 @@ plugins {
 // 根治（#2804：上游组一次性停用 + 官方安全版合入，VendorSplashRules 批次
 // v8 同批云马校园六档）。能耗/提速基线（v2.1.38 三阶治理）零回退——
 // 本轮全部改动为纯函数/桥层/UI 层，不触碰引擎调度与扫描路径。
-extra["gkdVersionName"] = "2.1.40" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.41" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 97200
+extra["gkdVersionCode"] = 97300
 
 object Cfg {
     val compileSdk
