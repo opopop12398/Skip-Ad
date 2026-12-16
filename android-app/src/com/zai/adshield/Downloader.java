@@ -257,13 +257,18 @@ public final class Downloader {
     /**
      * 发布通道 host 白名单（URL 解析后的 host 精确/后缀匹配）。
      * 允许：github.com · *.github.com · githubusercontent.com 及子域 ·
-     * ghfast.top · gh-proxy.com（v3.3.0 镜像通道）· jsdelivr 四域
-     * （gcore/cdn/fastly/testingcf——v7.15.5：仓库 dist APK 的官方 CDN
-     * 直出通道；安装前 SHA-256 全量闸保持，通道扩张不扩投毒面）。
+     * gitee.com 及子域 · giteeusercontent.com 及子域（v2.1.44：Gitee
+     * Release 附件直链 + raw @cdn 双通道——大陆直连首道，raw 302 跳
+     * giteeusercontent.com 签名链）· ghfast.top · gh-proxy.com ·
+     * gh.ddlc.top（v2.1.44：清单镜像第⑤道）· jsdelivr 四域（gcore/cdn/
+     * fastly/testingcf——v7.15.5：仓库 dist APK 的官方 CDN 直出通道；
+     * 安装前 SHA-256 全量闸保持，通道扩张不扩投毒面）。
      * 拒绝一切构造绕过：userinfo 混淆、子串注入、尾点 FQDN。
      * v7.15.5 死因根治（用户实锤：v7.15.1/v7.15.3 点下载报「下载链接
      * 不在允许的发布通道内」）：渠道链首位的 gcore CDN 直链被旧白名单
-     * 拒之门外，且 JS 侧渠道启动被拒不换通道 = 死局。 */
+     * 拒之门外，且 JS 侧渠道启动被拒不换通道 = 死局。
+     * v2.1.44 同源预防：镜像链改清单声明优先（apkMirrors——含 Gitee
+     * 双通道/gh.ddlc），白名单先行收编三域，防再犯同类死局。 */
     static boolean hostAllowed(String u) {
         try {
             java.net.URL url = new java.net.URL(u);
@@ -273,11 +278,10 @@ public final class Downloader {
             if (host == null || host.length() == 0) return false;
             String h = host.toLowerCase(java.util.Locale.ROOT);
             if (h.endsWith(".")) h = h.substring(0, h.length() - 1); // 尾点 FQDN 混淆
-            return h.equals("github.com") || h.endsWith(".github.com")
-                    || h.equals("githubusercontent.com") || h.endsWith(".githubusercontent.com")
-                    || h.equals("ghfast.top") || h.endsWith(".ghfast.top")
-                    || h.equals("gh-proxy.com") || h.endsWith(".gh-proxy.com")
-                    || com.zai.adshield.core.UpdateHosts.isJsdelivrHost(h);
+            /* v2.1.44：host 匹配收编 core.UpdateHosts.isReleaseHost（纯函数
+             * JVM 可测——UpdateHostsTest S6；语义与 v7.15.5 内联版等价 +
+             * 新收编 gitee.com/giteeusercontent.com/gh.ddlc.top 三域） */
+            return com.zai.adshield.core.UpdateHosts.isReleaseHost(h);
         } catch (Throwable t) {
             return false;
         }

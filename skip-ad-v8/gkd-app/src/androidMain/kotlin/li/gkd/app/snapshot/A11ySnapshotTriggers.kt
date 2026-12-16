@@ -214,7 +214,16 @@ object VolumeKeySnapshotTrigger {
  *    绝大多数 ROM 可直接拉起；个别 ROM 拒绝时快照已保存 + 系统通知
  *    （snapshotSaved）在场指路，toast 兜底。
  *  · 自动关：每次拍屏成功重置 30s 窗口；到点仍开启（未被用户手动关闭、
- *    无更新拍屏）→ 写设置关闭 + toast 说明（音量键即刻恢复正常）。 */
+ *    无更新拍屏）→ 写设置关闭 + toast 说明（音量键即刻恢复正常）。
+ *  · v2.1.43（#2904 用户实锤「快照这个30s太短了，最好把原来的常开加
+ *    回来，默认30s关，但是有时候需要长期开快照而没有办法」+ owner 指令
+ *    「开启后30秒自动关闭加个按钮，默认30秒可以点击按钮关闭」）：
+ *    ① 常开模式（captureVolumeKeepOn=true）不排自动关任务（长期拍屏
+ *       场景——H5 面板一键切换，拍完记得手动关，面板同屏有立即关闭钮）；
+ *    ② 「开启即计时」：开启拍屏开关本身也起一个 30s 窗口（此前只在拍
+ *       屏成功后才计时——开启后迟迟不拍会一直占着音量下键）；
+ *    ③ autoOffDeadline() 暴露截止时刻给 H5 实时倒计时（常开/未开启
+ *       返回 0）。 */
 object VolumeCaptureFlow {
     const val EXTRA_SNAP_TO_RULES = "snap_to_rules_at"
     /* v2.1.31：60s → 30s（用户指令「30 秒不触发音量减键就自动关闭，
@@ -224,16 +233,41 @@ object VolumeCaptureFlow {
     @Volatile private var lastCaptureAt = 0L
     private var autoOffJob: Job? = null
 
-    fun onCaptured() {
-        val at = System.currentTimeMillis()
-        lastCaptureAt = at
+    /** v2.1.43：自动关截止时刻（epoch ms；0 = 无计时窗口——未开启/常开）。 */
+    @Volatile private var autoOffAt: Long = 0L
+
+    /** v2.1.43：H5 倒计时查询（常开或未开启返回 0）。 */
+    fun autoOffDeadline(): Long = autoOffAt
+
+    /** v2.1.43：开启即计时——拍屏开关翻开时起 30s 窗口（常开模式不起）。 */
+    fun onEnabled() {
+        if (!settings.value.captureVolumeChange) return
+        if (settings.value.captureVolumeKeepOn) {
+            cancelAutoOff()
+            return
+        }
+        armAutoOff()
+    }
+
+    /** v2.1.43：开关关闭/常开切换常开时清窗（避免幽灵倒计时把开关拉回）。 */
+    fun cancelAutoOff() {
+        autoOffJob?.cancel()
+        autoOffJob = null
+        autoOffAt = 0L
+    }
+
+    private fun armAutoOff() {
+        val deadline = System.currentTimeMillis() + AUTO_OFF_MS
+        autoOffAt = deadline
         autoOffJob?.cancel()
         autoOffJob =
             appScope.launch {
                 delay(AUTO_OFF_MS)
-                /* 窗口内又有新拍屏（job 已被 cancel——此处为防御性复核） */
-                if (System.currentTimeMillis() - lastCaptureAt < AUTO_OFF_MS - 200) return@launch
+                /* 窗口内又有新拍屏/重新开启（job 已被 cancel——防御性复核） */
+                if (System.currentTimeMillis() < autoOffAt - 200) return@launch
+                autoOffAt = 0L
                 if (!settings.value.captureVolumeChange) return@launch
+                if (settings.value.captureVolumeKeepOn) return@launch
                 try {
                     SettingsRepository.updateSettings { it.copy(captureVolumeChange = false) }
                     ToastUtils.show("音量下键拍屏已自动关闭（30 秒未再拍照，音量键恢复正常）", forced = true)
@@ -244,6 +278,17 @@ object VolumeCaptureFlow {
                     LogUtils.e("音量下键拍屏自动关闭失败", e)
                 }
             }
+    }
+
+    fun onCaptured() {
+        val at = System.currentTimeMillis()
+        lastCaptureAt = at
+        if (settings.value.captureVolumeKeepOn) {
+            /* 常开：只回流不开闸（音量键长期由用户自主管理） */
+            bringShieldToFront(at)
+            return
+        }
+        armAutoOff()
         bringShieldToFront(at)
     }
 
@@ -319,5 +364,32 @@ fun initVolumeSnapshotTrigger() {
     }
     appScope.launch(Dispatchers.IO) {
         settings.mapState(appScope) { s -> s.captureVolumeChange }.collect(changeRegister)
+    }
+    /* v2.1.43：拍屏开关翻转联动自动关计时窗——翻开即计时（owner 指令
+     * 「开启后30秒自动关闭」），关闭/常开即清窗（不再只在拍屏成功后才
+     * 计时——开启后一直不拍的场景音量键被长期占用）。 */
+    appScope.launch(Dispatchers.IO) {
+        var lastOn = settings.value.captureVolumeChange
+        settings.mapState(appScope) { s -> s.captureVolumeChange }.collect { on ->
+            if (on != lastOn) {
+                lastOn = on
+                if (on) VolumeCaptureFlow.onEnabled() else VolumeCaptureFlow.cancelAutoOff()
+            }
+        }
+    }
+    /* v2.1.43：常开切换联动——常开启用即清既有计时窗（H5 常开按钮按下、
+     * 或设置页直改）；常开关闭时若拍屏仍在开启态则重新起窗。 */
+    appScope.launch(Dispatchers.IO) {
+        var lastKeepOn = settings.value.captureVolumeKeepOn
+        settings.mapState(appScope) { s -> s.captureVolumeKeepOn }.collect { keepOn ->
+            if (keepOn != lastKeepOn) {
+                lastKeepOn = keepOn
+                if (keepOn) {
+                    VolumeCaptureFlow.cancelAutoOff()
+                } else if (settings.value.captureVolumeChange) {
+                    VolumeCaptureFlow.onEnabled()
+                }
+            }
+        }
     }
 }

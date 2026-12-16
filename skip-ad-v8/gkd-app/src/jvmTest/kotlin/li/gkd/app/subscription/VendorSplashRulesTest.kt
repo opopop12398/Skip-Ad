@@ -38,6 +38,8 @@ class VendorSplashRulesTest {
             "com.xunmeng.pinduoduo", // 拼多多（#2804：上游 667 弹窗组 action:'back' 挂首页主框架误触，安全版接管）
             // v9 批次（v2.1.41 · RULES_VERSION=9，24h 反馈三连修）
             "com.eg.android.AlipayGphone", // 支付宝（#2823：上游 667 应用级 enable:false 全组禁用零触发——官方补盲）
+            // v10 批次（v2.1.43 · RULES_VERSION=10，24h 反馈修复）
+            "com.ximalaya.ting.android", // 喜马拉雅（#2915：全订阅生态扫描 667 v664/AIsouler 均无开屏组——六档全铺官方补盲）
         )
 
     /** v7 批次（v2.1.39 · RULES_VERSION=7）：微信拆双条目（朋友圈组条目 + 小程序
@@ -58,16 +60,16 @@ class VendorSplashRulesTest {
 
     @Test
     fun everyAppJson5ParsesThroughStandardValidation() {
-        // v7 批次起微信拆双条目（朋友圈 + 小程序广告）；v8 批次云马校园/拼多多各单条目
+        // v7 批次起微信拆双条目（朋友圈 + 小程序广告）；v8 云马/拼多多、v10 喜马拉雅各单条目
         // ——条目数 = 唯一应用数 + 1（微信双条目贡献 +1）
-        assertEquals(expectedApps.size + 1, VendorSplashRules.APPS_JSON5.size, "批次规模固定（v7 微信双条目 + v8 云马/拼多多）")
+        assertEquals(expectedApps.size + 1, VendorSplashRules.APPS_JSON5.size, "批次规模固定（v7 微信双条目 + v8 云马/拼多多 + v10 喜马拉雅）")
         val parsed = VendorSplashRules.APPS_JSON5.map { source ->
             val app = assertNotNull(VendorSplashRules.parseApp(source), "必须可解析: ${source.take(80)}")
             app
         }
         val ids = parsed.mapTo(mutableSetOf()) { it.id }
         assertEquals(expectedApps.size, ids.size, "应用 id 唯一覆盖")
-        assertEquals(expectedApps, ids, "应用清单 = v1 四款 + v2 两款 + v3 智联招聘（移植）+ v4 豆瓣 + v6 微信 + v8 云马/拼多多")
+        assertEquals(expectedApps, ids, "应用清单 = v1 四款 + v2 两款 + v3 智联招聘（移植）+ v4 豆瓣 + v6 微信 + v8 云马/拼多多 + v10 喜马拉雅")
         assertEquals(
             2,
             parsed.count { it.id == "com.tencent.mm" },
@@ -146,7 +148,7 @@ class VendorSplashRulesTest {
      * 分档互斥单点——无 667 坐标①→④盲探级联）。 */
     @Test
     fun v5BatchDoubanThreeLayerRulesWithMutuallyExclusiveWidthClasses() {
-        assertEquals(9, VendorSplashRules.RULES_VERSION, "批次版本 = v9（App.kt 守卫键联动；v5 断言迁至批次常量史——批次号随批抬升）")
+        assertEquals(10, VendorSplashRules.RULES_VERSION, "批次版本 = v10（App.kt 守卫键联动；v5 断言迁至批次常量史——批次号随批抬升）")
         val doubanSource =
             VendorSplashRules.APPS_JSON5.single { it.contains("com.douban.frodo") }
         val app = assertNotNull(VendorSplashRules.parseApp(doubanSource))
@@ -549,6 +551,33 @@ class VendorSplashRulesTest {
         assertTrue(matches.any { it.contains("vid*=\"skip\"") && it.contains("clickable=true") }, "vid skip 档")
         assertTrue(matches.any { it.contains("vid*=\"close\"") && it.contains("clickable=true") }, "vid close 档")
         assertTrue(matches.any { it.contains("ImageView") && it.contains("width<130") }, "图标 X 结构档（无字关闭钮）")
+    }
+
+    /** v10 批次契约（v2.1.43 · #2915 喜马拉雅开屏补盲）：
+     *  全订阅生态扫描实证 667 v664 与 AIsouler 均无喜马拉雅「开屏广告」组
+     *  （仅局部/全屏/分段组全挂默认关分类），开屏全靠全局组兜底、未命中
+     *  变体零补充。本批次六档全铺 + close 小钮尺寸闸（与荣耀音乐等既有
+     *  条目同款纪律——text/desc 长度闸 + matchTime 10s + actionMaximum 1
+     *  + resetMatch app）。 */
+    @Test
+    fun v10BatchXimalayaSplashContract() {
+        val apps = VendorSplashRules.APPS_JSON5.map { VendorSplashRules.parseApp(it)!! }
+        val ximalaya = apps.single { it.id == "com.ximalaya.ting.android" }
+        assertEquals("喜马拉雅", ximalaya.name)
+        val group = ximalaya.groups.single()
+        assertEquals("开屏广告", group.name, "组名=开屏广告（广告四分类前缀——一键开可见）")
+        assertEquals(10000L, group.matchTime, "matchTime 10s 误触红线")
+        assertEquals(1, group.actionMaximum, "actionMaximum 1 误触红线")
+        assertEquals("app", group.resetMatch, "resetMatch app")
+        val matches = group.rules.single().matches!!
+        assertEquals(6, matches.size, "六档全铺（text/desc 跳过 + 精确文案×2 + vid skip/close）")
+        assertTrue(matches.any { it.contains("text*=\"跳过\"") && it.contains("text.length<10") }, "text 跳过档带长度闸")
+        assertTrue(matches.any { it.contains("desc*=\"跳过\"") && it.contains("desc.length<10") }, "desc 跳过档带长度闸")
+        assertTrue(matches.any { it.contains("vid*=\"skip\"") && it.contains("clickable=true") }, "vid skip 档带可点闸")
+        assertTrue(matches.any { it.contains("关闭广告") }, "关闭广告文案面")
+        val closeTier = matches.single { it.contains("vid*=\"close\"") }
+        assertTrue(closeTier.contains("width<=130") && closeTier.contains("height<=130"), "close 小钮尺寸闸 ≤130px（不碰正文长句）")
+        assertTrue(closeTier.contains("vid.length<24"), "close vid 长度闸")
     }
 
     /** v9 微信小程序升级函数契约（upgradeWechatMiniProgramGroupsToV9 纯函数核心）：

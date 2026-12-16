@@ -52,6 +52,78 @@ object SubsCategoryControls {
      * MAX_SEARCH_APPS 封顶同一防御口径。 */
     internal const val APP_LIST_PAGE_SIZE = 30
 
+    /**
+     * v2.1.43 应用广告规则一键开（#2902/#2901/#2882/#2897 微信全家桶实锤
+     * 驱动——「微信所有都用不了」的根因即广告类分类默认关 + 逐组翻开关
+     * 对普通用户不可发现）。
+     *
+     * 语义（GKD 订阅详情逐组开关的批量形态，不自创）：
+     * · 只覆写**广告类**四分类（开屏广告/局部广告/全屏广告/分段广告）的
+     *   组为强制开（组级覆写最高优先级——分类默认关压不住）；
+     * · 功能类/青少年模式/更新提示/权限提示/通知提示/评价提示**一概不碰**
+     *   （自动支付、自动发原图等主动操作型规则与误触风险面留给用户逐组
+     *   自主开启——GKD 作者默认语义原样尊重）；
+     * · 组不 valid（编译失败）跳过；已覆写开的组幂等跳过（不重写）；
+     * · 底层与 [setGroupJson] 同一 [RuleGroupConfigService.setSetting] 链
+     *   （事务 + 引擎响应式刷新）。
+     */
+    private val AD_CATEGORY_PREFIXES = listOf("开屏广告", "局部广告", "全屏广告", "分段广告")
+
+    suspend fun enableAppAdGroupsJson(
+        subsId: Long,
+        appId: String,
+    ): String =
+        withContext(Dispatchers.IO) {
+            if (appId.isBlank()) {
+                return@withContext "{\"ok\":false,\"error\":\"应用包名为空\"}"
+            }
+            val snapshot = (SubscriptionRepository.snapshotFlow.value as? Loadable.Ready)?.value
+            val raw = snapshot?.subscriptions?.get(subsId)
+            if (raw == null) {
+                return@withContext "{\"ok\":false,\"error\":\"订阅不存在或尚未加载完成，稍后重试\"}"
+            }
+            val app = raw.apps.find { it.id == appId }
+            if (app == null) {
+                return@withContext "{\"ok\":false,\"error\":\"该订阅中没有此应用的规则\"}"
+            }
+            val existingConfigs =
+                try {
+                    SubscriptionConfigStore.capture().appGroupConfigs
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            var enabled = 0
+            var skipped = 0
+            var failed = 0
+            app.groups.forEach { group ->
+                val category = raw.getCategory(group.name)
+                val isAdGroup =
+                    category != null && AD_CATEGORY_PREFIXES.any { category.name.startsWith(it) }
+                if (!isAdGroup || !group.valid) {
+                    skipped++
+                    return@forEach
+                }
+                val alreadyOn =
+                    existingConfigs.any {
+                        it.subsId == subsId && it.appId == appId && it.groupKey == group.key && it.enable == true
+                    }
+                if (alreadyOn) {
+                    skipped++
+                    return@forEach
+                }
+                try {
+                    RuleGroupConfigService.setSetting(
+                        li.gkd.app.rule.RuleSwitchTarget.AppGroup(subsId, appId, group.key),
+                        li.gkd.app.rule.RuleSetting.Enabled,
+                    )
+                    enabled++
+                } catch (_: Throwable) {
+                    failed++
+                }
+            }
+            "{\"ok\":true,\"enabled\":$enabled,\"skipped\":$skipped,\"failed\":$failed}"
+        }
+
     /** 全部启用中的远程订阅 + 分类开关状态（H5「订阅规则分类」卡片数据源）。 */
     suspend fun listJson(): String =
         withContext(Dispatchers.IO) {

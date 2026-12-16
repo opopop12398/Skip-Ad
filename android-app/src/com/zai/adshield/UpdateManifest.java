@@ -155,6 +155,7 @@ public final class UpdateManifest {
         String publishedAt = "";
         String apkUrl = "";
         String cdnApkUrl = "";
+        String[] apkMirrors = null;
         String apkFileName = "";
         String apkSha256 = "";
         long apkSize = 0;
@@ -186,6 +187,19 @@ public final class UpdateManifest {
             c.apkSha256 = m.optString("apkSha256", "");
             c.apkSize = m.optLong("apkSize", 0);
             c.source = source;
+            /* v2.1.44 清单声明优先（GKD 源码 v8.1.1 同款模式移植）：
+             * 清单 apkMirrors 数组是服务端维护的镜像链（改镜像不必发新
+             * 版客户端）——https 过滤 + 上限 12 条（防御性收敂，防投毒
+             * 清单塞垃圾条目拖慢渠道链）。pageJson 以此优先。 */
+            JSONArray mirrorsArr = m.optJSONArray("apkMirrors");
+            if (mirrorsArr != null && mirrorsArr.length() > 0) {
+                java.util.ArrayList<String> ms = new java.util.ArrayList<String>();
+                for (int i = 0; i < mirrorsArr.length() && ms.size() < 12; i++) {
+                    String u = mirrorsArr.optString(i, "");
+                    if (u.startsWith("https://") && !ms.contains(u)) ms.add(u);
+                }
+                if (ms.size() > 0) c.apkMirrors = ms.toArray(new String[0]);
+            }
             /* 契约校验：版本三元齐全 + 下载通道 https + 包名一致（清单字段
              * packageName 空视为兼容旧清单）——投毒清单在此拦下 */
             String pkg = m.optString("packageName", "");
@@ -277,22 +291,29 @@ public final class UpdateManifest {
             /* digest：清单的裸 hex → Downloader 认的 "sha256:hex" 官方格式 */
             out.put("apkDigest", c.apkSha256.length() > 0
                     ? ("sha256:" + c.apkSha256) : "");
-            /* 中国大陆下载兜底镜像链：gcore CDN（仓库 dist 直出，全日可达）→
-             * ghfast.top 代理 → gh-proxy.com 代理（Release 资产加速）。
-             * v7.15.5：清单 cdnApkUrl 字段已撤（v7.15.0~v7.15.4 场端旧版
-             * 白名单拒 gcore → 渠道链首位死局的清单侧根治——旧版首渠道回到
-             * ghfast.top 即恢复）；本版起在此由 apkFileName 现场合成 gcore
-             * 直链（仓库 dist 归档与 Release 资产同字节同源），CDN 优先的
-             * 可达性保持。 */
-            String cdn = c.cdnApkUrl;
-            if (cdn == null || cdn.length() == 0) {
-                cdn = com.zai.adshield.core.UpdateHosts.cdnApkUrl(Net.REPO, c.apkFileName);
-            }
+            /* 中国大陆下载兜底镜像链（v2.1.44 清单声明优先——GKD 源码
+             * v8.1.1 模式移植）：清单 apkMirrors 非空时直接采用（服务端
+             * 可控：通道排序/增删镜像不必发新版客户端；镜像内容含 Gitee
+             * Release 附件直链首道 + raw @cdn 备线 + 三代理 + jsDelivr
+             * 三线，全部同字节同 SHA-256，安装前 v6.3.0 SHA-256 全量闸
+             * 保持——清单声明不扩投毒面）；清单无镜像时回退本地拼装
+             * （gcore @main 根 dist 直链——v2.1.44 死路径根治后正确路径
+             * + ghfast/gh-proxy 代理）。 */
             JSONArray mirrors = new JSONArray();
-            if (cdn.startsWith("https://")) mirrors.put(cdn);
-            if (c.apkUrl.startsWith("https://")) {
-                mirrors.put("https://ghfast.top/" + c.apkUrl);
-                mirrors.put("https://gh-proxy.com/" + c.apkUrl);
+            if (c.apkMirrors != null && c.apkMirrors.length > 0) {
+                for (int i = 0; i < c.apkMirrors.length; i++) {
+                    mirrors.put(c.apkMirrors[i]);
+                }
+            } else {
+                String cdn = c.cdnApkUrl;
+                if (cdn == null || cdn.length() == 0) {
+                    cdn = com.zai.adshield.core.UpdateHosts.cdnApkUrl(Net.REPO, c.apkFileName);
+                }
+                if (cdn.startsWith("https://")) mirrors.put(cdn);
+                if (c.apkUrl.startsWith("https://")) {
+                    mirrors.put("https://ghfast.top/" + c.apkUrl);
+                    mirrors.put("https://gh-proxy.com/" + c.apkUrl);
+                }
             }
             out.put("apkMirrors", mirrors);
             return out.toString();

@@ -1387,6 +1387,38 @@ class WebUiBridge(activity: MainActivity) {
     }
 
     /**
+     * v2.1.43 应用广告规则一键开（#2902/#2901/#2882/#2897——微信全家桶
+     * 「所有都用不了」根因即广告类分类默认关）。payload：{subsId, appId}；
+     * 只覆写广告四分类（开屏/局部/全屏/分段）的组为强制开，功能类等
+     * 主动操作面不碰（详见 SubsCategoryControls.enableAppAdGroupsJson）。
+     */
+    @JavascriptInterface
+    fun subsAppAdGroupsEnableAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val parsed =
+            try {
+                val obj = org.json.JSONObject(payloadJson.orEmpty())
+                Pair(obj.optLong("subsId", 0L), obj.optString("appId"))
+            } catch (_: Throwable) {
+                null
+            }
+        if (parsed == null || parsed.first == 0L || parsed.second.isBlank()) {
+            netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            return
+        }
+        val (subsId, appId) = parsed
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.subscription.SubsCategoryControls.enableAppAdGroupsJson(subsId, appId)
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    /**
      * v2.1.29（#2431 按应用列表浏览）：分页拉取启用中订阅的应用清单
      * （payload：{offset?:number, limit?:number}——默认 0/30；返回
      * total/hasMore/apps[]，每应用含组统计 total/effective 与应用级
@@ -1527,6 +1559,28 @@ class WebUiBridge(activity: MainActivity) {
             SettingsRepository.updateSettings { it.copy(captureVolumeChange = on) }
         }
     }
+
+    /** v2.1.43 快照常开模式（#2904「最好把原来的常开加回来，默认30s关」）：
+     * true = 不自动关（长期拍屏场景），false（默认）= 30s 自动关。 */
+    @JavascriptInterface
+    fun snapshotCaptureKeepOn(): Boolean = settings.value.captureVolumeKeepOn
+
+    /** v2.1.43 常开开关（H5 快照面板切换——写设置，触发器侧自动清窗/起窗）。 */
+    @JavascriptInterface
+    fun setSnapshotCaptureKeepOn(on: Boolean) {
+        appScope.launch(Dispatchers.IO) {
+            SettingsRepository.updateSettings { it.copy(captureVolumeKeepOn = on) }
+        }
+    }
+
+    /**
+     * v2.1.43 拍屏自动关截止时刻（epoch ms；0 = 无计时窗——未开启/常开）。
+     * H5 快照面板实时倒计时数据源（每秒一次轻量同步读，无 DB 无 IO）。
+     */
+    @JavascriptInterface
+    fun snapshotCaptureAutoOffAt(): Long =
+        if (settings.value.captureVolumeKeepOn) 0L
+        else li.gkd.app.snapshot.VolumeCaptureFlow.autoOffDeadline()
 
     /** 快照列表（最近 20 条：id/appId/appLabel/at——id 为捕获时刻毫秒）。 */
     @JavascriptInterface

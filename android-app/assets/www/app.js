@@ -709,21 +709,35 @@ function cmpVer(a, b) {
  * headlines 走既有 notesToHeadlines 解析）
  * v7.15.5：清单 cdnApkUrl 已撤（旧版客户端白名单拒 gcore → 渠道链首位
  * 死局根治）；CDN 兜底直链由 apkFileName 现场合成（仓库 dist 归档直出，
- * 与 Release 资产同字节同源——与 Java 侧 UpdateHosts.cdnApkUrl 同语义）。 */
+ * 与 Release 资产同字节同源——与 Java 侧 UpdateHosts.cdnApkUrl 同语义）。
+ * v2.1.44 清单声明优先（GKD 源码 v8.1.1 同款模式移植）：清单 apkMirrors
+ * 非空时直接采用（服务端可控——通道排序/增删镜像不必发新版客户端；含
+ * Gitee Release 附件直链首道，安装前 SHA-256 全量闸保持）；无镜像时回退
+ * 本地拼装（gcore @main 根 dist 直链——v2.1.44 死路径根治
+ * （android-app/dist/ 自 v2.1.26 起不存在，合成首渠道恒 403）+ ghfast/
+ * gh-proxy 代理）。 */
 function manifestToPage(m) {
   const apkUrl = m.apkUrl || "";
   const apkFileName = m.apkFileName || "adshield.apk";
-  /* v7.15.5 审核对齐：与 Java 侧 UpdateHosts.cdnApkUrl 同款路径穿越收敛
-   * （只收纯 .apk 文件名——含 /\\ 的构造值不合成直链） */
-  const cdn = m.cdnApkUrl || (String(apkFileName).endsWith(".apk") && !/[\\/]/.test(apkFileName)
-    ? "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@main/android-app/dist/" + apkFileName
-    : "");
+  const manifestMirrors = Array.isArray(m.apkMirrors)
+    ? m.apkMirrors.filter(u => typeof u === "string" && u.startsWith("https://")).slice(0, 12)
+    : [];
   const mirrors = [];
-  if (cdn) mirrors.push(cdn);
-  if (apkUrl) {
-    mirrors.push(apkUrl);
-    mirrors.push("https://ghfast.top/" + apkUrl);
-    mirrors.push("https://gh-proxy.com/" + apkUrl);
+  if (manifestMirrors.length) {
+    for (const u of manifestMirrors) if (!mirrors.includes(u)) mirrors.push(u);
+  } else {
+    /* v7.15.5 审核对齐：与 Java 侧 UpdateHosts.cdnApkUrl 同款路径穿越收敛
+     * （只收纯 .apk 文件名——含 /\\ 的构造值不合成直链）；v2.1.44：根
+     * dist/ 路径（发布树 v2.1.26 起在仓库根 dist/，非 android-app/dist/） */
+    const cdn = m.cdnApkUrl || (String(apkFileName).endsWith(".apk") && !/[\\/]/.test(apkFileName)
+      ? "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@main/dist/" + apkFileName
+      : "");
+    if (cdn) mirrors.push(cdn);
+    if (apkUrl) {
+      mirrors.push(apkUrl);
+      mirrors.push("https://ghfast.top/" + apkUrl);
+      mirrors.push("https://gh-proxy.com/" + apkUrl);
+    }
   }
   return {
     ok: true, hasRelease: true,

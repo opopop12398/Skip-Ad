@@ -110,13 +110,46 @@ public final class UpdateHosts {
         return false;
     }
 
+    /* ═══ v2.1.44 发布通道 host 白名单（自 Downloader.hostAllowed 收编纯函数
+     * 化——JVM 可测，android/skills intent-security 规范的集中 allowlist
+     * 形态；语义与原实现逐字节等价 + 新收编三域）═══
+     * 允许：github.com · *.github.com · githubusercontent.com 及子域 ·
+     * gitee.com 及子域 · giteeusercontent.com 及子域（v2.1.44：Gitee
+     * Release 附件直链 + raw @cdn 双通道——大陆直连首道；raw 302 跳
+     * raw.giteeusercontent.com 签名链）· ghfast.top · gh-proxy.com ·
+     * gh.ddlc.top（v2.1.44：清单镜像第⑤道）· jsdelivr 官方四域。
+     * 拒绝一切构造绕过：子串注入（gitee.com.evil.com）/尾点 FQDN/大小写。
+     * 投毒面论证：与 github.com 全域一致——任何 gitee 用户的仓库文件都
+     * 过白名单，但安装前 v6.3.0 SHA-256 全量闸（digest 来自 HTTPS 清单/
+     * GitHub API）逐字节验收，通道扩张不扩实际投毒面（v8 线甚至无白名单
+     * ——纯 SHA-256 闸 + 签名双闸验收）。 */
+    public static boolean isReleaseHost(String host) {
+        if (host == null || host.length() == 0) return false;
+        String h = host.trim().toLowerCase(java.util.Locale.ROOT);
+        if (h.endsWith(".")) h = h.substring(0, h.length() - 1); // 尾点 FQDN 混淆
+        return h.equals("github.com") || h.endsWith(".github.com")
+                || h.equals("githubusercontent.com") || h.endsWith(".githubusercontent.com")
+                || h.equals("gitee.com") || h.endsWith(".gitee.com")
+                || h.equals("giteeusercontent.com") || h.endsWith(".giteeusercontent.com")
+                || h.equals("ghfast.top") || h.endsWith(".ghfast.top")
+                || h.equals("gh-proxy.com") || h.endsWith(".gh-proxy.com")
+                || h.equals("gh.ddlc.top") || h.endsWith(".gh.ddlc.top")
+                || isJsdelivrHost(h);
+    }
+
     /** 仓库 dist APK 的 gcore CDN 直链（清单 cdnApkUrl 撤除后的客户端合成；
-     *  fileName 非 .apk / 空仓库名 → 空串由调用方跳过）。 */
+     *  fileName 非 .apk / 空仓库名 → 空串由调用方跳过）。
+     *  v2.1.44 死路径根治（用户实锤 2026-12-16「下载不了」）：合成路径
+     *  android-app/dist/ 自 v2.1.26 起就不存在——发布树 dist 已迁仓库根
+     *  目录（android-app/dist 停在 v2.1.25），此后每次发布该合成首渠道
+     *  恒 403（jsdelivr 对不存在路径），渠道链首位空转+浪费一轮换道。
+     *  修正为根 dist/（git 树内实测在位：main 分支 dist/ 含当版 APK，
+     *  gcore @main/dist 206 实证）。 */
     public static String cdnApkUrl(String repo, String apkFileName) {
         if (repo == null || repo.length() == 0) return "";
         if (apkFileName == null || apkFileName.length() == 0) return "";
         String fn = apkFileName.trim();
         if (!fn.endsWith(".apk") || fn.contains("/") || fn.contains("\\")) return ""; // 路径穿越收敛
-        return "https://gcore.jsdelivr.net/gh/" + repo + "@main/android-app/dist/" + fn;
+        return "https://gcore.jsdelivr.net/gh/" + repo + "@main/dist/" + fn;
     }
 }

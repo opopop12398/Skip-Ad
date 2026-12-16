@@ -22,6 +22,14 @@ data class SettingsStore(
     val httpServerPort: Int = 8888,
     val updateSubsInterval: Long = SubscriptionUpdateInterval.Daily,
     val captureVolumeChange: Boolean = false,
+    // v2.1.43 快照常开模式（#2904 用户实锤「快照这个30s太短了，最好把原来
+    // 的常开加回来，默认30s关，但是有时候需要长期开快照而没有办法」）：
+    // true = 音量下键拍屏不自动关闭（常开——连续拍多张建规则的场景）；
+    // false（默认）= 开启后/每次拍屏 30 秒无新拍屏自动关闭（v2.1.31 防忘记
+    // 语义原样保留 + v2.1.43 起「开启即计时」——owner 指令「开启后30秒自动
+    // 关闭，默认30秒可以点击按钮关闭」）。H5 快照面板配常开开关、实时
+    // 倒计时与立即关闭按钮。
+    val captureVolumeKeepOn: Boolean = false,
     val toastWhenClick: Boolean = true,
     val actionToast: String = "开屏卫士",
     // v2.1.15 精简触发提示（反馈 #2195「做小一点」）：true=单行小气泡（自定义

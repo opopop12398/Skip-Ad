@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.42"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97400"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.43"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97500"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -980,38 +980,40 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.42",
-  versionCode: 97400,
-  date: "2026-12-15",
-  title: "四不像整改·跟随系统版",
-  /* v2.1.42（97400）：v2.1.41 召回修复版（全渠道召回——特权服务入口
-   * 拉起必败 + 常驻通知开关不渲染 + 特权页未跟主题 + 深色模式缺跟随系统）。
-   * 用户指令（2026-12-15 原话）：「召回41版本，特权模式有很大问题，要像
-   * GKD那样进行分类ROOT,ADB,手动，外部这样进行分类，现在我们这里纯属
-   * 四不像，其次就是常驻通知按钮偏移且，其次就是深色模式设置里的日出日落
-   * 设置改为同GKD里的跟随系统，最重要的是把功能拿过来能用，你懂吗？
-   * UI符合我们主题就行」。
-   * ① #2858 根治（vivo V2338A「特权服务开不起来，点击报跳转失败」）：
-   *  privilegeOpen Intent 补 FLAG_ACTIVITY_NEW_TASK（Application 上下文
-   *  启动硬性要求）+ 结果 JSON 化（H5 可行动提示）。
-   * ② 特权服务形态对齐 GKD（ROOT/ADB/手动/外部 四通道分类）：H5 中转
-   *  状态页（四不像）整页下架——功能页行点按直拉原生 PrivilegeScaffold
-   *  （GKD 官方页同一组件），行描述就地亮牌三态；原生页换品牌绿主题
-   *  （恒浅色 + 系统深色品牌绿深板）。
-   * ③ 常驻通知开关根治：span 缺 class="slider"（全仓唯一漏）→ 轨道
-   *  零渲染（用户实锤「按钮偏移」）——补齐，开关回归可见。
-   * ④ 深色模式：日出日落档换 GKD 同款「跟随系统」（matchMedia
-   *  prefers-color-scheme 实时监听 + 60s 兜底 + 存量 "sun" 读侧归一
-   *  "sys"；日出日落机群 DF_TZ_ANCHORS/Open-Meteo/定位链整段退役）。 */
+  version: "2.1.43",
+  versionCode: 97500,
+  date: "2026-12-16",
+  title: "快照常开·点击失败根治版",
+  /* v2.1.43（97500）：24h 反馈扫描（64 条：56 引擎日志 + 8 意见反馈）
+  * 六连修 + owner 指令「自定义规则的屏幕快照开启后30秒自动关闭加个
+  * 按钮，默认30秒可以点击按钮关闭」。
+  * ① 引擎根治（跳转不了头号根因）：特权 tap/swipe「尝试过但失败」
+  *  （Shizuku 通道 IOException）回退无障碍手势补发——旧实现 elvis
+  *  只在无特权时走手势，特权在场且 tap 失败直接 action_failed（
+  *  #2870 微信小程序/公众号广告多次点击失败、#2915「无障碍开了
+  *  shizuku 授权了也不在白名单还是不跳」同一根因）。
+  * ② 快照三态面板（#2904「30s太短，最好把常开加回来，默认30s关」）：
+  *  30 秒实时倒计时（开启即计时，每拍一张重置）+ 立即关闭钮 + 常开
+  *  模式（不自动关）。
+  * ③ 应用广告规则一键开（#2902/#2901/#2882/#2897 微信全家桶「都
+  *  用不了」）：搜索/浏览两视图头部钮——广告四分类（开屏/局部/全屏/
+  *  分段）批量强制开，朋友圈/公众号/小程序广告即刻在岗；功能类
+  *  （自动支付/原图等主动操作面）不碰，仍逐组自主开。
+  * ④ 喜马拉雅开屏补盲（#2915）：667 v664 与 AIsouler 均无喜马拉雅
+  *  开屏组，官方补充批次 v10 六档全铺（跳过/关闭广告文案 + desc +
+  *  vid skip/close 小钮尺寸闸）。
+  * ⑤ 无障碍打不开解法弹窗（#2917 小米 14 重启后勾选无效）：未开启
+  *  态同屏「打不开？查看解法」入口——小米受限设置解除路径/自启动/
+  *  省电策略按机型分组。 */
   features: [
-    "特权服务能打开了（跳转失败根治）",
-    "特权页 ROOT/ADB/手动/外部 四通道",
-    "常驻通知开关可见（滑块缺失补齐）",
-    "深色模式：日出日落改跟随系统",
-    "速度与功耗零回退（引擎零触碰）",
+    "点击失败根治（特权失败自动回退手势）",
+    "快照 30 秒倒计时 + 立即关闭 + 常开模式",
+    "应用广告规则一键开（微信全家桶）",
+    "喜马拉雅开屏补盲（批次 v10）",
+    "无障碍打不开解法（按机型给路径）",
   ],
-  summary: "v2.1.42：v2.1.41 召回修复——特权服务点击「跳转失败」根治（Intent 补 NEW_TASK），功能页特权服务行直达 GKD 官方连接页（ROOT/ADB/手动/外部 四通道分类，品牌绿主题）；常驻通知开关滑块补齐可见；深色模式「日出日落」按用户指令换 GKD 同款「跟随系统」（实时随系统深浅切换）",
-  notes: "v2.1.42 实现：【特权服务】WebUiBridge.privilegeOpen 补 FLAG_ACTIVITY_NEW_TASK（#2858 召回根因：Application 上下文启动 Activity 硬性要求）+ 返回结果 JSON；PrivilegeServiceActivity 品牌色板（shieldLightColors/shieldDarkColors——与 H5 :root 同源 #059669/#047857/#e2f5ea/#F2F7F3）；H5 特权中转页（page-feat-privilege）整页下架，功能行 #feat-priv-row 直达 + feat-priv-desc 三态就地亮牌（syncPrivilegeRow + visibilitychange 回前台顺刷）；【常驻通知】toggle-status-service span 补 class=slider；【深色模式】toggle-dark-sun→toggle-dark-sys（dfDarkNow sys 分支 matchMedia + dfSysMq change 监听 + dfReadPrefs 存量 sun→sys 读侧归一；日出日落机群 248 行退役：DF_TZ_ANCHORS/dfSolar/dfSolarDyn/Open-Meteo dfSunApiFetchCore/dfRequestLocationFlow/dfSunRefreshFlow/dfHm/dfSyncDarkNote；显示行描述与 60s 节拍口径同步）；v2.1.41 其余修复（快照截图点选/批次 v9/支付宝补盲）全量继承（引擎侧未召回）",
+  summary: "v2.1.43：24h 反馈六连修——特权 tap 失败回退无障碍手势（Shizuku 设备点击失败根治）；快照默认 30 秒自动关（实时倒计时 + 立即关闭钮）+ 常开模式回归；应用广告规则一键开（朋友圈/公众号/小程序广告即刻在岗，功能类不碰）；喜马拉雅开屏补盲；无障碍打不开按机型给解法",
+  notes: "v2.1.43 实现：【引擎】ActionPerformer privilegedTapOrGesture——特权 tap/长按/滑动 false（尝试过但失败）不再直接判负，降级无障碍手势补发（旧实现 privilege?.tap() ?: gesture 的 elvis 只在 null 走手势，false 直接 action_failed）；【快照】SettingsStore.captureVolumeKeepOn + VolumeCaptureFlow 常开/开启即计时/autoOffDeadline + 桥 snapshotCaptureKeepOn/setSnapshotCaptureKeepOn/snapshotCaptureAutoOffAt；H5 renderSnapCapRow 三态（未开启/倒计时 500ms 节拍/常开）+ keepon/close-now 双钮；【一键开】SubsCategoryControls.enableAppAdGroupsJson（广告四分类 AppGroup 覆写，功能类/青少年模式不碰）+ 桥 subsAppAdGroupsEnableAsync；H5 搜索视图分组头 + 浏览视图展开区双入口钮（文档级委托 sgAdEnableAllFire）；【喜马拉雅】VendorSplashRules 批次 v10（RULES_VERSION 9→10，#2915）；【引导】#btn-a11y-help 未开启态入口 + openA11yHelpDialog 按机型分组解法（小米受限设置/自启动/省电策略）；v2.1.42 全部修复全量继承",
 };
 
 
@@ -1518,10 +1520,12 @@ function renderHero(running, enabledInSettings, masterOn) {
   const resume = $("#btn-resume");
   const pause = $("#btn-pause");
   const tip = $("#hero-tip");
+  const a11yHelp = $("#btn-a11y-help");
   btn.style.display = "none";
   revive.style.display = "none";
   resume.style.display = "none";
   pause.style.display = "none";
+  if (a11yHelp) a11yHelp.style.display = "none";
   if (running && !masterOn) {
     card.classList.remove("on");
     card.classList.add("paused");
@@ -1553,9 +1557,60 @@ function renderHero(running, enabledInSettings, masterOn) {
     title.textContent = "未开启";
     sub.textContent = "无障碍跳过服务";
     btn.style.display = "";
-    tip.textContent = "开启时会弹 10 秒安全确认（系统防诈设计），等待后确认即可";
+    /* v2.1.43（#2917 小米 14 重启后勾选无效实锤）：未开启态同屏给解法入口
+     * ——受限设置/自启动被杀两大高频卡点就地可查，不再只能干瞪眼 */
+    if (a11yHelp) a11yHelp.style.display = "";
+    tip.textContent = "开启时会弹 10 秒安全确认（系统防诈设计），等待后确认即可；打不开看下方解法";
   }
 }
+
+/* ══ v2.1.43 无障碍打不开解法弹窗（#2917 实锤驱动）═══
+ * 小米 14（Android 17）用户原话「重启之后点击无障碍，即使点勾选了也没有
+ * 办法打开」——两大高频卡点：
+ * · HyperOS/MIUI「受限的设置」：非应用商店安装的应用默认禁止开启
+ *   无障碍，勾选即被系统弹回——需先在应用详情 ⋮ 菜单「允许受限的设置」；
+ * · 重启后自启动被杀：系统重启时无障碍服务被回收且不自动恢复——
+ *   自启动授权 + 电池元限制是根治面。
+ * 弹窗按品牌分组给路径，与 GKD 帮助文档同源口径，贴合本项目文案风格。 */
+function openA11yHelpDialog() {
+  const existed = document.getElementById("a11y-help-dialog");
+  if (existed) { existed.remove(); }
+  dlgOpen("a11y-help-dialog",
+    '<div class="dlg-card" aria-label="无障碍开启解法">' +
+      '<div class="dlg-head">' +
+        '<div class="dlg-title">无障碍打不开？按机型对号入座</div>' +
+        '<div class="dlg-sub">勾选被弹回/重启后失效都是系统限制，不是坏了——按下面做一次就好</div>' +
+      "</div>" +
+      '<div class="dlg-body">' +
+        '<div class="a11y-help-sec">小米 / 红米（MIUI · HyperOS）</div>' +
+        '<div class="a11y-help-step">① 系统设置 → 应用 → 应用管理 → <b>开屏卫士</b> → 右上角「⋮」→ <b>允许受限的设置</b>（非商店安装的应用默认禁无障碍，勾选会被弹回——这就是「点了没反应」的根因）</div>' +
+        '<div class="a11y-help-step">② 回到 设置 → 更多设置（或「辅助功能」）→ 无障碍 → 开屏卫士 → 开启</div>' +
+        '<div class="a11y-help-step">③ 重启后失效：应用详情 → 省电策略 → <b>无限制</b>，并在手机管家→自启动管理里允许开屏卫士</div>' +
+        '<div class="a11y-help-sec">荣耀 / 华为（MagicOS · HarmonyOS）</div>' +
+        '<div class="a11y-help-step">设置 → 辅助功能（或「无障碍」）→ 已下载的应用 → 开屏卫士 → 开启；重启后失效同样改省电策略为「允许后台活动」</div>' +
+        '<div class="a11y-help-sec">OPPO / 一加 / vivo（ColorOS · OriginOS）</div>' +
+        '<div class="a11y-help-step">设置 → 其他设置（或「系统设置」）→ 无障碍 → 开屏卫士；若列表为空：先到应用详情开启「自启动」再回来看</div>' +
+        '<div class="a11y-help-sec">通用排查</div>' +
+        '<div class="a11y-help-step">· 开启时弹的「10 秒安全确认」是系统防诈设计，等它读完再点确定</div>' +
+        '<div class="a11y-help-step">· 点本页「开启服务」会直达系统开关页，不用自己找</div>' +
+        '<div class="a11y-help-step">· 都不行就到「意见反馈」发一条（自动带日志），我们对着机型补引导</div>' +
+      "</div>" +
+      '<div class="dlg-foot">' +
+        '<button type="button" class="btn btn-primary" data-act="close">我知道了</button>' +
+      "</div>" +
+    "</div>");
+  const w = document.getElementById("a11y-help-dialog");
+  if (w) {
+    w.addEventListener("click", ev => {
+      /* 点遮罩空白处同等于关闭（与快照弹窗同交互） */
+      const a = ev.target.closest ? ev.target.closest("[data-act]") : null;
+      if (a && a.getAttribute("data-act") === "close") { w.remove(); if (dlgGuardVV && dlgGuardVV.wrap === w) dlgClose(); return; }
+      if (ev.target === w) { w.remove(); if (dlgGuardVV && dlgGuardVV.wrap === w) dlgClose(); }
+    });
+  }
+}
+const a11yHelpBtn = $("#btn-a11y-help");
+if (a11yHelpBtn) a11yHelpBtn.addEventListener("click", openA11yHelpDialog);
 
 /* v4.1.0 App 内主开关：暂停/恢复均不碰系统设置（免 10 秒警告）
  * v4.4.0：恢复后核实服务真活着（防「暂停期间服务被杀」→ 假恢复）
@@ -2819,6 +2874,44 @@ function renderSubsAppSearch() {
   }
   doSubsAppSearch();
 }
+/* v2.1.43 应用广告规则一键开（#2902/#2901/#2882/#2897 微信全家桶实锤
+ * 「微信所有都用不了」——广告类分类默认关 + 逐组翻开关不可发现）。
+ * 文档级委托：搜索视图（doSubsAppSearch 头部钮）与浏览视图（saFillGroups
+ * 展开区钮）同一链路。只开广告四分类（开屏/局部/全屏/分段），功能类/
+ * 青少年模式等主动操作面不碰（引擎侧白名单控制，见
+ * SubsCategoryControls.enableAppAdGroupsJson）。 */
+function sgAdEnableAllFire(btn) {
+  const subsId = +btn.dataset.subs;
+  const appId = btn.dataset.app;
+  if (!subsId || !appId || btn.disabled) return;
+  btn.disabled = true;
+  netCall("subsAppAdGroupsEnableAsync", JSON.stringify({ subsId: subsId, appId: appId })).then(r => {
+    btn.disabled = false;
+    if (r && r.ok) {
+      toast(r.enabled > 0
+        ? "已开启 " + r.enabled + " 组广告规则（开屏/全屏/分段/局部）——立即生效；功能类规则（自动支付/原图等）按作者默认，需要时到下方逐组开"
+        : "该应用的广告规则组都已开启过了（或没有广告类规则组）");
+    } else {
+      toast((r && r.error) || "操作失败");
+    }
+    /* 三视图联动刷新（与 sgSet 同口径：搜索/分类/浏览） */
+    subsAppLastQuery = "";
+    const box2 = $("#subs-app-body");
+    if (box2) box2.dataset.loaded = "";
+    renderSubsAppSearch();
+    renderSubsCategories();
+    const appRow = btn.closest ? btn.closest(".sa-app") : null;
+    if (appRow) saRefreshAppRow(appRow); else saBrowseReset();
+  });
+}
+(function () {
+  if (!document.body || document.body.dataset.sgAdAllBound) return;
+  document.body.dataset.sgAdAllBound = "1";
+  document.body.addEventListener("click", ev => {
+    const btn = ev.target.closest ? ev.target.closest("[data-sg-adall]") : null;
+    if (btn) sgAdEnableAllFire(btn);
+  });
+})();
 function doSubsAppSearch() {
   const box = $("#subs-app-body");
   const input = $("#subs-app-search");
@@ -2840,13 +2933,15 @@ function doSubsAppSearch() {
     box.innerHTML = '<div class="empty">没有找到相关应用——试试应用名（如「哔哩哔哩」）或包名片段（如「bili」）</div>';
     return;
   }
-  /* v2.1.13：两行制 + 应用分组容器（与订阅分类同视觉体系） */
+  /* v2.1.13：两行制 + 应用分组容器（与订阅分类同视觉体系）；
+   * v2.1.43 分组头部补「广告规则一键开」钮（广告四分类批量强制开） */
   let html = "";
   apps.forEach(a => {
     html += '<div class="subs-grp">' +
       '<div class="subs-grp-hd">' +
         '<span class="subs-grp-name">' + esc(a.appName) + '</span>' +
         '<span class="chip">' + esc(a.subsName || ("订阅#" + a.subsId)) + '</span>' +
+        '<button type="button" class="btn btn-ghost btn-sm sg-adall-btn" data-sg-adall data-subs="' + a.subsId + '" data-app="' + esc(a.appId) + '">广告规则一键开</button>' +
       '</div>' +
       '<div class="subs-grp-bd">';
     (a.groups || []).forEach(g => {
@@ -3047,6 +3142,11 @@ function saFillGroups(container, a) {
     return;
   }
   let html = "";
+  /* v2.1.43 展开区首行：广告规则一键开（与搜索视图同钮同链路） */
+  html += '<div class="sg-adall-row">' +
+    '<span class="sub-note">广告类规则（开屏/全屏/分段/局部）批量开启——作者默认只开开屏，朋友圈/公众号/小程序广告都在默认关分类里</span>' +
+    '<button type="button" class="btn btn-primary btn-sm" data-sg-adall data-subs="' + a.subsId + '" data-app="' + esc(a.appId) + '">广告规则一键开</button>' +
+    '</div>';
   d.apps.forEach(app => {
     (app.groups || []).forEach(g => {
       const overridden = g.wasOverridden === true;
@@ -3878,22 +3978,76 @@ function closeCrDialog() {
 function closeSnapPicker() {
   const d = $("#snap-dialog");
   if (d) d.remove();
+  snapCapStopTimer();
   if (dlgGuardVV && dlgGuardVV.wrap === d) dlgClose();
 }
 function snapCaptureOn() {
   if (!HAS_BRIDGE || !AndroidApp.snapshotCaptureEnabled) return false;
   try { return !!AndroidApp.snapshotCaptureEnabled(); } catch (e) { return false; }
 }
+/* ══ v2.1.43 快照常开模式（#2904「最好把原来的常开加回来，默认30s关，
+ * 但是有时候需要长期开快照而没有办法」+ owner 指令「开启后30秒自动关闭
+ * 加个按钮，默认30秒可以点击按钮关闭」）═══
+ * · 默认：开启后 30 秒（每次拍屏重置）自动关——实时倒计时同屏可见；
+ * · 「立即关闭」钮：不等倒计时手动关（音量键即刻恢复）；
+ * · 「常开」钮：不自动关（连续拍多张建规则场景），拍完手动关。 */
+function snapKeepOn() {
+  if (!HAS_BRIDGE || !AndroidApp.snapshotCaptureKeepOn) return false;
+  try { return !!AndroidApp.snapshotCaptureKeepOn(); } catch (e) { return false; }
+}
+function snapAutoOffAt() {
+  if (!HAS_BRIDGE || !AndroidApp.snapshotCaptureAutoOffAt) return 0;
+  try { return Math.max(0, Number(AndroidApp.snapshotCaptureAutoOffAt()) || 0); } catch (e) { return 0; }
+}
+let snapCapTimer = null;
+function snapCapStopTimer() {
+  if (snapCapTimer) { clearInterval(snapCapTimer); snapCapTimer = null; }
+}
 function renderSnapCapRow() {
   const row = $("#snap-cap-row");
-  if (!row) return;
+  if (!row) { snapCapStopTimer(); return; }
   const on = snapCaptureOn();
-  /* v2.1.30 文案更新（自动回流 + 自动关上线）：拍完自动回卫士选按钮；
-   * v2.1.31 窗口收紧 60s→30s：30 秒未再拍自动关闸（音量键恢复正常）
-   * ——防忘记导致无法减音量，更短窗口恢复更快。 */
-  row.innerHTML = '<span class="sub-note">音量下键拍屏：' +
-    (on ? '<b style="color:#1B4332">已开启——拍完自动回到这里选按钮；30 秒未再拍自动关闭</b>' : "未开启（拍不了屏）") + "</span>" +
-    '<button type="button" class="btn btn-ghost btn-sm" data-act="cap">' + (on ? "关闭" : "一键开启") + "</button>";
+  const keepOn = snapKeepOn();
+  if (!on) {
+    snapCapStopTimer();
+    row.innerHTML =
+      '<div class="snap-cap-info">音量下键拍屏：未开启——默认开 30 秒自动关，要连续拍多张可先开「常开」</div>' +
+      '<div class="snap-cap-btns">' +
+        '<button type="button" class="btn btn-ghost btn-sm' + (keepOn ? " active" : "") + '" data-act="keepon">' + (keepOn ? "常开已开（点我恢复30秒）" : "常开模式") + "</button>" +
+        '<button type="button" class="btn btn-primary btn-sm" data-act="cap">一键开启</button>' +
+      "</div>";
+    return;
+  }
+  if (keepOn) {
+    snapCapStopTimer();
+    row.innerHTML =
+      '<div class="snap-cap-info">音量下键拍屏：<b class="hl">常开中</b>——拍屏不会自动关闭，用完记得手动关（音量下键被占用，上键照常）</div>' +
+      '<div class="snap-cap-btns">' +
+        '<button type="button" class="btn btn-ghost btn-sm active" data-act="keepon">恢复30秒自动关</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-act="close-now">立即关闭</button>' +
+      "</div>";
+    return;
+  }
+  /* 默认态：30 秒倒计时同屏可见（每 500ms 轻量同步读，无 DB 无 IO） */
+  row.innerHTML =
+    '<div class="snap-cap-info">音量下键拍屏：已开启——拍完自动回这里选按钮，<b id="snap-cap-cd">30</b> 秒后自动关（每拍一张重置）</div>' +
+    '<div class="snap-cap-btns">' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="keepon">常开（不自动关）</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" data-act="close-now">立即关闭</button>' +
+    "</div>";
+  snapCapStopTimer();
+  snapCapTimer = setInterval(() => {
+    const cd = document.getElementById("snap-cap-cd");
+    if (!cd || !document.getElementById("snap-dialog")) { snapCapStopTimer(); return; }
+    const left = Math.ceil((snapAutoOffAt() - Date.now()) / 1000);
+    if (left <= 0) {
+      /* 到点：原生侧自动关已落地（或手动关刚生效）——重渲染回未开启态 */
+      snapCapStopTimer();
+      renderSnapCapRow();
+      return;
+    }
+    cd.textContent = String(left);
+  }, 500);
 }
 function fmtSnapTime(ms) {
   const d = new Date(ms);
@@ -4264,8 +4418,26 @@ function openSnapPicker() {
     if (a === "cap") {
       const to = !snapCaptureOn();
       try { AndroidApp.setSnapshotCaptureEnabled(to); } catch (e) { toast("开关设置失败"); return; }
-      toast(to ? "已开启——去广告页按【音量下键】拍屏（音量不会减小；上键照常调音量）" : "已关闭音量下键拍屏");
+      toast(to ? "已开启——去广告页按【音量下键】拍屏（音量不会减小；30 秒不拍自动关，可点「常开」长期拍）" : "已关闭音量下键拍屏");
+      snapCapStopTimer();
       setTimeout(renderSnapCapRow, 150);
+      return;
+    }
+    /* v2.1.43 常开切换（#2904）与立即关闭（owner 指令） */
+    if (a === "keepon") {
+      const to = !snapKeepOn();
+      try { AndroidApp.setSnapshotCaptureKeepOn(to); } catch (e) { toast("常开设置失败"); return; }
+      toast(to ? "常开已开启——拍屏不会自动关闭，用完记得手动关" : "已恢复默认：30 秒未再拍自动关闭");
+      snapCapStopTimer();
+      setTimeout(renderSnapCapRow, 200);
+      return;
+    }
+    if (a === "close-now") {
+      try { AndroidApp.setSnapshotCaptureEnabled(false); } catch (e) { toast("关闭失败"); return; }
+      toast("已关闭音量下键拍屏（音量键即刻恢复正常）");
+      snapCapStopTimer();
+      setTimeout(renderSnapCapRow, 150);
+      return;
     }
   });
   /* v2.1.18 快照列表接入共享滑动删除（弹窗每次打开重建 DOM——直接绑定
@@ -4734,16 +4906,50 @@ function updNewerManifest(a, b) {
  * 境外中转，高峰期集体劣化。Gitee 镜像仓（gitee.com/zhao-zhao-lu123/
  * skid-ad · 公开）raw @cdn 直出——实测 206 Range + ETag + 2.2MB/s +
  * SHA-256 与 Release 资产逐字节全等，断点续传/并行分段全兼容；大陆
- * 直连首选。与清单侧 scripts/update_manifest.py 同序同步。 */
+ * 直连首选。与清单侧 scripts/update_manifest.py 同序同步。
+ * v2.1.43b 下载链路根治（2026-12-16 通道实测·用户实锤「下载不了」）：
+ *  · raw @cdn（branch ref）在 cdn 分支 force-push 后有 ~10 分钟 CDN
+ *    缓存窗——窗口内 404（缓存仍指向旧 commit，旧 commit 无当版 APK），
+ *    且窗口恰逢升级高峰；Gitee Release 附件直链（releases/download/
+ *    <tag>/<file>）无缓存问题，实测 1.9MB/s 全速。
+ *  · 镜像链改【清单声明优先】（与桥侧 v8.1.1 同款模式）：清单
+ *    apkMirrors 非空时直接采用（服务端可控——通道排序/增删镜像不必发
+ *    新版客户端）；无镜像时本地拼装以 Gitee Release 直链（tag 现场合成）
+ *    首道，raw @cdn 降为备线。 */
 function manifestToPage(m) {
   const apkUrl = m.apkUrl || "";
   const apkFileName = m.apkFileName || "adshield.apk";
+  /* v2.1.43b 清单声明优先：https 过滤 + 上限 12 条 + 去重 */
+  const manifestMirrors = Array.isArray(m.apkMirrors)
+    ? m.apkMirrors.filter(u => typeof u === "string" && u.startsWith("https://")).slice(0, 12)
+    : [];
+  if (manifestMirrors.length) {
+    const seen = [];
+    for (const u of manifestMirrors) if (!seen.includes(u)) seen.push(u);
+    return {
+      ok: true, hasRelease: true,
+      tag: m.releaseTag || "", notes: m.releaseNotes || "",
+      publishedAt: m.publishedAt || "", url: "https://github.com/xiaobaiba999/Skip-Ad/releases/tag/" + (m.releaseTag || ""),
+      versionName: m.versionName || "", versionCode: m.versionCode || 0,
+      apkUrl: apkUrl,
+      apkMirrors: seen,
+      apkFileName: m.apkFileName || "adshield.apk",
+      apkMB: Math.round((m.apkSize || 0) / 1048576 * 100) / 100,
+      apkSize: m.apkSize || 0,
+      apkDigest: (m.apkSha256 || "") ? ("sha256:" + m.apkSha256) : "",
+    };
+  }
   /* v7.15.5 审核对齐：与 Java 侧 UpdateHosts.cdnApkUrl 同款路径穿越收敛
    * （只收纯 .apk 文件名——含 /\\ 的构造值不合成直链） */
   const cdnOk = String(apkFileName).endsWith(".apk") && !/[\\/]/.test(apkFileName);
+  const tagOk = /^(v\d+\.\d+\.\d+)$/.test(String(m.releaseTag || "")) ? m.releaseTag : "";
   const mirrors = [];
-  /* v2.1.21：Gitee 官方镜像首道（大陆直连——与清单侧 apkMirrors 首位
-   * 同序；仅纯文件名合成，与 @cdn 三线同闸防路径穿越） */
+  /* v2.1.43b：Gitee Release 附件直链首道（tag 门控合成——发布即可用
+   * 无缓存窗；清单镜像缺席的旧版清单回退路径） */
+  if (cdnOk && tagOk) {
+    mirrors.push("https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/" + tagOk + "/" + apkFileName);
+  }
+  /* v2.1.21：Gitee raw @cdn 备线（缓存窗外 206+ETag 续传；仅纯文件名合成） */
   if (cdnOk) {
     mirrors.push("https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/" + apkFileName);
   }
@@ -4837,7 +5043,15 @@ async function fetchLatestBrowser() {
         ok: true, hasRelease: true, tag: r.tag_name, notes: r.body || "",
         publishedAt: r.published_at || "", url: r.html_url || "",
         apkUrl: apk ? apk.browser_download_url : "",
-        apkMirrors: apk ? ["https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/" + apk.name, "https://gh-proxy.com/" + apk.browser_download_url, "https://ghfast.top/" + apk.browser_download_url, "https://gh.ddlc.top/" + apk.browser_download_url] : [],
+        /* v2.1.43b：GH-API 兜底镜像序——Gitee Release 直链首道（tag+资产名
+         * 现场合成，发布即可用无缓存窗）→ raw @cdn 备线 → 三代理 */
+        apkMirrors: apk ? [
+          "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/" + r.tag_name + "/" + apk.name,
+          "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/" + apk.name,
+          "https://gh-proxy.com/" + apk.browser_download_url,
+          "https://ghfast.top/" + apk.browser_download_url,
+          "https://gh.ddlc.top/" + apk.browser_download_url,
+        ] : [],
         apkFileName: apk ? apk.name : "adshield.apk",
         apkMB: apk ? Math.round(apk.size / 1048576 * 100) / 100 : 0,
         apkSize: apk ? (apk.size || 0) : 0,
