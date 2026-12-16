@@ -13,8 +13,9 @@
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-16T13:40:00Z",
+  "manifestUpdatedAt": "2026-12-16T15:30:00Z",
   "apkMirrors": [
+    "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v2.1.43/adshield-v2.1.43.apk",
     "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.43.apk",
     "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.43/adshield-v2.1.43.apk",
     "https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.43/adshield-v2.1.43.apk",

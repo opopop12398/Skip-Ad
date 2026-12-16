@@ -213,8 +213,8 @@
 
 | 下载通道 | 说明 | 链接 |
 | --- | --- | --- |
-| **Gitee 镜像（大陆直连推荐）** | 官方 Gitee 镜像仓 raw 直出（v2.1.20 起首选——境内直连，实测 2.2MB/s + 206 Range 断点续传） | [下载 adshield-v2.1.43.apk](https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.43.apk) |
-| **Gitee Release** | 官方 Gitee 镜像仓 Release 页（APK 附件直下） | [下载 adshield-v2.1.43.apk](https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v2.1.43/adshield-v2.1.43.apk) |
+| **Gitee Release（大陆直连首选）** | 官方 Gitee 镜像仓 Release 附件直链（v2.1.43 起首选——发布即可用无缓存窗，实测 1.9MB/s 全速 + SHA 逐字节一致） | [下载 adshield-v2.1.43.apk](https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v2.1.43/adshield-v2.1.43.apk) |
+| **Gitee raw 镜像（备线）** | 官方 Gitee 镜像仓 raw 直出（206 Range 断点续传；发布后 ~10 分钟内可能 404——cdn 分支推送后 CDN 缓存窗，稍候即恢复） | [下载 adshield-v2.1.43.apk](https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.43.apk) |
 | **GitHub Releases** | 官方主源（Release 资产，恒殿后兑底） | [下载 adshield-v2.1.43.apk](https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.43/adshield-v2.1.43.apk) |
 | **gh-proxy.com 镜像** | Release 资产加速（v2.1.18 起首选稳定源） | [下载 adshield-v2.1.43.apk](https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.43/adshield-v2.1.43.apk) |
 | **ghfast.top 镜像** | GitHub Release 资产加速（大陆免 VPN · 恒新鲜） | [下载 adshield-v2.1.43.apk](https://ghfast.top/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.43/adshield-v2.1.43.apk) |
@@ -223,7 +223,7 @@
 | **jsDelivr CDN（testingcf）** | CDN 备线 | [下载 adshield-v2.1.43.apk](https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.43.apk) |
 | **jsDelivr CDN（cdn）** | CDN 三线 | [下载 adshield-v2.1.43.apk](https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.43.apk) |
 
-> 注：v2.1.21 起 Gitee 官方镜像仓升下载首选（用户实锤 GitHub 六通道全境外中转、高峰期循环失败重试——Gitee raw 大陆直连实测 SHA-256 与 Release 资产逐字节全等）；v2.1.18 起剪除已死镜像（ghproxy.vip 12s 超时零字节 / github.moeyu.xyz 连接即拒——实测探活）；主仓 jsDelivr APK 直链仍停用（仓库体积越限，v8.2.7 裁决），`@cdn` 孤儿分支不受限；任一通道下载的 APK 与 Release 资产同字节同 SHA-256。
+> 注：v2.1.43 起 Gitee **Release 附件直链**升下载首选（raw `@cdn` 在 cdn 分支 force-push 后有 ~10 分钟 CDN 缓存窗——窗口内 404 且恰逢升级高峰，Release 直链无此问题）；v2.1.21 起 Gitee 官方镜像仓接入（用户实锤 GitHub 六通道全境外中转、高峰期循环失败重试）；v2.1.18 起剪除已死镜像（ghproxy.vip 12s 超时零字节 / github.moeyu.xyz 连接即拒——实测探活）；主仓 jsDelivr APK 直链仍停用（仓库体积越限，v8.2.7 裁决），`@cdn` 孤儿分支不受限；任一通道下载的 APK 与 Release 资产同字节同 SHA-256。
 
 - **完整 SHA-256**：`025960c602cdd603e647f93e316ba2c0b7af4483cfaeb785792d51c1a0676c38`（4,309,709 字节 · 含 Gitee 镜像在内全部通道实测逐字节一致）
 - **签名证书 SHA-256**：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与 v7.x 全系及 v8.0.x-8.2.10 一致）
@@ -231,7 +231,7 @@
 - **全新安装**：下载 → 允许「安装未知应用」→ 安装 → 首页开启无障碍服务；内置 id667 订阅开箱即用，无需手动导入规则；
 - **系统要求**：Android 8.0+（minSdk 26）；
 - 任一通道下载的 APK 与 Release 资产**同字节、同 SHA-256**，App 更新链安装前会自动做 SHA-256 + 大小双校验。
-- **应用内更新下载通道（v2.1.21 定稿：Gitee 镜像首道 + 静态优先 + 记分卡，探测永久移除；通道 7 条）**：gitee.com raw `@cdn`（大陆直连首选——官方 Gitee 镜像仓）→ gh-proxy.com → ghfast.top → gh.ddlc.top（Release 资产代理三连）→ gcore/testingcf/cdn.jsdelivr.net `@cdn` 孤儿分支（CDN 三线）→ GitHub 官方殿后；剪除已死通道（ghproxy.vip/github.moeyu.xyz——实测探活）；下载直接开始**零探测零测速**，线路认知只来自真实下载结果（host 记分卡 EMA 微调 + 失败降权冷却）；下载中 15 秒停滞或 30 秒均值低于 64KB/s 自动换道（断点续传不重下，全网都慢时末通道豁免）。
+- **应用内更新下载通道（v2.1.43 定稿：Gitee Release 直链首道 + 清单声明优先 + 记分卡，探测永久移除；通道 8 条）**：gitee.com Release 附件直链（大陆直连首选——发布即可用无缓存窗）→ gitee.com raw `@cdn`（备线——缓存窗外 206+ETag 续传）→ gh-proxy.com → ghfast.top → gh.ddlc.top（Release 资产代理三连）→ gcore/testingcf/cdn.jsdelivr.net `@cdn` 孤儿分支（CDN 三线）→ GitHub 官方殿后；镜像链**清单声明优先**（v2.1.44 起 App 消费清单 apkMirrors——服务端可控改镜像不必发新版客户端，GKD 源码 v8.1.1 同款模式）；剪除已死通道（ghproxy.vip/github.moeyu.xyz——实测探活）；下载直接开始**零探测零测速**，线路认知只来自真实下载结果（host 记分卡 EMA 微调 + 失败降权冷却）；下载中 15 秒停滞或 30 秒均值低于 64KB/s 自动换道（断点续传不重下，全网都慢时末通道豁免）。
 
 > **应用内「检查更新」失败？** 不用等——直接用上表任一直链在浏览器下载后覆盖安装即可（详见 [常见问题](#-常见问题)）。
 

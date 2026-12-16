@@ -357,18 +357,39 @@ def main(argv):
     # `cdn` 孤儿分支（scripts/push-cdn-branch.sh）与 Gitee 镜像仓 `cdn`
     # 分支（scripts/push-gitee-mirror.sh）——清单先上线而 CDN 通道 404
     # 会把新版本下载变成「全部通道失败」。
+    # v2.1.43 修订（2026-12-16 通道实测）：Gitee raw @cdn（branch ref）在
+    # cdn 分支 force-push 后有 ~10 分钟 CDN 缓存窗——窗口内 404（缓存仍
+    # 指向旧 commit，旧 commit 无当版 APK），且窗口恰逢升级高峰。首道改
+    # Gitee Release 附件直链（releases/download/<tag>/<file>——发布即可
+    # 用无缓存窗，实测 1.9MB/s 全速 + SHA 逐字节一致）；raw @cdn 降为第
+    # 二道备线（缓存窗外恢复 206+ETag 续传能力）。镜像序（8 条）：
+    #   ① gitee Release 附件直链（大陆直连首选）→
+    #   ② gitee raw @cdn（备线——缓存窗外 206+ETag）→
+    #   ③④⑤ gh-proxy / ghfast / gh.ddlc（Release 资产代理三连）→
+    #   ⑥⑦⑧ gcore/testingcf/cdn.jsdelivr.net @cdn（CDN 三线殿后）→
+    #   官方 apkUrl 恒殿后（客户端侧拼接）。
     apk_name = apk_asset.get("name") or "adshield.apk"
     dl_url = apk_asset.get("browser_download_url") or ""
+    tag_name = (manifest.get("releaseTag") or "").lstrip("v")
     if dl_url:
-        manifest["apkMirrors"] = [
-            "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/%s" % apk_name,
-            "https://gh-proxy.com/%s" % dl_url,
-            "https://ghfast.top/%s" % dl_url,
-            "https://gh.ddlc.top/%s" % dl_url,
-            "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,
-            "https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,
-            "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name,
-        ]
+        mirrors = []
+        if tag_name:
+            # ① Gitee Release 附件直链（发布流程铁律：此 URL 要求 Gitee 侧
+            # Release + APK 附件先行创建——scripts/create-gitee-release-*.py）
+            mirrors.append(
+                "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v%s/%s"
+                % (tag_name, apk_name))
+        # ② gitee raw @cdn 备线
+        mirrors.append("https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/%s" % apk_name)
+        # ③④⑤ Release 资产代理三连
+        mirrors.append("https://gh-proxy.com/%s" % dl_url)
+        mirrors.append("https://ghfast.top/%s" % dl_url)
+        mirrors.append("https://gh.ddlc.top/%s" % dl_url)
+        # ⑥⑦⑧ jsDelivr @cdn 三线
+        mirrors.append("https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name)
+        mirrors.append("https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name)
+        mirrors.append("https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name)
+        manifest["apkMirrors"] = mirrors
 
     if args.out:
         out_dir = os.path.dirname(os.path.abspath(args.out))
