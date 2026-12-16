@@ -362,12 +362,21 @@ def main(argv):
     # 指向旧 commit，旧 commit 无当版 APK），且窗口恰逢升级高峰。首道改
     # Gitee Release 附件直链（releases/download/<tag>/<file>——发布即可
     # 用无缓存窗，实测 1.9MB/s 全速 + SHA 逐字节一致）；raw @cdn 降为第
-    # 二道备线（缓存窗外恢复 206+ETag 续传能力）。镜像序（8 条）：
-    #   ① gitee Release 附件直链（大陆直连首选）→
+    # 二道备线（缓存窗外恢复 206+ETag 续传能力）。
+    # v2.1.44 死道剪除（2026-12-16 用户实锤「下载不了 43 版本」·卡 8/8
+    # 通道 github.com）：通道实测 ghfast.top 整域 000（连接层全灭，非
+    # 限流非慢——记分卡无自愈面）+ gh.ddlc.top 恒 429（限流死循环）——
+    # 双死道从镜像链整体剪除（死道在并行探测池白耗 5s 预算、在顺序兜底
+    # 链白耗 30s 看门狗——v2.1.18 剪 ghproxy.vip/github.moeyu.xyz 同款
+    # 纪律）。镜像链收敛为 6 镜像 + 官方殿后（客户端侧拼接 apkUrl）：
+    #   ① gitee Release 附件直链（大陆直连首选，无缓存窗）→
     #   ② gitee raw @cdn（备线——缓存窗外 206+ETag）→
-    #   ③④⑤ gh-proxy / ghfast / gh.ddlc（Release 资产代理三连）→
-    #   ⑥⑦⑧ gcore/testingcf/cdn.jsdelivr.net @cdn（CDN 三线殿后）→
+    #   ③ gh-proxy.com（Release 资产代理——实测健康）→
+    #   ④⑤⑥ gcore/testingcf/cdn.jsdelivr.net @cdn（CDN 三线殿后）→
     #   官方 apkUrl 恒殿后（客户端侧拼接）。
+    # 客户端侧同步剪除（v2.1.44）：AppLinks 双常量删（StableUpdateGhfast/
+    # UpdateTagProbeHostGhfast）+ UpdateClient manifestSources/tagProbeProxies
+    # + WebUiBridge/app.js 回退拼装链 + fetchLatestBrowser 代理源。
     apk_name = apk_asset.get("name") or "adshield.apk"
     dl_url = apk_asset.get("browser_download_url") or ""
     tag_name = (manifest.get("releaseTag") or "").lstrip("v")
@@ -381,11 +390,9 @@ def main(argv):
                 % (tag_name, apk_name))
         # ② gitee raw @cdn 备线
         mirrors.append("https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/%s" % apk_name)
-        # ③④⑤ Release 资产代理三连
+        # ③ Release 资产代理（ghfast/gh.ddlc 死道已剪——v2.1.44）
         mirrors.append("https://gh-proxy.com/%s" % dl_url)
-        mirrors.append("https://ghfast.top/%s" % dl_url)
-        mirrors.append("https://gh.ddlc.top/%s" % dl_url)
-        # ⑥⑦⑧ jsDelivr @cdn 三线
+        # ④⑤⑥ jsDelivr @cdn 三线
         mirrors.append("https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name)
         mirrors.append("https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name)
         mirrors.append("https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name)

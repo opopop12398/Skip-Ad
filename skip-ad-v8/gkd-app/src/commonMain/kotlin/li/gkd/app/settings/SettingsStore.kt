@@ -30,6 +30,12 @@ data class SettingsStore(
     // 关闭，默认30秒可以点击按钮关闭」）。H5 快照面板配常开开关、实时
     // 倒计时与立即关闭按钮。
     val captureVolumeKeepOn: Boolean = false,
+    // v2.1.44 拍后回流开关（#2927 用户实锤「截图之后马上跳转到 App 里，
+    // 想连拍另一张都不行」——v2.1.30 owner 指令「拍完自动回卫士」在连拍
+    // 场景反客为主）：true = 拍屏成功后自动拉回卫士直达规则页（v2.1.30
+    // 原语义，单张拍完即建规则的节奏）；false（默认）= 拍后留在当前应用
+    // （快照已存 + toast 指路，连拍不受打断——需要回流在快照面板一键开）。
+    val captureAutoReturn: Boolean = false,
     val toastWhenClick: Boolean = true,
     val actionToast: String = "开屏卫士",
     // v2.1.15 精简触发提示（反馈 #2195「做小一点」）：true=单行小气泡（自定义

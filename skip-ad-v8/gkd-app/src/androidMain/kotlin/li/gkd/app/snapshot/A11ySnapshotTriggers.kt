@@ -285,10 +285,25 @@ object VolumeCaptureFlow {
         lastCaptureAt = at
         if (settings.value.captureVolumeKeepOn) {
             /* 常开：只回流不开闸（音量键长期由用户自主管理） */
-            bringShieldToFront(at)
+            returnAfterCapture(at)
             return
         }
         armAutoOff()
+        returnAfterCapture(at)
+    }
+
+    /**
+     * v2.1.44（#2927「截图之后马上跳转到 App 里，想连拍另一张都不行」）：
+     * 拍后回流改设置门控——默认留原地（快照已保存 + toast 指路，连拍场景
+     * 不被打断）；captureAutoReturn=true 时保留 v2.1.30 自动回卫士直达
+     * 规则页的原语义（单张拍完即建规则的节奏）。快照面板提供一键切换。
+     */
+    private fun returnAfterCapture(at: Long) {
+        if (!settings.value.captureAutoReturn) {
+            ToastUtils.show("快照已拍好（留在当前应用）——打开卫士即可选按钮建规则", forced = true)
+            LogUtils.i("拍屏成功：captureAutoReturn=false 留原地（#2927）")
+            return
+        }
         bringShieldToFront(at)
     }
 

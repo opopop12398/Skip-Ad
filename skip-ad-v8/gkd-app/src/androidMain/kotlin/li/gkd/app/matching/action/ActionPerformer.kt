@@ -30,6 +30,21 @@ private fun a11yGestureFallback(): A11yService? =
     if (SettingsRepository.settings.value.useA11y) A11yService.instance else null
 
 /**
+ * v2.1.44：可靠点击手势时长（#2921 第三重根因——短手势不注册）。
+ *
+ * ViewConfiguration.getTapTimeout() 在多数设备返回 100ms——Xiaomi
+ * Android 17（HyperOS 2）实测该时长无障碍手势派发后系统不注册为点击
+ * （快照在案：坐标已命中跳过钮位置却零效果，多轮 not_triggered_after_click
+ * 形态）。GKD 上游同款问题的社区结论一致：GestureDescription 单点 stroke
+ * 时长过短在新 ROM 手势识别器上被丢弃。150ms 下限对齐 GKD 隐性默认与
+ * 长按阈值的舒适区间——点击语义不变（<500ms 均为单击），仅抬高最短时长
+ * 保证注册率。特权通道（Shizuku/ROOT）不受影响（tap 走 input 命令，
+ * duration 仅透传长按语义）。
+ */
+private fun reliableTapDurationMillis(): Long =
+    maxOf(ViewConfiguration.getTapTimeout().toLong(), 150L)
+
+/**
  * v2.1.43：特权输入「尝试过但失败」不再直接判负——回退无障碍手势补发
  * （#2870/#2915 实锤根因：微信小程序弹窗/公众号文章内广告多次
  * clickCenter action_failed——特权通道在场（Shizuku 授权设备）时
@@ -153,7 +168,9 @@ sealed class ActionPerformer(val action: String) {
                 return ActionResult(action = action, result = false, failureKind = "node_invisible")
             }
             TrackService.addXyPosition(x, y)
-            val durationMillis = ViewConfiguration.getTapTimeout().toLong()
+            // v2.1.44：reliableTapDurationMillis——≥150ms 防 Xiaomi Android 17
+            // 短手势不注册（#2921 第三重根因；此前 getTapTimeout()=100ms）
+            val durationMillis = reliableTapDurationMillis()
             // v2.1.43：特权 tap 失败回退无障碍手势（见 privilegedTapOrGesture
             // 头注释——#2870/#2915 action_failed 根治）
             val privilegeAbsent = privilegeContextFlow.value == null

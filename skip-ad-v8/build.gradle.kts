@@ -344,9 +344,22 @@ plugins {
 // 分类批量强制开，功能类不碰）；④ 喜马拉雅开屏补盲（#2915——667/AIsouler
 // 均无开屏组，VendorSplashRules 批次 v10 六档全铺）；⑤ 无障碍打不开解法
 // 弹窗（#2917 小米受限设置/自启动被杀按机型给路径）。
-extra["gkdVersionName"] = "2.1.43" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.44（97600）：下载通道根治 + 反馈三连修（#2921/#2927/#2936）——
+// ① 下载通道永久修复：ghfast.top（整域 000）/gh.ddlc.top（恒 429）双死道
+// 从全部通道面剪除（AppLinks 双常量删 + UpdateClient manifestSources/
+// tagProbeProxies + WebUiBridge/app.js 拼装链 + update_manifest.py 清单
+// 生成端），镜像链改 6 镜像 + 官方殿后（Gitee Release 直链首道）；
+// ② #2921 豆瓣跳过三重根因根治：v5 宽度分档坐标过时 + 上游 667 级联组
+// 被批次 v4 停用 + 短手势(100ms) 在 Xiaomi Android 17 不注册——官方批次
+// v6 合入 667 结构化跳过钮 + preKeys 级联（keys20-24 宽屏 0.125→0.135→
+// 0.17→0.20→0.09 / keys30-33 窄屏 0.10→0.135→0.17→0.20）+ actionMaximum 5
+// + ActionPerformer reliableTapDurationMillis（手势时长 ≥150ms 防短手势
+// 不注册）；③ #2927 快照抢屏：captureAutoReturn 默认 false（拍后留原地，
+// 快照面板三态钮可开回卫士直达）；④ #2936 vivo 受限设置分组 + 暂停态
+// 自检引导。
+extra["gkdVersionName"] = "2.1.44" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 97500
+extra["gkdVersionCode"] = 97600
 
 object Cfg {
     val compileSdk

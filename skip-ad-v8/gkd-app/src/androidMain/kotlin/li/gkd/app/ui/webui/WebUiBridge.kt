@@ -1540,6 +1540,22 @@ class WebUiBridge(activity: MainActivity) {
     }
 
     /**
+     * v2.1.44 拍后回流开关（#2927「截图之后马上跳转到 App 里，想连拍另一张
+     * 都不行」）：true = 拍后自动回卫士直达规则页（v2.1.30 原语义）；
+     * false（默认）= 拍后留在当前应用（连拍不被打断）。
+     */
+    @JavascriptInterface
+    fun snapshotCaptureAutoReturn(): Boolean = settings.value.captureAutoReturn
+
+    /** v2.1.44 拍后回流开关（H5 快照面板三态钮切换——写设置即刻生效）。 */
+    @JavascriptInterface
+    fun setSnapshotCaptureAutoReturn(on: Boolean) {
+        appScope.launch(Dispatchers.IO) {
+            SettingsRepository.updateSettings { it.copy(captureAutoReturn = on) }
+        }
+    }
+
+    /**
      * v2.1.43 拍屏自动关截止时刻（epoch ms；0 = 无计时窗——未开启/常开）。
      * H5 快照面板实时倒计时数据源（每秒一次轻量同步读，无 DB 无 IO）。
      */
@@ -1912,8 +1928,17 @@ class WebUiBridge(activity: MainActivity) {
                         }
                     } else {
                         buildList {
+                            // v2.1.44 死道剪除：ghfast.top（整域 000）/gh.ddlc.top
+                            // （恒 429）已从回退拼装链移除——镜像链与清单侧
+                            // update_manifest.py 同序（Gitee Release 直链首道
+                            // + gh-proxy 备线），官方 apkUrl 恒殿后兜底。
+                            val tag = v.releaseTag ?: ""
+                            val fileName = "adshield-v${v.versionName}.apk"
+                            if (tag.matches(Regex("^v\\d+\\.\\d+\\.\\d+$"))) {
+                                add("https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/$tag/$fileName")
+                                add("https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/$fileName")
+                            }
                             if (v.apkUrl.isNotEmpty()) {
-                                add("https://ghfast.top/${v.apkUrl}")
                                 add("https://gh-proxy.com/${v.apkUrl}")
                                 add(v.apkUrl)
                             }

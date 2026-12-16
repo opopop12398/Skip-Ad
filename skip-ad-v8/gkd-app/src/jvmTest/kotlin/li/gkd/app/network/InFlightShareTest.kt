@@ -19,8 +19,8 @@ import kotlinx.coroutines.runBlocking
  * 1. 在途共享：预热发起后未完成期间，后续 start 加入同一 Deferred——拉取块只执行一次；
  * 2. 完成即出清：成功完成后再次 start 全新执行（手动检查/重试永远新鲜）；
  * 3. 失败出清 + 如实重抛：预热失败不残留毒 deferred，下次全新发起；
- * 4. @tag 相加速通道：ghfast/gh-proxy 代理 raw @tag URL 进入首相候选
- *    （大陆 jsDelivr 污染时首见横幅不再等整相超时）。
+ * 4. @tag 相加速通道：gh-proxy 代理 raw @tag URL 进入首相候选
+ *    （大陆 jsDelivr 污染时首见横幅不再等整相超时；v2.1.44 ghfast 死道剪除）。
  */
 class InFlightShareTest {
     private fun scope() = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -90,15 +90,11 @@ class InFlightShareTest {
         assertEquals(1, runs, "8 个并发加入者共享同一次在途拉取: $runs")
     }
 
-    /** @tag 相加速通道：代理 raw @tag URL 形态与 jsDelivr @tag 并列进首相。 */
+    /** @tag 相加速通道：代理 raw @tag URL 形态与 jsDelivr @tag 并列进首相。
+     *  v2.1.44：ghfast.top 死道剪除（整域 000）——代理 @tag 只剩 gh-proxy。 */
     @Test
     fun tagFastLaneUrlsAreWellFormed() {
-        val proxiedGhfast = AppLinks.stableUpdateTagUrlProxied(AppLinks.UpdateTagProbeHostGhfast, "v2.1.1")
         val proxiedGhProxy = AppLinks.stableUpdateTagUrlProxied(AppLinks.UpdateTagProbeHostGhProxy, "v2.1.1")
-        assertEquals(
-            "https://ghfast.top/https://raw.githubusercontent.com/xiaobaiba999/Skip-Ad/v2.1.1/update/latest.json",
-            proxiedGhfast,
-        )
         assertEquals(
             "https://gh-proxy.com/https://raw.githubusercontent.com/xiaobaiba999/Skip-Ad/v2.1.1/update/latest.json",
             proxiedGhProxy,
@@ -106,6 +102,6 @@ class InFlightShareTest {
         // 与既有 jsDelivr @tag 通道同清单路径（tag ref 不可变键语义一致）
         val jsdelivr = AppLinks.stableUpdateTagUrl(AppLinks.UpdateTagProbeHostGcore, "v2.1.1")
         assertTrue(jsdelivr.endsWith("/xiaobaiba999/Skip-Ad@v2.1.1/update/latest.json"), jsdelivr)
-        assertTrue(proxiedGhfast.contains("/Skip-Ad/v2.1.1/update/latest.json"), "代理链同 tag ref")
+        assertTrue(proxiedGhProxy.contains("/Skip-Ad/v2.1.1/update/latest.json"), "代理链同 tag ref")
     }
 }

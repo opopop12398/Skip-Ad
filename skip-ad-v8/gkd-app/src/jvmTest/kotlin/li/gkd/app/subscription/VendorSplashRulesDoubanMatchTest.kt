@@ -11,24 +11,26 @@ import li.gkd.selector.Selector
 import li.gkd.selector.SelectorCompileResult
 
 /**
- * v5 豆瓣规则定向匹配测试（#2283 修复的「针对性测试」——用户指令
+ * v5→v6 豆瓣规则定向匹配测试（#2283/#2921 修复的「针对性测试」——用户指令
  * 「进行搜索学习完成后进行针对性测试没问题后再推送」）。
  *
  * 用合成节点树 + 真实选择器编译链（Selector.compile → match）逐变体验证：
- * · 图标式跳过钮变体（#2283 小米 23127PN0CC：ad_view 容器无文本无控件 id）
- *   ——五档宽度分档坐标规则恰好一档命中容器，安全面全不命中（复现日志
- *   63~97 轮 not_matched 的窗口形态）；
- * · 五档互斥性（720/1080→13 档、1200/1600→14 档、1216→10、1224→12、
- *   1440→11——每宽度恰一档）；
- * · 坐标计算（width*0.875/width*0.17 表达式 → 屏幕像素点）；
+ * · 图标式跳过钮变体（#2283/#2921：ad_view 容器无文本无控件 id）——
+ *   v6 坐标级联双梯（宽屏 keys20-24 / 窄屏 keys30-33）容器档命中；
+ * · 结构化跳过钮（v6 key1 · 667 v665 rule1 同源）：可见「跳过」文本的
+ *   两层 @clickable 祖先命中，尺寸闸防误吃正文；
+ * · 梯间互斥（v6 语义）：宽梯档只认 width>=1200、窄梯档只认
+ *   [720,1200)——同宽度不跨梯命中（互斥从 v5 的五档宽度类迁移为
+ *   梯间宽度闸 + 梯内 preKeys 链式自愈）；
+ * · 坐标计算（width*0.875/width*0.125 表达式 → 屏幕像素点）；
  * · 文本「跳过」变体（v4 安全面回归）；
  * · sdk_view 小控件变体（v4 结构面回归）；
- * · 互动广告标记变体（667 rule0 同款选择器的结构链）；
+ * · 互动广告标记变体（v6 key2 · 667 rule0 同款选择器的结构链）；
  * · 空容器闸（childCount!=0）与不可见容器闸。
  *
  * 验证边界（§三十二.3）：合成树证明选择器匹配与坐标数学，证明不了真机
- * 豆瓣 SDK 的实际节点形态——#2283 设备的实机验证依赖批次 v5 推送后的
- * 用户回访（代理指标：douban_v5_upgraded 日志 + 规则命中记录）。
+ * 豆瓣 SDK 的实际节点形态——#2921 设备的实机验证依赖批次 v11 推送后的
+ * 用户回访（代理指标：douban_v6_upgraded 日志 + 规则命中记录）。
  */
 class VendorSplashRulesDoubanMatchTest {
     /** 合成节点（属性表驱动——覆盖选择器属性系统的全部取用面）。 */
@@ -99,7 +101,7 @@ class VendorSplashRulesDoubanMatchTest {
 
     private fun rulePosition(key: Int) = doubanGroup.rules.single { it.key == key }.position
 
-    /** #2283 实锤形态：SplashActivity 树只有广告容器（vid=ad_view，无文本、
+    /** #2283/#2921 实锤形态：SplashActivity 树只有广告容器（vid=ad_view，无文本、
      * 无 skip/close 控件 id、无 sdk_view）——升级前 63~97 轮 not_matched 的窗口。 */
     private fun iconOnlySplash(containerVid: String, width: Int, height: Int): N =
         N(
@@ -138,23 +140,25 @@ class VendorSplashRulesDoubanMatchTest {
                 ),
         )
 
-    /** ① #2283 设备（Xiaomi 23127PN0CC = Xiaomi 14，屏宽 1200）：
-     * 图标式跳过钮变体上，恰一档坐标规则命中容器，八档安全面全不命中。 */
+    /** ① #2921 设备形态（图标式跳过钮 + 宽屏容器）：
+     * 宽梯容器档全可命中（preKeys 链由引擎逐档放行——选择器面同梯等宽），
+     * 窄梯档不跨梯命中，八档安全面全不命中，结构化跳过钮无文本不命中。 */
     @Test
-    fun width1200IconOnlySplashHitsExactlyOneCoordinateRuleAndNoSafeSelector() {
+    fun width1200IconOnlySplashHitsWideLadderAndNoSafeSelector() {
         val root = iconOnlySplash("ad_view", width = 1200, height = 2670)
-        val adapter = Adapter(root)
 
-        // 五档坐标：仅 14 档（≥1200 非 1216/1224/1440 → 0.875/0.17）命中
-        for (key in listOf(10, 11, 12, 13)) {
+        // 宽梯五档（20-24）容器选择器全部命中（梯内先后由 preKeys 链放行）
+        for (key in listOf(20, 21, 22, 23, 24)) {
             val hit = match(ruleSelector(key), root)
-            assertNull(hit, "档位 $key 不得命中 width=1200（互斥性）")
+            assertNotNull(hit, "宽梯档位 $key 必须命中 width=1200 容器（#2921 级联修复本体）")
+            assertEquals("ad_view", hit.attr("vid"), "命中目标 = 广告容器")
         }
-        val hit14 = match(ruleSelector(14), root)
-        assertNotNull(hit14, "档位 14 必须命中 width=1200 容器（#2283 修复本体）")
-        assertEquals("ad_view", hit14.attr("vid"), "命中目标 = 广告容器")
+        // 窄梯四档（30-33）不跨梯命中 width=1200（梯间互斥——宽度闸 [720,1200)）
+        for (key in listOf(30, 31, 32, 33)) {
+            assertNull(match(ruleSelector(key), root), "窄梯档位 $key 不得命中 width=1200（梯间互斥）")
+        }
 
-        // 安全面八档（v4 回归）：此形态全不命中（复现 not_matched×63 窗口）
+        // 安全面八档（v4/v5 回归）：此形态全不命中（复现 not_matched×63 窗口）
         for (selector in doubanGroup.rules.single { it.key == 0 }.matches!!) {
             assertNull(
                 match(selector, root),
@@ -162,47 +166,55 @@ class VendorSplashRulesDoubanMatchTest {
             )
         }
 
-        // 互动广告标记：无标记文本，不命中
-        assertNull(match(ruleSelector(1), root), "无互动标记时不命中")
+        // 结构化跳过钮（v6 key1）：无可点祖先承载「跳过」文本，不命中
+        assertNull(match(ruleSelector(1), root), "无可见跳过文本时结构化档不命中")
+        // 互动广告标记（v6 key2）：无标记文本，不命中
+        assertNull(match(ruleSelector(2), root), "无互动标记时不命中")
 
-        // 坐标计算：width*0.875 / width*0.17（容器 bounds 0,0,1200,2670）
+        // 坐标计算：首档 key20（width*0.875 / width*0.125，容器 bounds 0,0,1200,2670）
         val point =
-            rulePosition(14)!!.calc(
+            rulePosition(20)!!.calc(
                 li.gkd.app.subscription.RuleBounds(0, 0, 1200, 2670),
                 ScreenSize(1200, 2670),
             )
         assertEquals(1050.0f, point.first, "left = 0.875×1200 = 1050")
-        assertEquals(204.0f, point.second, "top = 0.17×1200 = 204（width 基准——AIsouler 校准口径）")
+        assertEquals(150.0f, point.second, "top = 0.125×1200 = 150（宽梯首档——1440 快照校准口径）")
     }
 
-    /** ② 五档互斥全矩阵：每个代表宽度恰一档命中，且命中的是校准档。 */
+    /** ② 梯间互斥全矩阵：宽度落梯唯一（宽梯 [1200,∞) / 窄梯 [720,1200)），
+     *  梯内档位全命中（级联语义——先后由 preKeys 链放行，选择器面等宽）。 */
     @Test
-    fun widthClassesAreMutuallyExclusiveAcrossRepresentativeWidths() {
-        // 宽度 → 期望命中的档位 key
+    fun ladderWidthGatesAreMutuallyExclusiveAcrossRepresentativeWidths() {
+        // 宽度 → 期望命中的梯（宽=keys20-24 / 窄=keys30-33）
         val matrix =
             mapOf(
-                720 to 13, // 低档下界（667 宽度闸对齐）
-                1080 to 13, // 主流 FHD
-                1200 to 14, // #2283 设备 / #2237 HONOR（0.17 档——667 坐标①(0.10) 误触的正确档）
-                1216 to 10, // AIsouler key4 校准档（0.868/0.09）
-                1224 to 12,
-                1440 to 11, // QHD
-                1600 to 14, // 高分屏落入 ≥1200 泛档
+                720 to "narrow", // 窄梯下界（667 宽度闸对齐）
+                1080 to "narrow", // 主流 FHD
+                1199 to "narrow", // 窄梯上界（开区间）
+                1200 to "wide", // #2921/#2237 设备（宽梯下界——闭区间）
+                1216 to "wide", // AIsouler 校准档（v6 归宽梯）
+                1440 to "wide", // QHD
+                1600 to "wide", // 高分屏
             )
-        for ((width, expectedKey) in matrix) {
+        for ((width, expectedLadder) in matrix) {
             val root = iconOnlySplash("ad_parent", width = width, height = width * 2)
-            val adapter = Adapter(root)
-            val hits =
-                listOf(10, 11, 12, 13, 14).filter { key ->
-                    match(ruleSelector(key), root) != null
-                }
-            assertEquals(listOf(expectedKey), hits, "width=$width 必须恰命中档位 $expectedKey（互斥）")
+            val wideKeys = listOf(20, 21, 22, 23, 24)
+            val narrowKeys = listOf(30, 31, 32, 33)
+            val wideHits = wideKeys.count { match(ruleSelector(it), root) != null }
+            val narrowHits = narrowKeys.count { match(ruleSelector(it), root) != null }
+            if (expectedLadder == "wide") {
+                assertEquals(wideKeys.size, wideHits, "width=$width 宽梯全档命中（级联梯内等宽）")
+                assertEquals(0, narrowHits, "width=$width 窄梯零命中（梯间互斥）")
+            } else {
+                assertEquals(narrowKeys.size, narrowHits, "width=$width 窄梯全档命中（级联梯内等宽）")
+                assertEquals(0, wideHits, "width=$width 宽梯零命中（梯间互斥）")
+            }
         }
         // 容器 vid 三联各验证一档：ad_view 与 sdk_view 同样命中（上游容器宇宙并集）
         for (vid in listOf("ad_parent", "ad_view", "sdk_view")) {
             val root = iconOnlySplash(vid, width = 1080, height = 2340)
             assertNotNull(
-                match(ruleSelector(13), root),
+                match(ruleSelector(30), root),
                 "容器 vid=$vid 必须可命中（上游两订阅容器宇宙）",
             )
         }
@@ -230,13 +242,12 @@ class VendorSplashRulesDoubanMatchTest {
                         ),
                     ),
             )
-        val adapter = Adapter(root)
         val textSelector = doubanGroup.rules.single { it.key == 0 }.matches!![0]
         val hit = match(textSelector, root)
         assertNotNull(hit, "「跳过 3」（text.length=4<10）必须命中文本档")
         assertEquals("跳过 3", hit.attr("text"))
         // 文本变体上坐标档不误触（容器不在场）
-        for (key in listOf(10, 11, 12, 13, 14)) {
+        for (key in listOf(20, 21, 22, 23, 24, 30, 31, 32, 33)) {
             assertNull(match(ruleSelector(key), root), "无广告容器时档位 $key 不命中")
         }
     }
@@ -282,7 +293,6 @@ class VendorSplashRulesDoubanMatchTest {
         val root =
             N(name = "FrameLayout", attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2340), children = listOf(sdkView))
 
-        val adapter = Adapter(root)
         val structural = doubanGroup.rules.single { it.key == 0 }.matches!!.first { it.contains("vid=\"sdk_view\"") && !it.contains("childCount=3") }
         val hit = match(structural, root)
         assertNotNull(hit, "sdk_view 小控件关闭钮必须命中结构档（<3/<2/< 索引链）")
@@ -306,7 +316,46 @@ class VendorSplashRulesDoubanMatchTest {
         assertNotNull(match(structural2, root2), "childCount=3 变体同样命中（上游 key4 同款）")
     }
 
-    /** ⑤ 互动广告标记变体（667 rule0 / AIsouler key0 同款）——引擎真实语义：
+    /** ④b 结构化跳过钮变体（v6 key1 · 667 v665 rule1 同源）——上游快照
+     * 26608409 同形：可点容器两层之下的可见「跳过」文本（图标式跳过钮的
+     * 结构面：钮本体无文本，文本挂在钮内的次级 TextView 上）。 */
+    @Test
+    fun structuredSkipButtonVariantMatchesKey1Rule() {
+        val skipText =
+            N(
+                name = "TextView",
+                attrs =
+                    mapOf(
+                        "text" to "跳过",
+                        "visibleToUser" to true,
+                        "width" to 96,
+                        "height" to 48,
+                    ),
+            )
+        val intermediate =
+            N(
+                name = "FrameLayout",
+                attrs = mapOf("visibleToUser" to true),
+                children = listOf(skipText),
+            )
+        val clickableAncestor =
+            N(
+                name = "FrameLayout",
+                attrs = mapOf("clickable" to true, "visibleToUser" to true),
+                children = listOf(intermediate),
+            )
+        val root =
+            N(
+                name = "FrameLayout",
+                attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2340),
+                children = listOf(clickableAncestor),
+            )
+        val hit = match(ruleSelector(1), root)
+        assertNotNull(hit, "两层 @clickable 祖先必须命中（667 结构化跳过钮——#2921 修复本体）")
+        assertEquals(true, hit.attr("clickable"), "命中目标 = 可点祖先（钮容器），非文本本身")
+    }
+
+    /** ⑤ 互动广告标记变体（v6 key2 · 667 rule0 / AIsouler key0 同款）——引擎真实语义：
      * `+(1,2)` = 目标在标记 TextView 前 1~2 位（同父）、`<n` = 直接子节点任意位、
      * `>(n+6)` = 标记文本在 FrameLayout 下 ≥7 层。构树（上游快照 15981630 同形）：
      * c(FrameLayout,3子) > [深链7层>扭动手机标记, 小型可点击控件, 末位TextView]。 */
@@ -355,7 +404,7 @@ class VendorSplashRulesDoubanMatchTest {
                 children = listOf(c),
             )
 
-        val hit = match(ruleSelector(1), root)
+        val hit = match(ruleSelector(2), root)
         assertNotNull(hit, "互动广告标记（扭动手机）附近的小型可点击控件必须命中")
         assertEquals(true, hit.attr("clickable"))
         assertEquals(88, hit.attr("width"), "命中的是小型控件（非广告本体）")
@@ -390,7 +439,7 @@ class VendorSplashRulesDoubanMatchTest {
                     attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2340),
                     children = listOf(node),
                 )
-            for (key in listOf(10, 11, 12, 13, 14)) {
+            for (key in listOf(20, 21, 22, 23, 24, 30, 31, 32, 33)) {
                 assertNull(
                     match(ruleSelector(key), root),
                     "$label 不得触发档位 $key",

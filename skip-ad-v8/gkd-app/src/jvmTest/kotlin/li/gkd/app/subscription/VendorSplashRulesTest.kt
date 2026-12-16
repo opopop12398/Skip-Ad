@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import li.gkd.db.SubscriptionIds
 
@@ -148,7 +149,7 @@ class VendorSplashRulesTest {
      * 分档互斥单点——无 667 坐标①→④盲探级联）。 */
     @Test
     fun v5BatchDoubanThreeLayerRulesWithMutuallyExclusiveWidthClasses() {
-        assertEquals(10, VendorSplashRules.RULES_VERSION, "批次版本 = v10（App.kt 守卫键联动；v5 断言迁至批次常量史——批次号随批抬升）")
+        assertEquals(11, VendorSplashRules.RULES_VERSION, "批次版本 = v11（App.kt 守卫键联动；v2.1.44 豆瓣 v6 级联官方化）")
         val doubanSource =
             VendorSplashRules.APPS_JSON5.single { it.contains("com.douban.frodo") }
         val app = assertNotNull(VendorSplashRules.parseApp(doubanSource))
@@ -156,61 +157,61 @@ class VendorSplashRulesTest {
         val group = app.groups.single()
         assertEquals("开屏广告", group.name)
         assertEquals(10000L, group.matchTime, "matchTime 10s")
-        assertEquals(2, group.actionMaximum, "单窗两次（对齐上游组语义：首点未中允许补一次）")
+        assertEquals(5, group.actionMaximum, "单窗五次（全梯走完+一次余量——#2921 级联官方化）")
         assertEquals("app", group.resetMatch)
         val rules = group.rules
         assertEquals(
-            listOf(0, 1, 10, 11, 12, 13, 14),
+            listOf(0, 1, 2, 20, 21, 22, 23, 24, 30, 31, 32, 33),
             rules.map { it.key },
-            "七规则三层：安全 + 互动标记 + 五档坐标",
+            "十二规则四层：安全 + 结构化跳过钮 + 互动标记 + 坐标级联双梯",
         )
-        // ① 安全面（v4 原样 8 档）
+        // ① 安全面（v5 key0 原样 8 档）
         val safe = rules.single { it.key == 0 }.matches!!
-        assertEquals(8, safe.size, "v4 六档文字/控件面 + 两条 sdk_view 控件面原样保留")
+        assertEquals(8, safe.size, "v5 六档文字/控件面 + 两条 sdk_view 控件面原样保留")
         assertTrue(safe.any { it.contains("vid*=\"skip\"") }, "vid skip 档在场")
         assertTrue(safe.any { it.contains("vid*=\"close\"") }, "vid close 档在场")
         assertTrue(
             safe.any { it.contains("vid=\"sdk_view\"") && it.startsWith("@View[width<170") },
             "sdk_view 小控件关闭钮档在场（上游 keys 3/4 同款）",
         )
-        // ② 互动广告标记（上游 667 rule0 / AIsouler key0 同款）
-        val marker = rules.single { it.key == 1 }.matches!!.single()
+        // ② 结构化跳过钮（上游 667 v665 rule1 同源合入——#2921 修复本体之一）
+        val structured = rules.single { it.key == 1 }.matches!!.single()
+        assertTrue(structured.startsWith("@[clickable=true] >2 [text*=\"跳过\"]"), "目标=可见跳过文本的两层可点祖先（结构化，非盲点）")
+        assertTrue(structured.contains("width<500 && height<300"), "尺寸闸防误吃正文")
+        // ③ 互动广告标记（v5 原样保留——667 v665 rule0 同款）
+        val marker = rules.single { it.key == 2 }.matches!!.single()
         assertTrue(marker.contains("扭动手机") && marker.contains("点击或上滑"), "互动广告标记词在场")
-        assertTrue(marker.startsWith("@View[text=null][clickable=true]"), "目标=小型可点击控件（非盲点）")
-        // ③ 宽度分档坐标：五档 + 容器三联 + 空容器闸 + 校准偏移
-        val coordinateRules = rules.filter { (it.key ?: -1) >= 10 }
-        assertEquals(5, coordinateRules.size)
-        val expectedClasses =
-            mapOf(
-                10 to ("[width=1216]" to ("width * 0.868" to "width * 0.09")),
-                11 to ("[width=1440]" to ("width * 0.875" to "width * 0.125")),
-                12 to ("[width=1224]" to ("width * 0.875" to "width * 0.137")),
-                13 to ("[width>=720 && width<1200]" to ("width * 0.875" to "width * 0.137")),
-                14 to ("[width>=1200 && width!=1216 && width!=1224 && width!=1440]" to ("width * 0.875" to "width * 0.17")),
-            )
-        for (rule in coordinateRules) {
+        // ④ 坐标级联双梯（667 v665 key10-13 级联同构移植）
+        val wideLadder = rules.filter { (it.key ?: -1) in 20..24 }
+        val narrowLadder = rules.filter { (it.key ?: -1) in 30..33 }
+        assertEquals(5, wideLadder.size, "宽屏梯五档（width>=1200）")
+        assertEquals(4, narrowLadder.size, "窄屏梯四档（720<=width<1200）")
+        val expectedWideTops = mapOf(20 to "0.125", 21 to "0.135", 22 to "0.17", 23 to "0.20", 24 to "0.09")
+        val expectedNarrowTops = mapOf(30 to "0.10", 31 to "0.135", 32 to "0.17", 33 to "0.20")
+        for (rule in wideLadder + narrowLadder) {
             val selector = rule.matches!!.single()
-            val (widthClass, offsets) = expectedClasses.getValue(rule.key!!)
-            assertTrue(selector.contains(widthClass), "档位 ${rule.key} 宽度类在场: $widthClass")
-            assertTrue(
-                selector.contains("vid=\"ad_parent\"") && selector.contains("vid=\"ad_view\"") && selector.contains("vid=\"sdk_view\""),
-                "容器三联（上游两订阅容器 vid 宇宙并集）",
-            )
-            assertTrue(selector.contains("childCount!=0"), "空容器闸在场")
-            assertTrue(selector.contains("[visibleToUser=true]"), "可见性闸在场")
-            val position = assertNotNull(rule.position, "坐标规则必须携带 position")
-            assertEquals(offsets.first, position.left, "档位 ${rule.key} left = AIsouler 校准值")
-            assertEquals(offsets.second, position.top, "档位 ${rule.key} top = AIsouler 校准值")
+            assertTrue(selector.contains("vid=\"ad_parent\"") && selector.contains("vid=\"ad_view\"") && selector.contains("vid=\"sdk_view\""), "容器三联在场（档位 ${rule.key}）")
+            assertTrue(selector.contains("childCount!=0"), "空容器闸在场（档位 ${rule.key}）")
+            assertTrue(selector.contains("[visibleToUser=true]"), "可见性闸在场（档位 ${rule.key}）")
+            val position = assertNotNull(rule.position, "坐标规则必须携带 position（档位 ${rule.key}）")
+            val expectedTop = if ((rule.key ?: -1) in 20..24) expectedWideTops.getValue(rule.key!!) else expectedNarrowTops.getValue(rule.key!!)
+            assertTrue(position.top!!.contains(expectedTop), "档位 ${rule.key} top 含 $expectedTop（667 v665 级联档位）")
         }
-        // 互斥性静态证明：等宽档全等互斥；区间档 (720,1200) 与 [1200,∞) 边界不重叠；
-        // [1200,∞) 档显式排除三个等宽档——同宽设备仅一档生效（#2237 级联不回流）
-        val exclusions = coordinateRules.single { it.key == 14 }.matches!!.single()
-        assertTrue(
-            exclusions.contains("width!=1216") && exclusions.contains("width!=1224") && exclusions.contains("width!=1440"),
-            "≥1200 档显式排除三个等宽档（互斥完备）",
-        )
-        val rangeLow = coordinateRules.single { it.key == 13 }.matches!!.single()
-        assertTrue(rangeLow.contains("width<1200"), "低档上界 <1200 与 ≥1200 档不重叠")
+        // 宽窄梯互斥：宽梯 width>=1200、窄梯 width<1200——同设备单梯
+        assertTrue(wideLadder.all { it.matches!!.single().contains("width>=1200") }, "宽梯宽度闸统一 [width>=1200]")
+        assertTrue(narrowLadder.all { it.matches!!.single().contains("width<1200") && it.matches!!.single().contains("width>=720") }, "窄梯宽度闸统一 [720,1200)")
+        // 宽梯无 0.10 档（#2237 width=1200 0.10 点中广告本体的误触源——绝不回流）
+        assertTrue(wideLadder.none { it.position!!.top!!.contains("0.10") }, "宽屏梯剔除 0.10 误触档")
+        // preKeys 级联链（除首档外逐档链式自愈——667 同构）
+        assertNull(wideLadder.single { it.key == 20 }.preKeys, "宽梯首档无前置（立即开火）")
+        assertEquals(listOf(20), wideLadder.single { it.key == 21 }.preKeys, "宽梯第二档链在首档后")
+        assertEquals(listOf(21), wideLadder.single { it.key == 22 }.preKeys, "宽梯第三档链在第二档后")
+        assertEquals(listOf(22), wideLadder.single { it.key == 23 }.preKeys, "宽梯第四档链在第三档后")
+        assertEquals(listOf(23), wideLadder.single { it.key == 24 }.preKeys, "宽梯兜底档链在第四档后")
+        assertNull(narrowLadder.single { it.key == 30 }.preKeys, "窄梯首档无前置")
+        assertEquals(listOf(30), narrowLadder.single { it.key == 31 }.preKeys, "窄梯链式 0.10→0.135")
+        assertEquals(listOf(31), narrowLadder.single { it.key == 32 }.preKeys, "窄梯链式 0.135→0.17")
+        assertEquals(listOf(32), narrowLadder.single { it.key == 33 }.preKeys, "窄梯链式 0.17→0.20")
     }
 
     /** v4→v5 升级链（upgradeDoubanGroupIn 纯函数核心）：
@@ -329,6 +330,151 @@ class VendorSplashRulesTest {
         // ⑤ 全新安装路径：空本地订阅 mergeIntoLocalSubscription 直入 v5 内容
         //   （upgradeDoubanGroupIn 对空订阅 = AppAbsent，由 merge 路径覆盖——
         //    mergeIntoEmptyLocalSubscriptionAddsAllApps 已断言）
+    }
+
+    /** v5→v6 升级链（upgradeDoubanGroupV6In 纯函数核心，#2921）：
+     *  v5 原文组 → 替换为 v6（级联官方化）；用户编辑/删除/自建 → 一概尊重
+     *  不覆盖。v4 组在场（跳版未跑 v5 升级）→ GroupModified（由 v5 升级
+     *  先行接力，App.kt 同批次顺序两跳）。 */
+    @Test
+    fun v6DoubanUpgradeReplacesUntouchedV5GroupAndRespectsUserChanges() {
+        // v2.1.20-v2.1.43 设备的本地订阅：v5 批次已合入/升级豆瓣（+ 另一款
+        // 证明组外不动）。v5 原文 = V5_DOUBAN_JSON5 解析形态（upgrade 与
+        // merge 两路径同构）。
+        // 设备在场的 v5 组直接由内部常量文本解析构造（与线上落库同构）。
+        // 荣耀音乐对照组经解析器构造（RawAppGroup 无默认参，字面量最短）。
+        val v5GroupText = runCatching {
+            val field = VendorSplashRules::class.java.getDeclaredField("V5_DOUBAN_JSON5")
+            field.isAccessible = true
+            field.get(VendorSplashRules) as String
+        }.getOrNull()
+        val v5AppParsed = assertNotNull(
+            v5GroupText?.let { VendorSplashRules.parseApp(it) },
+            "V5_DOUBAN_JSON5 可解析（反射取批次原文构造存量态）",
+        )
+        val honorSub =
+            RawSubscriptionParser.parse(
+                """
+                {
+                  id: -2,
+                  name: '本地订阅',
+                  version: 0,
+                  apps: [
+                    {
+                      id: 'com.hihonor.cloudmusic',
+                      name: '荣耀音乐',
+                      groups: [{ key: 0, name: '开屏广告', rules: [{ matches: ['[text*="跳过"]'] }] }],
+                    },
+                  ],
+                }
+                """.trimIndent(),
+            )
+        val v5Douban =
+            RawSubscription(
+                id = SubscriptionIds.LOCAL,
+                name = "本地订阅",
+                version = 0,
+                apps = listOf(v5AppParsed) + honorSub.apps,
+            )
+
+        // ① v5 原文组在场 → 升级成功，组键/组名不变，规则换 v6 四层
+        val (outcome, upgraded) = VendorSplashRules.upgradeDoubanGroupV6In(v5Douban)
+        assertEquals(VendorSplashRules.DoubanUpgradeOutcome.Upgraded, outcome)
+        val next = assertNotNull(upgraded)
+        val douban = next.apps.single { it.id == "com.douban.frodo" }
+        assertEquals(1, douban.groups.size, "仍是一组（替换不追加——无残留双组）")
+        assertEquals(0, douban.groups.single().key, "组键 0 不变（用户组开关覆写跨升级保留）")
+        assertEquals("开屏广告", douban.groups.single().name)
+        assertEquals(12, douban.groups.single().rules.size, "v6 十二规则（安全+结构化+互动+双梯级联）")
+        assertEquals(5, douban.groups.single().actionMaximum, "actionMaximum 5（全梯+余量）")
+        assertTrue(
+            douban.groups.single().rules.any { it.preKeys != null },
+            "preKeys 级联已就位（#2921 修复本体——自愈链）",
+        )
+        assertTrue(
+            douban.groups.single().rules.any { it.key == 1 && it.matches!!.single().startsWith("@[clickable=true] >2") },
+            "667 结构化跳过钮已合入",
+        )
+        // 组外应用不动
+        val honor = next.apps.single { it.id == "com.hihonor.cloudmusic" }
+        assertEquals(1, honor.groups.size, "其他应用零触碰")
+
+        // ② 用户编辑过 v5 组（改了首条选择器）→ 不覆盖
+        val edited = v5Douban.edit {
+            updateApp("com.douban.frodo") {
+                copy(
+                    groups =
+                        groups.map { group ->
+                            if (group.key == 0) {
+                                group.copy(
+                                    rules =
+                                        group.rules.map { rule ->
+                                            rule.copy(
+                                                matches = listOf("[text*=\"用户自定义\"]") + rule.matches.orEmpty().drop(1),
+                                            )
+                                        },
+                                )
+                            } else {
+                                group
+                            }
+                        },
+                )
+            }
+        }
+        val (outcome2, _) = VendorSplashRules.upgradeDoubanGroupV6In(edited)
+        assertEquals(VendorSplashRules.DoubanUpgradeOutcome.GroupModified, outcome2, "用户改动绝不覆盖")
+
+        // ③ 用户删除豆瓣应用 → 不回加
+        val noDouban =
+            RawSubscription(
+                id = SubscriptionIds.LOCAL,
+                name = "本地订阅",
+                version = 0,
+                apps = v5Douban.apps.filterNot { it.id == "com.douban.frodo" },
+            )
+        val (outcome3, _) = VendorSplashRules.upgradeDoubanGroupV6In(noDouban)
+        assertEquals(VendorSplashRules.DoubanUpgradeOutcome.AppAbsent, outcome3, "用户删除不回加")
+
+        // ④ 用户删除 key=0 组（应用留场）→ 不重建
+        val noGroup =
+            v5Douban.edit {
+                updateApp("com.douban.frodo") { copy(groups = emptyList()) }
+            }
+        val (outcome4, _) = VendorSplashRules.upgradeDoubanGroupV6In(noGroup)
+        assertEquals(VendorSplashRules.DoubanUpgradeOutcome.GroupAbsent, outcome4, "用户删组不重建")
+
+        // ⑤ 跳版设备（v4 组在场、未跑 v5 升级）→ v6 升级不越级（GroupModified，
+        //    由 upgradeDoubanGroupIn 先行 v4→v5 接力——App.kt 同批次两跳落位）
+        val v4Douban =
+            RawSubscriptionParser.parse(
+                """
+                {
+                  id: -2,
+                  name: '本地订阅',
+                  version: 0,
+                  apps: [
+                    {
+                      id: 'com.douban.frodo',
+                      name: '豆瓣',
+                      groups: [{
+                        key: 0,
+                        name: '开屏广告',
+                        desc: '官方补充规则(v2.1.18 #2237)：安全点击跳过/关闭（坐标点击误触治理——上游坐标组已默认停用）',
+                        matchTime: 10000,
+                        actionMaximum: 2,
+                        resetMatch: 'app',
+                        rules: [{
+                          fastQuery: true,
+                          matches: ['[text*="跳过"][text.length<10][visibleToUser=true]'],
+                        }],
+                      }],
+                    },
+                  ],
+                }
+                """.trimIndent(),
+            )
+        val (outcome5, _) = VendorSplashRules.upgradeDoubanGroupV6In(v4Douban)
+        assertEquals(VendorSplashRules.DoubanUpgradeOutcome.GroupModified, outcome5, "v4 组不越级直跳 v6（v5 升级先行接力）")
     }
 
     /** v6 批次（微信 · #2302 朋友圈误触治理——准确优先）：

@@ -980,40 +980,30 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.43",
-  versionCode: 97500,
+  version: "2.1.44",
+  versionCode: 97600,
   date: "2026-12-16",
-  title: "快照常开·点击失败根治版",
-  /* v2.1.43（97500）：24h 反馈扫描（64 条：56 引擎日志 + 8 意见反馈）
-  * 六连修 + owner 指令「自定义规则的屏幕快照开启后30秒自动关闭加个
-  * 按钮，默认30秒可以点击按钮关闭」。
-  * ① 引擎根治（跳转不了头号根因）：特权 tap/swipe「尝试过但失败」
-  *  （Shizuku 通道 IOException）回退无障碍手势补发——旧实现 elvis
-  *  只在无特权时走手势，特权在场且 tap 失败直接 action_failed（
-  *  #2870 微信小程序/公众号广告多次点击失败、#2915「无障碍开了
-  *  shizuku 授权了也不在白名单还是不跳」同一根因）。
-  * ② 快照三态面板（#2904「30s太短，最好把常开加回来，默认30s关」）：
-  *  30 秒实时倒计时（开启即计时，每拍一张重置）+ 立即关闭钮 + 常开
-  *  模式（不自动关）。
-  * ③ 应用广告规则一键开（#2902/#2901/#2882/#2897 微信全家桶「都
-  *  用不了」）：搜索/浏览两视图头部钮——广告四分类（开屏/局部/全屏/
-  *  分段）批量强制开，朋友圈/公众号/小程序广告即刻在岗；功能类
-  *  （自动支付/原图等主动操作面）不碰，仍逐组自主开。
-  * ④ 喜马拉雅开屏补盲（#2915）：667 v664 与 AIsouler 均无喜马拉雅
-  *  开屏组，官方补充批次 v10 六档全铺（跳过/关闭广告文案 + desc +
-  *  vid skip/close 小钮尺寸闸）。
-  * ⑤ 无障碍打不开解法弹窗（#2917 小米 14 重启后勾选无效）：未开启
-  *  态同屏「打不开？查看解法」入口——小米受限设置解除路径/自启动/
-  *  省电策略按机型分组。 */
+  title: "下载通道根治·豆瓣级联版",
+  /* v2.1.44（97600）：反馈三连修（#2921/#2927/#2936）+ 下载通道永久根治
+  * （用户实锤「下载不了 43 版本」——卡 8/8 通道 github.com）。
+  * ① 下载通道根治：ghfast.top（整域 000）/gh.ddlc.top（恒 429）双死道
+  *  全部通道面剪除，镜像链 6 镜像+官方殿后（Gitee Release 直链首道，
+  *  服务端可控）。
+  * ② #2921 豆瓣跳过三重根因根治：v5 坐标过时 + 667 级联组被停用 +
+  *  短手势 100ms 不注册——批次 v11 官方级联（结构化跳过钮 + preKeys
+  *  双梯自愈 + 点击时长 ≥150ms）。
+  * ③ #2927 快照抢屏根治：拍后默认留在当前应用（连拍不抢屏），快照
+  *  面板三态钮可一键改回自动回卫士。
+  * ④ #2936 vivo/iQOO 受限设置独立分组 + 暂停态自检引导。 */
   features: [
-    "点击失败根治（特权失败自动回退手势）",
-    "快照 30 秒倒计时 + 立即关闭 + 常开模式",
-    "应用广告规则一键开（微信全家桶）",
-    "喜马拉雅开屏补盲（批次 v10）",
-    "无障碍打不开解法（按机型给路径）",
+    "下载通道根治（双死道剪除·Gitee 首道）",
+    "豆瓣开屏跳过根治（级联自愈 #2921）",
+    "点击加固（≥150ms 防短手势不注册）",
+    "拍屏后不再抢屏（默认留原地 #2927）",
+    "vivo/iQOO 开启解法 + 暂停自检（#2936）",
   ],
-  summary: "v2.1.43：24h 反馈六连修——特权 tap 失败回退无障碍手势（Shizuku 设备点击失败根治）；快照默认 30 秒自动关（实时倒计时 + 立即关闭钮）+ 常开模式回归；应用广告规则一键开（朋友圈/公众号/小程序广告即刻在岗，功能类不碰）；喜马拉雅开屏补盲；无障碍打不开按机型给解法",
-  notes: "v2.1.43 实现：【引擎】ActionPerformer privilegedTapOrGesture——特权 tap/长按/滑动 false（尝试过但失败）不再直接判负，降级无障碍手势补发（旧实现 privilege?.tap() ?: gesture 的 elvis 只在 null 走手势，false 直接 action_failed）；【快照】SettingsStore.captureVolumeKeepOn + VolumeCaptureFlow 常开/开启即计时/autoOffDeadline + 桥 snapshotCaptureKeepOn/setSnapshotCaptureKeepOn/snapshotCaptureAutoOffAt；H5 renderSnapCapRow 三态（未开启/倒计时 500ms 节拍/常开）+ keepon/close-now 双钮；【一键开】SubsCategoryControls.enableAppAdGroupsJson（广告四分类 AppGroup 覆写，功能类/青少年模式不碰）+ 桥 subsAppAdGroupsEnableAsync；H5 搜索视图分组头 + 浏览视图展开区双入口钮（文档级委托 sgAdEnableAllFire）；【喜马拉雅】VendorSplashRules 批次 v10（RULES_VERSION 9→10，#2915）；【引导】#btn-a11y-help 未开启态入口 + openA11yHelpDialog 按机型分组解法（小米受限设置/自启动/省电策略）；v2.1.42 全部修复全量继承",
+  summary: "v2.1.44：下载通道永久根治——ghfast/gh.ddlc 双死道全部通道面剪除（镜像链 6 镜像+官方殿后，Gitee Release 直链首道服务端可控）；豆瓣开屏三重根因根治（#2921——v5 坐标过时/667 级联被停/短手势不注册：官方批次 v11 合入 667 结构化跳过钮 + preKeys 坐标级联双梯 + 点击时长 ≥150ms）；拍屏后不再抢屏（#2927——默认留原地连拍不扰，面板一键改回自动回卫士）；vivo/iQOO 受限设置解法独立分组 + 暂停态自检引导（#2936）",
+  notes: "v2.1.44 实现：【通道】AppLinks 双常量删（StableUpdateGhfast/UpdateTagProbeHostGhfast）+ UpdateClient manifestSources/tagProbeProxies + WebUiBridge/app.js 拼装链/GH-API 兜底 + update_manifest.py 镜像生成（6 镜像+官方殿后）；【豆瓣】VendorSplashRules 批次 v11（RULES_VERSION 10→11）——key1 结构化跳过钮（667 v665 rule1 同源）+ keys20-24/30-33 preKeys 坐标级联双梯（宽屏 ≥1200：0.125→0.135→0.17→0.20→0.09 剔除 0.10 误触档；窄屏 720-1200：0.10→0.135→0.17→0.20）+ actionMaximum 5 + upgradeDoubanGroupToV6 精确替换（App.kt 批次流 v5 后链接）；【引擎】ActionPerformer.reliableTapDurationMillis = maxOf(tapTimeout, 150)——Xiaomi Android 17 短手势不注册根治；【快照】SettingsStore.captureAutoReturn（默认 false）+ VolumeCaptureFlow.returnAfterCapture + 桥 snapshotCaptureAutoReturn/setSnapshotCaptureAutoReturn + H5 面板三态钮（常开/拍后回流/开关）；【引导】openA11yHelpDialog vivo/iQOO 独立分组（OriginOS 受限设置）+ 暂停态自检 tip；v2.1.43 全部修复全量继承",
 };
 
 
@@ -1535,7 +1525,9 @@ function renderHero(running, enabledInSettings, masterOn) {
      * 规则停用：不匹配、不点击、不评估（近零耗）。 */
     sub.textContent = "暂停期间不匹配不点击（全部规则停用）";
     resume.style.display = "";
-    tip.textContent = "系统开关一直开着，恢复无需重投权限、不看 10 秒警告";
+    /* v2.1.44 #2936 暂停态自检：暂停中广告不跳是未开枪不是失灵——同屏
+     * 给自检引导（恢复即回岗），不再只有一句停用说明 */
+    tip.textContent = "广告没跳？因为卫士在暂停（不匹配不点击）——点「恢复守护」即回岗；系统开关一直开着，恢复无需重投权限";
   } else if (running) {
     card.classList.add("on");
     card.classList.remove("paused");
@@ -1588,11 +1580,20 @@ function openA11yHelpDialog() {
         '<div class="a11y-help-step">③ 重启后失效：应用详情 → 省电策略 → <b>无限制</b>，并在手机管家→自启动管理里允许开屏卫士</div>' +
         '<div class="a11y-help-sec">荣耀 / 华为（MagicOS · HarmonyOS）</div>' +
         '<div class="a11y-help-step">设置 → 辅助功能（或「无障碍」）→ 已下载的应用 → 开屏卫士 → 开启；重启后失效同样改省电策略为「允许后台活动」</div>' +
-        '<div class="a11y-help-sec">OPPO / 一加 / vivo（ColorOS · OriginOS）</div>' +
+        '<div class="a11y-help-sec">OPPO / 一加（ColorOS）</div>' +
         '<div class="a11y-help-step">设置 → 其他设置（或「系统设置」）→ 无障碍 → 开屏卫士；若列表为空：先到应用详情开启「自启动」再回来看</div>' +
+        /* v2.1.44 #2936：vivo/iQOO 独立分组（OriginOS 同样有「受限的设置」
+         * 闸——与小米同形，非商店安装默认禁无障碍，勾选被弹回） */
+        '<div class="a11y-help-sec">vivo / iQOO（OriginOS）</div>' +
+        '<div class="a11y-help-step">① 设置 → 应用与权限（或「应用」）→ 应用管理 → <b>开屏卫士</b> → 右上角「⋮」（或「更多」）→ <b>允许受限的设置</b>（非商店安装的应用默认禁无障碍，勾选被弹回的根因——与小米同形）</div>' +
+        '<div class="a11y-help-step">② 回到 设置 → 快捷与辅助（或「更多设置」）→ 无障碍 → 开屏卫士 → 开启</div>' +
+        '<div class="a11y-help-step">③ 重启后失效：应用详情 → 电池 → <b>允许后台高耗电</b>，并在 i 管家 → 应用管理 → 自启动里允许开屏卫士</div>' +
         '<div class="a11y-help-sec">通用排查</div>' +
         '<div class="a11y-help-step">· 开启时弹的「10 秒安全确认」是系统防诈设计，等它读完再点确定</div>' +
         '<div class="a11y-help-step">· 点本页「开启服务」会直达系统开关页，不用自己找</div>' +
+        /* v2.1.44 #2936：暂停态自检——总闸暂停 = 全部规则停用，广告不跳
+         * 先看首页是否「已暂停」 */
+        '<div class="a11y-help-step">· 广告没被跳过？先看首页是否显示<b>「已暂停」</b>——暂停即全部规则停用（不匹配不点击），点「恢复守护」即回岗</div>' +
         '<div class="a11y-help-step">· 都不行就到「意见反馈」发一条（自动带日志），我们对着机型补引导</div>' +
       "</div>" +
       '<div class="dlg-foot">' +
@@ -3999,6 +4000,18 @@ function snapAutoOffAt() {
   if (!HAS_BRIDGE || !AndroidApp.snapshotCaptureAutoOffAt) return 0;
   try { return Math.max(0, Number(AndroidApp.snapshotCaptureAutoOffAt()) || 0); } catch (e) { return 0; }
 }
+/* ══ v2.1.44 拍后回流开关（#2927「截图之后马上跳转到 App 里，想连拍
+ * 另一张都不行」）═══ 默认拍后留原地（连拍不被打断，快照已存+toast
+ * 指路）；开启后恢复 v2.1.30 自动回卫士直达规则页的原语义。 */
+function snapAutoReturnOn() {
+  if (!HAS_BRIDGE || !AndroidApp.snapshotCaptureAutoReturn) return false;
+  try { return !!AndroidApp.snapshotCaptureAutoReturn(); } catch (e) { return false; }
+}
+function snapAutoReturnBtnHtml() {
+  const on = snapAutoReturnOn();
+  return '<button type="button" class="btn btn-ghost btn-sm' + (on ? " active" : "") +
+    '" data-act="autoreturn">' + (on ? "拍后回卫士：开（点我改留原地）" : "拍后留原地（点我改自动回卫士）") + "</button>";
+}
 let snapCapTimer = null;
 function snapCapStopTimer() {
   if (snapCapTimer) { clearInterval(snapCapTimer); snapCapTimer = null; }
@@ -4011,9 +4024,10 @@ function renderSnapCapRow() {
   if (!on) {
     snapCapStopTimer();
     row.innerHTML =
-      '<div class="snap-cap-info">音量下键拍屏：未开启——默认开 30 秒自动关，要连续拍多张可先开「常开」</div>' +
+      '<div class="snap-cap-info">音量下键拍屏：未开启——默认开 30 秒自动关，要连续拍多张可先开「常开」；拍后默认留在当前应用（连拍不抢屏）</div>' +
       '<div class="snap-cap-btns">' +
         '<button type="button" class="btn btn-ghost btn-sm' + (keepOn ? " active" : "") + '" data-act="keepon">' + (keepOn ? "常开已开（点我恢复30秒）" : "常开模式") + "</button>" +
+        snapAutoReturnBtnHtml() +
         '<button type="button" class="btn btn-primary btn-sm" data-act="cap">一键开启</button>' +
       "</div>";
     return;
@@ -4024,15 +4038,18 @@ function renderSnapCapRow() {
       '<div class="snap-cap-info">音量下键拍屏：<b class="hl">常开中</b>——拍屏不会自动关闭，用完记得手动关（音量下键被占用，上键照常）</div>' +
       '<div class="snap-cap-btns">' +
         '<button type="button" class="btn btn-ghost btn-sm active" data-act="keepon">恢复30秒自动关</button>' +
+        snapAutoReturnBtnHtml() +
         '<button type="button" class="btn btn-primary btn-sm" data-act="close-now">立即关闭</button>' +
       "</div>";
     return;
   }
   /* 默认态：30 秒倒计时同屏可见（每 500ms 轻量同步读，无 DB 无 IO） */
   row.innerHTML =
-    '<div class="snap-cap-info">音量下键拍屏：已开启——拍完自动回这里选按钮，<b id="snap-cap-cd">30</b> 秒后自动关（每拍一张重置）</div>' +
+    '<div class="snap-cap-info">音量下键拍屏：已开启——' + (snapAutoReturnOn() ? "拍完自动回卫士选按钮" : "拍完留在当前应用（打开卫士即可选按钮）") +
+    '，<b id="snap-cap-cd">30</b> 秒后自动关（每拍一张重置）</div>' +
     '<div class="snap-cap-btns">' +
       '<button type="button" class="btn btn-ghost btn-sm" data-act="keepon">常开（不自动关）</button>' +
+      snapAutoReturnBtnHtml() +
       '<button type="button" class="btn btn-primary btn-sm" data-act="close-now">立即关闭</button>' +
     "</div>";
   snapCapStopTimer();
@@ -4423,7 +4440,15 @@ function openSnapPicker() {
       setTimeout(renderSnapCapRow, 150);
       return;
     }
-    /* v2.1.43 常开切换（#2904）与立即关闭（owner 指令） */
+    /* v2.1.43 常开切换（#2904）与立即关闭（owner 指令）；
+     * v2.1.44 拍后回流切换（#2927——默认留原地，连拍不抢屏） */
+    if (a === "autoreturn") {
+      const to = !snapAutoReturnOn();
+      try { AndroidApp.setSnapshotCaptureAutoReturn(to); } catch (e) { toast("回流设置失败"); return; }
+      toast(to ? "拍后自动回卫士——拍完直达规则页选按钮" : "拍后留在当前应用——连拍不被打断，快照已保存随时回来看");
+      renderSnapCapRow();
+      return;
+    }
     if (a === "keepon") {
       const to = !snapKeepOn();
       try { AndroidApp.setSnapshotCaptureKeepOn(to); } catch (e) { toast("常开设置失败"); return; }
@@ -4915,7 +4940,11 @@ function updNewerManifest(a, b) {
  *  · 镜像链改【清单声明优先】（与桥侧 v8.1.1 同款模式）：清单
  *    apkMirrors 非空时直接采用（服务端可控——通道排序/增删镜像不必发
  *    新版客户端）；无镜像时本地拼装以 Gitee Release 直链（tag 现场合成）
- *    首道，raw @cdn 降为备线。 */
+ *    首道，raw @cdn 降为备线。
+ * v2.1.44 死道剪除（用户实锤「下载不了 43 版本」·卡 8/8 通道 github.com）：
+ *  · ghfast.top 整域 000 + gh.ddlc.top 恒 429——双死道全部通道面剪除
+ *    （拼装链/GH-API 兜底/浏览器代理源），镜像链收敛 6 镜像+官方殿后，
+ *    与清单侧 update_manifest.py / Kotlin UpdateClient 同序同步。 */
 function manifestToPage(m) {
   const apkUrl = m.apkUrl || "";
   const apkFileName = m.apkFileName || "adshield.apk";
@@ -4955,8 +4984,6 @@ function manifestToPage(m) {
   }
   if (apkUrl) {
     mirrors.push("https://gh-proxy.com/" + apkUrl);
-    mirrors.push("https://ghfast.top/" + apkUrl);
-    mirrors.push("https://gh.ddlc.top/" + apkUrl);
   }
   if (cdnOk) {
     mirrors.push("https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/" + apkFileName);
@@ -5025,8 +5052,8 @@ async function fetchLatestBrowser() {
   await tryManifest(UM_RAW, 6000);
   await tryManifest(UM_JSD, 6000);
   /* v2.1.9：代理 raw 源（大陆浏览器预览可达性——与 Kotlin AppLinks
-   * StableUpdateGhfast/GhProxy 同语义；raw/jsdelivr 均被墙时仍有可靠源） */
-  await tryManifest("https://ghfast.top/" + UM_RAW, 6000);
+   * StableUpdateGhProxy 同语义；raw/jsdelivr 均被墙时仍有可靠源）。
+   * v2.1.44：ghfast.top 死道剪除（整域 000——实测连接层全灭） */
   await tryManifest("https://gh-proxy.com/" + UM_RAW, 6000);
   if (!best || best.versionCode <= +appCode()) {
     for (const t of tagCandidatesOf(appVer())) {
@@ -5044,13 +5071,15 @@ async function fetchLatestBrowser() {
         publishedAt: r.published_at || "", url: r.html_url || "",
         apkUrl: apk ? apk.browser_download_url : "",
         /* v2.1.43b：GH-API 兜底镜像序——Gitee Release 直链首道（tag+资产名
-         * 现场合成，发布即可用无缓存窗）→ raw @cdn 备线 → 三代理 */
+         * 现场合成，发布即可用无缓存窗）→ raw @cdn 备线 → gh-proxy 代理
+         * → CDN 三线殿后（v2.1.44：ghfast/gh.ddlc 死道剪除——整域 000/恒 429） */
         apkMirrors: apk ? [
           "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/" + r.tag_name + "/" + apk.name,
           "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/" + apk.name,
           "https://gh-proxy.com/" + apk.browser_download_url,
-          "https://ghfast.top/" + apk.browser_download_url,
-          "https://gh.ddlc.top/" + apk.browser_download_url,
+          "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/" + apk.name,
+          "https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/" + apk.name,
+          "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/" + apk.name,
         ] : [],
         apkFileName: apk ? apk.name : "adshield.apk",
         apkMB: apk ? Math.round(apk.size / 1048576 * 100) / 100 : 0,
