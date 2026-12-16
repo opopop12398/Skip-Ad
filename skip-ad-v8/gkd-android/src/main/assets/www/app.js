@@ -4906,16 +4906,50 @@ function updNewerManifest(a, b) {
  * 境外中转，高峰期集体劣化。Gitee 镜像仓（gitee.com/zhao-zhao-lu123/
  * skid-ad · 公开）raw @cdn 直出——实测 206 Range + ETag + 2.2MB/s +
  * SHA-256 与 Release 资产逐字节全等，断点续传/并行分段全兼容；大陆
- * 直连首选。与清单侧 scripts/update_manifest.py 同序同步。 */
+ * 直连首选。与清单侧 scripts/update_manifest.py 同序同步。
+ * v2.1.43b 下载链路根治（2026-12-16 通道实测·用户实锤「下载不了」）：
+ *  · raw @cdn（branch ref）在 cdn 分支 force-push 后有 ~10 分钟 CDN
+ *    缓存窗——窗口内 404（缓存仍指向旧 commit，旧 commit 无当版 APK），
+ *    且窗口恰逢升级高峰；Gitee Release 附件直链（releases/download/
+ *    <tag>/<file>）无缓存问题，实测 1.9MB/s 全速。
+ *  · 镜像链改【清单声明优先】（与桥侧 v8.1.1 同款模式）：清单
+ *    apkMirrors 非空时直接采用（服务端可控——通道排序/增删镜像不必发
+ *    新版客户端）；无镜像时本地拼装以 Gitee Release 直链（tag 现场合成）
+ *    首道，raw @cdn 降为备线。 */
 function manifestToPage(m) {
   const apkUrl = m.apkUrl || "";
   const apkFileName = m.apkFileName || "adshield.apk";
+  /* v2.1.43b 清单声明优先：https 过滤 + 上限 12 条 + 去重 */
+  const manifestMirrors = Array.isArray(m.apkMirrors)
+    ? m.apkMirrors.filter(u => typeof u === "string" && u.startsWith("https://")).slice(0, 12)
+    : [];
+  if (manifestMirrors.length) {
+    const seen = [];
+    for (const u of manifestMirrors) if (!seen.includes(u)) seen.push(u);
+    return {
+      ok: true, hasRelease: true,
+      tag: m.releaseTag || "", notes: m.releaseNotes || "",
+      publishedAt: m.publishedAt || "", url: "https://github.com/xiaobaiba999/Skip-Ad/releases/tag/" + (m.releaseTag || ""),
+      versionName: m.versionName || "", versionCode: m.versionCode || 0,
+      apkUrl: apkUrl,
+      apkMirrors: seen,
+      apkFileName: m.apkFileName || "adshield.apk",
+      apkMB: Math.round((m.apkSize || 0) / 1048576 * 100) / 100,
+      apkSize: m.apkSize || 0,
+      apkDigest: (m.apkSha256 || "") ? ("sha256:" + m.apkSha256) : "",
+    };
+  }
   /* v7.15.5 审核对齐：与 Java 侧 UpdateHosts.cdnApkUrl 同款路径穿越收敛
    * （只收纯 .apk 文件名——含 /\\ 的构造值不合成直链） */
   const cdnOk = String(apkFileName).endsWith(".apk") && !/[\\/]/.test(apkFileName);
+  const tagOk = /^(v\d+\.\d+\.\d+)$/.test(String(m.releaseTag || "")) ? m.releaseTag : "";
   const mirrors = [];
-  /* v2.1.21：Gitee 官方镜像首道（大陆直连——与清单侧 apkMirrors 首位
-   * 同序；仅纯文件名合成，与 @cdn 三线同闸防路径穿越） */
+  /* v2.1.43b：Gitee Release 附件直链首道（tag 门控合成——发布即可用
+   * 无缓存窗；清单镜像缺席的旧版清单回退路径） */
+  if (cdnOk && tagOk) {
+    mirrors.push("https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/" + tagOk + "/" + apkFileName);
+  }
+  /* v2.1.21：Gitee raw @cdn 备线（缓存窗外 206+ETag 续传；仅纯文件名合成） */
   if (cdnOk) {
     mirrors.push("https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/" + apkFileName);
   }
@@ -5009,7 +5043,15 @@ async function fetchLatestBrowser() {
         ok: true, hasRelease: true, tag: r.tag_name, notes: r.body || "",
         publishedAt: r.published_at || "", url: r.html_url || "",
         apkUrl: apk ? apk.browser_download_url : "",
-        apkMirrors: apk ? ["https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/" + apk.name, "https://gh-proxy.com/" + apk.browser_download_url, "https://ghfast.top/" + apk.browser_download_url, "https://gh.ddlc.top/" + apk.browser_download_url] : [],
+        /* v2.1.43b：GH-API 兜底镜像序——Gitee Release 直链首道（tag+资产名
+         * 现场合成，发布即可用无缓存窗）→ raw @cdn 备线 → 三代理 */
+        apkMirrors: apk ? [
+          "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/" + r.tag_name + "/" + apk.name,
+          "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/" + apk.name,
+          "https://gh-proxy.com/" + apk.browser_download_url,
+          "https://ghfast.top/" + apk.browser_download_url,
+          "https://gh.ddlc.top/" + apk.browser_download_url,
+        ] : [],
         apkFileName: apk ? apk.name : "adshield.apk",
         apkMB: apk ? Math.round(apk.size / 1048576 * 100) / 100 : 0,
         apkSize: apk ? (apk.size || 0) : 0,

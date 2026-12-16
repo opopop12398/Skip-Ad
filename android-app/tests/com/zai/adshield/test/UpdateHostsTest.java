@@ -12,6 +12,10 @@ import com.zai.adshield.core.UpdateHosts;
  *  S1 基础序与梯度（6）/ S2 @main 偏好置顶（8）
  *  S3 @tag 域收敛 ≤2（6）/ S4 边界与不变式（4）
  *  S5 v7.15.5：下载白名单四域收编 + CDN 直链合成（23）。
+ *  S6 v2.1.44：发布通道 host 白名单纯函数化（isReleaseHost——Gitee
+ *  双通道/gh.ddlc 收编 + 攻击面构造拒绝）+ CDN 直链根 dist/ 死路径
+ *  根治回归（用户实锤 2026-12-16「下载不了」——android-app/dist/ 自
+ *  v2.1.26 起不存在，合成首渠道恒 403）。
  * 与 core 包同规约（纯 Java 零 Android 依赖，ECJ -1.8 编译 JVM 运行）。
  */
 public final class UpdateHostsTest {
@@ -82,11 +86,11 @@ public final class UpdateHostsTest {
         TestHost.checkEq(false, UpdateHosts.isJsdelivrHost("github.com"), "github 域不在本函数辖（Downloader 侧自管）");
 
         TestHost.suite("UpdateHosts · S5b CDN 直链合成（清单撤字段后的本地合成）");
-        TestHost.checkEq("https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@main/android-app/dist/adshield-v7.15.5.apk",
+        TestHost.checkEq("https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@main/dist/adshield-v7.15.5.apk",
                 UpdateHosts.cdnApkUrl("xiaobaiba999/Skip-Ad", "adshield-v7.15.5.apk"),
-                "标准合成：repo + apkFileName → gcore dist 直链");
-        TestHost.checkEq("https://gcore.jsdelivr.net/gh/a/b@main/android-app/dist/c.apk",
-                UpdateHosts.cdnApkUrl("a/b", "c.apk"), "任意仓库合成");
+                "标准合成：repo + apkFileName → gcore 根 dist 直链（v2.1.44 死路径根治——android-app/dist/ 自 v2.1.26 起不存在恒 403）");
+        TestHost.checkEq("https://gcore.jsdelivr.net/gh/a/b@main/dist/c.apk",
+                UpdateHosts.cdnApkUrl("a/b", "c.apk"), "任意仓库合成（根 dist 路径）");
         TestHost.checkEq("", UpdateHosts.cdnApkUrl("a/b", "c.txt"), "非 .apk 文件名拒绝");
         TestHost.checkEq("", UpdateHosts.cdnApkUrl("a/b", "../evil.apk"), "路径穿越（…/）拒绝");
         TestHost.checkEq("", UpdateHosts.cdnApkUrl("a/b", "sub/c.apk"), "子路径拒绝（只收纯文件名）");
@@ -95,6 +99,39 @@ public final class UpdateHostsTest {
         TestHost.checkEq("", UpdateHosts.cdnApkUrl("a/b", ""), "空文件名拒绝");
         TestHost.checkEq("", UpdateHosts.cdnApkUrl(null, "c.apk"), "null 仓库名拒绝");
         TestHost.checkEq("", UpdateHosts.cdnApkUrl("a/b", null), "null 文件名拒绝");
+
+        /* ════ S6 v2.1.44 发布通道 host 白名单纯函数化（isReleaseHost）════
+         * 根因链（用户实锤 2026-12-16「下载不了」）：清单 apkMirrors 含
+         * Gitee Release 直链首道（gitee.com）+ raw @cdn（302 跳
+         * giteeusercontent.com 签名链）+ gh.ddlc.top 第⑤道——旧
+         * Downloader.hostAllowed 白名单三域全拒：清单声明优先模式下
+         * 渠道启动被拒不换道即死局（v7.15.5 同款事故模式）。本节钉死
+         * 三域收编 + 全部构造绕过拒绝（android/skills intent-security
+         * 集中 allowlist 规范形态）。 */
+        TestHost.suite("UpdateHosts · S6 发布通道白名单纯函数（v2.1.44 三域收编）");
+        /* 官方通道全过 */
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("gitee.com"), "Gitee 域（Release 附件直链首道）");
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("giteeusercontent.com"), "Gitee 签名链域（raw 302 跳转目标）");
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("raw.giteeusercontent.com"), "raw.giteeusercontent.com 子域");
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("gh.ddlc.top"), "gh.ddlc.top（清单镜像第⑤道）");
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("github.com"), "github 主域保持");
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("objects.githubusercontent.com"), "githubusercontent 子域保持（Release 资产 302 目标）");
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("ghfast.top"), "ghfast 保持");
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("gh-proxy.com"), "gh-proxy 保持");
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("gcore.jsdelivr.net"), "jsdelivr 四域保持");
+        /* 归一化语义 */
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("GITEE.COM"), "大小写混淆收敛");
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("gitee.com."), "尾点 FQDN 归一命中（DNS 同一主机）");
+        TestHost.checkEq(true, UpdateHosts.isReleaseHost("  gitee.com  "), "首尾空白收敛");
+        /* 攻击构造全拒 */
+        TestHost.checkEq(false, UpdateHosts.isReleaseHost("gitee.com.evil.com"), "子串注入构造拒绝");
+        TestHost.checkEq(false, UpdateHosts.isReleaseHost("evil-gitee.com"), "前缀仿冒拒绝（非子域）");
+        TestHost.checkEq(false, UpdateHosts.isReleaseHost("gitee.community"), "后缀仿冒拒绝（endsWith 边界——.com 后无非法字符续接）");
+        TestHost.checkEq(false, UpdateHosts.isReleaseHost("fake.giteeusercontent.com.evil.io"), "双级子串注入拒绝");
+        TestHost.checkEq(false, UpdateHosts.isReleaseHost(""), "空串拒绝");
+        TestHost.checkEq(false, UpdateHosts.isReleaseHost(null), "null 拒绝");
+        TestHost.checkEq(false, UpdateHosts.isReleaseHost("evil.example.com"), "无关域拒绝");
+        TestHost.checkEq(false, UpdateHosts.isReleaseHost("jsdelivr.net"), "jsdelivr 裸域拒绝（四域外收敛保持）");
 
         TestHost.done();
     }
