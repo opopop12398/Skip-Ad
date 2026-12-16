@@ -344,9 +344,9 @@ plugins {
 // 分类批量强制开，功能类不碰）；④ 喜马拉雅开屏补盲（#2915——667/AIsouler
 // 均无开屏组，VendorSplashRules 批次 v10 六档全铺）；⑤ 无障碍打不开解法
 // 弹窗（#2917 小米受限设置/自启动被杀按机型给路径）。
-extra["gkdVersionName"] = "2.1.43" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.43"
 
-extra["gkdVersionCode"] = 97500
+extra["gkdVersionCode"] = 97501
 
 object Cfg {
     val compileSdk
