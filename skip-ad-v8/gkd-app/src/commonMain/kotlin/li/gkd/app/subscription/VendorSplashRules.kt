@@ -114,8 +114,16 @@ object VendorSplashRules {
      *     （网页小程序内广告）。
      *  ③ #2823 支付宝零规则（667 订阅应用级 enable:false 全 46 组禁用——
      *     引擎日志实锤零触发）：官方补充规则合入（六档模板 + 图标 X 结构
-     *     变体；误触红线：text.length 闸 + matchTime 10s + actionMaximum 1）。 */
-    const val RULES_VERSION = 9
+     *     变体；误触红线：text.length 闸 + matchTime 10s + actionMaximum 1）。
+     * v10（v2.1.43）：喜马拉雅开屏补盲（#2915 实锤「无障碍也开了、shizuku
+     *     也授权了、也不在白名单还是不跳」）。全订阅生态扫描实证：667 v664
+     *     与 AIsouler 最新版喜马拉雅均无「开屏广告」组（仅局部/全屏/分段
+     *     广告组，全挂在默认关分类下），开屏全靠 667「开屏广告-全局」全局组
+     *     兜底；全局组未命中变体（无文字无 vid 的图标关闭钮 / "点击跳过"
+     *     等非标准形态）在本应用上零补充。本批次六档模板全铺 + close 小钮
+     *     变体（≤130px 尺寸闸 + 可点闸）+ 关闭广告文案面，与荣耀音乐等既有
+     *     条目同款纪律（matchTime 10s + actionMaximum 1 + resetMatch app）。 */
+    const val RULES_VERSION = 10
 
     /**
      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
@@ -690,6 +698,37 @@ object VendorSplashRules {
                     matches: 'ImageView[childCount=0][width<130&&height<130] < ViewGroup[childCount=1] < @ViewGroup[childCount=1][clickable=true][visibleToUser=true] <(1,2) ViewGroup <(1,2) ViewGroup < ViewGroup < FrameLayout < FrameLayout < FrameLayout < FrameLayout < FrameLayout <(1,2,3) [parent=null]',
                   },
                 ],
+              }],
+            }
+            """.trimIndent(),
+            // 喜马拉雅开屏补盲（v2.1.43 批次 v10 · #2915 实锤）。667 v664 与
+            // AIsouler 均无喜马拉雅开屏组，全局组未命中变体零补充：六档模板
+            // 全铺（跳过/关闭广告/原图文案 + desc + vid skip/close + 尺寸闸）。
+            // 误触红线：文字面全部 length 闸 + matchTime 10s + actionMaximum 1
+            // + resetMatch app；close 小钮尺寸闸 ≤130px 且可点（不碰正文关闭
+            // 长句——同 v2.1.41 微信小程序④档纪律）。
+            """
+            {
+              id: 'com.ximalaya.ting.android',
+              name: '喜马拉雅',
+              groups: [{
+                key: 0,
+                name: '开屏广告',
+                desc: '官方补充规则(v2.1.43)：点击跳过/关闭——订阅作者未覆盖喜马拉雅开屏（全靠全局兜底），本组补齐图标钮与文案变体；不跳时请音量下键拍快照反馈',
+                matchTime: 10000,
+                actionMaximum: 1,
+                resetMatch: 'app',
+                rules: [{
+                  fastQuery: true,
+                  matches: [
+                    '[text*="跳过"][text.length<10][visibleToUser=true]',
+                    '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                    '[vid*="skip"][clickable=true][visibleToUser=true]',
+                    '[text="关闭广告" || text="跳过广告"][visibleToUser=true]',
+                    '[desc="关闭广告" || desc="跳过广告"][visibleToUser=true]',
+                    '[vid*="close"][vid.length<24][clickable=true][width<=130 && height<=130][visibleToUser=true]',
+                  ],
+                }],
               }],
             }
             """.trimIndent(),

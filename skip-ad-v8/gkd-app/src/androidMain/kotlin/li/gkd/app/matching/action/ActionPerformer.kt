@@ -9,6 +9,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import li.gkd.app.data.calc
+import li.gkd.app.logging.LogUtils
 import li.gkd.app.matching.diagnostics.MatchActionOperation
 import li.gkd.app.matching.diagnostics.MatchActionTarget
 import li.gkd.app.matching.diagnostics.MatchStage
@@ -27,6 +28,52 @@ import li.gkd.app.util.ScreenUtils
 
 private fun a11yGestureFallback(): A11yService? =
     if (SettingsRepository.settings.value.useA11y) A11yService.instance else null
+
+/**
+ * v2.1.43：特权输入「尝试过但失败」不再直接判负——回退无障碍手势补发
+ * （#2870/#2915 实锤根因：微信小程序弹窗/公众号文章内广告多次
+ * clickCenter action_failed——特权通道在场（Shizuku 授权设备）时
+ * privilege.tap 抳 IOException 返回 false，旧实现 `privilege?.tap() ?:
+ * gesture` 的 elvis 只在 null（无权限未尝试）时走手势，false 直接判负、
+ * 点击失败广告不跳——「无障碍也开了、Shizuku 也授权了、也不在白名单
+ * 还是不跳」的引擎侧病灶）。
+ *
+ * 语义（与 PrivilegeContext.injectInputIfPermitted 三态对齐）：
+ * · true  = 特权注入成功，直接成功；
+ * · null  = 无注入权限（未尝试）——走无障碍手势（旧语义）；
+ * · false = 尝试过但失败（Shizuku 进程僵死/SELinux 拒绝/瞬态 IO）——
+ *           【新增】降级无障碍手势补一发，仍失败才判负。
+ * 手势回退同守 useA11y 开关与 A11yService.instance 在场性。 */
+private suspend fun privilegedTapOrGesture(
+    x: Float,
+    y: Float,
+    durationMillis: Long,
+): Boolean {
+    val privilege = privilegeContextFlow.value
+    val privileged =
+        privilege?.let {
+            observeActionOperation("PrivilegedTap") {
+                it.tap(x, y, durationMillis)
+            }
+        }
+    if (privileged == true) return true
+    if (privileged == false) {
+        LogUtils.w("特权 tap 失败（Shizuku 通道 IO 异常）——回退无障碍手势补发")
+    }
+    return a11yGestureFallback()?.let { service ->
+        val gestureDescription =
+            GestureDescription.Builder()
+                .addStroke(
+                    GestureDescription.StrokeDescription(
+                        Path().apply { moveTo(x, y) },
+                        0,
+                        durationMillis,
+                    ),
+                )
+                .build()
+        service.awaitGesture(gestureDescription)
+    } ?: false
+}
 
 sealed class ActionPerformer(val action: String) {
     suspend fun perform(
@@ -107,34 +154,17 @@ sealed class ActionPerformer(val action: String) {
             }
             TrackService.addXyPosition(x, y)
             val durationMillis = ViewConfiguration.getTapTimeout().toLong()
+            // v2.1.43：特权 tap 失败回退无障碍手势（见 privilegedTapOrGesture
+            // 头注释——#2870/#2915 action_failed 根治）
+            val privilegeAbsent = privilegeContextFlow.value == null
             val gestureService = a11yGestureFallback()
             return ActionResult(
                 action = action,
-                result =
-                    privilegeContextFlow.value?.let { privilege ->
-                        observeActionOperation("PrivilegedTap") {
-                            privilege.tap(x, y, durationMillis)
-                        }
-                    }
-                        ?: if (gestureService != null) {
-                            val gestureDescription = GestureDescription.Builder()
-                            val path = Path()
-                            path.moveTo(x, y)
-                            gestureDescription.addStroke(
-                                GestureDescription.StrokeDescription(
-                                    path,
-                                    0,
-                                    durationMillis,
-                                ),
-                            )
-                            gestureService.awaitGesture(gestureDescription.build())
-                        } else {
-                            false
-                        },
+                result = privilegedTapOrGesture(x, y, durationMillis),
                 position = x to y,
                 // v8.1.0：无特权通道且无障碍手势回退缺失——类 10 细分
                 failureKind =
-                    if (privilegeContextFlow.value == null && gestureService == null) "gesture_unavailable" else null,
+                    if (privilegeAbsent && gestureService == null) "gesture_unavailable" else null,
             )
         }
     }
@@ -198,16 +228,27 @@ sealed class ActionPerformer(val action: String) {
                 return ActionResult(action = action, result = false, failureKind = "node_invisible")
             }
             TrackService.addXyPosition(x, y)
+            // v2.1.43：长按同享特权失败回退（tap(x,y,LONG_DURATION) 的
+            // IOException 面与单击同源——不再直接判负）
             val privilege = privilegeContextFlow.value
             val gestureService = a11yGestureFallback()
+            val privileged =
+                privilege?.let { p ->
+                    observeActionOperation("PrivilegedLongPress") {
+                        p.tap(x, y, LONG_DURATION)
+                    }
+                }
+            if (privileged == false) {
+                LogUtils.w("特权长按失败（Shizuku 通道 IO 异常）——回退无障碍手势补发")
+            }
+            val result =
+                when (privileged) {
+                    true -> true
+                    false, null -> gestureService?.awaitSwipe(x, y, x, y, LONG_DURATION) == true
+                }
             return ActionResult(
                 action = action,
-                result =
-                    privilege?.let { p ->
-                        observeActionOperation("PrivilegedLongPress") {
-                            p.tap(x, y, LONG_DURATION)
-                        }
-                    } ?: (gestureService?.awaitSwipe(x, y, x, y, LONG_DURATION) == true),
+                result = result,
                 position = x to y,
                 // v8.1.0：无特权通道且无障碍手势回退缺失——类 10 细分
                 failureKind =
@@ -292,10 +333,14 @@ sealed class ActionPerformer(val action: String) {
                         privilege.swipe(startX, startY, endX, endY, swipeArg.duration)
                     }
                 }
-            return if (injected != null) {
+            // v2.1.43：滑动同享特权失败回退（injected=false 不再直接判负）
+            if (injected == false) {
+                LogUtils.w("特权滑动失败（Shizuku 通道 IO 异常）——回退无障碍手势补发")
+            }
+            return if (injected == true) {
                 ActionResult(
                     action = action,
-                    result = injected,
+                    result = true,
                     shell = true,
                     position = endX to endY,
                 )

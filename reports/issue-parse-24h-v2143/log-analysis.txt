@@ -1,0 +1,20 @@
+=== 引擎日志总数: 56 ===
+
+=== 引擎状态分布 ===
+ 45x 无障碍服务运行中
+ 11x 无障碍服务未运行（规则不会执行）
+
+=== 匹配未命中汇总 TOP30 ===
+
+=== 错误/警告 TOP25 ===
+  5x ❌ 动作失败（天气 · 分段广告-卡片广告 · 规则）：clickCenter · action_failed {"kind":"actio
+  1x ❌ 动作失败（易校园 · 开屏广告-全局 · 规则）：clickCenter · coordinate_calculation_failed
+  1x ❌ 动作失败（抖音 · 功能类-评论区-自动展开评论_全部 · 规则）：clickCenter · node_invisible {"kin
+  1x ❌ 动作失败（微信 · 全屏广告-小程序弹窗广告 · 规则）：clickCenter · action_failed {"kind":"ac
+  1x ❌ 动作失败（微信 · 分段广告-公众号文章内广告 · 规则）：clickCenter · action_failed {"kind":"a
+
+=== 快照相关 ===
+
+=== 无障碍相关 ===
+
+=== 特权/Shizuku 相关 ===

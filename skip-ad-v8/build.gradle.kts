@@ -335,9 +335,18 @@ plugins {
 // 页对齐 GKD 四通道分类（ROOT/ADB/手动/外部，品牌绿主题）+ 常驻通知开关
 // 滑块补齐 + 深色模式日出日落→跟随系统（matchMedia）。引擎/规则零触碰
 // ——v2.1.41 引擎侧修复（快照点选/批次 v9）全量继承（召回仅涉 UI 入口层）。
-extra["gkdVersionName"] = "2.1.42" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.43（97500）：24h 反馈六连修 + 快照常开（owner 指令「开启后30秒自动
+// 关闭加个按钮，默认30秒可以点击按钮关闭」+ #2904 常开回归）——① 引擎
+// 根治：特权 tap/swipe「尝试过但失败」回退无障碍手势（#2870/#2915
+// action_failed——Shizuku 设备微信小程序/公众号广告点击失败根因）；
+// ② 快照三态面板（30s 实时倒计时 + 立即关闭 + 常开模式，开启即计时）；
+// ③ 应用广告规则一键开（#2902/#2901/#2882/#2897 微信全家桶——广告四
+// 分类批量强制开，功能类不碰）；④ 喜马拉雅开屏补盲（#2915——667/AIsouler
+// 均无开屏组，VendorSplashRules 批次 v10 六档全铺）；⑤ 无障碍打不开解法
+// 弹窗（#2917 小米受限设置/自启动被杀按机型给路径）。
+extra["gkdVersionName"] = "2.1.43" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 97400
+extra["gkdVersionCode"] = 97500
 
 object Cfg {
     val compileSdk
