@@ -23,7 +23,9 @@
 
 ## 构建（两轮 · v2.1.42 同流程）
 - 功能提交 a377815f → 预建（assembleGkdRelease 低内存配方）：versionCode 97500 · 官方证书 05ada6e3… ✓ · versionName 2.1.43-a377815（带提交后缀——预建轮预期，仅用于清单占位与体积验证 4,309,717 bytes · SHA 1e5b2ff9…）
-- 发布树提交 → tag v2.1.43 → release-build.sh 四闸构建定稿资产（见下节回填）
+- 发布树提交 6270ca8c → tag v2.1.43 → release-build.sh 四闸构建定稿资产：
+  **versionName=2.1.43（无后缀）· versionCode=97500（>97400 dist 历史最大）· 官方证书 05ada6e3… ✓ · 4,309,709 bytes · SHA-256 `025960c602cdd603e647f93e316ba2c0b7af4483cfaeb785792d51c1a0676c38`**（与预建轮 1e5b2ff9/4,309,717 差异 = AndroidManifest meta-data 内嵌构建哈希/时间戳——v2.1.42 资产定稿裁决同形态；三清单同步定稿 SHA）
+- 收尾提交：dist=四闸定稿产物 + 三清单同 SHA 025960c6 + README 同步 + 本证据档回填
 
 ## 推送拓扑
 - GitHub：main + tag v2.1.43 + Release（rel-v2143-body.md + APK 定稿资产）
