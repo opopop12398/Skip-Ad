@@ -129,8 +129,8 @@ class DnsVpnService : VpnService() {
          */
         private const val FOREIGN_PROBE_MAX = 2
 
-        /** 让位后，看到对方 VPN 消失再等多久才连回来（等系统把那条连接拆干净）。 */
-        private const val FOREIGN_SETTLE_MS = 2_000L
+        /** 让位后多久回看一眼对方走了没有。 */
+        private const val YIELD_POLL_MS = 2_000L
 
         /** 让位的最长等待：超时就放弃自动恢复，留通知让用户手动开。 */
         private const val FOREIGN_WAIT_MAX_MS = 15 * 60_000L
@@ -148,10 +148,9 @@ class DnsVpnService : VpnService() {
         @Volatile
         private var userStopped = false
 
-        /** 让位期间挂在系统上的 VPN 网络监听，以及它的超时任务。 */
-        private var foreignWatch: ConnectivityManager.NetworkCallback? = null
-        private var foreignWatchCtx: Context? = null
-        private var foreignWatchTimeout: Runnable? = null
+        /** 让位轮询的定时任务；非空表示正在等对方 VPN 退出。 */
+        private var yieldTask: Runnable? = null
+        private var yieldSince = 0L
 
         /**
          * VpnService.onRevoke 之后尝试自己连回去。
@@ -205,8 +204,9 @@ class DnsVpnService : VpnService() {
                 } else {
                     // 有别的 VPN 占着：让位，等它退出再回来，期间绝不抢它的通道
                     Stats.revokeDiag = revokeSnapshot(app, "yield:foreign_vpn")
-                    postOffNotice(app, "已让位给其他 VPN，它断开后会自动恢复")
-                    watchForeignVpnRelease(app)
+                    val held = instance?.startYieldForeground("已让位给其他 VPN，它断开后会自动恢复") ?: false
+                    if (!held) postOffNotice(app, "已让位给其他 VPN，它断开后会自动恢复")
+                    startYieldPolling(app)
                 }
                 return
             }
@@ -224,7 +224,7 @@ class DnsVpnService : VpnService() {
                 val snap = revokeSnapshot(app, "blocked:prepare_needs_consent")
                 Stats.revokeDiag = snap
                 Stats.lastError = "VPN 被系统撤销后没有自动恢复：系统要求重新授权（$snap）"
-                postOffNotice(app, "VPN 授权已失效，点击重新开启")
+                giveUpReconnect(app, "VPN 授权已失效，点击重新开启")
                 return
             }
             runCatching {
@@ -236,85 +236,70 @@ class DnsVpnService : VpnService() {
                 // 后台启动前台服务被系统拒绝时走到这里
                 Stats.revokeDiag = revokeSnapshot(app, "failed:" + e.javaClass.simpleName)
                 Stats.lastError = "自动重连失败：" + (e.message ?: e.javaClass.simpleName)
-                postOffNotice(app, "VPN 权限被系统收回，点击重新开启")
+                giveUpReconnect(app, "VPN 权限被系统收回，点击重新开启")
             }
         }
 
         /**
-         * 让位给别的 VPN，并等它自己退出。
+         * 让位给别的 VPN，并隔一会儿回看一眼它走了没有。
          *
-         * 同一时刻系统只允许一条 VPN：我们只要 establish，对方那条立刻被拆掉。所以让位期间
-         * 这里只挂 NetworkCallback 盯 VPN 网络，等它消失（用户把那个 VPN 断开）再连回来 ——
-         * 这才是用户要的效果：别的 VPN 用得了，退出后开屏卫士自动回来。
+         * 上一版是拿 `TRANSPORT_VPN` 去 registerNetworkCallback 等 onLost：VPN 网络不走普通
+         * 请求的匹配路径，这个回调在很多 ROM 上根本不触发，表现就是「提示已让位，然后再也不
+         * 恢复」——死等一个永远不会来的回调。
+         *
+         * 现在换成轮询 `allNetworks`（一次几十微秒，2 秒一问），行为确定不依赖 ROM。
+         * 另一个前提是进程不能死：撤销后服务退回前台待命（[startYieldForeground]），
+         * 否则系统一收后台进程，定时器和重连逻辑全没了，同样是「等多久都不恢复」。
          */
-        private fun watchForeignVpnRelease(app: Context) {
-            if (foreignWatch != null) return
-            val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
+        private fun startYieldPolling(app: Context) {
+            if (yieldTask != null) return
+            yieldSince = System.currentTimeMillis()
             val main = Handler(Looper.getMainLooper())
-            val req = NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
-                .build()
-            val cb = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) = Unit
-                override fun onLost(network: Network) {
-                    // onLost 不代表一定没人用了（可能换了一条），[onForeignVpnMaybeGone] 里再复查
-                    main.post { onForeignVpnMaybeGone(app) }
-                }
-            }
-            runCatching { cm.registerNetworkCallback(req, cb, main) }
-                .onSuccess {
-                    foreignWatch = cb
-                    foreignWatchCtx = app
-                    val timeout = Runnable {
-                        if (foreignWatch != null) {
-                            cancelForeignWatchInternal()
-                            Stats.revokeDiag = revokeSnapshot(app, "yield_timeout")
-                            postOffNotice(app, "其他 VPN 一直在用，已停止自动重连，点击重新开启")
-                        }
+            val task = object : Runnable {
+                override fun run() {
+                    if (yieldTask !== this) return
+                    if (!Prefs.autoReconnect || userStopped) {
+                        stopYieldPolling()
+                        giveUpReconnect(app, "已停止自动重连，点击重新开启")
+                        return
                     }
-                    foreignWatchTimeout = timeout
-                    main.postDelayed(timeout, FOREIGN_WAIT_MAX_MS)
-                }
-                .onFailure {
-                    // 注册不上监听（极端 ROM）就退回「只留提示」，不去赌能不能抢
-                    Stats.revokeDiag = revokeSnapshot(app, "yield_watch_failed:" + it.javaClass.simpleName)
-                    postOffNotice(app, "其他 VPN 正在使用，已让位；它断开后请手动开启")
-                }
-        }
-
-        private fun onForeignVpnMaybeGone(app: Context) {
-            Handler(Looper.getMainLooper()).postDelayed({
-                if (!Prefs.autoReconnect || userStopped) {
-                    cancelForeignWatchInternal()
-                    return@postDelayed
-                }
-                if (alive || Stats.running) {
-                    cancelForeignWatchInternal()
-                    return@postDelayed
-                }
-                // 还是有人占着（用户又连了另一条）：继续等，监听还挂在系统上
-                if (hasForeignVpn(app)) return@postDelayed
-                cancelForeignWatchInternal()
-                // 让位可能等了几分钟，不能算进「60 秒 2 次」的防抖里，否则回来时会被自己挡住
-                autoTries = 0
-                autoWindowAt = 0L
-                Stats.revokeDiag = revokeSnapshot(app, "yield_released")
-                tryAutoReconnect(app, 0)
-            }, FOREIGN_SETTLE_MS)
-        }
-
-        private fun cancelForeignWatchInternal() {
-            val cb = foreignWatch
-            foreignWatch = null
-            foreignWatchTimeout?.let { Handler(Looper.getMainLooper()).removeCallbacks(it) }
-            foreignWatchTimeout = null
-            val app = foreignWatchCtx
-            foreignWatchCtx = null
-            if (cb != null && app != null) {
-                runCatching {
-                    app.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
+                    if (alive || Stats.running) {
+                        // 已经有人在连了（用户手动点开或系统拉起），没什么好等的
+                        stopYieldPolling()
+                        return
+                    }
+                    if (System.currentTimeMillis() - yieldSince > FOREIGN_WAIT_MAX_MS) {
+                        stopYieldPolling()
+                        Stats.revokeDiag = revokeSnapshot(app, "yield_timeout")
+                        giveUpReconnect(app, "其他 VPN 一直在用，已停止自动重连，点击重新开启")
+                        return
+                    }
+                    if (hasForeignVpn(app)) {
+                        main.postDelayed(this, YIELD_POLL_MS)
+                        return
+                    }
+                    stopYieldPolling()
+                    // 对方刚走，别急着抢：走一遍完整判定（含复查），避开「它和另一条 VPN 交替」的空隙
+                    autoTries = 0
+                    autoWindowAt = 0L
+                    Stats.revokeDiag = revokeSnapshot(app, "yield_released")
+                    tryAutoReconnect(app, 0)
                 }
             }
+            yieldTask = task
+            main.postDelayed(task, YIELD_POLL_MS)
+        }
+
+        private fun stopYieldPolling() {
+            val t = yieldTask ?: return
+            yieldTask = null
+            runCatching { Handler(Looper.getMainLooper()).removeCallbacks(t) }
+        }
+
+        /** 放弃自动恢复：撤掉待命通知，留一条「已失效」提示，并让服务退出（不再占着前台）。 */
+        private fun giveUpReconnect(app: Context, text: String) {
+            postOffNotice(app, text)
+            runCatching { app.stopService(Intent(app, DnsVpnService::class.java)) }
         }
 
         /**
@@ -422,7 +407,7 @@ class DnsVpnService : VpnService() {
         fun stop(ctx: Context, notifyOff: Boolean = true) {
             // 用户自己关的：别在下一轮自动重连里又把 VPN 拉起来（撤销和手动关最终长得一样）
             userStopped = true
-            cancelForeignWatchInternal()
+            stopYieldPolling()
             // 先把状态置为「已停止」，界面立刻有反馈。
             val wasRunning = alive || Stats.running
             Stats.running = false
@@ -723,7 +708,7 @@ class DnsVpnService : VpnService() {
         when (intent?.action) {
             ACTION_STOP -> {
                 userStopped = true
-                cancelForeignWatchInternal()
+                stopYieldPolling()
                 teardownAll()
                 postOffNotice(this)
                 stopSelf()
@@ -741,7 +726,8 @@ class DnsVpnService : VpnService() {
             if (tun == null) {
                 Stats.running = false
                 Stats.vpnUp = false
-                stopSelf()
+                // 正在让位待命时别把服务收了：还等着对方 VPN 退出后自动连回来
+                if (!onYieldHold) stopSelf()
             }
             return START_NOT_STICKY
         }
@@ -761,9 +747,10 @@ class DnsVpnService : VpnService() {
         Stats.reset()
         Stats.running = true
         Stats.vpnUp = false
-        // 真的要把 VPN 建起来了：清掉「用户手动关过」的标记，也让位监听到此为止
+        // 真的要把 VPN 建起来了：清掉「用户手动关过」的标记，也让位待命到此为止
         userStopped = false
-        cancelForeignWatchInternal()
+        onYieldHold = false
+        stopYieldPolling()
         // 前台通知起不来（缺特殊用途权限 / 被系统限制）时，服务必须在 onStartCommand 里
         // 自己退出：硬撑下去 5 秒后系统会带着异常杀掉进程，界面只会看到「点了没反应」。
         val fgErr = runCatching { beginForeground() }.exceptionOrNull()
@@ -832,6 +819,48 @@ class DnsVpnService : VpnService() {
     private fun removeNotification() {
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIF_ID) }
+    }
+
+    /** 处于「让位待命」态：服务留着但没建 tun，别把它当普通空实例收掉。 */
+    @Volatile
+    private var onYieldHold = false
+
+    /**
+     * 撤销后让服务留在前台待命，返回是否成功。
+     *
+     * 必须留住进程：等待对方 VPN 退出靠的是内存里的定时器，服务一退、进程被系统回收，
+     * 就再也没人回头看「对方走了没有」——上一版「提示已让位但等了很久不恢复」的根因之一是它。
+     * 这里不调 stopSelf，也不 stopForeground，只是把通知文案换成「待命」，FGS 状态一直在。
+     */
+    private fun startYieldForeground(text: String): Boolean {
+        cancelOffNotice(this)
+        val open = PendingIntent.getActivity(
+            this, 2, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = notifBuilder(this, CHANNEL_ID)
+            .setSmallIcon(notifSmallIcon())
+            .setColor(DnsColors.ACCENT)
+            .setContentTitle("DNS 防护待命")
+            .setContentText(text)
+            .setLargeIcon(shieldLargeIcon(off = true))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(notifSmallIcon(), "立即恢复", open).build())
+            .setPriority(Notification.PRIORITY_LOW)
+            .build()
+        onYieldHold = true
+        val ok = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID, n)
+            }
+        }.isSuccess
+        if (!ok) onYieldHold = false
+        return ok
     }
 
     private var lastInteractive = true
@@ -1143,8 +1172,9 @@ class DnsVpnService : VpnService() {
     }
 
     /** 完整收尾：置状态、关 tun、停 ticker、撤前台与通知。停止与撤销权限都走这里。 */
-    private fun teardownAll() {
+    private fun teardownAll(keepForeground: Boolean = false) {
         Stats.running = false
+        onYieldHold = false
         closeTun()
         if (::tcpProxy.isInitialized) tcpProxy.clear()
         if (::relay.isInitialized) relay.clear()
@@ -1154,7 +1184,9 @@ class DnsVpnService : VpnService() {
         // 一刀全清会把兜底一起清掉，正好在最需要它的时候失效
         runCatching { main.removeCallbacks(notifTicker) }
         unwatchScreen()
-        removeNotification()
+        // 被系统撤销且要自动恢复时不能撤前台：一撤 FGS 状态就没了，再想进前台在后台会被
+        // Android 12+ 拦下，进程也随时可能被收走。通知文案由 startYieldForeground 直接换掉。
+        if (!keepForeground) removeNotification()
     }
 
     // ---------- 网络变化 ----------
@@ -1520,14 +1552,24 @@ class DnsVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        teardownAll()
-        // 自动重连开着时先别急着报「已失效」：这条撤销十有八九是用户在连别的 VPN，
-        // 马上会被 yield 判定覆盖成「已让位」，先弹红字只会误导。
-        if (!Prefs.autoReconnect) postOffNotice(this, "VPN 权限被系统收回，点击重新开启")
-        stopSelf()
+        // 撤销十有八九是用户在连别的 VPN 或系统在省电清理，先按「会自己恢复」处理：
+        // 保留前台状态、让服务待命，等后面的判定决定是连回去还是让位。
+        val canRetry = Prefs.autoReconnect && !userStopped
+        teardownAll(keepForeground = canRetry)
         super.onRevoke()
         // 先把撤销那一刻的现场落一份，后面的判定会覆盖成更具体的 stage
         Stats.revokeDiag = revokeSnapshot(applicationContext, "revoked")
+        if (!canRetry) {
+            postOffNotice(this, "VPN 权限被系统收回，点击重新开启")
+            stopSelf()
+            return
+        }
+        // 关键：不 stopSelf，转成前台待命。进程被系统收走 = 没人再去等对方 VPN 退出
+        if (!startYieldForeground("VPN 被系统断开，正在尝试恢复…")) {
+            postOffNotice(this, "VPN 权限被系统收回，点击重新开启")
+            stopSelf()
+            return
+        }
         scheduleAutoReconnect(applicationContext)
     }
 
