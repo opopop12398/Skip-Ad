@@ -167,11 +167,11 @@ https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.
 
 | 镜像 | 加速地址 |
 |---|---|
-| ghfast.top | `https://ghfast.top/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
+| gh.ddlc.top | `https://gh.ddlc.top/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
 | gh-proxy.com | `https://gh-proxy.com/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
 | ghproxy.net | `https://ghproxy.net/https://github.com/opopop12398/Skip-Ad/releases/latest/download/adshield-latest.apk` |
 
-用法：把 `https://ghfast.top/` 拼在原 GitHub 链接前面即可。下载后用任意文件管理器打开安装。
+用法：把 `https://gh.ddlc.top/` 拼在原 GitHub 链接前面即可。下载后用任意文件管理器打开安装。
 
 当前版本：`v2.1.43-dns-97502`。资产有两个，内容完全相同：`adshield-latest.apk`（固定名，链接恒指最新）与 `adshield-v<版本>-dns-<code>.apk`（带号存档，用于校验）。版本号随上游自动同步推进，以后发新版无需改动本页。
 
