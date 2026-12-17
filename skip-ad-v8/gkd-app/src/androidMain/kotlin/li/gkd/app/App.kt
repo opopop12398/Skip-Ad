@@ -414,6 +414,25 @@ class App : Application() {
                     }
                 }
                 .onFailure { LogUtils.e("Douban v5 group upgrade failed", it) }
+            // v2.1.44 批次 v11（#2921 三重根因根治）：存量 v5 豆瓣组精确升级
+            // v6（667 结构化跳过钮合入 + preKeys 坐标级联双梯官方化——上游
+            // 级联组停用后 v5 单点失手即全军覆没的根治）。排在 v5 升级之后：
+            // 跳版设备（≤v2.1.19 → v2.1.44）同批次先 v4→v5 再 v5→v6 两跳
+            // 落位。用户删除/编辑/停用一概尊重，失败只记日志不回滚批次标记。
+            runCatching { VendorSplashRules.upgradeDoubanGroupToV6() }
+                .onSuccess { result ->
+                    if (result == VendorSplashRules.DoubanUpgradeOutcome.Upgraded) {
+                        EngineEventLogWriter.log(
+                            kind = "douban_v6_upgraded",
+                            message =
+                                "📦 豆瓣开屏规则已升级至 v6（#2921 跳不过根治）：合入 667 结构化" +
+                                    "跳过钮 + 坐标级联自愈（首点不中按 0.125/0.135/0.17/0.20 链式补点，" +
+                                    "宽屏剔除 0.10 误触档）+ 点击时长加固（≥150ms 防短手势不注册），" +
+                                    "安全文本/控件面原样保留——可在订阅页查看或停用",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("Douban v6 group upgrade failed", it) }
             // v2.1.20 #2302：上游 667 微信朋友圈组一次性默认停用（头像启发式
             // 坐标 + 任意页返回链 = 误触源）；官方精准版组已随本批次合入本地
             // 订阅（默认关）。失败不影响批次标记（见函数头注释）。

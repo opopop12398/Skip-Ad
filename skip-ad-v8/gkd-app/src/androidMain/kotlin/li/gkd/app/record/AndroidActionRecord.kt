@@ -12,12 +12,22 @@ import li.gkd.app.rule.ResolvedRule
 import li.gkd.app.rule.TopActivity
 import li.gkd.app.util.launchLogged
 
+/**
+ * v8.0.6 动作日志入口。v2.1.45 日志详情优化：新增检出调度归因四参
+ * （detectChannel/pageState/pageAgeMs/eventToActionMs，AndroidMatchHost
+ * completed 回调传入）——随行上传，下一轮「为什么这次跳得慢/不跳」
+ * 反馈直接可归因，不再靠理论推演。旧调用方不传则省略（兼容）。
+ */
 fun addActionLog(
     rule: ResolvedRule,
     topActivity: TopActivity,
     target: AccessibilityNodeInfo,
     actionResult: ActionResult,
     eventId: String? = null,
+    detectChannel: String? = null,
+    pageState: String? = null,
+    pageAgeMs: Long? = null,
+    eventToActionMs: Long? = null,
 ) {
     val input =
         ActionRecordInput(
@@ -32,7 +42,17 @@ fun addActionLog(
             time = System.currentTimeMillis(),
             // v8.0.6：详细引擎日志（与简洁条目同事务关联，actionLogId 回填）
             // v8.1.1：eventId 随行（同一次触发的结果确认行可精确串联）
-            engineDetail = buildEngineDetail(rule, topActivity, actionResult, eventId),
+            engineDetail =
+                buildEngineDetail(
+                    rule,
+                    topActivity,
+                    actionResult,
+                    eventId,
+                    detectChannel,
+                    pageState,
+                    pageAgeMs,
+                    eventToActionMs,
+                ),
         )
     appScope.launchLogged { RuntimeRecordRepository.recordAction(input) }
     // Logging must not turn a completed action into a failure.
@@ -88,12 +108,16 @@ fun logActionFailure(
     )
 }
 
-/** v8.0.6 详细引擎日志：应用名优先（快照缓存），失败原因/动作类型随行；v8.0.8 补规则名与耗时；v8.1.0 补订阅来源与失败细分；v8.1.1 补 eventId */
+/** v8.0.6 详细引擎日志：应用名优先（快照缓存），失败原因/动作类型随行；v8.0.8 补规则名与耗时；v8.1.0 补订阅来源与失败细分；v8.1.1 补 eventId；v2.1.45 补检出调度归因（成功行消息尾部 + 结构化字段） */
 private fun buildEngineDetail(
     rule: ResolvedRule,
     topActivity: TopActivity,
     actionResult: ActionResult,
     eventId: String? = null,
+    detectChannel: String? = null,
+    pageState: String? = null,
+    pageAgeMs: Long? = null,
+    eventToActionMs: Long? = null,
 ): EngineEventDetail {
     val appName =
         AppInfoRepository.snapshot?.apps?.get(topActivity.appId)?.name
@@ -102,12 +126,26 @@ private fun buildEngineDetail(
     val ruleName = rule.rule.name?.takeIf { it.isNotBlank() }
     val actionType = actionResult.action
     val ok = actionResult.result
+    // v2.1.45：归因后缀（成功行专属，消息文本携带——上传日志对 detail JSON
+    // 头部截断免疫；DB/H5 同源展示）。例："· 成功 · 检出:event/settled/52ms"。
+    // 失败行不附（失败归因在 outcomeReason，通道不改变失败语义）。
+    val attribution =
+        if (ok) {
+            buildString {
+                detectChannel?.let { append("/").append(it) }
+                pageState?.let { append("/").append(it) }
+                eventToActionMs?.let { append("/").append(it).append("ms") }
+                if (length > 0) insert(0, " · 检出:")
+            }
+        } else {
+            ""
+        }
     return EngineEventDetail(
         kind = if (ok) "action_performed" else "action_failed",
         level = if (ok) 0 else 2,
         message =
             if (ok) {
-                "⚡ 执行动作（$appName · $groupName · ${ruleName ?: "规则"}）：$actionType · 成功"
+                "⚡ 执行动作（$appName · $groupName · ${ruleName ?: "规则"}）：$actionType · 成功$attribution"
             } else {
                 "❌ 动作失败（$appName · $groupName · ${ruleName ?: "规则"}）：$actionType · ${actionResult.outcomeReason}"
             },
@@ -115,6 +153,10 @@ private fun buildEngineDetail(
         result = ok,
         durationMs = actionResult.durationMs,
         reason = if (ok) null else actionResult.outcomeReason,
+        detectChannel = if (ok) detectChannel else null,
+        pageState = if (ok) pageState else null,
+        pageAgeMs = if (ok) pageAgeMs else null,
+        eventToActionMs = if (ok) eventToActionMs else null,
         // v8.1.0：订阅来源与版本（失败行与成功行对齐，服务端统计可直接按订阅分组）
         subsId = rule.subsItem.id,
         subsVersion = rule.rawSubs.version,

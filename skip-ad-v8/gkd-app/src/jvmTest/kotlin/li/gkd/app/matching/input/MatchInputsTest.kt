@@ -366,7 +366,7 @@ class MatchInputsTest {
                 "secondary_display",
                 "screen_off_content",
                 "event_accepted",
-                "content_merged",
+                "content_floor_deferred",
                 "event_accepted",
                 "event_accepted",
                 "service_changed",
@@ -391,40 +391,59 @@ class MatchInputsTest {
     // 5h 日志实证（#2250 OPPO 34454 事件/16000 扫描 · #2249 一加 57% 扫描比）：
     // 信息流滚动的内容事件稳态期经 100ms 合并仍可达 10 扫描/s。地板语义：
     // · 稳态页（pageAge>pageSettle 且 actionAge>followUpWindow）内容事件在
-    //   地板窗内并入下一次扫描（≤0.625/s）；
+    //   地板窗内延迟并返 ContentFloorDeferred（v2.1.45 前混用 content_merged）——
+    //   宿主据此 arm 到期补偿扫描，稳态检出上限钉在地板值；
     // · 未稳态页（开屏/新窗口）/动作后验证窗/窗口状态事件永不设地板——
     //   跳过速度红线不动；
-    // · 被并入的事件不刷新锚（滚动洪流按固定节拍放行，不连锁延期）。
-    // v2.1.38 功耗三阶（用户指令「能耗优化至少 -50%」）：地板 800→1600ms（稳态
-    // 扫描再砍半）+ 开屏保护窗外未稳态突发 100ms 合并（见
-    // postSplashBurstMergePacesUnsettledFloodsButNeverTheSplashWindow）。
+    // · 被延迟的事件不刷新锚（滚动洪流按固定节拍放行，不连锁延期）。
+    // v2.1.38 功耗三阶曾抬到 1600ms；【v2.1.45 回滚 800ms】（v2.1.34 发布值，
+    // 零召回）——#2889 延迟画像 p95=2028ms 实锤秒级检出感。
     @Test
     fun settledContentFloorThrottlesScrollingBurstsButNotFreshPagesOrPostAction() {
         val reducer = MatchInputReducer(ForegroundIdentity("app.a"))
         val policy = MatchTimingPolicy()
         val fresh = context.copy(pageAgeMillis = 1000)
         val postAction = context.copy(actionAgeMillis = 1000)
-        // 稳态滚动洪流：首个事件接受（锚定），1600ms 地板窗（v2.1.38
-        // 功耗三阶 800→1600）内的后续事件全并入
+        // 稳态滚动洪流：首个事件接受（锚定，无锚→有锚），800ms 地板窗内的
+        // 后续事件全部延迟并返 content_floor_deferred（v2.1.45 与 100ms 合并
+        // 分流）；补偿到期时刻恒 = 锚 + 地板，延迟事件不刷新锚
+        assertEquals(null, reducer.settledContentFloorExpiry(policy))
         assertTrue(reducer.accept(event(), policy, 1000, 1000).accepted)
-        for (t in longArrayOf(1050, 1100, 1150, 1400, 1700, 2000, 2400)) {
-            assertFalse(reducer.accept(event(), policy, t, t).accepted, "t=$t")
+        assertEquals(1800L, reducer.settledContentFloorExpiry(policy))
+        for (t in longArrayOf(1050, 1100, 1150, 1400, 1700)) {
+            val decision = reducer.accept(event(), policy, t, t)
+            assertFalse(decision.accepted, "t=$t")
+            assertEquals("content_floor_deferred", decision.reason, "t=$t")
+            assertEquals(1800L, reducer.settledContentFloorExpiry(policy), "t=$t")
         }
-        // 地板窗过期（≥1600ms）→ 重新接受并刷新锚
-        assertTrue(reducer.accept(event(), policy, 2610, 2610).accepted)
-        assertFalse(reducer.accept(event(), policy, 2650, 2650).accepted)
-        // 未稳态页（pageAge<5s，开屏/新窗口场景）不设地板且开屏保护窗内
-        // 零合并（pageAge=1000 ≤ splashFastWindowMillis）：110ms 间隔连续接受
+        // 地板窗过期（≥800ms）→ 重新接受并刷新锚（到期时刻随之前移）
+        assertTrue(reducer.accept(event(), policy, 1850, 1850).accepted)
+        assertEquals(2650L, reducer.settledContentFloorExpiry(policy))
+        assertEquals(
+            "content_floor_deferred",
+            reducer.accept(event(), policy, 2200, 2200).reason,
+        )
+        assertTrue(reducer.accept(event(), policy, 2700, 2700).accepted)
+        assertEquals(
+            "content_floor_deferred",
+            reducer.accept(event(), policy, 2750, 2750).reason,
+        )
+        // 未稳态页（pageAge<5s，开屏/新窗口场景）不设地板；v2.1.45 回滚
+        // GKD 上游语义后未稳态突发也不合并（bursty=settled）——20ms 间隔
+        // 洪流逐条接受（开屏速度红线）
         assertTrue(reducer.accept(event(context = fresh), policy, 2730, 2730).accepted)
-        assertTrue(reducer.accept(event(context = fresh), policy, 2840, 2840).accepted)
-        // 动作后验证窗（actionAge<3s，页面已确立>1.5s）不设地板；≥100ms
-        // 间隔照常接受（突发合并只合并节拍内的，见专项用例）
+        assertTrue(reducer.accept(event(context = fresh), policy, 2750, 2750).accepted)
+        // 动作后验证窗（actionAge<3s，页面已确立>5s）不设地板不合并——
+        // 20ms 间隔照常逐条接受
         assertTrue(reducer.accept(event(context = postAction), policy, 2950, 2950).accepted)
-        assertTrue(reducer.accept(event(context = postAction), policy, 3060, 3060).accepted)
+        assertTrue(reducer.accept(event(context = postAction), policy, 2970, 2970).accepted)
         // 窗口状态事件永不设地板不合并
         val window = event().copy(key = MatchEventKey(MatchEventKind.WindowState, "app.a", "W"))
         assertTrue(reducer.accept(window, policy, 3200, 3200).accepted)
         assertTrue(reducer.accept(window, policy, 3210, 3210).accepted)
+        // 服务重建重置锚（补偿到期时刻归 null——宿主跳过补扫）
+        reducer.accept(MatchInput.ServiceChanged, policy, 3250, null)
+        assertEquals(null, reducer.settledContentFloorExpiry(policy))
     }
 
     @Test
@@ -432,19 +451,105 @@ class MatchInputsTest {
         val reducer = MatchInputReducer(ForegroundIdentity("app.a"))
         val policy = MatchTimingPolicy(settledContentFloorMillis = 0)
         assertTrue(reducer.accept(event(), policy, 1000, 1000).accepted)
-        // 旧行为：仅 100ms 合并窗生效
+        // 旧行为：仅 100ms 合并窗生效（稳态页，bursty=settled）
         assertFalse(reducer.accept(event(), policy, 1050, 1050).accepted)
+        assertEquals("content_merged", reducer.accept(event(), policy, 1060, 1060).reason)
         assertTrue(reducer.accept(event(), policy, 1150, 1150).accepted)
     }
 
-    // ══ v2.1.38 功耗三阶：开屏保护窗外的未稳态突发合并（splashFastWindowMillis）══
-    // 12h 反馈实证（#2732 Samsung 8811 事件/#2714 小米 86936 事件）：页面确立后的密集突发
-    // （信息流动画/滑动刷新，实测 10+ 事件/s）此前全部逐条计入管线。合并语义：
-    // · 开屏保护窗内（pageAge ≤ 1.5s）零合并——冷启动开屏广告露头即扫（速度红线）；
-    // · 窗外未稳态（含动作后验证窗）按 contentMergeMillis（100ms）合并——
-    //   接受率 ≤10 事件/s 固定节拍（与 GKD 上游 contentMerge 无条件合并对齐）。
+    // ══ v2.1.45：补偿扫描到期时刻与平台桥 ══
+    // settledContentFloorExpiryMillis（宿主单调钟域 = 流域锚 + origin）与
+    // lastAccessibilityEventReason（ContentFloorDeferred/ContentMerged 分流
+    // 依据）——AndroidMatchHost.scheduleFloorCompensation 的全部输入面。
     @Test
-    fun postSplashBurstMergePacesUnsettledFloodsButNeverTheSplashWindow() {
+    fun settledContentFloorExpiryFeedsCompensationDeadlineInHostClockDomain() {
+        var now = 100_000L
+        val stream =
+            MatchInputStream(
+                ForegroundIdentity("app.a"),
+                { now },
+            )
+        val policy = MatchTimingPolicy()
+        // 尚无稳态接受事件：无锚，宿主不 arm
+        assertEquals(null, stream.settledContentFloorExpiryMillis(policy))
+        assertEquals(null, stream.lastAccessibilityEventReason())
+        // 稳态首事件接受（流域锚 = now-origin = 0）→ 到期 = origin + 0 + 800
+        stream.acceptAccessibility(
+            MatchEventKey(MatchEventKind.Content, "app.a", "Window"),
+            true,
+            "self",
+            true,
+            "ime",
+            "app.a",
+            10_000,
+            10_000,
+            true,
+            0,
+            0,
+            false,
+            policy,
+            500,
+        )
+        assertEquals(MatchEventDecision.EventAccepted, stream.lastAccessibilityEventReason())
+        assertEquals(100_800L, stream.settledContentFloorExpiryMillis(policy))
+        // 地板窗内第二事件 → ContentFloorDeferred（宿主 arm 补偿的信号）
+        now += 50
+        val deferred =
+            stream.acceptAccessibility(
+                MatchEventKey(MatchEventKind.Content, "app.a", "Window"),
+                true,
+                "self",
+                true,
+                "ime",
+                "app.a",
+                10_000,
+                10_000,
+                true,
+                0,
+                0,
+                false,
+                policy,
+                510,
+            )
+        assertFalse(deferred)
+        assertEquals(MatchEventDecision.ContentFloorDeferred, stream.lastAccessibilityEventReason())
+        assertEquals(100_800L, stream.settledContentFloorExpiryMillis(policy))
+        // 窗外重接受 → 锚前移，到期随之前移
+        now += 800
+        stream.acceptAccessibility(
+            MatchEventKey(MatchEventKind.Content, "app.a", "Window"),
+            true,
+            "self",
+            true,
+            "ime",
+            "app.a",
+            10_000,
+            10_000,
+            true,
+            0,
+            0,
+            false,
+            policy,
+            1310,
+        )
+        assertEquals(MatchEventDecision.EventAccepted, stream.lastAccessibilityEventReason())
+        assertEquals(101_650L, stream.settledContentFloorExpiryMillis(policy))
+        // 服务重建 → 锚归 null（宿主跳过补扫）
+        stream.accept(MatchInput.ServiceChanged, policy)
+        assertEquals(null, stream.settledContentFloorExpiryMillis(policy))
+    }
+
+    // ══ v2.1.45 回滚 GKD 上游合并语义：突发合并仅对稳态页生效 ══
+    // v2.1.38 曾扩到「页龄>1.5s 即合并」（bursty = settled || pageAge>
+    // splashFastWindow）——与 GKD v1.13.2 方向相反：上游 100ms 合并门与
+    // settled 判定同闸（仅稳态页）。回滚后：
+    // · 未稳态页（含动作后验证窗、开屏后任意页龄）零合并——逐条接受
+    //   （开屏速度红线；滑动/动画突发与 GKD 上游同拍）；
+    // · 稳态页 800ms 地板（≥100ms 合并窗）主导——延迟返
+    //   content_floor_deferred（补偿扫描入口）；地板=0 时 100ms 合并窗
+    //   单独生效（见 settledContentFloorZeroRestoresLegacyBehavior）。
+    @Test
+    fun burstMergeAppliesOnlyToSettledPagesUpstreamSemantics() {
         val reducer = MatchInputReducer(ForegroundIdentity("app.a"))
         val policy = MatchTimingPolicy()
         // 开屏保护窗内（pageAge=1000 ≤ 1500，未稳态）：零合并—20ms 间隔洪流逐条接受
@@ -453,13 +558,19 @@ class MatchInputsTest {
         assertTrue(reducer.accept(event(context = splash), policy, 1020, 1020).accepted)
         assertTrue(reducer.accept(event(context = splash), policy, 1040, 1040).accepted)
         // 窗外未稳态（pageAge=6000 > 1500，但 actionAge < 3s 属动作后验证窗）：
-        // 100ms 突发合并生效——节拍内并入，≥100ms 重新接受
+        // 【v2.1.45】不再合并（bursty=settled）——30/50ms 间隔逐条接受
         val postSplash = context.copy(pageAgeMillis = 6000, actionAgeMillis = 1000)
         assertTrue(reducer.accept(event(context = postSplash), policy, 2000, 2000).accepted)
-        for (t in longArrayOf(2030, 2060, 2090)) {
-            assertFalse(reducer.accept(event(context = postSplash), policy, t, t).accepted, "t=$t")
-        }
-        assertTrue(reducer.accept(event(context = postSplash), policy, 2120, 2120).accepted)
+        assertTrue(reducer.accept(event(context = postSplash), policy, 2030, 2030).accepted)
+        assertTrue(reducer.accept(event(context = postSplash), policy, 2080, 2080).accepted)
+        // 稳态页（默认 context：pageAge=10s actionAge=10s）：800ms 地板主导
+        // （地板 ≥ 100ms 合并窗，合并门被覆盖）——窗内延迟，窗过期重接受
+        assertTrue(reducer.accept(event(), policy, 3000, 3000).accepted)
+        assertEquals(
+            "content_floor_deferred",
+            reducer.accept(event(), policy, 3030, 3030).reason,
+        )
+        assertTrue(reducer.accept(event(), policy, 3900, 3900).accepted)
     }
 
     @Test
@@ -549,7 +660,7 @@ class MatchInputsTest {
         assertEquals(
             listOf(
                 "event_accepted",
-                "content_merged",
+                "content_floor_deferred",
                 "event_accepted",
                 "stale_accessibility_event",
                 "awaiting_nodes",

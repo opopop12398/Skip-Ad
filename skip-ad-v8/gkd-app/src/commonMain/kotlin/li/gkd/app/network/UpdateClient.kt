@@ -238,14 +238,15 @@ object UpdateClient {
     // raw 双仓殿后（墙外快路径/墙内被阻断时由前面的域兜底）。
     // v2.1.13 全等语义：相内全部并行探测、取 versionCode 最大者（顺序仅
     // 影响同分时的 best 归属）。
-    // v8.2.4：+ghfast/gh-proxy 代理 raw（大陆恒可达恒新鲜——实测见 AppLinks 注释）。
+    // v8.2.4：+gh-proxy 代理 raw（大陆恒可达恒新鲜——实测见 AppLinks 注释）。
+    // v2.1.44 死道剪除：ghfast.top 移除（2026-12-16 通道实测整域 000——
+    // 连接层全灭，非限流非慢，记分卡无自愈面）。
     private val manifestSources =
         listOf(
             AppLinks.StableUpdate,
             AppLinks.StableUpdateGcore,
             AppLinks.StableUpdateFastly,
             AppLinks.StableUpdateTestingcf,
-            AppLinks.StableUpdateGhfast,
             AppLinks.StableUpdateGhProxy,
             // v2.1.21：Gitee 官方镜像仓清单源（大陆直连类——jsDelivr 全域
             // 污染 + 双代理劣化的极端窗口第三类源；相内并行全等语义不变）。
@@ -259,14 +260,15 @@ object UpdateClient {
     private val tagProbeHosts =
         listOf(AppLinks.UpdateTagProbeHostGcore, AppLinks.UpdateTagProbeHostCdn)
 
-    // v2.1.1 @tag 相加速通道：ghfast/gh-proxy 代理 raw @tag（tag ref 指向固定
+    // v2.1.1 @tag 相加速通道：gh-proxy 代理 raw @tag（tag ref 指向固定
     // commit，不可变键语义不变）。此前首相只有 jsDelivr 双域——大陆被污染/挂死
     // 时首见横幅要等整相超时才轮到 @main 相的代理源（「进 app 过好大一会才弹」
-    // 残余根因）；本双通道加入后首相即有恒可达快源（实测 200 · 0.7-0.93s ·
-    // 缺 tag 404 快失败）。每 tag 4 通道 × ≤7 tag ≤ 28 并发，4 域均摊 ≤7/域
+    // 残余根因）；本通道加入后首相即有恒可达快源（实测 200 · 0.7-0.93s ·
+    // 缺 tag 404 快失败）。每 tag 3 通道 × ≤7 tag ≤ 21 并发，域均摊 ≤7/域
     // ≤ OkHttp 16/域 上限，相内并行语义不变。
+    // v2.1.44：ghfast.top 死道剪除（整域 000——探测预算不再被死道白耗）。
     private val tagProbeProxies =
-        listOf(AppLinks.UpdateTagProbeHostGhfast, AppLinks.UpdateTagProbeHostGhProxy)
+        listOf(AppLinks.UpdateTagProbeHostGhProxy)
 
     /* v2.1.1 启动预热 + 在途共享（用户指令「优化提速版本更新后的版本弹窗」
      * 结构性根治——连续四轮只砍 JS 定时器毫秒后仍被提「慢」的真正根因）═══

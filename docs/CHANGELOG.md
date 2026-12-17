@@ -1,3 +1,13 @@
+## v2.1.45（2026-12-17）· 跳转延迟根治·检出归因版
+
+> IM 指令驱动（「根据45版本已修复的问题结合最新的反馈和日志再结合GKD源码再次测试确认是否修复反馈中的问题，如果需要可以优化日志详情为后续迭代做准备，没有问题就直接推送发布」）· versionCode 97700 · 全用户正式推送
+
+- **「同版本有人秒跳、有人等 1 秒甚至没反应」根治（12 条新反馈 + 生产遥测 + GKD v1.13.2 逐行对照）**：快慢设备事件→动作 40 倍差（#2864=52ms vs #2889 vivo=2028ms）全在检出调度侧——五项时序修复：①稳态地板 1600→800ms + 被吞事件 ContentFloorDeferred 分流 + `scheduleFloorCompensation` 到期补偿扫描（根治「突发渲入+页面静止=永不检出」）；②forced 轮询与地板解耦（独立 settledFollowUpMillis=500ms——v2.1.38 曾把 forced 通道压到 1600ms，#2889 p95 主因）；③节点缓存 TTL 回滚上游 1s/2s（1.5s/3s 陈旧子树遮蔽新渲入广告节点——#2961 日志实锤：小程序开屏页 229 轮 not_matched×205 正是对陈旧树评估）；④突发合并回滚上游语义（仅稳态页）；⑤对照仿真：小程序主路径均值 896→468ms（p95 1684→715）、无 forcedTime 页「永不检出」35%→0%
+- **日志详情优化（为后续迭代准备——12 条反馈复盘实锤三缺口）**：每条跳过随行标注**检出通道**（event/forced/verify/compensation 等 10 通道）+ **页面态**（settled/fresh+页龄）+ **端到端耗时**（消息尾部 + detail JSON 双载体，旧 JSON 头部截断免疫）；§5 新增「事件→首扫」p50/p95（地板效果第一手测量）与「检出通道窗口」行（compensation 占比=补偿扫描挽回量、稳态占比=#2889 同类场景直接对照）；`MatchLatencyStats` 归因计数/`onFloorCompensationDispatched` 补偿遥测；`EngineEventDetail` 四新字段（encodeDefaults=false 新旧互兼容）
+- **反馈分诊（12 条）**：#2961 小程序开屏=时序（已修）；#2967/#2969/#2960 朋友圈=组默认关（#2302 误触治理）+ 上游选择器与当前微信版本不匹配（ImproveSnsTimelineUI 70 轮 not_matched 实证）→ 引导开官方组 + 快照迭代；#2965 功能类=规则内容层需快照；#2964 PixelOS=服务保活引导（连接 3 秒即被杀实证）；引擎日志 6 条归档
+- 设备差异代码层复核：a11y 能力位/服务配置与 GKD v1.13.2 一致；三处真 ROM 差异（短手势 150ms 下限/特权三态回退/静默重入复位）历史修复保持
+- 测试（针对性）：`:gkd-android:compileGkdDebugKotlin` BUILD SUCCESSFUL（签名铁闸注入）；record/upload jvmTest；仿真 `sim_before_after.py` 复跑一致；check-appjs ✓；secret-scan ✓
+
 ## v2.1.39（2026-12-14）· 微信小程序广告关闭版
 
 > IM 指令驱动（「新增一个任务，用户打开微信小程序有广告不能去掉」）· versionCode 97100 · 全用户正式推送

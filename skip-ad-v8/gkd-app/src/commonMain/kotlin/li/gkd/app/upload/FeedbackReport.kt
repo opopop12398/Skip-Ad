@@ -298,6 +298,11 @@ object FeedbackReport {
                 }
                 // v8.1.1：匹配链路延迟画像（p50/p95，无样本时省略）
                 MatchLatencyStats.summaryText()?.let { appendLine("- $it") }
+                // v2.1.45 日志详情优化：检出通道/页态窗口行（本轮 12 条反馈
+                // 复盘实锤三缺口——通道归因/页态归因/补偿遥测；无样本时省略）。
+                // compensation 占比 = 补偿扫描挽回的「永不检出」量；稳态占比 =
+                // 与 #2889（vivo p95=2028ms）同类场景的直接对照。
+                MatchLatencyStats.channelSummaryText()?.let { appendLine("- $it") }
                 val actions = Db.actionLogDao.queryLatest(500L)
                 if (actions.isEmpty()) {
                     appendLine("- 应用触发榜: 暂无触发")

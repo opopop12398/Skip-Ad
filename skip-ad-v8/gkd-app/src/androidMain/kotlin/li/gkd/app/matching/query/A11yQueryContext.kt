@@ -60,7 +60,13 @@ private val AccessibilityNodeInfo?.notExpiredNode: AccessibilityNodeInfo?
             // Binder 调用是扫描能耗（0.72µWh/扫系数）的构成主体，缓存窗
             // 回补直接降低单扫成本。isExpired 防线与新窗口/开屏路径的
             // clearNodeCache 语义不动。
-            val expiryMillis = if (text == null) 3000L else 1500L
+            //【v2.1.45 回滚上游值】对照 GKD v1.13.2（同式 expiryMillis =
+            // if (text == null) 2000L else 1000L）+ 12h 反馈延迟画像
+            // （#2889 p95=2028ms）定位：1.5s/3s 陈旧子树可遮蔽新渲入的
+            // 广告节点（内容事件已到但缓存直接命中旧节点集）。回滚上游
+            // 1s/2s；能耗影响由稳态地板（800ms）+ 地板补偿扫描 + forced
+            // 节拍解耦（500ms）单独兜底，不再由缓存窗承担。
+            val expiryMillis = if (text == null) 2000L else 1000L
             if (isExpired(expiryMillis)) {
                 return null
             }

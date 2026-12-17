@@ -39,6 +39,7 @@ import li.gkd.app.matching.input.CONTENT_CHANGED
 import li.gkd.app.matching.input.ForegroundDecisionReason
 import li.gkd.app.matching.input.ForegroundIdentity
 import li.gkd.app.matching.input.ForegroundWindowTracker
+import li.gkd.app.matching.input.MatchEventDecision
 import li.gkd.app.matching.input.MatchEventKey
 import li.gkd.app.matching.input.MatchEventKind
 import li.gkd.app.matching.input.MatchEventQueue
@@ -179,7 +180,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
     private val effective
         get() = AndroidAutomationSessions.isEffective(service)
 
-    fun onRulesChanged() = startQueryJob()
+    fun onRulesChanged() = startQueryJob(byChannel = "rules")
 
     fun onA11yConnected() {
         if (
@@ -188,7 +189,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                     topTaskAppId,
                 )
         ) {
-            startQueryJob(byForced = true)
+            startQueryJob(byForced = true, byChannel = "connected")
         } else {
             coordinator.diagnostics.entry("service_connected", "connection_query_not_required")
         }
@@ -197,7 +198,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
     fun onScreenForcedActive() {
         // 关闭屏幕 -> Activity::onStop -> 点亮屏幕 -> Activity::onStart -> Activity::onResume
         AndroidForegroundState.onScreenForcedActive()
-        startQueryJob()
+        startQueryJob(byChannel = "screen")
     }
 
     fun readActiveWindow(
@@ -296,7 +297,18 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 timing,
                 event.eventTime,
             )
-        if (!accepted) return
+        if (!accepted) {
+            // v2.1.45：被稳态地板吞掉的内容事件 arm 到期补偿扫描（根治
+            // 「永不检出」：突发尾部渲入 + 页面静止后无任何触发源）。
+            // ContentFloorDeferred 与 ContentMerged 分流——后者距上次接受
+            // ≤100ms，管线查询已在途，无需补偿。
+            if (MatchingRuntime.inputs.lastAccessibilityEventReason() ==
+                MatchEventDecision.ContentFloorDeferred
+            ) {
+                scheduleFloorCompensation()
+            }
+            return
+        }
         // 能耗画像计数(纯观测):事件已通过基础过滤、正式进入匹配管线,
         // 对应旧版 7.15.14 events 口径(masterOn/effective=false 与基础丢弃
         // 路径在上方已 return,不计)。
@@ -897,7 +909,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                     }
                     if (accepted) {
                         coordinator.diagnostics.entry("root_read", "root_ready")
-                        startQueryJob()
+                        startQueryJob(byChannel = "root")
                     } else {
                         recordRejectedWindow("root_read", "stale_or_mismatched_root", node)
                     }
@@ -941,7 +953,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                         monotonicTimeMillis() < deadline
                 )
                 if (!AndroidForegroundState.foregroundPending) {
-                    startQueryJob()
+                    startQueryJob(byChannel = "foreground")
                     return@launch
                 }
                 coordinator.diagnostics.entry(
@@ -951,9 +963,46 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             }
     }
 
+    // ══ v2.1.45：稳态地板补偿扫描 ══
+    // 被 settledContentFloor 吞掉（ContentFloorDeferred）的内容事件在地板
+    // 到期时补一次全量扫描（byForced=false，全量规则评估）。对照 GKD
+    // v1.13.2 + 12h 反馈延迟画像（#2889 vivo p50=383ms/p95=2028ms）定位：
+    // v2.1.38 地板把稳态页（微信已开>5s 再进小程序/信息流中后段）检出推到
+    // 秒级，被吞事件直接丢弃（无补偿调度）——突发尾部渲入 + 页面静止 =
+    // 永不检出。补偿后稳态检出上限钉在地板值（800ms），「永不检出」根治。
+    // 到期时重读锚点：后移（新接受事件已自带查询）→ 跳过；无锚（服务
+    // 重建重置）→ 跳过；未变 → 补扫。同锚重复 arm 幂等。
+    private val floorCompensationLock = Any()
+    private var floorCompensationJob: Job? = null
+    private var floorCompensationExpiry: Long = 0L
+
+    private fun scheduleFloorCompensation() {
+        val policy = timing
+        val expiry = MatchingRuntime.inputs.settledContentFloorExpiryMillis(policy) ?: return
+        synchronized(floorCompensationLock) {
+            if (floorCompensationJob?.isActive == true && floorCompensationExpiry == expiry) return
+            floorCompensationJob?.cancel()
+            floorCompensationExpiry = expiry
+            floorCompensationJob =
+                scope.launch(eventDispatcher) {
+                    val now = monotonicTimeMillis()
+                    if (expiry > now) delay(expiry - now)
+                    // 到期重读：锚点后移 = 新接受事件已触发自己的查询 → 跳过
+                    val current = MatchingRuntime.inputs.settledContentFloorExpiryMillis(policy)
+                    if (current == null || current > monotonicTimeMillis()) return@launch
+                    coordinator.diagnostics.entry("floor_compensation", "scan_dispatched")
+                    // v2.1.45 日志详情：补偿派发计数（§5 检出通道窗口行）；
+                    // 通道标签随 startQueryJob 传递，命中时计入 compensation 归因。
+                    MatchLatencyStats.onFloorCompensationDispatched()
+                    startQueryJob(byChannel = "compensation")
+                }
+        }
+    }
+
     private fun startQueryJob(
         byEvent: A11yEvent? = null,
         byForced: Boolean = false,
+        byChannel: String? = null,
     ) {
         if (queryBlocked("query_request")) return
         if (AndroidForegroundState.foregroundPending) {
@@ -992,7 +1041,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         }
         coordinator.request(service) {
             try {
-                queryAction(this, byEvent, byForced)
+                queryAction(this, byEvent, byForced, byChannel)
             } finally {
                 checkFutureStartJob()
             }
@@ -1031,24 +1080,25 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         if (recent || foregroundRulesFlow.value.hasFeatureAction) {
             // v2.1.20 功耗治理（#2294/#2280 OnePlus PHK110 143%/153% 扫描比
             // 3.6万扫/2.5万事件 实锤）：forced 规则轮询（hasFeatureAction 撑起
-            // 的 followUpMillis=300ms 自循环）此前完全不受稳态地板约束——v2.1.19
-            // 内容地板只管内容事件，follow-up 在「页面稳态浏览」场景仍以
-            // ~3.3 扫/s 空转（3h 抖音会话 ≈3.6 万扫描，与日志量级吻合）。
-            // 修复：稳态页（与 MatchInputs.settledContentFloor 同一判定式：
-            // pageAge>pageSettleMillis 且距上次动作>followUpWindowMillis）的
-            // follow-up 节拍抬到 settledContentFloorMillis——与内容地板统一
-            // 为「稳态页扫描 ≤2/s，无论触发源」。三红线不动：动作后 3s 验证
-            // 窗（recent）保持 300ms 全速；未稳态页/新窗口保持 300ms（开屏
-            // 跳过速度零影响）；forced 规则重触发粒度 300→500ms（667 订阅
-            // 全部 53 处 forcedTime≥4000ms，无感知）。
+            // 的 followUpMillis=300ms 自循环）在「页面稳态浏览」场景空转。
+            //【v2.1.45 与地板解耦】节拍不再派生 settledContentFloorMillis
+            // （随 v2.1.38 地板抬到 1600ms 后 forced 通道被压到 1600ms，
+            // #2889 p95=2028ms 主因之一：667 订阅微信小程序组 forcedTime=
+            // 10000 与本地 v9 组 forcedTime=30000 的 forced 窗口形同虚设）。
+            // 改用独立 settledFollowUpMillis=500ms（v2.1.20 发布值，「稳态页
+            // 扫描 ≤2/s，无论触发源」设计目标；#2294/#2280 抖音能耗实证基线）。
+            // 三红线不动：动作后 3s 验证窗（recent）保持 300ms 全速；未稳态
+            // 页/新窗口保持 300ms（与 GKD 上游 checkFutureStartJob 同拍）；
+            // forced 规则重触发粒度 500ms（667 订阅 53 处 forcedTime≥4000ms，
+            // 微信小程序 v9 组 forcedTime=30000 提速版复活，无感知）。
             val settled =
                 t - appChangeTime > timing.pageSettleMillis &&
                     t - lastTriggerTime > timing.followUpWindowMillis
             val cadenceMillis =
-                if (settled) maxOf(timing.followUpMillis, timing.settledContentFloorMillis) else 0L
+                if (settled) timing.settledFollowUpMillis else 0L
             coordinator.scheduleFollowUp(service, cadenceMillis) {
                 try {
-                    queryAction(this, byForced = !recent)
+                    queryAction(this, byForced = !recent, byChannel = if (recent) "verify" else "forced")
                 } finally {
                     checkFutureStartJob()
                 }
@@ -1077,7 +1127,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         }
         coordinator.scheduleFollowUp(service) {
             try {
-                queryAction(this)
+                queryAction(this, byChannel = "app_fix")
             } finally {
                 checkFutureStartJob()
             }
@@ -1088,12 +1138,26 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         work: MatchWork,
         byEvent: A11yEvent? = null,
         byForced: Boolean = false,
+        byChannel: String? = null,
     ) {
         // 能耗画像计数(纯观测):每发起一轮活动窗口规则扫描 +1,
         // 对应旧版 7.15.14 scans 口径(五层规则 DFS 扫描)。
         // 位于方法体最开始的任何早退之前:follow-up/scheduleRule/fixAppId
         // 直调本方法且不再经过 startQueryJob 的空规则早退;空规则应用的
         // no_rules 早退发生在调用方 startQueryJob,不真正遍历规则,不计。
+        // v2.1.45 日志详情优化：本次扫描的调度归因快照（入口一次性计算，
+        // completed 回调捕获使用——随触发行上传：检出通道/页态/页龄）。
+        // 通道优先级：显式 byChannel > byEvent > byForced > 兜底 recheck。
+        // 页态判据与 checkFutureStartJob 稳态分支同源（App 前台口径）。
+        val detectChannel =
+            byChannel
+                ?: when {
+                    byEvent != null -> "event"
+                    byForced -> "forced"
+                    else -> "recheck"
+                }
+        val pageAgeNowMs = monotonicTimeMillis() - appChangeTime
+        val settledPage = pageAgeNowMs > timing.pageSettleMillis
         EngineRuntimeCounters.addScan()
         // v8.1.1：延迟画像锚点（扫描→命中 p50/p95 导出用，纯内存原子操作）
         MatchLatencyStats.onScanStarted(monotonicTimeMillis())
@@ -1152,7 +1216,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 schedule = { rule, kind, duration ->
                     coordinator.scheduleRule(service, rule, kind, duration) {
                         try {
-                            queryAction(this)
+                            queryAction(this, byChannel = "rule_delay")
                         } finally {
                             checkFutureStartJob()
                         }
@@ -1192,11 +1256,22 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                         )
                     }
                     // v8.1.1：延迟画像采样（动作完成，天然低频）
-                    MatchLatencyStats.onActionCompleted(
-                        monotonicTimeMillis(),
-                        result.durationMs ?: -1L,
+                    // v2.1.45：采样与归因同源（同一次 nowMs），归因四参随
+                    // addActionLog 上传（消息尾部 + detail JSON 双载体）。
+                    val doneMs = monotonicTimeMillis()
+                    MatchLatencyStats.onActionCompleted(doneMs, result.durationMs ?: -1L)
+                    MatchLatencyStats.onTriggerAttribution(detectChannel, settledPage)
+                    addActionLog(
+                        rule,
+                        activityRule.topActivity,
+                        target,
+                        result,
+                        eventId,
+                        detectChannel,
+                        if (settledPage) "settled" else "fresh",
+                        pageAgeNowMs,
+                        MatchLatencyStats.currentEventToActionMs(doneMs),
                     )
-                    addActionLog(rule, activityRule.topActivity, target, result, eventId)
                 },
                 // v8.0.8：规则评估结果观察点——匹配未命中按应用聚合落库（8 秒窗口），
                 // 动作失败（此前无任何日志）单独落库；纯内存操作，绝不阻塞匹配主链。
