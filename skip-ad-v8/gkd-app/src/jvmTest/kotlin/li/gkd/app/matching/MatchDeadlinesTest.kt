@@ -79,7 +79,8 @@ class MatchDeadlinesTest {
 
     /** v2.1.20 功耗治理：稳态页 follow-up 自定义节拍（delayMillis>0 优先于
      * 策略默认 followUpMillis；0 = 沿用默认——checkFutureStartJob 稳态判定
-     * 把 forced 轮询从 300ms 压到 settledContentFloorMillis）。 */
+     * 把 forced 轮询节拍改为 settledFollowUpMillis【v2.1.45 与内容地板
+     * 解耦，此前派生 settledContentFloorMillis 随 v2.1.38 抬到 1600ms】）。 */
     @Test
     fun followUpDelayOverrideTakesPrecedenceOverPolicyDefault() = runTest {
         val coordinator =

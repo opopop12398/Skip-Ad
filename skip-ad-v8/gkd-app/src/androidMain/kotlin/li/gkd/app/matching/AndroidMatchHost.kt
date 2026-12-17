@@ -39,6 +39,7 @@ import li.gkd.app.matching.input.CONTENT_CHANGED
 import li.gkd.app.matching.input.ForegroundDecisionReason
 import li.gkd.app.matching.input.ForegroundIdentity
 import li.gkd.app.matching.input.ForegroundWindowTracker
+import li.gkd.app.matching.input.MatchEventDecision
 import li.gkd.app.matching.input.MatchEventKey
 import li.gkd.app.matching.input.MatchEventKind
 import li.gkd.app.matching.input.MatchEventQueue
@@ -296,7 +297,18 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 timing,
                 event.eventTime,
             )
-        if (!accepted) return
+        if (!accepted) {
+            // v2.1.45：被稳态地板吞掉的内容事件 arm 到期补偿扫描（根治
+            // 「永不检出」：突发尾部渲入 + 页面静止后无任何触发源）。
+            // ContentFloorDeferred 与 ContentMerged 分流——后者距上次接受
+            // ≤100ms，管线查询已在途，无需补偿。
+            if (MatchingRuntime.inputs.lastAccessibilityEventReason() ==
+                MatchEventDecision.ContentFloorDeferred
+            ) {
+                scheduleFloorCompensation()
+            }
+            return
+        }
         // 能耗画像计数(纯观测):事件已通过基础过滤、正式进入匹配管线,
         // 对应旧版 7.15.14 events 口径(masterOn/effective=false 与基础丢弃
         // 路径在上方已 return,不计)。
@@ -951,6 +963,39 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             }
     }
 
+    // ══ v2.1.45：稳态地板补偿扫描 ══
+    // 被 settledContentFloor 吞掉（ContentFloorDeferred）的内容事件在地板
+    // 到期时补一次全量扫描（byForced=false，全量规则评估）。对照 GKD
+    // v1.13.2 + 12h 反馈延迟画像（#2889 vivo p50=383ms/p95=2028ms）定位：
+    // v2.1.38 地板把稳态页（微信已开>5s 再进小程序/信息流中后段）检出推到
+    // 秒级，被吞事件直接丢弃（无补偿调度）——突发尾部渲入 + 页面静止 =
+    // 永不检出。补偿后稳态检出上限钉在地板值（800ms），「永不检出」根治。
+    // 到期时重读锚点：后移（新接受事件已自带查询）→ 跳过；无锚（服务
+    // 重建重置）→ 跳过；未变 → 补扫。同锚重复 arm 幂等。
+    private val floorCompensationLock = Any()
+    private var floorCompensationJob: Job? = null
+    private var floorCompensationExpiry: Long = 0L
+
+    private fun scheduleFloorCompensation() {
+        val policy = timing
+        val expiry = MatchingRuntime.inputs.settledContentFloorExpiryMillis(policy) ?: return
+        synchronized(floorCompensationLock) {
+            if (floorCompensationJob?.isActive == true && floorCompensationExpiry == expiry) return
+            floorCompensationJob?.cancel()
+            floorCompensationExpiry = expiry
+            floorCompensationJob =
+                scope.launch(eventDispatcher) {
+                    val now = monotonicTimeMillis()
+                    if (expiry > now) delay(expiry - now)
+                    // 到期重读：锚点后移 = 新接受事件已触发自己的查询 → 跳过
+                    val current = MatchingRuntime.inputs.settledContentFloorExpiryMillis(policy)
+                    if (current == null || current > monotonicTimeMillis()) return@launch
+                    coordinator.diagnostics.entry("floor_compensation", "scan_dispatched")
+                    startQueryJob()
+                }
+        }
+    }
+
     private fun startQueryJob(
         byEvent: A11yEvent? = null,
         byForced: Boolean = false,
@@ -1031,21 +1076,22 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         if (recent || foregroundRulesFlow.value.hasFeatureAction) {
             // v2.1.20 功耗治理（#2294/#2280 OnePlus PHK110 143%/153% 扫描比
             // 3.6万扫/2.5万事件 实锤）：forced 规则轮询（hasFeatureAction 撑起
-            // 的 followUpMillis=300ms 自循环）此前完全不受稳态地板约束——v2.1.19
-            // 内容地板只管内容事件，follow-up 在「页面稳态浏览」场景仍以
-            // ~3.3 扫/s 空转（3h 抖音会话 ≈3.6 万扫描，与日志量级吻合）。
-            // 修复：稳态页（与 MatchInputs.settledContentFloor 同一判定式：
-            // pageAge>pageSettleMillis 且距上次动作>followUpWindowMillis）的
-            // follow-up 节拍抬到 settledContentFloorMillis——与内容地板统一
-            // 为「稳态页扫描 ≤2/s，无论触发源」。三红线不动：动作后 3s 验证
-            // 窗（recent）保持 300ms 全速；未稳态页/新窗口保持 300ms（开屏
-            // 跳过速度零影响）；forced 规则重触发粒度 300→500ms（667 订阅
-            // 全部 53 处 forcedTime≥4000ms，无感知）。
+            // 的 followUpMillis=300ms 自循环）在「页面稳态浏览」场景空转。
+            //【v2.1.45 与地板解耦】节拍不再派生 settledContentFloorMillis
+            // （随 v2.1.38 地板抬到 1600ms 后 forced 通道被压到 1600ms，
+            // #2889 p95=2028ms 主因之一：667 订阅微信小程序组 forcedTime=
+            // 10000 与本地 v9 组 forcedTime=30000 的 forced 窗口形同虚设）。
+            // 改用独立 settledFollowUpMillis=500ms（v2.1.20 发布值，「稳态页
+            // 扫描 ≤2/s，无论触发源」设计目标；#2294/#2280 抖音能耗实证基线）。
+            // 三红线不动：动作后 3s 验证窗（recent）保持 300ms 全速；未稳态
+            // 页/新窗口保持 300ms（与 GKD 上游 checkFutureStartJob 同拍）；
+            // forced 规则重触发粒度 500ms（667 订阅 53 处 forcedTime≥4000ms，
+            // 微信小程序 v9 组 forcedTime=30000 提速版复活，无感知）。
             val settled =
                 t - appChangeTime > timing.pageSettleMillis &&
                     t - lastTriggerTime > timing.followUpWindowMillis
             val cadenceMillis =
-                if (settled) maxOf(timing.followUpMillis, timing.settledContentFloorMillis) else 0L
+                if (settled) timing.settledFollowUpMillis else 0L
             coordinator.scheduleFollowUp(service, cadenceMillis) {
                 try {
                     queryAction(this, byForced = !recent)

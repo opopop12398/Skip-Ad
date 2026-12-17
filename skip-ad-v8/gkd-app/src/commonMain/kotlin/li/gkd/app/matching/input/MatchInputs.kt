@@ -90,7 +90,8 @@ class MatchInputReducer(initial: ForegroundIdentity) {
     private val foreground = ForegroundTracker(initial)
     private var lastContentAt: Long? = null
     // v2.1.19 功耗治理：最近一次「将被接受扫描」的稳态内容事件时间锚
-    //（见 acceptEvent 内 settledContentFloorMillis 闸注释）。
+    //（见 acceptEvent 内 settledContentFloorMillis 闸注释）。v2.1.45
+    // 起同时作为地板补偿扫描的到期锚（settledContentFloorExpiry）。
     private var lastSettledContentScanAt: Long? = null
     private var lastEventSourceTime: Long? = null
     private var lastWindowSourceTime: Long? = null
@@ -106,6 +107,18 @@ class MatchInputReducer(initial: ForegroundIdentity) {
         )
 
     fun foregroundSnapshot() = foreground.snapshot()
+
+    /**
+     * v2.1.45：稳态地板补偿扫描到期时刻（流时钟域）。
+     *
+     * 被地板吞掉（ContentFloorDeferred）的事件若无后续触发源，稳态页将
+     * 永不检出（突发尾部渲入 + 页面静止：尾部渲染事件的补偿是唯一出路）。
+     * 宿主（AndroidMatchHost.scheduleFloorCompensation）按本值 arm 延时
+     * 扫描；到期时锚点已后移（新接受事件已触发自己的查询）则跳过。
+     * 返回 null = 无锚（尚无稳态接受事件/服务重建重置）。
+     */
+    fun settledContentFloorExpiry(policy: MatchTimingPolicy): Long? =
+        lastSettledContentScanAt?.let { anchor -> anchor + policy.settledContentFloorMillis }
 
     fun accept(
         input: MatchInput,
@@ -232,23 +245,25 @@ class MatchInputReducer(initial: ForegroundIdentity) {
             //（WindowState 事件）与未稳态页/动作后验证窗不设地板——
             // 开屏跳过速度零影响。锚只在本事件将被接受时刷新（被并入的
             // 事件不延长地板窗，滚动洪流按固定节拍放行）。
+            //【v2.1.45】被吞事件改返 ContentFloorDeferred（不再混用
+            // ContentMerged）：宿主据此 arm 到期补偿扫描（根治稳态页
+            // 「永不检出」，见 settledContentFloorExpiry）。
             if (settled &&
                 lastSettledContentScanAt?.let {
                     receivedAtMillis - it < policy.settledContentFloorMillis
                 } == true
             )
-                return MatchEventDecision.ContentMerged
-            // v2.1.38 能耗三阶（用户指令「能耗优化至少 -50%」）：未稳态
-            // 突发合并——bursty = 稳态页 || 页面已确立超开屏保护窗
-            //（pageAge > splashFastWindowMillis）。此前 100ms 合并只对
-            // settled 生效：页面确立后的密集突发（信息流动画/滑动刷新，
-            // 实测 10+ 事件/s）全部逐条计入管线（#2732 Samsung 8811 事件/
-            // #2714 小米 86936 事件的主体来源），每条都要走事件封装与批次
-            // 消费。合并后接受率 ≤10 事件/s，检出延迟 ≤100ms（与 GKD
-            // 上游 contentMerge 无条件合并语义对齐——本引擎多保留了
-            // 开屏零合并保护窗：pageAge ≤ 1.5s 的内容事件绝不合并，
-            // 冷启动开屏广告露头即扫，跳过速度红线不动）。
-            val bursty = settled || pageAgeMillis > policy.splashFastWindowMillis
+                return MatchEventDecision.ContentFloorDeferred
+            //【v2.1.45 回滚 GKD 上游语义】突发合并仅对稳态页生效（与
+            // 上游 v1.13.2 MatchInputs.acceptEvent 同式：100ms 合并门与
+            // settled 判定同闸）。v2.1.38 曾扩到「页龄>1.5s 即合并」
+            //（bursty = settled || pageAge>splashFastWindow）——方向与
+            // 上游相反：未稳态页的密集突发（滑动/动画刷新）被静默吞掉
+            // ≤100ms，且把开屏后 1.5~5s 页的检出节拍压到合并窗；对照
+            // 实测（S3a）证实尾部渲入 + 页面静止在稳态判定失败时永不
+            // 检出。回滚后未稳态页逐条接受（与 GKD 上游一致），能耗由
+            // 稳态地板（800ms）+ 补偿扫描单独兜底。
+            val bursty = settled
             if (
                 lastContentAt?.let {
                     receivedAtMillis - it < policy.contentMergeMillis
@@ -288,6 +303,23 @@ class MatchInputStream(
     private var sequence = 0L
     private var receivedAt = 0L
     private val origin = nowMillis()
+
+    // v2.1.45：最近一次 acceptAccessibility 的决策原因（同一线性化锁内
+    // 写入；宿主在 !accepted 分支读取，用于分流地板补偿 arm）。
+    private var lastAccessibilityReason: MatchEventDecision? = null
+
+    /** 最近一次 acceptAccessibility 的决策原因；null = 尚未调用过。 */
+    fun lastAccessibilityEventReason(): MatchEventDecision? = lastAccessibilityReason
+
+    /**
+     * v2.1.45：稳态地板补偿扫描到期时刻（宿主单调钟域）。
+     *
+     * 流时钟域锚 + origin → 宿主域（生产 nowMillis=monotonicTimeMillis，
+     * origin 即建流时刻的 monotonic 值）；返回 null = 无锚。
+     * AndroidMatchHost.scheduleFloorCompensation 按本值延时补扫。
+     */
+    fun settledContentFloorExpiryMillis(policy: MatchTimingPolicy): Long? =
+        reducer.settledContentFloorExpiry(policy)?.plus(origin)
 
     @Synchronized
     fun accept(
@@ -348,6 +380,7 @@ class MatchInputStream(
                 sourceTimeMillis,
             )
         val accepted = reason == MatchEventDecision.EventAccepted
+        lastAccessibilityReason = reason
         sequence++
         receivedAt = now
         if (before != null) {

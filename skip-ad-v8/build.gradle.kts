@@ -357,9 +357,24 @@ plugins {
 // 不注册）；③ #2927 快照抢屏：captureAutoReturn 默认 false（拍后留原地，
 // 快照面板三态钮可开回卫士直达）；④ #2936 vivo 受限设置分组 + 暂停态
 // 自检引导。
-extra["gkdVersionName"] = "2.1.44" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.45（97700）：跳转延迟根治·GKD v1.13.2 对照回归（上轮诊断报告
+// 五处差异实锤：同版本事件→动作 52ms(#2864) vs 2028ms(#2889 vivo，微信
+// 小程序广告投诉设备) 40 倍差，动作 API 三台均 39~108ms——差异全在
+// 检出调度侧）——① 稳态内容地板 1600→800ms（v2.1.34 零召回值）+
+// 被吞事件 ContentFloorDeferred→scheduleFloorCompensation 到期补偿
+// 扫描（根治「突发尾部渲入+页面静止=永不检出」）；② forced 轮询与
+// 地板解耦：稳态节拍独立 settledFollowUpMillis=500ms（v2.1.20 值；此前
+// 派生地板被 v2.1.38 抬到 1600ms，#2889 p95 主因——微信小程序 v9 组
+// forcedTime=30000 提速版复活）；③ 节点缓存 TTL 回滚上游 1s/2s
+// （1.5s/3s 陈旧子树遮蔽新渲入广告节点）；④ 突发合并回滚上游语义
+// （仅稳态页；v2.1.38「页龄>1.5s 即合并」方向相反）；⑤ 上轮 #5
+// actionDelay=800 叠加维持评估（667 组10 数据属上游订阅，GKD 同有；
+// 本地 v9 已在 2.1.41 移除）。测试：MatchInputsTest 重写断言（地板/
+// 合并/补偿锚三用例）+ 新增 settledContentFloorExpiry 桥接用例；
+// android-cli（谷歌官方 agent 工具 v1.1.17205650）实测 build 验证。
+extra["gkdVersionName"] = "2.1.45" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 97600
+extra["gkdVersionCode"] = 97700
 
 object Cfg {
     val compileSdk
