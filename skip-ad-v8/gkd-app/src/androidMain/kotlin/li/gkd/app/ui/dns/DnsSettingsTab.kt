@@ -23,10 +23,14 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +73,19 @@ internal fun DnsSettingsTab() {
     var customUpstream by remember { mutableStateOf(Prefs.customUpstream) }
     var enhancePackage by remember { mutableStateOf(Prefs.enhancePackage) }
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
+
+    // 从系统 VPN 设置页返回后要重算：用户可能刚把「始终开启」关掉或开上
+    var alwaysOnMine by remember { mutableStateOf(DnsVpnService.alwaysOnIsMine(ctx)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                alwaysOnMine = DnsVpnService.alwaysOnIsMine(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -203,35 +220,30 @@ internal fun DnsSettingsTab() {
         )
         GkTextSwitch(
             title = "被系统断开后自动重连",
-            subtitle = "检测到 VPN 被撤销时自动恢复；若已有别的 VPN 在运行则不抢占",
+            subtitle = "别的 VPN 连上时自动让位，不抢它的通道；它断开后自动恢复",
             checked = autoReconnect,
             onCheckedChange = {
                 autoReconnect = it
                 Prefs.autoReconnect = it
             },
         )
-        GkSettingItem(
-            title = "设为「始终开启的 VPN」",
-            subtitle = "打开系统 VPN 设置：把本应用设为始终开启后，掉线由系统自动拉起（最可靠）",
-            imageVector = null,
-            onClick = {
-                val opened = runCatching {
-                    ctx.startActivity(
-                        Intent(Settings.ACTION_VPN_SETTINGS)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }.isSuccess
-                if (!opened) {
-                    runCatching {
-                        ctx.startActivity(
-                            Intent(Settings.ACTION_WIRELESS_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }
-                    toast(ctx, "请到 系统设置 → VPN 中把本应用设为始终开启")
-                }
-            },
-        )
+        // 以前这里引导「设为始终开启的 VPN」，方向是错的：这项只要指向本应用，别的 VPN
+        // 应用调 prepare() 就会被系统要求重新授权，用户体感就是「一开开屏卫士，别的 VPN
+        // 连不上」。反过来如果用户自己设过，这里只提示去关掉。
+        if (alwaysOnMine) {
+            GkSettingItem(
+                title = "关闭「始终开启的 VPN」",
+                subtitle = "本应用被设为始终开启：其他 VPN 应用会连不上（系统用本应用顶掉对方）。点此去系统设置关掉，掉线自动恢复交给上面的开关",
+                imageVector = null,
+                onClick = { openVpnSettings(ctx) },
+            )
+        } else {
+            GkSettingItem(
+                title = "与其他 VPN 共存",
+                subtitle = "占用时自动让位，对方退出后自动恢复；不要在系统里把本应用设为「始终开启的 VPN」，那会让别的 VPN 应用连不上",
+                imageVector = null,
+            )
+        }
 
         SectionTitle("备份与诊断")
         GkSettingItem(
@@ -491,4 +503,21 @@ private fun readClipboard(ctx: Context): String {
 
 private fun toast(ctx: Context, msg: String) {
     Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+}
+
+/** 打开系统「VPN」设置页；个别 ROM 没有独立入口时退回无线设置。 */
+private fun openVpnSettings(ctx: Context) {
+    val opened = runCatching {
+        ctx.startActivity(
+            Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.isSuccess
+    if (!opened) {
+        runCatching {
+            ctx.startActivity(
+                Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        toast(ctx, "请到 系统设置 → VPN 中关闭「始终开启」")
+    }
 }
