@@ -307,6 +307,18 @@ object VolumeCaptureFlow {
         bringShieldToFront(at)
     }
 
+    /** v2.1.46（#3011 快照点选可发现性回归）：留原地模式下（captureAutoReturn=
+     * false，v2.1.44 #2927 默认）用户按 toast 指引「打开卫士即可选按钮建规则」
+     * 手动打开卫士时，MainActivity 用本判断决定是否直达快照点选流。窗口 60s
+     * 与 H5 __snapToRules 内「仅 60s 内新快照直达展开」一致；下载让路由
+     * H5 侧 updDlActive 闸兜底。 */
+    fun isRecentCaptureWithin(windowMillis: Long): Boolean {
+        val capturedAt = lastCaptureAt
+        if (capturedAt <= 0) return false
+        val elapsed = System.currentTimeMillis() - capturedAt
+        return elapsed in 0..windowMillis
+    }
+
     private fun bringShieldToFront(at: Long) {
         try {
             val intent =

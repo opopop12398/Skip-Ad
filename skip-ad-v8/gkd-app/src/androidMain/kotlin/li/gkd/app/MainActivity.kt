@@ -122,11 +122,25 @@ class MainActivity : ComponentActivity() {
      * → onNewIntent）带 EXTRA_SNAP_TO_RULES → 本方法把「回新增规则页」
      * 指令推给 H5（WebUiPush → window.__snapToRules，幂等导航自定义规则页
      * + 自动展开快照选择器）。双发（即时 + 800ms 重试）——WebView 恰在
-     * 重建窗口时首推可能被旧实例吞掉；H5 侧幂等闸保证重发不叠加导航。 */
+     * 重建窗口时首推可能被旧实例吞掉；H5 侧幂等闸保证重发不叠加导航。
+     *
+     * v2.1.46（#3011）双修复：
+     * ① 类型不匹配根治——v2.1.30 起 putExtra 传 Long 时间戳、本方法用
+     *    getBooleanExtra 读（Bundle 按 Long 存、Boolean 读永远落默认 false），
+     *    「拍屏回流直达规则页」从未生效过（回流只是拉起卫士落在首页，用户
+     *    还得自己找规则页）。改按 getLongExtra 读取；
+     * ② 留原地可发现性——v2.1.44 #2927 起默认 captureAutoReturn=false 拍后
+     *    不再拉起卫士，用户按 toast 指引「打开卫士即可选按钮建规则」手动
+     *    回来时无任何直达（#3011 实锤「加了不跳转卫士，也不会生成规则」）。
+     *    60s 内拍过屏（VolumeCaptureFlow.isRecentCaptureWithin，窗口与 H5
+     *    __snapToRules「仅 60s 内新快照直达展开」一致）的任意打开同样直达
+     *    点选流——不恢复强制跳转，#2927 的留原地默认不动。 */
     private fun handleSnapToRules(intent: Intent?) {
-        if (intent?.getBooleanExtra(VolumeCaptureFlow.EXTRA_SNAP_TO_RULES, false) != true) return
+        val snapToRulesAt = intent?.getLongExtra(VolumeCaptureFlow.EXTRA_SNAP_TO_RULES, 0L) ?: 0L
+        val recentManualOpen = VolumeCaptureFlow.isRecentCaptureWithin(60_000)
+        if (snapToRulesAt <= 0L && !recentManualOpen) return
         try {
-            intent.removeExtra(VolumeCaptureFlow.EXTRA_SNAP_TO_RULES)
+            intent?.removeExtra(VolumeCaptureFlow.EXTRA_SNAP_TO_RULES)
         } catch (_: Throwable) {
         }
         fun push() =

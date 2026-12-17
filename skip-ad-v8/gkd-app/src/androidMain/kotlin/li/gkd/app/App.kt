@@ -433,6 +433,26 @@ class App : Application() {
                     }
                 }
                 .onFailure { LogUtils.e("Douban v6 group upgrade failed", it) }
+            // v2.1.46 批次 v12（#3018/#2986 盲坐标误触根治）：存量 v6 豆瓣组
+            // 精确升级 v7（keys20-24/30-33 坐标级联全量剪除——#3018 实锤同一
+            // #2921 设备在 v6 上复发且恶化：级联逐档烧完 25+ 次 clickCenter 全
+            // 部落在广告热区，用户被拉起淘宝/京东/网页游戏。盲坐标唯一安全
+            // 形态是结构标记门控，纯容器坐标档永久出局）。排在 v6 升级之后：
+            // 跳版设备（≤v2.1.19 → v2.1.46）同批次 v4→v5→v6→v7 三跳落位。
+            // 用户删除/编辑/停用一概尊重，失败只记日志不回滚批次标记。
+            runCatching { VendorSplashRules.upgradeDoubanGroupToV7() }
+                .onSuccess { result ->
+                    if (result == VendorSplashRules.DoubanUpgradeOutcome.Upgraded) {
+                        EngineEventLogWriter.log(
+                            kind = "douban_v7_upgraded",
+                            message =
+                                "📦 豆瓣开屏规则已升级至 v7（#3018/#2986 误触根治）：" +
+                                    "盲坐标级联已全量剪除（点进广告根治——宁可不跳绝不点进广告），" +
+                                    "保留安全点击/结构化跳过钮/互动广告标记三层——可在订阅页查看或停用",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("Douban v7 group upgrade failed", it) }
             // v2.1.20 #2302：上游 667 微信朋友圈组一次性默认停用（头像启发式
             // 坐标 + 任意页返回链 = 误触源）；官方精准版组已随本批次合入本地
             // 订阅（默认关）。失败不影响批次标记（见函数头注释）。

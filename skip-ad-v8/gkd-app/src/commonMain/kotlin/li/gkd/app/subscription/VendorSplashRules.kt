@@ -139,8 +139,20 @@ object VendorSplashRules {
      *     667 v665 key10-13 级联同构，宽屏梯剔除 0.10 档防 #2237 width=1200
      *     误触复发）+ actionMaximum 5（全梯走完 + 一次余量）。上游组停用
      *     维持（级联已官方化，双跑反而双击）。存量 v5 组经
-     *     upgradeDoubanGroupToV6 精确替换（用户改动/删除不覆盖）。 */
-    const val RULES_VERSION = 11
+     *     upgradeDoubanGroupToV6 精确替换（用户改动/删除不覆盖）。
+     * v12（v2.1.46）：豆瓣盲坐标级联全量剪除（#3018/#2986 误触实锤——同一
+     *     #2921 设备 Xiaomi 23127PN0CC · width=1200 在 v6 上复发且恶化：
+     *     开屏窗口内级联规则 3-7 逐档烧完 25+ 次 clickCenter，用户实锤
+     *     「跳广告会直接打开广告app（淘宝/京东/网页游戏）」+#2986「询问
+     *     是否打开京东」弹窗——盲坐标在广告创意全屏可点的豆瓣新版上全梯
+     *     命中广告热区拉起 deeplink，级联自愈把误点一次放大成连点五次。
+     *     盲坐标的数学注定是赌布局：v5 五档校准于 AIsouler 快照，v6 注释
+     *     自认 #2237「0.10 点中广告本体」，#3018 实锤剩余全梯同病——无门控
+     *     纯容器坐标档永久出局（唯一安全形态是微信 v6 式结构标记门控）。
+     *     v12 政策：key0 安全面/key1 结构化跳过钮/key2 互动标记三层原样，
+     *     keys20-24/30-33 剪除，actionMaximum 5→3；图标式无文本无 id 变体
+     *     回为「零补充」（无快照不猜结构，补精准选择器需用户拍屏反馈）。 */
+    const val RULES_VERSION = 12
 
     /**
      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
@@ -428,33 +440,32 @@ object VendorSplashRules {
               ],
             }
             """.trimIndent(),
-            // 豆瓣（v6 · v2.1.44 · #2921 三重根因根治——级联官方化）。
+            // 豆瓣（v7 · v2.1.46 · #3018/#2986 盲坐标误触根治——级联全量剪除）。
             //
-            // #2921 现场证据（多轮零触发）：v5 宽度分档坐标过时（五档全不中）
-            // + 上游 667 级联组（0.10→0.135→0.17→0.20）被批次 v4 停用后
-            // 级联自愈陪葬 + 短手势 100ms 在 Xiaomi Android 17 不注册（引擎侧
-            // reliableTapDurationMillis 同批根治）。
+            // #3018/#2986 现场证据（同一 #2921 设备 Xiaomi 23127PN0CC ·
+            // Android 17 · width=1200 · v2.1.45）：上游 667 豆瓣组停用态下
+            // 本地订阅组触发「clickCenter × 级联规则 3-7 逐档烧完」（20:31
+            // 窗口 25+ 发，/root|/event|/verify 三源反复补发），用户实锤
+            // 「广告是淘宝会直接打开淘宝app」+#2986「京东广告弹窗询问是否
+            // 打开京东」——盲坐标落在广告热区拉起 deeplink。v6 级联自愈
+            // 设计（首档不中逐档补点）在该版豆瓣上全部落点都在广告本体，
+            // 级联反而把「误点一次」放大成「连点五次」。盲坐标唯一安全
+            // 形态是微信 v6 式结构标记门控（matches 先钉住广告卡特征再点
+            // 坐标）；无门控纯容器坐标档永久出局。
             //
-            // v6 规则面四层（评估顺序即优先级）：
-            // ① 安全面（v5 key0 原样）：六档文本/控件选择器 + sdk_view 小控件
-            //    关闭钮——有文字/控件 id 的开屏变体优先精准点击，零误触红线；
-            // ② 结构化跳过钮（上游 667 v665 rule1 同源合入）：可见「跳过」
-            //    文本的两层 @clickable 祖先——图标式跳过钮变体的结构性点击，
-            //    尺寸闸（<500x300）防误吃正文；
-            // ③④ 坐标 preKeys 级联双梯（667 v665 key10-13 级联同构移植，
-            //    按屏宽分梯互斥——每设备单梯单链，梯内 preKeys 链式自愈：
-            //    前档已匹配仍没跳过才放行后档）：
-            //    · keys20-24（width≥1200 宽屏梯，剔除 0.10 档——#2237
-            //      width=1200 上 0.10 点中广告本体拉起广告页的误触源；首档
-            //      0.125 为 1440 快照校准，末档 0.09 为 1216 校准兜底）；
-            //    · keys30-33（720≤width<1200 窄屏梯，667 原级联序）。
-            //    容器选择器三联（ad_parent/ad_view/sdk_view）+ [childCount!=0]
-            //    + 宽度闸（v5 防空容器/弹窗误配纪律原样）。
+            // v7 规则面（三层，全部选择器锚定、零坐标）：
+            // ① 安全面（v5/v6 key0 原样）：六档文本/控件选择器 + sdk_view
+            //    小控件关闭钮——有文字/控件 id 的开屏变体精准点击；
+            // ② 结构化跳过钮（667 v665 rule1 同源）：可见「跳过」文本的
+            //    两层 @clickable 祖先 + 尺寸闸（<500x300）防误吃正文；
+            // ③ 互动广告标记（667 rule0 同款）：广告页脚标记文案附近的
+            //    小型可点控件（尺寸闸 <200x200）。
+            // 图标式无文本无 id 变体（#2283/#2921 场景）回为「零补充」——
+            // 无快照不猜结构，补精准选择器需用户拍屏反馈；宁可不跳
+            // 绝不点进广告（#2237/#3018 两轮实锤永久规约）。
             //
-            // actionMaximum=5 组级：全梯走完（最长 5 档）+ 一次余量（667 上游
-            // 语义 actionMaximum:2 只约束到它自己的四档级联首点补发——官方
-            // 组覆盖全链路给满 5）。上游 667 组停用维持：级联已官方化，
-            // 双组双开 = 同一坐标双击。
+            // actionMaximum 5→3：v6 的 5 是级联专项（全梯+余量），剪梯后
+            // 三层各自命中即点，3 次留菜单链余量。上游 667 组停用维持。
             """
             {
               id: 'com.douban.frodo',
@@ -462,9 +473,9 @@ object VendorSplashRules {
               groups: [{
                 key: 0,
                 name: '开屏广告',
-                desc: '官方补充规则(v2.1.44 #2921)：安全点击 + 结构化跳过钮 + 坐标级联自愈（宽屏剔除0.10误触档）',
+                desc: '官方补充规则(v2.1.46 #3018/#2986)：安全点击 + 结构化跳过钮 + 互动广告标记（盲坐标级联已剪除——点进广告根治）',
                 matchTime: 10000,
-                actionMaximum: 5,
+                actionMaximum: 3,
                 resetMatch: 'app',
                 rules: [
                   {
@@ -490,67 +501,6 @@ object VendorSplashRules {
                     key: 2,
                     fastQuery: true,
                     matches: '@View[text=null][clickable=true][childCount=0][visibleToUser=true][width<200 && height<200] +(1,2) TextView[index=parent.childCount.minus(1)][childCount=0] <n FrameLayout[childCount>2][text=null][desc=null] >(n+6) [text*="第三方应用" || text*="扭动手机" || text*="点击或上滑" || text*="省钱好物" || text*="扭一扭"][visibleToUser=true]',
-                  },
-                  {
-                    key: 20,
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.125' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
-                  },
-                  {
-                    key: 21,
-                    preKeys: [20],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.135' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
-                  },
-                  {
-                    key: 22,
-                    preKeys: [21],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.17' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
-                  },
-                  {
-                    key: 23,
-                    preKeys: [22],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.20' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
-                  },
-                  {
-                    key: 24,
-                    preKeys: [23],
-                    fastQuery: true,
-                    position: { left: 'width * 0.868', top: 'width * 0.09' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
-                  },
-                  {
-                    key: 30,
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.10' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
-                  },
-                  {
-                    key: 31,
-                    preKeys: [30],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.135' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
-                  },
-                  {
-                    key: 32,
-                    preKeys: [31],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.17' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
-                  },
-                  {
-                    key: 33,
-                    preKeys: [32],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.20' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
                   },
                 ],
               }],
@@ -1164,6 +1114,112 @@ object VendorSplashRules {
         }
         """.trimIndent()
 
+    /** v6 批次豆瓣条目原文（upgradeDoubanGroupToV7 的 expectedGroup 精确匹配
+     * 基准——v2.1.44/v2.1.45 设备在场的豆瓣组形态（#2921 级联版）；v2.1.46
+     * 批次 v12 起该组被 v7 剪梯版替换，本原文仅作存量精确匹配用）。 */
+    internal val V6_DOUBAN_JSON5: String =
+        """
+        {
+          id: 'com.douban.frodo',
+          name: '豆瓣',
+          groups: [{
+            key: 0,
+            name: '开屏广告',
+            desc: '官方补充规则(v2.1.44 #2921)：安全点击 + 结构化跳过钮 + 坐标级联自愈（宽屏剔除0.10误触档）',
+            matchTime: 10000,
+            actionMaximum: 5,
+            resetMatch: 'app',
+            rules: [
+              {
+                key: 0,
+                fastQuery: true,
+                matches: [
+                  '[text*="跳过"][text.length<10][visibleToUser=true]',
+                  '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                  '[text="关闭"][visibleToUser=true]',
+                  '[desc*="关闭"][desc.length<6][visibleToUser=true]',
+                  '[vid*="skip"][clickable=true][visibleToUser=true]',
+                  '[vid*="close"][clickable=true][visibleToUser=true]',
+                  '@View[width<170 && height<170] <3 FrameLayout <2 FrameLayout < [vid="sdk_view"]',
+                  '@View[width<170 && height<170] <3 FrameLayout[childCount=3] < [vid="sdk_view"]',
+                ],
+              },
+              {
+                key: 1,
+                fastQuery: true,
+                matches: '@[clickable=true] >2 [text*="跳过"][text.length<10][width<500 && height<300][visibleToUser=true]',
+              },
+              {
+                key: 2,
+                fastQuery: true,
+                matches: '@View[text=null][clickable=true][childCount=0][visibleToUser=true][width<200 && height<200] +(1,2) TextView[index=parent.childCount.minus(1)][childCount=0] <n FrameLayout[childCount>2][text=null][desc=null] >(n+6) [text*="第三方应用" || text*="扭动手机" || text*="点击或上滑" || text*="省钱好物" || text*="扭一扭"][visibleToUser=true]',
+              },
+              {
+                key: 20,
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.125' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
+              },
+              {
+                key: 21,
+                preKeys: [20],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.135' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
+              },
+              {
+                key: 22,
+                preKeys: [21],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.17' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
+              },
+              {
+                key: 23,
+                preKeys: [22],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.20' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
+              },
+              {
+                key: 24,
+                preKeys: [23],
+                fastQuery: true,
+                position: { left: 'width * 0.868', top: 'width * 0.09' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
+              },
+              {
+                key: 30,
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.10' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
+              },
+              {
+                key: 31,
+                preKeys: [30],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.135' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
+              },
+              {
+                key: 32,
+                preKeys: [31],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.17' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
+              },
+              {
+                key: 33,
+                preKeys: [32],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.20' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
+              },
+            ],
+          }],
+        }
+        """.trimIndent()
+
     /** v5 豆瓣升级结果（App.kt 只记日志，不改批次标记）。 */
     enum class DoubanUpgradeOutcome {
         /** v4 组在场且未被改动 → 已替换为 v5。 */
@@ -1289,12 +1345,11 @@ object VendorSplashRules {
     ): Pair<DoubanUpgradeOutcome, RawSubscription?> {
         val v5Group = parseApp(V5_DOUBAN_JSON5)?.groups?.singleOrNull()
             ?: return DoubanUpgradeOutcome.InternalError to null
-        val v6App =
-            APPS_JSON5
-                .mapNotNull { parseApp(it) }
-                .find { it.id == DOUBAN_APP_ID }
-                ?: return DoubanUpgradeOutcome.InternalError to null
-        val v6Group = v6App.groups.singleOrNull()
+        // v2.1.46：APPS_JSON5 豆瓣条目已是 v7（剪梯版）——v5→v6 升级的替换
+        // 目标改取 V6_DOUBAN_JSON5 冻结原文（批次原文常量化），随后的
+        // upgradeDoubanGroupToV7 在同一批次流内接力 v6→v7（App.kt 顺序
+        // 调用，跳版设备三跳落位 v7）。
+        val v6Group = parseApp(V6_DOUBAN_JSON5)?.groups?.singleOrNull()
             ?: return DoubanUpgradeOutcome.InternalError to null
         val app = subscription.apps.find { it.id == DOUBAN_APP_ID }
         when {
@@ -1335,6 +1390,86 @@ object VendorSplashRules {
         val result =
             SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { current ->
                 val (outcome, next) = upgradeDoubanGroupV6In(current)
+                when (outcome) {
+                    DoubanUpgradeOutcome.Upgraded ->
+                        SubscriptionEditResult.Success(requireNotNull(next))
+                    else -> SubscriptionEditResult.Rejected(SubscriptionFailureReason.RuleEditConflict)
+                }
+            }
+        return when (result) {
+            is SubscriptionEditResult.Success -> DoubanUpgradeOutcome.Upgraded
+            is SubscriptionEditResult.Rejected -> DoubanUpgradeOutcome.Conflict
+        }
+    }
+
+    /**
+     * v2.1.46 批次 v12 配套动作：存量设备的 v6 豆瓣组精确升级到 v7
+     * （#3018/#2986 盲坐标级联剪除——点进广告根治）。
+     *
+     * 与 v4→v5/v5→v6 升级同构（三层用户尊重语义原样）：
+     * · 豆瓣应用被用户删除 → 不回加；
+     * · key=0 组被用户删除 → 不重建；
+     * · 组内容与 v6 原文不一致（用户编辑过）→ 不覆盖；
+     * · 组与 v6 原文完全一致 → replaceAppGroup 原子替换（组键 0 不变，
+     *   用户的组开关覆写跨升级保留）。
+     *
+     * 跳版链路（≤v2.1.19 → v2.1.46 直升）：App.kt 批次流先跑 v5 升级
+     * （v4→v5）再跑 v6 升级（v5→v6）再跑本函数（v6→v7）——三跳都在
+     * 同一次批次执行内完成，豆瓣组落位 v7。全新安装首合并路径直接合入
+     * APPS_JSON5 v7 内容，不经本函数。
+     *
+     * @return 升级结果（App.kt 记引擎日志，不改批次标记——失败不阻断批次）
+     */
+    fun upgradeDoubanGroupV7In(
+        subscription: RawSubscription,
+    ): Pair<DoubanUpgradeOutcome, RawSubscription?> {
+        val v6Group = parseApp(V6_DOUBAN_JSON5)?.groups?.singleOrNull()
+            ?: return DoubanUpgradeOutcome.InternalError to null
+        val v7Group =
+            APPS_JSON5
+                .mapNotNull { parseApp(it) }
+                .find { it.id == DOUBAN_APP_ID }
+                ?.groups?.singleOrNull()
+                ?: return DoubanUpgradeOutcome.InternalError to null
+        val app = subscription.apps.find { it.id == DOUBAN_APP_ID }
+        when {
+            app == null -> return DoubanUpgradeOutcome.AppAbsent to null
+            app.groups.none { it.key == v6Group.key } ->
+                return DoubanUpgradeOutcome.GroupAbsent to null
+            app.groups.single { it.key == v6Group.key } != v6Group ->
+                return DoubanUpgradeOutcome.GroupModified to null
+        }
+        // replaceAppGroup 对缺失应用会走插入分支——预检已保证在场，此处仅
+        // 防御并发删除竞态（RuleMissing 拒绝，绝不回加）
+        val result =
+            subscription.editResult {
+                val currentApp =
+                    subscription.apps.find { it.id == DOUBAN_APP_ID }
+                        ?: return@editResult SubscriptionEditResult.Rejected(
+                            SubscriptionFailureReason.RuleMissing,
+                        )
+                replaceAppGroup(currentApp, v6Group.key, v6Group, v7Group)
+            }
+        return when (result) {
+            is SubscriptionEditResult.Success -> DoubanUpgradeOutcome.Upgraded to result.value
+            is SubscriptionEditResult.Rejected -> DoubanUpgradeOutcome.Conflict to null
+        }
+    }
+
+    suspend fun upgradeDoubanGroupToV7(): DoubanUpgradeOutcome {
+        // 读锁预检：用户删除/编辑场景直接返回（不回加不覆盖）
+        val blocked =
+            SubscriptionRepository.withSubscription(SubscriptionIds.LOCAL) { subscription ->
+                upgradeDoubanGroupV7In(subscription).first.let {
+                    if (it == DoubanUpgradeOutcome.Upgraded) null else it
+                }
+            }
+        blocked?.let { return it }
+        // 原子替换（replaceAppGroup 自带 expectedGroup 精确匹配——编辑竞态
+        // 由 RuleEditConflict 拦截，绝不覆盖用户刚做的改动）
+        val result =
+            SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { current ->
+                val (outcome, next) = upgradeDoubanGroupV7In(current)
                 when (outcome) {
                     DoubanUpgradeOutcome.Upgraded ->
                         SubscriptionEditResult.Success(requireNotNull(next))
