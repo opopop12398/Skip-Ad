@@ -80,4 +80,12 @@ req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
 req.add_header("Content-Length", str(len(body)))
 with urllib.request.urlopen(req, timeout=300) as r:
     resp = json.loads(r.read())
-    print(f"ASSET OK {r.status}", json.dumps([a.get("browser_download_url") for a in resp], ensure_ascii=False))
+    # v2.1.45 实测：attach_files 响应可能是 dict（含 browser_download_url）
+    # 或 list（v2.1.44 形态）或纯字符串——三态兼容，仅影响打印不影响上传。
+    if isinstance(resp, list):
+        urls = [a.get("browser_download_url") for a in resp if isinstance(a, dict)]
+    elif isinstance(resp, dict):
+        urls = [resp.get("browser_download_url") or "（见 Release 页）"]
+    else:
+        urls = ["（响应非结构化，上传结果以 tags 查询为准）"]
+    print(f"ASSET OK {r.status}", json.dumps(urls, ensure_ascii=False))

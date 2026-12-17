@@ -74,3 +74,20 @@ reports/latency-v2145-fix/VERIFY.md §三；触发行格式示例：
 如实报告。替代验证：四闸产物验证（§四）+ 编译/测试（§三）+ 仿真复跑（§三）+
 与历史正式版同证书同包名。真机复验协议：发布后按 §二 分诊结论回访——#2961 类
 设备升级后触发记录应显示「检出:*·稳态」归因行 + 事件→首扫回落 ≤500ms。
+
+## 八、执行回执（全链路真实留痕）
+
+- 推送：main 8116e74→301cb69 + tag v2.1.45（GitHub）；Gitee 镜像 main + cdn 同步。
+- @cdn 孤儿分支：c75331e（树内仅当版 APK，pack ~4MB）。
+- GitHub Release：#485811588 · https://github.com/xiaobaiba999/Skip-Ad/releases/tag/v2.1.45
+  · 资产 digest=sha256:f7cbcfe2…（官方 API 值与本地一致）。
+- Gitee Release：#1466062 · 附件 adshield-v2.1.45.apk 直链（create-gitee-release-v2145.py
+  尾部响应解析三态兼容修订——上传本身成功，实测 tags 查询复核）。
+- **七通道抽检**（发清单后立即，SHA-256 全数一致 4,314,873B）：Gitee Release
+  直链 ✓ · Gitee raw @cdn ✓（无缓存窗）· gh-proxy ✓ · jsDelivr gcore/testingcf/cdn
+  三线 ✓ · GitHub 官方 ✓。
+- kilo 清单同步：46c9e9a（v8.0.x 客户端兜底通道）。
+- Issue 答复：12/12 全部 201 OK（#2958~#2969——#2961 修复归因 / #2967/#2969/#2960
+  朋友圈组引导 / #2965 快照请求 / #2964 PixelOS 保活三步 / 引擎日志归并）。
+- 运维修复随发：git-askpass.sh 补执行位（gh-proxy 推送凭据链 Permission denied
+  实测修复）；create-gitee-release-v2145.py attach_files 响应三态兼容。
