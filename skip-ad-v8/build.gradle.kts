@@ -346,7 +346,7 @@ plugins {
 // 弹窗（#2917 小米受限设置/自启动被杀按机型给路径）。
 extra["gkdVersionName"] = "2.1.43"
 
-extra["gkdVersionCode"] = 97502
+extra["gkdVersionCode"] = 97503
 
 object Cfg {
     val compileSdk

@@ -1,5 +1,6 @@
 package li.gkd.app.dns
 
+import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -26,6 +27,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
+import android.os.Process
+import android.provider.Settings
 import android.view.View
 import java.io.FileInputStream
 import li.gkd.app.MainActivity
@@ -152,7 +155,10 @@ class DnsVpnService : VpnService() {
         private fun tryAutoReconnect(app: Context, probe: Int) {
             if (!Prefs.autoReconnect) return
             // 3 秒里用户自己点开了，或已经有人把它拉起来，就别再动
-            if (alive || Stats.running) return
+            if (alive || Stats.running) {
+                Stats.revokeDiag = revokeSnapshot(app, "abort:already_running")
+                return
+            }
             if (hasForeignVpn(app)) {
                 // 刚被撤销的连接可能还在网络列表里残留一两秒，多探两次再下定论；
                 // 别的 VPN 会一直在，不会因为多等几秒就消失
@@ -160,23 +166,61 @@ class DnsVpnService : VpnService() {
                     Handler(Looper.getMainLooper()).postDelayed(
                         { tryAutoReconnect(app, probe + 1) }, FOREIGN_VPN_PROBE_MS
                     )
+                } else {
+                    // 有别的 VPN 一直占着：不抢，但把现场记下来，事后能对上「是被谁挤掉的」
+                    Stats.revokeDiag = revokeSnapshot(app, "abort:foreign_vpn")
                 }
                 return
             }
             val need = runCatching { VpnService.prepare(app) }.getOrNull()
             if (need != null) {
                 // 授权被收回（系统/用户在设置里撤掉），自动重连需要重新确认，只能交给用户
-                postOffNotice(app, "VPN 授权已失效，点击重新开启")
+                val snap = revokeSnapshot(app, "blocked:prepare_needs_consent")
+                Stats.revokeDiag = snap
+                Stats.lastError = "VPN 被系统撤销后没有自动恢复：系统要求重新授权（$snap）"
+                postOffNotice(
+                    app,
+                    "VPN 授权已失效，点击重新开启（也可在系统设置里设为「始终开启的 VPN」）"
+                )
                 return
             }
             runCatching {
                 val i = startIntent(app)
                 if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i) else app.startService(i)
+            }.onSuccess {
+                Stats.revokeDiag = revokeSnapshot(app, "started")
             }.onFailure { e ->
                 // 后台启动前台服务被系统拒绝时走到这里
+                Stats.revokeDiag = revokeSnapshot(app, "failed:" + e.javaClass.simpleName)
                 Stats.lastError = "自动重连失败：" + (e.message ?: e.javaClass.simpleName)
                 postOffNotice(app, "VPN 权限被系统收回，点击重新开启")
             }
+        }
+
+        /**
+         * 撤销现场的紧凑快照，进通知排查与诊断导出，复现一次就能定因：
+         *  - `appop`：系统是否还认可本应用的「激活 VPN」授权（被 ROM/系统设置撤掉就是 ignored）；
+         *  - `always_on`：系统「始终开启的 VPN」指向哪个包 —— 指向别家时 prepare 会直接拒绝我们；
+         *  - `foreign`：那一刻网络里是否还有别的 VPN 在跑。
+         */
+        private fun revokeSnapshot(app: Context, stage: String): String {
+            val appop = runCatching {
+                val am = app.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+                when (am.checkOpNoThrow("android:activate_vpn", Process.myUid(), app.packageName)) {
+                    AppOpsManager.MODE_ALLOWED -> "allowed"
+                    AppOpsManager.MODE_IGNORED -> "ignored"
+                    AppOpsManager.MODE_ERRORED -> "errored"
+                    AppOpsManager.MODE_DEFAULT -> "default"
+                    else -> "other"
+                }
+            }.getOrElse { "err:" + it.javaClass.simpleName }
+            val alwaysOn = runCatching {
+                Settings.Secure.getString(app.contentResolver, "always_on_vpn_app") ?: "none"
+            }.getOrElse { "err" }
+            val ts = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
+                .format(java.util.Date())
+            return "$ts stage=$stage appop_activate_vpn=$appop always_on_vpn=$alwaysOn " +
+                "foreign_vpn=${hasForeignVpn(app)} tries=$autoTries"
         }
 
         /** 当前是否已有别的 VPN 占用（TRANSPORT_VPN）。自己刚掉的那条不算。 */
@@ -1339,6 +1383,8 @@ class DnsVpnService : VpnService() {
         stopSelf()
         super.onRevoke()
         // 系统撤销后自己尝试恢复：没有别的 VPN 占用才连，实测失败的兜底在上面的通知
+        // 先把撤销那一刻的现场落一份，后面的判定会覆盖成更具体的 stage
+        Stats.revokeDiag = revokeSnapshot(applicationContext, "revoked")
         scheduleAutoReconnect(applicationContext)
     }
 

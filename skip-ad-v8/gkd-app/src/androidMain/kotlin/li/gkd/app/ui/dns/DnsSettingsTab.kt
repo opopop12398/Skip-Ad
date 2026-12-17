@@ -3,6 +3,10 @@ package li.gkd.app.ui.dns
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -29,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import li.gkd.app.dns.Backup
 import li.gkd.app.dns.DnsInfo
+import li.gkd.app.dns.Diagnostics
 import li.gkd.app.dns.DnsVpnService
 import li.gkd.app.dns.Prefs
 import li.gkd.app.dns.Stats
@@ -205,8 +210,47 @@ internal fun DnsSettingsTab() {
                 Prefs.autoReconnect = it
             },
         )
+        GkSettingItem(
+            title = "设为「始终开启的 VPN」",
+            subtitle = "打开系统 VPN 设置：把本应用设为始终开启后，掉线由系统自动拉起（最可靠）",
+            imageVector = null,
+            onClick = {
+                val opened = runCatching {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_VPN_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }.isSuccess
+                if (!opened) {
+                    runCatching {
+                        ctx.startActivity(
+                            Intent(Settings.ACTION_WIRELESS_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                    toast(ctx, "请到 系统设置 → VPN 中把本应用设为始终开启")
+                }
+            },
+        )
 
         SectionTitle("备份与诊断")
+        GkSettingItem(
+            title = "导出诊断文件",
+            subtitle = "CSV：运行环境、查询明细与掉线现场，可分享保存",
+            imageVector = null,
+            onClick = {
+                toast(ctx, "正在生成诊断文件…")
+                Thread {
+                    val r = runCatching { Diagnostics.writeFile(ctx, null) }
+                    Handler(Looper.getMainLooper()).post {
+                        r.onSuccess { f ->
+                            runCatching { Diagnostics.share(ctx, f) }
+                                .onFailure { toast(ctx, "分享失败：${it.message}") }
+                        }.onFailure { toast(ctx, "生成失败：${it.message}") }
+                    }
+                }.start()
+            },
+        )
         GkSettingItem(
             title = "导出配置备份",
             subtitle = "复制到剪贴板，可粘贴保存",

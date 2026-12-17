@@ -84,6 +84,11 @@ object Diagnostics {
         sb.append("# cname_blocked=").append(Stats.cnameBlocked.get())
             .append(" stale_served=").append(Stats.staleServed.get()).append('\n')
         sb.append("# uptime=").append(Stats.uptimeText()).append('\n')
+        // 掉线现场：最后一次 VPN 被撤销时自动重连走到哪一步（授权/always-on/是否有别的 VPN）
+        // 只有发生过撤销才有内容；没有就不写，免得老诊断包出现一行空字段
+        if (Stats.revokeDiag.isNotBlank()) {
+            sb.append("# vpn_revoke=").append(Stats.revokeDiag).append('\n')
+        }
         sb.append("# window=").append(
             when {
                 windowMillis == null -> "all"
