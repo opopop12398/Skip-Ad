@@ -59,6 +59,7 @@ internal fun DnsSettingsTab() {
     var sniBlockEnabled by remember { mutableStateOf(Prefs.sniBlockEnabled) }
     var blockLiveCdn by remember { mutableStateOf(Prefs.blockLiveCdn) }
     var hideRecents by remember { mutableStateOf(Prefs.hideRecents) }
+    var autoReconnect by remember { mutableStateOf(Prefs.autoReconnect) }
     var upstreamMode by remember { mutableStateOf(Prefs.upstreamMode) }
     var customUpstream by remember { mutableStateOf(Prefs.customUpstream) }
     var enhancePackage by remember { mutableStateOf(Prefs.enhancePackage) }
@@ -193,6 +194,15 @@ internal fun DnsSettingsTab() {
             onCheckedChange = {
                 hideRecents = it
                 Prefs.hideRecents = it
+            },
+        )
+        GkTextSwitch(
+            title = "被系统断开后自动重连",
+            subtitle = "检测到 VPN 被撤销时自动恢复；若已有别的 VPN 在运行则不抢占",
+            checked = autoReconnect,
+            onCheckedChange = {
+                autoReconnect = it
+                Prefs.autoReconnect = it
             },
         )
 

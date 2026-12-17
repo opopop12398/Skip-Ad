@@ -66,6 +66,7 @@ object Backup {
             put("dnsMinTtl", Prefs.dnsMinTtl)
             put("logEnabled", Prefs.logEnabled)
             put("hideRecents", Prefs.hideRecents)
+            put("autoReconnect", Prefs.autoReconnect)
         })
         return root.toString(2)
     }
@@ -178,6 +179,7 @@ object Backup {
             Prefs.dnsMinTtl = s.optInt("dnsMinTtl", Prefs.dnsMinTtl)
             Prefs.logEnabled = s.optBoolean("logEnabled", Prefs.logEnabled)
             Prefs.hideRecents = s.optBoolean("hideRecents", Prefs.hideRecents)
+            Prefs.autoReconnect = s.optBoolean("autoReconnect", Prefs.autoReconnect)
         }
 
         BuiltinRules.resetCache()

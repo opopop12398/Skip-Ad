@@ -119,6 +119,19 @@ object Prefs {
         get() = sp.getBoolean("autoUpdate", true)
         set(v) = sp.edit().putBoolean("autoUpdate", v).apply()
 
+    /**
+     * VPN 被系统撤销后是否自动重连。
+     *
+     * 系统只会调用 [DnsVpnService.onRevoke]，不告诉原因。这里只在两个条件都满足时
+     * 连回去：没有别的 VPN 正在占用（否则是被抢占，抢回去会互相打架），
+     * 且 VPN 授权还在（prepare 返回 null）。被抢占或授权被收回时只留通知。
+     *
+     * 默认开：国产 ROM 的省电策略、安全中心清理都会断开 VPN，每次都要手动重开太折腾。
+     */
+    var autoReconnect: Boolean
+        get() = sp.getBoolean("autoReconnect", true)
+        set(v) = sp.edit().putBoolean("autoReconnect", v).apply()
+
     var customRules: String
         get() = sp.getString("customRules", "") ?: ""
         set(v) = sp.edit().putString("customRules", v).apply()

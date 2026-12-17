@@ -107,6 +107,89 @@ class DnsVpnService : VpnService() {
         /** 已经有一次 stop→start 在 1.5 秒的等待里，别再叠第二次。 */
         private val restartPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
+        /** 被撤销后等多久再判断：给系统清理刚掉的 VPN 网络留时间，否则会被自己坑。 */
+        private const val AUTO_RECONNECT_DELAY_MS = 3_000L
+
+        /** 防抖：60 秒内最多试 2 次，避免「被反复撤销」时陷入无限重连。 */
+        private const val AUTO_RECONNECT_WINDOW_MS = 60_000L
+        private const val AUTO_RECONNECT_MAX_TRIES = 2
+
+        /** 探测「是否有别的 VPN」的间隔：残留网络一般 1-2 秒就消失。 */
+        private const val FOREIGN_VPN_PROBE_MS = 1_500L
+
+        private var autoTries = 0
+        private var autoWindowAt = 0L
+        private var autoPending = false
+
+        /**
+         * VpnService.onRevoke 之后尝试自己连回去。
+         *
+         * 系统撤销 VPN 不会告诉我们原因，只能自己排：
+         *  - 没有别的 VPN 在网络里 → 大概率是被系统/ROM 清掉，可以连回去；
+         *  - 有别的 VPN → 是被抢占，抢回去会和用户的另一个 VPN 打架，只留通知；
+         *  - VpnService.prepare() 不为 null → 授权被收回，必须用户自己点。
+         *
+         * Android 12+ 从后台起前台服务会被系统拒绝（ForegroundServiceStartNotAllowed），
+         * 这里捕获后保留「已失效」通知，让用户手动开。
+         */
+        private fun scheduleAutoReconnect(ctx: Context) {
+            if (!Prefs.autoReconnect) return
+            if (autoPending) return
+            val now = System.currentTimeMillis()
+            if (now - autoWindowAt > AUTO_RECONNECT_WINDOW_MS) {
+                autoWindowAt = now
+                autoTries = 0
+            }
+            if (autoTries >= AUTO_RECONNECT_MAX_TRIES) return
+            autoPending = true
+            Handler(Looper.getMainLooper()).postDelayed({
+                autoPending = false
+                autoTries++
+                tryAutoReconnect(ctx.applicationContext, 0)
+            }, AUTO_RECONNECT_DELAY_MS)
+        }
+
+        private fun tryAutoReconnect(app: Context, probe: Int) {
+            if (!Prefs.autoReconnect) return
+            // 3 秒里用户自己点开了，或已经有人把它拉起来，就别再动
+            if (alive || Stats.running) return
+            if (hasForeignVpn(app)) {
+                // 刚被撤销的连接可能还在网络列表里残留一两秒，多探两次再下定论；
+                // 别的 VPN 会一直在，不会因为多等几秒就消失
+                if (probe < 2) {
+                    Handler(Looper.getMainLooper()).postDelayed(
+                        { tryAutoReconnect(app, probe + 1) }, FOREIGN_VPN_PROBE_MS
+                    )
+                }
+                return
+            }
+            val need = runCatching { VpnService.prepare(app) }.getOrNull()
+            if (need != null) {
+                // 授权被收回（系统/用户在设置里撤掉），自动重连需要重新确认，只能交给用户
+                postOffNotice(app, "VPN 授权已失效，点击重新开启")
+                return
+            }
+            runCatching {
+                val i = startIntent(app)
+                if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i) else app.startService(i)
+            }.onFailure { e ->
+                // 后台启动前台服务被系统拒绝时走到这里
+                Stats.lastError = "自动重连失败：" + (e.message ?: e.javaClass.simpleName)
+                postOffNotice(app, "VPN 权限被系统收回，点击重新开启")
+            }
+        }
+
+        /** 当前是否已有别的 VPN 占用（TRANSPORT_VPN）。自己刚掉的那条不算。 */
+        private fun hasForeignVpn(app: Context): Boolean {
+            val cm = app.getSystemService(ConnectivityManager::class.java) ?: return false
+            val nets = runCatching { cm.allNetworks }.getOrNull() ?: return false
+            for (n in nets) {
+                val caps = runCatching { cm.getNetworkCapabilities(n) }.getOrNull() ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true
+            }
+            return false
+        }
+
         /** 配置被外部改过（导入备份、恢复默认）时，让运行中的服务立刻重建规则表。 */
         fun reloadIfRunning(ctx: Context) {
             val inst = instance ?: return
@@ -1255,6 +1338,8 @@ class DnsVpnService : VpnService() {
         postOffNotice(this, "VPN 权限被系统收回，点击重新开启")
         stopSelf()
         super.onRevoke()
+        // 系统撤销后自己尝试恢复：没有别的 VPN 占用才连，实测失败的兜底在上面的通知
+        scheduleAutoReconnect(applicationContext)
     }
 
     override fun onDestroy() {
