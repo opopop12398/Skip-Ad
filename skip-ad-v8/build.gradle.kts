@@ -372,9 +372,9 @@ plugins {
 // 本地 v9 已在 2.1.41 移除）。测试：MatchInputsTest 重写断言（地板/
 // 合并/补偿锚三用例）+ 新增 settledContentFloorExpiry 桥接用例；
 // android-cli（谷歌官方 agent 工具 v1.1.17205650）实测 build 验证。
-extra["gkdVersionName"] = "2.1.45" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.45"
 
-extra["gkdVersionCode"] = 97700
+extra["gkdVersionCode"] = 97701
 
 object Cfg {
     val compileSdk
