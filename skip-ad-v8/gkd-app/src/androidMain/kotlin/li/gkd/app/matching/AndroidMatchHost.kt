@@ -180,7 +180,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
     private val effective
         get() = AndroidAutomationSessions.isEffective(service)
 
-    fun onRulesChanged() = startQueryJob()
+    fun onRulesChanged() = startQueryJob(byChannel = "rules")
 
     fun onA11yConnected() {
         if (
@@ -189,7 +189,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                     topTaskAppId,
                 )
         ) {
-            startQueryJob(byForced = true)
+            startQueryJob(byForced = true, byChannel = "connected")
         } else {
             coordinator.diagnostics.entry("service_connected", "connection_query_not_required")
         }
@@ -198,7 +198,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
     fun onScreenForcedActive() {
         // 关闭屏幕 -> Activity::onStop -> 点亮屏幕 -> Activity::onStart -> Activity::onResume
         AndroidForegroundState.onScreenForcedActive()
-        startQueryJob()
+        startQueryJob(byChannel = "screen")
     }
 
     fun readActiveWindow(
@@ -909,7 +909,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                     }
                     if (accepted) {
                         coordinator.diagnostics.entry("root_read", "root_ready")
-                        startQueryJob()
+                        startQueryJob(byChannel = "root")
                     } else {
                         recordRejectedWindow("root_read", "stale_or_mismatched_root", node)
                     }
@@ -953,7 +953,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                         monotonicTimeMillis() < deadline
                 )
                 if (!AndroidForegroundState.foregroundPending) {
-                    startQueryJob()
+                    startQueryJob(byChannel = "foreground")
                     return@launch
                 }
                 coordinator.diagnostics.entry(
@@ -991,7 +991,10 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                     val current = MatchingRuntime.inputs.settledContentFloorExpiryMillis(policy)
                     if (current == null || current > monotonicTimeMillis()) return@launch
                     coordinator.diagnostics.entry("floor_compensation", "scan_dispatched")
-                    startQueryJob()
+                    // v2.1.45 日志详情：补偿派发计数（§5 检出通道窗口行）；
+                    // 通道标签随 startQueryJob 传递，命中时计入 compensation 归因。
+                    MatchLatencyStats.onFloorCompensationDispatched()
+                    startQueryJob(byChannel = "compensation")
                 }
         }
     }
@@ -999,6 +1002,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
     private fun startQueryJob(
         byEvent: A11yEvent? = null,
         byForced: Boolean = false,
+        byChannel: String? = null,
     ) {
         if (queryBlocked("query_request")) return
         if (AndroidForegroundState.foregroundPending) {
@@ -1037,7 +1041,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         }
         coordinator.request(service) {
             try {
-                queryAction(this, byEvent, byForced)
+                queryAction(this, byEvent, byForced, byChannel)
             } finally {
                 checkFutureStartJob()
             }
@@ -1094,7 +1098,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 if (settled) timing.settledFollowUpMillis else 0L
             coordinator.scheduleFollowUp(service, cadenceMillis) {
                 try {
-                    queryAction(this, byForced = !recent)
+                    queryAction(this, byForced = !recent, byChannel = if (recent) "verify" else "forced")
                 } finally {
                     checkFutureStartJob()
                 }
@@ -1123,7 +1127,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         }
         coordinator.scheduleFollowUp(service) {
             try {
-                queryAction(this)
+                queryAction(this, byChannel = "app_fix")
             } finally {
                 checkFutureStartJob()
             }
@@ -1134,12 +1138,26 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         work: MatchWork,
         byEvent: A11yEvent? = null,
         byForced: Boolean = false,
+        byChannel: String? = null,
     ) {
         // 能耗画像计数(纯观测):每发起一轮活动窗口规则扫描 +1,
         // 对应旧版 7.15.14 scans 口径(五层规则 DFS 扫描)。
         // 位于方法体最开始的任何早退之前:follow-up/scheduleRule/fixAppId
         // 直调本方法且不再经过 startQueryJob 的空规则早退;空规则应用的
         // no_rules 早退发生在调用方 startQueryJob,不真正遍历规则,不计。
+        // v2.1.45 日志详情优化：本次扫描的调度归因快照（入口一次性计算，
+        // completed 回调捕获使用——随触发行上传：检出通道/页态/页龄）。
+        // 通道优先级：显式 byChannel > byEvent > byForced > 兜底 recheck。
+        // 页态判据与 checkFutureStartJob 稳态分支同源（App 前台口径）。
+        val detectChannel =
+            byChannel
+                ?: when {
+                    byEvent != null -> "event"
+                    byForced -> "forced"
+                    else -> "recheck"
+                }
+        val pageAgeNowMs = monotonicTimeMillis() - appChangeTime
+        val settledPage = pageAgeNowMs > timing.pageSettleMillis
         EngineRuntimeCounters.addScan()
         // v8.1.1：延迟画像锚点（扫描→命中 p50/p95 导出用，纯内存原子操作）
         MatchLatencyStats.onScanStarted(monotonicTimeMillis())
@@ -1198,7 +1216,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 schedule = { rule, kind, duration ->
                     coordinator.scheduleRule(service, rule, kind, duration) {
                         try {
-                            queryAction(this)
+                            queryAction(this, byChannel = "rule_delay")
                         } finally {
                             checkFutureStartJob()
                         }
@@ -1238,11 +1256,22 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                         )
                     }
                     // v8.1.1：延迟画像采样（动作完成，天然低频）
-                    MatchLatencyStats.onActionCompleted(
-                        monotonicTimeMillis(),
-                        result.durationMs ?: -1L,
+                    // v2.1.45：采样与归因同源（同一次 nowMs），归因四参随
+                    // addActionLog 上传（消息尾部 + detail JSON 双载体）。
+                    val doneMs = monotonicTimeMillis()
+                    MatchLatencyStats.onActionCompleted(doneMs, result.durationMs ?: -1L)
+                    MatchLatencyStats.onTriggerAttribution(detectChannel, settledPage)
+                    addActionLog(
+                        rule,
+                        activityRule.topActivity,
+                        target,
+                        result,
+                        eventId,
+                        detectChannel,
+                        if (settledPage) "settled" else "fresh",
+                        pageAgeNowMs,
+                        MatchLatencyStats.currentEventToActionMs(doneMs),
                     )
-                    addActionLog(rule, activityRule.topActivity, target, result, eventId)
                 },
                 // v8.0.8：规则评估结果观察点——匹配未命中按应用聚合落库（8 秒窗口），
                 // 动作失败（此前无任何日志）单独落库；纯内存操作，绝不阻塞匹配主链。

@@ -47,6 +47,22 @@ data class EngineEventDetail(
     val actionType: String? = null,
     val result: Boolean? = null,
     val durationMs: Long? = null,
+    /**
+     * v2.1.45 日志详情优化：检出调度归因（成功动作行随行，上传即归因）。
+     * · detectChannel：本次命中由哪条调度通道触发（event/forced/verify/
+     *   compensation/rules/screen/root/foreground/app_fix/rule_delay/recheck）；
+     * · pageState：命中时页面态（"settled"=pageAge>pageSettleMillis，否则
+     *   "fresh"）——「微信已开>5s 再进小程序」稳态主场景的直接标签；
+     * · pageAgeMs：命中时 App 前台时长；
+     * · eventToActionMs：本触发的事件→动作端到端（与 §5 p50/p95 同源单样本）。
+     * encodeDefaults=false → 旧行无这些字段，服务端按可选字段解析（互兼容）。
+     * 本轮 12 条反馈复盘依据：#2864=52ms vs #2889=2028ms（40 倍差全在检出
+     * 调度侧）此前只能理论推演通道/页态，下一轮反馈上传即自带。
+     */
+    val detectChannel: String? = null,
+    val pageState: String? = null,
+    val pageAgeMs: Long? = null,
+    val eventToActionMs: Long? = null,
     val reason: String? = null,
     /** v8.1.0：订阅来源结构化字段（失败行与成功行对齐——不再只埋在 message 文本里） */
     val subsId: Long? = null,

@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.43"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97500"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.45"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97700"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -980,30 +980,29 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.44",
-  versionCode: 97600,
-  date: "2026-12-16",
-  title: "下载通道根治·豆瓣级联版",
-  /* v2.1.44（97600）：反馈三连修（#2921/#2927/#2936）+ 下载通道永久根治
-  * （用户实锤「下载不了 43 版本」——卡 8/8 通道 github.com）。
-  * ① 下载通道根治：ghfast.top（整域 000）/gh.ddlc.top（恒 429）双死道
-  *  全部通道面剪除，镜像链 6 镜像+官方殿后（Gitee Release 直链首道，
-  *  服务端可控）。
-  * ② #2921 豆瓣跳过三重根因根治：v5 坐标过时 + 667 级联组被停用 +
-  *  短手势 100ms 不注册——批次 v11 官方级联（结构化跳过钮 + preKeys
-  *  双梯自愈 + 点击时长 ≥150ms）。
-  * ③ #2927 快照抢屏根治：拍后默认留在当前应用（连拍不抢屏），快照
-  *  面板三态钮可一键改回自动回卫士。
-  * ④ #2936 vivo/iQOO 受限设置独立分组 + 暂停态自检引导。 */
+  version: "2.1.45",
+  versionCode: 97700,
+  date: "2026-12-17",
+  title: "跳转延迟根治·检出归因版",
+  /* v2.1.45（97700）：「同版本有人秒跳有人没反应」根治 + 日志详情优化
+  * （12h 新反馈 12 条 + 生产遥测 + GKD v1.13.2 逐行对照）。
+  * ① 五项时序修复（快慢设备 40 倍差全在检出调度侧）：稳态地板 1600→
+  *  800ms + 被吞事件到期补偿扫描（根治「永不检出」）；forced 轮询与
+  *  地板解耦（稳态 500ms）；节点缓存 TTL 回滚上游 1s/2s；突发合并
+  *  回滚上游语义（仅稳态页）。对照仿真：小程序主路径 896→468ms
+  *  （p95 1684→715）；无 forcedTime 页「永不检出」35%→0%。
+  * ② 日志详情优化（为后续迭代准备）：每条跳过随行「检出通道/页面
+  *  态/端到端耗时」；§5 新增「事件→首扫」与「检出通道窗口」统计
+  *  ——下一轮「为什么这次跳得慢」反馈自带归因。 */
   features: [
-    "下载通道根治（双死道剪除·Gitee 首道）",
-    "豆瓣开屏跳过根治（级联自愈 #2921）",
-    "点击加固（≥150ms 防短手势不注册）",
-    "拍屏后不再抢屏（默认留原地 #2927）",
-    "vivo/iQOO 开启解法 + 暂停自检（#2936）",
+    "稳态页检出提速一倍（896→468ms）",
+    "「永不检出」根治（补偿扫描）",
+    "微信小程序稳态提速（forced 解耦 500ms）",
+    "节点缓存回滚上游（陈旧树遮蔽修复）",
+    "跳过日志带检出归因（通道/页面态/耗时）",
   ],
-  summary: "v2.1.44：下载通道永久根治——ghfast/gh.ddlc 双死道全部通道面剪除（镜像链 6 镜像+官方殿后，Gitee Release 直链首道服务端可控）；豆瓣开屏三重根因根治（#2921——v5 坐标过时/667 级联被停/短手势不注册：官方批次 v11 合入 667 结构化跳过钮 + preKeys 坐标级联双梯 + 点击时长 ≥150ms）；拍屏后不再抢屏（#2927——默认留原地连拍不扰，面板一键改回自动回卫士）；vivo/iQOO 受限设置解法独立分组 + 暂停态自检引导（#2936）",
-  notes: "v2.1.44 实现：【通道】AppLinks 双常量删（StableUpdateGhfast/UpdateTagProbeHostGhfast）+ UpdateClient manifestSources/tagProbeProxies + WebUiBridge/app.js 拼装链/GH-API 兜底 + update_manifest.py 镜像生成（6 镜像+官方殿后）；【豆瓣】VendorSplashRules 批次 v11（RULES_VERSION 10→11）——key1 结构化跳过钮（667 v665 rule1 同源）+ keys20-24/30-33 preKeys 坐标级联双梯（宽屏 ≥1200：0.125→0.135→0.17→0.20→0.09 剔除 0.10 误触档；窄屏 720-1200：0.10→0.135→0.17→0.20）+ actionMaximum 5 + upgradeDoubanGroupToV6 精确替换（App.kt 批次流 v5 后链接）；【引擎】ActionPerformer.reliableTapDurationMillis = maxOf(tapTimeout, 150)——Xiaomi Android 17 短手势不注册根治；【快照】SettingsStore.captureAutoReturn（默认 false）+ VolumeCaptureFlow.returnAfterCapture + 桥 snapshotCaptureAutoReturn/setSnapshotCaptureAutoReturn + H5 面板三态钮（常开/拍后回流/开关）；【引导】openA11yHelpDialog vivo/iQOO 独立分组（OriginOS 受限设置）+ 暂停态自检 tip；v2.1.43 全部修复全量继承",
+  summary: "v2.1.45：「同版本有人秒跳、有人要等 1 秒甚至没反应」根治——快慢设备 40 倍差（52ms vs 2028ms）全在检出调度侧：稳态地板 1600→800ms + 被吞事件到期补偿扫描（「突发渲入+页面静止=永不检出」清零）；forced 轮询与地板解耦（稳态 500ms，微信已开>5s 进小程序主场景提速一倍以上）；节点缓存 TTL 回滚上游 1s/2s；突发合并回滚上游语义。对照仿真：小程序主路径 896→468ms（p95 1684→715）、无 forcedTime 页「永不检出」35%→0%",
+  notes: "v2.1.45 实现：【引擎时序】MatchTimingPolicy settledContentFloorMillis 800 + 新增 settledFollowUpMillis 500（checkFutureStartJob 稳态节拍解耦）；MatchEventDecision.ContentFloorDeferred 分流 + MatchInputStream.settledContentFloorExpiryMillis（流域→宿主钟域桥）+ AndroidMatchHost.scheduleFloorCompensation（到期补扫，锚后移幂等）；A11yQueryContext TTL 1s/2s；MatchInputs bursty=settled；【日志详情】AndroidActionRecord 归因四参（detectChannel/pageState/pageAgeMs/eventToActionMs）随触发行上传（消息尾部 + detail JSON 双载体）；MatchLatencyStats 归因计数 + onFloorCompensationDispatched + channelSummaryText；EngineEventDetail 四新字段（encodeDefaults=false 新旧互兼容）；FeedbackReport §5 新增「事件→首扫」「检出通道窗口」行；【分诊】#2961 小程序开屏=时序已修；#2967/#2969/#2960 朋友圈=组默认关+上游选择器过时（引导官方组+快照迭代）；#2965 功能类=规则内容层；#2964 PixelOS=服务保活引导；v2.1.44 全部修复全量继承",
 };
 
 
