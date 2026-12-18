@@ -1,3 +1,13 @@
+## v2.1.46（2026-12-18）· 豆瓣误点根治·朋友圈默认开启版
+
+> IM 指令驱动（「开始使用刚升级的 Skill 处理尚未解决的真实用户反馈……测试完没问题就进行 github 和卫士内的推送和发布」）· versionCode 97800 · 全用户正式推送
+
+- **豆瓣点进广告终局根治（#3018/#2986·批次 v12——#2921 同设备四轮病程收官）**：#3018 实锤同一 Xiaomi 23127PN0CC（width=1200）在 v2.1.44 级联版上复发且恶化：上游 667 豆瓣组停用态下本地组触发 clickCenter × 级联规则 3-7 逐档烧完（20:31 窗口 25+ 发，/root|/event|/verify 三源反复补发），盲坐标全梯落在广告热区拉起 deeplink（「广告是淘宝会直接打开淘宝 app/网页游戏」#2986「京东广告弹窗询问是否打开京东」）——级联自愈把误点一次放大成连点五次。定案：无结构门控的纯容器坐标档永久出局（#2237/#2283/#2921/#3018 四轮病程）。修复：APPS_JSON5 豆瓣 keys20-24/30-33 全量剪除 + actionMaximum 5→3，key0 安全面/key1 结构化跳过钮/key2 互动标记三层原样；`V6_DOUBAN_JSON5` 冻结常量化 + `upgradeDoubanGroupToV7`（App.kt 批次流三跳链 v4→v5→v6→v7，跳版设备同批次落位；用户改动/删除/停用一概尊重不覆盖）；图标式无文本无 id 变体明确回为「零补充」（无快照不猜结构）
+- **拍屏回流暗病根治（#3011——16 版从未生效的「功能存在 ≠ 生效」）**：双根因：① v2.1.30 起 `bringShieldToFront putExtra(EXTRA_SNAP_TO_RULES, at)` 传 Long、`handleSnapToRules getBooleanExtra` 读——Bundle 按 Long 存 Boolean 读永远默认 false，「拍屏回流直达规则页」从未生效；② v2.1.44 #2927 留原地默认后用户手动回来无任何直达。修复：`getLongExtra` 读取（P12 同族规约：Intent extra 写读类型必须一致）+ `VolumeCaptureFlow.isRecentCaptureWithin(60_000)`（窗口与 H5 `__snapToRules` 直达窗一致）的任意打开同达点选流；不恢复强制跳转（#2927 留原地默认不动）
+- **微信朋友圈广告规则默认开启（#3030/#2969/#2967 不跳根治·批次 v13——v6 opt-in 语义对普通用户不可发现，组停用即引擎不评估；#2302 治理后零误触反馈 vs 4 条不跳实锤，天平翻转）**：`upgradeWechatMomentsGroupToV13` 按组名定位 + 键保号替换，`expectedGroup` 与 V6 冻结原文（键替换后）精确比对——用户编辑过/已在订阅页手动开过/删除的组天然不覆盖（自行处置态）；v13 与 v6 差异机器比对**仅 enable+desc 两行**（规则内容/组名/activityIds/键字节级一致，误触三收紧原样：坐标只认隐藏广告标记变体 + actionMaximum=3/页 + 返回键白名单只救广告落地页）；新装/跳版走 APPS_JSON5 直合 v13 默认开；`AppGroupConfig`（subsId=-2）组级开关跨升级保留且仍最高优先——默认开启后用户仍可随时在订阅页停用
+- **诊断轮答复文本（17+1 条就绪）**：豆瓣点进广告/快照回流/微信选择器缺口/特权语义/货拉拉与 appshare 求快照/realme 受限设置引导/旧版本升级引导（`scripts/reply-issues-v2146.mjs`）+ #3030/#2969/#2967 朋友圈修复通报 + #3028 vivo 无障碍引导（`scripts/reply-issues-v2146-moments.mjs`）——随本 Release 一并发出
+- **发布门禁（全部真实执行）**：jvmTest 744 用例（1 失败=MatchNodeReaderTest 并发时序 flaky 家族——失败点运行间漂移、隔离复跑 13/13 全绿，2 核沙箱 `Dispatchers.Default` 线程数依赖，与 v8.0.6 基线记载一致，零新增）；androidHostTest 82 用例（1 失败=A11yWindowReadTest，v8.0.7 起基线预存「Robolectric Application 上下文未初始化」，历版证据档同败，零新增）；gkd-selector 88/88 全绿（SelectorColdStartTest 唯一失败为诊断参数污染 fork 进程 stdout，纯净复跑通过）；签名铁闸四闸构建（干净树/精确 tag/官方签名注入/产物三验证）；keystore 证书 SHA-256 实测 = 官方基线 `05ada6e3…8e6f79`；secret-scan 四提交 diff 干净
+
 ## v2.1.45（2026-12-17）· 跳转延迟根治·检出归因版
 
 > IM 指令驱动（「根据45版本已修复的问题结合最新的反馈和日志再结合GKD源码再次测试确认是否修复反馈中的问题，如果需要可以优化日志详情为后续迭代做准备，没有问题就直接推送发布」）· versionCode 97700 · 全用户正式推送

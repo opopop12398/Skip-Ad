@@ -372,9 +372,24 @@ plugins {
 // 本地 v9 已在 2.1.41 移除）。测试：MatchInputsTest 重写断言（地板/
 // 合并/补偿锚三用例）+ 新增 settledContentFloorExpiry 桥接用例；
 // android-cli（谷歌官方 agent 工具 v1.1.17205650）实测 build 验证。
-extra["gkdVersionName"] = "2.1.45" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.46（97800）：诊断轮三修复（两轮反馈闭环）——① 豆瓣盲坐标级联
+// 终局剪除（#3018/#2986 点进广告根治·批次 v12：#2921 同设备四轮病程
+// 收官，APPS_JSON5 豆瓣 keys20-24/30-33 坐标档全量剪除 + actionMaximum
+// 5→3，V6 原文冻结常量化 + upgradeDoubanGroupToV7 存量三跳链 v4→v5→
+// v6→v7）；② 拍屏回流 extra 类型暗病根治（#3011：v2.1.30 起 putExtra
+// 传 Long、getBooleanExtra 读永远 false——拍屏回流直达规则页 16 版未
+// 生效；getLongExtra 修复 + 60s 窗内手动打开卫士同达点选流，#2927
+// 留原地默认不动）；③ 朋友圈官方精准组默认开启（#3030/#2969/#2967
+// 不跳根治·批次 v13：v6→v13 仅翻转 enable+desc 两行，规则内容/误触
+// 三收紧字节级冻结——V6_WECHAT_MOMENTS_JSON5 冻结原文精确匹配，用户
+// 改动/删除/手动开过一概不覆盖，upgradeWechatMomentsGroupToV13）。
+// 测试：jvmTest 744 用例（1 失败=MatchNodeReader 并发时序 flaky 家族，
+// 隔离复跑全绿——2 核沙箱调度器线程数依赖，与本版改动无关）；host
+// 82 用例（1 失败=A11yWindowReadTest，v8.0.7 起基线预存）；selector
+// 88/88 全绿；本版三修复源码级核验全过。
+extra["gkdVersionName"] = "2.1.46" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 97700
+extra["gkdVersionCode"] = 97800
 
 object Cfg {
     val compileSdk

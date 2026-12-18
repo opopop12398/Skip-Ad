@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.45"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97700"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.46"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97800"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -980,29 +980,30 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.45",
-  versionCode: 97700,
-  date: "2026-12-17",
-  title: "跳转延迟根治·检出归因版",
-  /* v2.1.45（97700）：「同版本有人秒跳有人没反应」根治 + 日志详情优化
-  * （12h 新反馈 12 条 + 生产遥测 + GKD v1.13.2 逐行对照）。
-  * ① 五项时序修复（快慢设备 40 倍差全在检出调度侧）：稳态地板 1600→
-  *  800ms + 被吞事件到期补偿扫描（根治「永不检出」）；forced 轮询与
-  *  地板解耦（稳态 500ms）；节点缓存 TTL 回滚上游 1s/2s；突发合并
-  *  回滚上游语义（仅稳态页）。对照仿真：小程序主路径 896→468ms
-  *  （p95 1684→715）；无 forcedTime 页「永不检出」35%→0%。
-  * ② 日志详情优化（为后续迭代准备）：每条跳过随行「检出通道/页面
-  *  态/端到端耗时」；§5 新增「事件→首扫」与「检出通道窗口」统计
-  *  ——下一轮「为什么这次跳得慢」反馈自带归因。 */
+  version: "2.1.46",
+  versionCode: 97800,
+  date: "2026-12-18",
+  title: "豆瓣误点根治·朋友圈默认开启版",
+  /* v2.1.46（97800）：诊断轮三修复（豆瓣点进广告/快照回流/朋友圈
+  * 不跳——两轮真实反馈闭环）。
+  * ① 豆瓣盲坐标级联终局剪除：#3018/#2986 同设备四轮病程收官，
+  *  盲坐标档全量剪除（宁可不跳绝不点进广告），保留安全点击/
+  *  结构化跳过钮/互动标记三层。
+  * ② 拍屏回流暗病根治：#3011 v2.1.30 起的 extra 类型错配
+  *  （Long 存 Boolean 读永远 false）修复 + 60s 内打开卫士直达
+  *  快照点选流。
+  * ③ 朋友圈官方精准组默认开启：#3030/#2969/#2967 终局——规则
+  *  内容/误触三收紧字节级不动仅翻默认，用户改动过的组不覆盖，
+  *  可随时在订阅页停用。 */
   features: [
-    "稳态页检出提速一倍（896→468ms）",
-    "「永不检出」根治（补偿扫描）",
-    "微信小程序稳态提速（forced 解耦 500ms）",
-    "节点缓存回滚上游（陈旧树遮蔽修复）",
-    "跳过日志带检出归因（通道/页面态/耗时）",
+    "豆瓣点进广告根治（盲坐标全剪除）",
+    "朋友圈广告规则默认开启",
+    "拍屏后打开卫士直达点选规则",
+    "用户改动过的规则永不覆盖",
+    "订阅域 148 用例回归全绿",
   ],
-  summary: "v2.1.45：「同版本有人秒跳、有人要等 1 秒甚至没反应」根治——快慢设备 40 倍差（52ms vs 2028ms）全在检出调度侧：稳态地板 1600→800ms + 被吞事件到期补偿扫描（「突发渲入+页面静止=永不检出」清零）；forced 轮询与地板解耦（稳态 500ms，微信已开>5s 进小程序主场景提速一倍以上）；节点缓存 TTL 回滚上游 1s/2s；突发合并回滚上游语义。对照仿真：小程序主路径 896→468ms（p95 1684→715）、无 forcedTime 页「永不检出」35%→0%",
-  notes: "v2.1.45 实现：【引擎时序】MatchTimingPolicy settledContentFloorMillis 800 + 新增 settledFollowUpMillis 500（checkFutureStartJob 稳态节拍解耦）；MatchEventDecision.ContentFloorDeferred 分流 + MatchInputStream.settledContentFloorExpiryMillis（流域→宿主钟域桥）+ AndroidMatchHost.scheduleFloorCompensation（到期补扫，锚后移幂等）；A11yQueryContext TTL 1s/2s；MatchInputs bursty=settled；【日志详情】AndroidActionRecord 归因四参（detectChannel/pageState/pageAgeMs/eventToActionMs）随触发行上传（消息尾部 + detail JSON 双载体）；MatchLatencyStats 归因计数 + onFloorCompensationDispatched + channelSummaryText；EngineEventDetail 四新字段（encodeDefaults=false 新旧互兼容）；FeedbackReport §5 新增「事件→首扫」「检出通道窗口」行；【分诊】#2961 小程序开屏=时序已修；#2967/#2969/#2960 朋友圈=组默认关+上游选择器过时（引导官方组+快照迭代）；#2965 功能类=规则内容层；#2964 PixelOS=服务保活引导；v2.1.44 全部修复全量继承",
+  summary: "v2.1.46：豆瓣「点进广告」终局根治（#3018/#2986——盲坐标级联档全量剪除，宁可不跳绝不点进广告）+ 朋友圈广告规则默认开启（#3030/#2969/#2967 不跳根治——官方精准组仅翻默认，误触三收紧原样，订阅页可停）+ 拍屏回流 16 版暗病根治（#3011——Long/Boolean extra 类型错配修复 + 60s 窗直达快照点选）",
+  notes: "v2.1.46 实现：【豆瓣·批次 v12】APPS_JSON5 keys20-24/30-33 坐标档全量剪除 + actionMaximum 5→3 + V6_DOUBAN_JSON5 冻结常量 + upgradeDoubanGroupToV7 存量三跳链（v4→v5→v6→v7，用户改动/删除/停用一概尊重）；【快照 #3011】MainActivity getLongExtra 读取（putExtra 传 Long——v2.1.30 起类型错配根治）+ VolumeCaptureFlow.isRecentCaptureWithin(60s) 手动打开同达点选流，#2927 留原地默认不动；【朋友圈·批次 v13】V6_WECHAT_MOMENTS_JSON5 冻结原文 + upgradeWechatMomentsGroupToV13 按组名键保号替换（仅 enable+desc 两行差异，机器比对 0 意外差异），AppGroupConfig 组级开关跨升级保留仍最高优先；新装默认开，可随时停用；【测试】订阅域 21 类 148 用例 + DoubanMatch 7 + 朋友圈专项全绿；jvmTest 744 / host 82 / selector 88（1+1 失败均为历史预存 flaky/基线，零新增）；v2.1.45 全部修复全量继承",
 };
 
 
