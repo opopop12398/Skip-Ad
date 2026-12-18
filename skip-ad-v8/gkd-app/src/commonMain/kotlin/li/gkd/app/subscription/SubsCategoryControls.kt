@@ -544,9 +544,56 @@ object SubsCategoryControls {
     }
 
     /**
+     * v2.1.47（#2913 后续轮）：用户删除订阅（H5「订阅规则分类」卡片入口）。
+     *
+     * 保护规则（[EmbeddedSubscriptions.isUserRemovableSubscription]，纯函数）：
+     * 现行种子 667 / 本地订阅 #−2 / #−1 不可删；其余远端订阅（removedSeeds
+     * 漏网的孤儿行——如 #2913 设备的 86/233，URL 不在 knownUpdateUrls 自动
+     * 移除不命中——每日更新失败且规则照常评估耗电）可删。
+     *
+     * 删除走 [SubscriptionPersistence.delete]（文件 + 行 + 级联配置），与
+     * removedSeeds 自动移除同链路；成功后同步快照流（引擎响应式退出评估）
+     * 并落 subscription_user_removed 事件（反馈可解释）。
+     */
+    suspend fun removeSubscriptionJson(subsId: Long): String =
+        withContext(Dispatchers.IO) {
+            if (!EmbeddedSubscriptions.isUserRemovableSubscription(subsId)) {
+                return@withContext "{\"ok\":false,\"error\":\"该订阅不可删除（内嵌订阅与本地订阅受保护）\"}"
+            }
+            val rowExists =
+                try {
+                    Db.subsItemDao.queryAll().any { it.id == subsId }
+                } catch (_: Throwable) {
+                    false
+                }
+            if (!rowExists) {
+                return@withContext "{\"ok\":false,\"error\":\"订阅不存在或尚未加载完成\"}"
+            }
+            try {
+                SubscriptionPersistence.delete(longArrayOf(subsId))
+                SubscriptionRepository.removeFromSnapshot(subsId)
+                runCatching {
+                    li.gkd.app.record.EngineEventLogWriter.log(
+                        kind = "subscription_user_removed",
+                        message =
+                            "🗑️ 已删除订阅 #$subsId（用户手动移除）——该订阅全部规则组即刻退出评估；" +
+                                "如仍需要可在获取新版订阅源后重新引入",
+                    )
+                }
+                "{\"ok\":true}"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                "{\"ok\":false,\"error\":\"删除失败：${(e.message ?: e.javaClass.simpleName).take(60)}\"}"
+            }
+        }
+
+    /**
      * 组装单订阅条目：分类清单（作者默认/用户覆写/生效态）+ 每类组数与应用数。
      * 组→分类映射用 [RawSubscription.getCategory] 同款规则（组名 startsWith
      * 分类名）——与引擎侧 [li.gkd.app.rule.RuleGroupPolicy] 的判定完全同源。
+     * v2.1.47：新增 removable 字段（[EmbeddedSubscriptions.isUserRemovableSubscription]
+     * 同源裁决——H5 据此渲染删除入口，保护规则单一事实源）。
      */
     internal fun buildSubscriptionEntry(
         subsId: Long,
@@ -595,6 +642,7 @@ object SubsCategoryControls {
         return "{\"id\":$subsId" +
             ",\"name\":" + jsonStr(name) +
             ",\"version\":$version" +
+            ",\"removable\":" + EmbeddedSubscriptions.isUserRemovableSubscription(subsId) +
             ",\"categories\":[$categories]" +
             "}"
     }

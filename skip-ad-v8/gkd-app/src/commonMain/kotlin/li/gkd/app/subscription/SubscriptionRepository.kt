@@ -194,7 +194,7 @@ object SubscriptionRepository {
                                         kind = "subscription_removed_seed_kept",
                                         message =
                                             "ℹ️ 订阅 #${removed.id} 未随择优收敛自动移除（updateUrl 非历史种子通道）· 源：${existing.updateUrl ?: "无"}" +
-                                                "——若是您手动添加的源请忽略；若不是，该源已停止维护且会增加扫描耗电，可在订阅管理中删除",
+                                                "——若是您手动添加的源请忽略；若不是，该源已停止维护且会增加扫描耗电，可在 功能 → 规则 → 订阅规则分类 中删除该订阅",
                                         level = 0,
                                     )
                                 }
@@ -317,6 +317,27 @@ object SubscriptionRepository {
             is Loadable.Failure -> throw state.cause
             is Loadable.Ready -> state.value
         }
+    }
+
+    /**
+     * v2.1.47（#2913 后续轮）：从活动快照中移除一个订阅（状态所有者方法）。
+     *
+     * snapshotFlow 经 backing-field 对外只读——外部（SubsCategoryControls
+     * 用户删除入口）不可直接赋值。本方法与 ensureEmbeddedSubscriptions 内
+     * removedSeeds 自动移除的快照同步完全同构（subscriptions/loadErrors/
+     * updateErrors 三面同删）；调用方需自行完成持久化删除
+     * （[SubscriptionPersistence.delete]）——本方法只管内存态。
+     */
+    fun removeFromSnapshot(subsId: Long) {
+        val snapshot = (snapshotFlow.value as? Loadable.Ready)?.value ?: return
+        snapshotFlow.value =
+            Loadable.Ready(
+                snapshot.copy(
+                    subscriptions = snapshot.subscriptions - subsId,
+                    loadErrors = snapshot.loadErrors - subsId,
+                    updateErrors = snapshot.updateErrors - subsId,
+                ),
+            )
     }
 
     suspend fun captureBackup(): SubscriptionBackupSnapshot =

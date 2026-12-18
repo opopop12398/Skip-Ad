@@ -1,5 +1,7 @@
 package li.gkd.app.subscription
 
+import li.gkd.db.SubscriptionIds
+
 /**
  * Bundled community subscriptions. Seeded into local storage on first launch (content read from
  * packaged assets) and afterwards kept current by the regular subscription update machinery.
@@ -124,4 +126,23 @@ object EmbeddedSubscriptions {
         removed: RemovedSeed,
         currentUrl: String?,
     ): Boolean = currentUrl != null && currentUrl in removed.knownUpdateUrls
+
+    /**
+     * v2.1.47（#2913 后续轮）：用户可删除订阅裁决（纯函数，可单测）。
+     *
+     * 病灶：H5 桥 87 个方法中没有任何订阅行删除入口（addOrModifyRemote 也
+     * 无生产调用方）——removedSeeds 漏网的孤儿订阅行（#2913 HONOR WKL-AN20
+     * 的 86/233：URL 不在 knownUpdateUrls，自动移除不命中）**永久卡死**：
+     * 更新每日失败、规则照常参与评估（多耗电）、用户无任何自救路径。
+     * （fb200 轮的引导文案「可在订阅管理中删除」指向不存在的入口——同缺陷。）
+     *
+     * 删除保护规则（保守面）：
+     * · 现行种子（667）不可删——产品唯一规则源，误删 = 全部规则清零；
+     * · 本地订阅（#−2）与本地 HTTP（#−1）不可删——自定义规则与官方补充
+     *   规则的载体（VendorSplashRules 批次合入目标），删除等同自毁；
+     * · 其余远端订阅（历史孤儿 86/233、未来任何非种子远端行）可删——
+     *   删除 = SubscriptionPersistence.delete（文件 + 行 + 级联配置）。
+     */
+    fun isUserRemovableSubscription(subsId: Long): Boolean =
+        SubscriptionIds.isRemote(subsId) && subsId !in ids
 }

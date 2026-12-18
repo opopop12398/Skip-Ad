@@ -1290,6 +1290,41 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
+    /**
+     * v2.1.47（#2913 后续轮）：删除订阅（payload：{subsId}）。
+     *
+     * 病灶：全桥 87 方法此前无任何订阅行删除入口——removedSeeds 漏网的孤儿
+     * 订阅（#2913 设备的 86/233：URL 不在 knownUpdateUrls，自动移除不命中）
+     * 永久卡死（每日更新失败 + 规则照常评估耗电），用户无自救路径。
+     *
+     * 保护规则在 [li.gkd.app.subscription.EmbeddedSubscriptions
+     * .isUserRemovableSubscription]（现行种子 667 / 本地 #−2 / #−1 不可删）；
+     * H5 侧按 subsCategoriesJson 的 removable 字段渲染入口（同一裁决）。
+     */
+    @JavascriptInterface
+    fun subsRemoveAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        val subsId =
+            try {
+                org.json.JSONObject(payloadJson.orEmpty()).optLong("subsId", Long.MIN_VALUE)
+            } catch (_: Throwable) {
+                Long.MIN_VALUE
+            }
+        if (subsId == Long.MIN_VALUE) {
+            netCb(cbName, "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            return
+        }
+        appScope.launch {
+            val json =
+                try {
+                    li.gkd.app.subscription.SubsCategoryControls.removeSubscriptionJson(subsId)
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "操作异常")}}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
     /** 按应用搜索规则组（query 匹配应用名/包名；返回应用 + 全部组及三态开关状态）。 */
     @JavascriptInterface
     fun subsAppGroupsJson(query: String?): String =

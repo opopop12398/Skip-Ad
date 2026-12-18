@@ -314,4 +314,21 @@ class SubsCategoryControlsTest {
         assertTrue(restored.contains("\"override\":null"), "恢复默认 = 覆写清空")
         assertTrue(restored.contains("\"effective\":true"), "v13 组默认开——恢复默认后生效开（朋友圈 v13 口径）")
     }
+
+    /* ───────── v2.1.47（#2913 后续轮）：订阅条目 removable 字段（H5 删除入口渲染依据）───────── */
+
+    @Test
+    fun subscriptionEntryCarriesRemovableFlag() {
+        // 667（现行种子）→ removable=false：H5 不渲染删除入口（保护规则单一事实源）
+        val seedEntry = entry()
+        assertTrue(seedEntry.contains("\"removable\":false"), "现行种子 667 不可删（removable=false）")
+        // 86（历史孤儿——#2913 病灶行）→ removable=true：H5 渲染删除入口
+        val orphanEntry =
+            SubsCategoryControls.buildSubscriptionEntry(86L, "奥怪的GKD订阅", 89, fixture, emptyList())
+        assertTrue(orphanEntry.contains("\"removable\":true"), "历史孤儿 86 可删（removable=true）")
+        // 本地订阅（#−2）→ removable=false
+        val localEntry =
+            SubsCategoryControls.buildSubscriptionEntry(-2L, "本地订阅", 19, fixture, emptyList())
+        assertTrue(localEntry.contains("\"removable\":false"), "本地订阅 #−2 不可删")
+    }
 }

@@ -2753,10 +2753,18 @@ function renderSubsCategories() {
    * 条目列表；订阅之间物理分隔，多订阅堆叠不再谁是谁分不清 */
   let html = "";
   subsList.forEach(s => {
+    /* v2.1.47（#2913）：孤儿订阅删除入口——removable 由原生
+     * EmbeddedSubscriptions.isUserRemovableSubscription 裁决（现行种子 667 /
+     * 本地订阅不可删；漏网孤儿 86/233 等可删）。删除走 subsRemoveAsync
+     * （文件+行+级联配置+快照同步，引擎即刻退出评估）。 */
     html += '<div class="subs-grp">' +
       '<div class="subs-grp-hd">' +
         '<span class="subs-grp-name">' + esc(s.name || ("订阅#" + s.id)) + '</span>' +
         '<span class="chip">v' + esc(String(s.version)) + '</span>' +
+        (s.removable === true
+          ? '<button type="button" class="btn btn-ghost btn-sm sc-sub-del" data-sub-del="' + s.id +
+            '" data-sub-name="' + esc(s.name || ("订阅#" + s.id)) + '" aria-label="删除订阅 ' + esc(s.name || ("订阅#" + s.id)) + '">删除订阅</button>'
+          : "") +
       '</div>' +
       '<div class="subs-grp-bd">';
     (s.categories || []).forEach(c => {
@@ -2812,6 +2820,36 @@ function renderSubsCategories() {
           : "「" + (c ? c.name : "该分类") + "」将回到作者默认的关闭状态（规则保留，随时可再开）。",
         () => { scSet(item, "follow", "已恢复作者默认设定"); },
         "恢复默认");
+    });
+    /* v2.1.47（#2913）：孤儿订阅删除——确认弹窗（uiConfirm，禁 window.confirm）
+     * → subsRemoveAsync（原生保护规则：内嵌/本地订阅不可删）。 */
+    box.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-sub-del]");
+      if (!btn || btn.disabled) return;
+      const subsId = +btn.dataset.subDel;
+      const subName = btn.dataset.subName || ("订阅#" + subsId);
+      if (!subsId) return;
+      uiConfirm("删除订阅「" + subName + "」？",
+        "该订阅的全部规则组与开关设置将一并移除，规则即刻退出评估（主订阅与本地规则不受影响）。此操作不可撤销。",
+        () => {
+          btn.disabled = true;
+          btn.textContent = "删除中…";
+          netCall("subsRemoveAsync", JSON.stringify({ subsId: subsId })).then(r => {
+            btn.disabled = false;
+            btn.textContent = "删除订阅";
+            if (r && r.ok) {
+              toast("已删除订阅「" + subName + "」——规则组已退出评估");
+              renderSubsCategories();
+            } else {
+              toast((r && r.error) || "删除失败，稍后重试");
+            }
+          }).catch(() => {
+            btn.disabled = false;
+            btn.textContent = "删除订阅";
+            toast("网络异常，稍后重试");
+          });
+        },
+        "删除");
     });
   }
   /* v2.1.13 使用说明折叠已随 v2.1.15 迁「订阅规则分类使用说明」子模块
