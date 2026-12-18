@@ -2,6 +2,7 @@ package li.gkd.app.subscription
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import li.gkd.db.SubsCategoryConfig
 
@@ -185,5 +186,149 @@ class SubsCategoryControlsTest {
         // 分类按 key 升序（开屏广告 key=0 在最前——H5 首行即作者默认开的分类）
         val firstCat = json.substringAfter("\"categories\":[{").substringBefore(",\"name")
         assertEquals("\"key\":0", firstCat, "分类按 key 升序排列")
+    }
+
+    /* ───────── v2.1.47 本地订阅盲区修复（一键开 + 可管理面）───────── */
+
+    /** 本地订阅 #−2 形状（无 categories，VendorSplashRules + 自定义规则载体）。 */
+    private val localFixture =
+        RawSubscriptionParser.parse(
+            """
+            {
+              id: -2, name: '本地订阅', version: 19,
+              apps: [
+                {
+                  id: 'com.tencent.mm', name: '微信',
+                  groups: [
+                    {key: 0, name: '分段广告-朋友圈广告', enable: true, rules: [{matches: '[text="广告"]'}]},
+                    {key: 1, name: '全屏广告-小程序插屏广告', rules: [{matches: '[text*="跳过"]'}]},
+                    {key: 2, name: '开屏广告', rules: [{matches: '[text*="跳过"]'}]},
+                    {key: 3, name: '功能类-自动授权登录', rules: [{matches: '[text="登录"]'}]}
+                  ]
+                },
+                {
+                  id: 'com.example.app', name: '示例',
+                  groups: [
+                    {key: 0, name: '我的规则', rules: [{matches: '[text="确定"]'}]}
+                  ]
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+    @Test
+    fun localAdGroupsClassifiedByNamePrefixFallback() {
+        // 病灶回归钉：本地订阅无 categories → getCategory 恒 null → 旧判定恒 false
+        // （v2.1.46 批次 v13 复盘归档的「一键开也够不着它」盲区本体）
+        val wechat = localFixture.apps.first { it.id == "com.tencent.mm" }
+        val moments = wechat.groups.first { it.name == "分段广告-朋友圈广告" }
+        assertTrue(
+            SubsCategoryControls.isAdCategoryGroup(localFixture, moments),
+            "本地广告组（分段广告-朋友圈广告 v13）必须被一键开识别（组名前缀兜底）",
+        )
+        assertTrue(
+            SubsCategoryControls.isAdCategoryGroup(
+                localFixture,
+                wechat.groups.first { it.name == "全屏广告-小程序插屏广告" },
+            ),
+            "本地全屏广告组（小程序 v9）必须被识别",
+        )
+        assertTrue(
+            SubsCategoryControls.isAdCategoryGroup(localFixture, wechat.groups.first { it.name == "开屏广告" }),
+            "本地开屏组必须被识别",
+        )
+        // 非广告面一概不碰（GKD 作者默认语义原样尊重）
+        assertFalse(
+            SubsCategoryControls.isAdCategoryGroup(localFixture, wechat.groups.first { it.name == "功能类-自动授权登录" }),
+            "功能类组不得被一键开批量开启",
+        )
+        assertFalse(
+            SubsCategoryControls.isAdCategoryGroup(
+                localFixture,
+                localFixture.apps.first { it.id == "com.example.app" }.groups.first(),
+            ),
+            "用户自定义组（无广告前缀）不得被批量开启",
+        )
+    }
+
+    @Test
+    fun remoteClassificationStaysCategoryBasedAndFallbackIsGated() {
+        // 远程订阅（有 categories）：分类归属判定原样——667 朋友圈组经「分段广告」分类识别
+        val wechat = fixture.apps.first { it.id == "com.tencent.mm" }
+        assertTrue(
+            SubsCategoryControls.isAdCategoryGroup(fixture, wechat.groups.first { it.name == "分段广告-朋友圈广告" }),
+            "667 朋友圈组按分类（分段广告）识别——既有语义",
+        )
+        val douyin = fixture.apps.first { it.id == "com.ss.android.ugc.aweme" }
+        assertFalse(
+            SubsCategoryControls.isAdCategoryGroup(fixture, douyin.groups.first { it.name == "功能类-自动滑过" }),
+            "功能类分类组不识别",
+        )
+        // 兜底必须有 categories.isEmpty() 门：有分类体系的订阅里，名字不落任何
+        // 分类的组（如「其他-xxx」）不得仅凭组名前缀被批量开——保守面
+        val orphan =
+            RawSubscriptionParser.parse(
+                """
+                {
+                  id: 667, name: 'x', version: 1,
+                  categories: [{key: 0, name: '开屏广告', enable: true}],
+                  apps: [{id: 'a.b', name: 'A', groups: [{key: 0, name: '全屏广告-漏网', rules: [{matches: '[text="x"]'}]}]}]
+                }
+                """.trimIndent(),
+            )
+        assertFalse(
+            SubsCategoryControls.isAdCategoryGroup(orphan, orphan.apps.first().groups.first()),
+            "有分类体系的订阅中不落分类的组不走组名兜底（门控 categories.isEmpty()）",
+        )
+    }
+
+    @Test
+    fun manageableItemsIncludeLocalAndExcludeDisabled() {
+        // v2.1.47：本地订阅 #−2 并入按应用搜索/浏览（日志页「禁用」的恢复入口补全）
+        val items =
+            listOf(
+                li.gkd.db.SubsItem(id = 667L, enable = true, order = 1),
+                li.gkd.db.SubsItem(id = -2L, enable = true, order = 0),
+                li.gkd.db.SubsItem(id = 86L, enable = false, order = 2),
+            )
+        val manageable = SubsCategoryControls.manageableSubsItems(items)
+        assertEquals(2, manageable.size, "仅启用中的远程 + 本地订阅可管理")
+        assertTrue(manageable.any { it.id == -2L }, "本地订阅 #−2 必须可见（单向门修复）")
+        assertTrue(manageable.any { it.id == 667L })
+        assertTrue(manageable.none { it.id == 86L }, "已停用订阅不可管理")
+    }
+
+    @Test
+    fun localGroupEntryEffectiveFollowsOverrideChainWithoutCategory() {
+        // 本地组（无分类参与）的生效链钉死：组覆写 > 组 enable > true——
+        // 用户日志页「禁用」后 override=false 生效关；「恢复默认」清覆写后
+        // 回到组默认（v13 朋友圈 enable=true → 生效开）——恢复路径语义
+        val moments = localFixture.apps.first { it.id == "com.tencent.mm" }.groups.first()
+        val off =
+            SubsCategoryControls.buildAppGroupEntry(-2L, "com.tencent.mm", moments, overrideEnable = false, category = null, categoryConfig = null)
+        assertTrue(off.contains("\"effective\":false"), "组覆写关 = 生效关（压过组默认开）")
+        assertTrue(off.contains("\"wasOverridden\":true"), "覆写行必须亮「恢复默认」")
+        val restored =
+            SubsCategoryControls.buildAppGroupEntry(-2L, "com.tencent.mm", moments, overrideEnable = null, category = null, categoryConfig = null)
+        assertTrue(restored.contains("\"override\":null"), "恢复默认 = 覆写清空")
+        assertTrue(restored.contains("\"effective\":true"), "v13 组默认开——恢复默认后生效开（朋友圈 v13 口径）")
+    }
+
+    /* ───────── v2.1.47（#2913 后续轮）：订阅条目 removable 字段（H5 删除入口渲染依据）───────── */
+
+    @Test
+    fun subscriptionEntryCarriesRemovableFlag() {
+        // 667（现行种子）→ removable=false：H5 不渲染删除入口（保护规则单一事实源）
+        val seedEntry = entry()
+        assertTrue(seedEntry.contains("\"removable\":false"), "现行种子 667 不可删（removable=false）")
+        // 86（历史孤儿——#2913 病灶行）→ removable=true：H5 渲染删除入口
+        val orphanEntry =
+            SubsCategoryControls.buildSubscriptionEntry(86L, "奥怪的GKD订阅", 89, fixture, emptyList())
+        assertTrue(orphanEntry.contains("\"removable\":true"), "历史孤儿 86 可删（removable=true）")
+        // 本地订阅（#−2）→ removable=false
+        val localEntry =
+            SubsCategoryControls.buildSubscriptionEntry(-2L, "本地订阅", 19, fixture, emptyList())
+        assertTrue(localEntry.contains("\"removable\":false"), "本地订阅 #−2 不可删")
     }
 }

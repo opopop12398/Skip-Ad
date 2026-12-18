@@ -1,3 +1,24 @@
+## v2.1.47（2026-12-18）· 订阅删除入口·孤儿订阅自救版
+
+> 任务驱动（「正式启动 Skip-Ad 版本更新与发布任务。本次必须发布包含 #2913 订阅删除修复的正式版本」）· versionCode 97900 · 全用户正式推送
+
+- **订阅删除入口（#2913 根治——全 App 此前无任何订阅删除入口）**：根因调查（二进制考古 + 源码穷尽）：git 历史 4 提交仅含 3 个种子 URL 且全部已在 knownUpdateUrls；v8.0.7/v8.1.4/v8.1.8 历史 APK dex 静态提取实证全部已发布版本种子 URL 均被自动移除清单覆盖；`addOrModifyRemote` 零生产调用方（H5 无订阅添加入口）——设备 WKL-AN20 的 86/233 孤儿行 URL 来源无法定案（v8.0.5/6 无二进制档案），按「不猜测、不批量删除」红线**未动自动清理清单**，改为交还删除权：新增「功能 → 规则 → 订阅规则分类」订阅卡片「删除订阅」按钮（`isUserRemovableSubscription` 保护裁决：现行种子 667/本地 #−2/#−1 不可删，86/233 等远端孤儿可删；`removeSubscriptionJson` 删除链 = `SubscriptionPersistence.delete` 文件+行+级联配置 + `removeFromSnapshot` 快照同步 + `subscription_user_removed` 事件；桥 `subsRemoveAsync`；H5 确认弹窗 + 防抖 + 删除后整卡刷新）。幂等（重复删除返回友好错误）；fb200 轮 kept-日志与 #2913 答复的「订阅管理」错误指引已纠偏至真实入口
+- **上游误触组治理自愈（#3075 双跑实锤·892c47f）**：用户开「分段广告」分类会复活上游 667 朋友圈旧组（含 v6 治理剪除的头像启发式误触源）与本地 v13 精准组双跑——治理覆写行可经订阅删除重置/H5 恢复默认/批次异常三路径丢失。`ensureUpstreamGroupGovernance` 每启动幂等核验：行缺失按组名锚定重写 off（键漂移自愈），行存在（含用户显式开启）一概尊重；覆盖微信朋友圈（#2302）+ 拼多多 back 组（#2804）；每次写入落 `upstream_group_governed` 治理日志
+- **本地订阅单向门补全（892c47f）**：按应用搜索/浏览此前 `isRemote` 过滤把本地订阅 #−2 整档排除，而日志页「禁用」明确支持 subsId=-2——本地组停用后恢复入口是死链、组级覆关压过分类覆开（停得了开不回）；v13 朋友圈组 desc 承诺的「订阅页可停用」同样无落点。修复：`manageableSubsItems` 纳入 #−2（搜索/浏览同口径）+ 浏览行订阅名 chip 消歧 + `enableAppAdGroupsJson` 组名前缀兜底（`categories.isEmpty()` 门控，667 零行为变化——v13 复盘归档的「一键开也够不着它」盲区）
+- **开屏提示文案纠偏（892c47f）**：「开屏 + 七大弹窗分类默认已开启」为 v2.1.34 popupDefaultOnboard 时代口径——v2.1.35 按用户指令移除 onboard（按需订阅定案）后失实（新装设备实际仅开屏广告分类开启）。回归 v2.1.26 指令语义：「默认只自动跳过开屏广告——其余到订阅规则分类按需开启」
+- **诊断增强（f5e1b42）**：removedSeeds 漏网行落 `subscription_removed_seed_kept` 引擎事件（带 updateUrl 本体 + 删除指引，每订阅 24h 节流）；订阅更新失败日志追加源地址——下轮反馈即拿到确切 URL，可评估补全自动移除清单
+- **发布门禁（全部真实执行）**：Android SDK 37.0 + build-tools 37.0.0 沙箱实装（上轮 androidMain 编译 BLOCKED 解除）；`:gkd-android:assembleGkdRelease` 官方签名四闸构建（干净树/精确 tag/GKD_* 注入/产物三验证——versionName 无后缀 + versionCode 97900>97800 + 证书 SHA-256 = 官方基线 `05ada6e3…8e6f79`）；订阅域 21 类 159 用例全绿（含删除链路保护裁决/可删标志 2 新增）；check-appjs ✓；check-version-record --expect-version 2.1.47 ✓；secret-scan ✓；真机验证 BLOCKED（沙箱无真机——删除确认弹窗/页面刷新/重启恢复待真机面板解锁）
+
+## v2.1.46（2026-12-18）· 豆瓣误点根治·朋友圈默认开启版
+
+> IM 指令驱动（「开始使用刚升级的 Skill 处理尚未解决的真实用户反馈……测试完没问题就进行 github 和卫士内的推送和发布」）· versionCode 97800 · 全用户正式推送
+
+- **豆瓣点进广告终局根治（#3018/#2986·批次 v12——#2921 同设备四轮病程收官）**：#3018 实锤同一 Xiaomi 23127PN0CC（width=1200）在 v2.1.44 级联版上复发且恶化：上游 667 豆瓣组停用态下本地组触发 clickCenter × 级联规则 3-7 逐档烧完（20:31 窗口 25+ 发，/root|/event|/verify 三源反复补发），盲坐标全梯落在广告热区拉起 deeplink（「广告是淘宝会直接打开淘宝 app/网页游戏」#2986「京东广告弹窗询问是否打开京东」）——级联自愈把误点一次放大成连点五次。定案：无结构门控的纯容器坐标档永久出局（#2237/#2283/#2921/#3018 四轮病程）。修复：APPS_JSON5 豆瓣 keys20-24/30-33 全量剪除 + actionMaximum 5→3，key0 安全面/key1 结构化跳过钮/key2 互动标记三层原样；`V6_DOUBAN_JSON5` 冻结常量化 + `upgradeDoubanGroupToV7`（App.kt 批次流三跳链 v4→v5→v6→v7，跳版设备同批次落位；用户改动/删除/停用一概尊重不覆盖）；图标式无文本无 id 变体明确回为「零补充」（无快照不猜结构）
+- **拍屏回流暗病根治（#3011——16 版从未生效的「功能存在 ≠ 生效」）**：双根因：① v2.1.30 起 `bringShieldToFront putExtra(EXTRA_SNAP_TO_RULES, at)` 传 Long、`handleSnapToRules getBooleanExtra` 读——Bundle 按 Long 存 Boolean 读永远默认 false，「拍屏回流直达规则页」从未生效；② v2.1.44 #2927 留原地默认后用户手动回来无任何直达。修复：`getLongExtra` 读取（P12 同族规约：Intent extra 写读类型必须一致）+ `VolumeCaptureFlow.isRecentCaptureWithin(60_000)`（窗口与 H5 `__snapToRules` 直达窗一致）的任意打开同达点选流；不恢复强制跳转（#2927 留原地默认不动）
+- **微信朋友圈广告规则默认开启（#3030/#2969/#2967 不跳根治·批次 v13——v6 opt-in 语义对普通用户不可发现，组停用即引擎不评估；#2302 治理后零误触反馈 vs 4 条不跳实锤，天平翻转）**：`upgradeWechatMomentsGroupToV13` 按组名定位 + 键保号替换，`expectedGroup` 与 V6 冻结原文（键替换后）精确比对——用户编辑过/已在订阅页手动开过/删除的组天然不覆盖（自行处置态）；v13 与 v6 差异机器比对**仅 enable+desc 两行**（规则内容/组名/activityIds/键字节级一致，误触三收紧原样：坐标只认隐藏广告标记变体 + actionMaximum=3/页 + 返回键白名单只救广告落地页）；新装/跳版走 APPS_JSON5 直合 v13 默认开；`AppGroupConfig`（subsId=-2）组级开关跨升级保留且仍最高优先——默认开启后用户仍可随时在订阅页停用
+- **诊断轮答复文本（17+1 条就绪）**：豆瓣点进广告/快照回流/微信选择器缺口/特权语义/货拉拉与 appshare 求快照/realme 受限设置引导/旧版本升级引导（`scripts/reply-issues-v2146.mjs`）+ #3030/#2969/#2967 朋友圈修复通报 + #3028 vivo 无障碍引导（`scripts/reply-issues-v2146-moments.mjs`）——随本 Release 一并发出
+- **发布门禁（全部真实执行）**：jvmTest 744 用例（1 失败=MatchNodeReaderTest 并发时序 flaky 家族——失败点运行间漂移、隔离复跑 13/13 全绿，2 核沙箱 `Dispatchers.Default` 线程数依赖，与 v8.0.6 基线记载一致，零新增）；androidHostTest 82 用例（1 失败=A11yWindowReadTest，v8.0.7 起基线预存「Robolectric Application 上下文未初始化」，历版证据档同败，零新增）；gkd-selector 88/88 全绿（SelectorColdStartTest 唯一失败为诊断参数污染 fork 进程 stdout，纯净复跑通过）；签名铁闸四闸构建（干净树/精确 tag/官方签名注入/产物三验证）；keystore 证书 SHA-256 实测 = 官方基线 `05ada6e3…8e6f79`；secret-scan 四提交 diff 干净
+
 ## v2.1.45（2026-12-17）· 跳转延迟根治·检出归因版
 
 > IM 指令驱动（「根据45版本已修复的问题结合最新的反馈和日志再结合GKD源码再次测试确认是否修复反馈中的问题，如果需要可以优化日志详情为后续迭代做准备，没有问题就直接推送发布」）· versionCode 97700 · 全用户正式推送

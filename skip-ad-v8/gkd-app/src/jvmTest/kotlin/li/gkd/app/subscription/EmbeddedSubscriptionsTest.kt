@@ -152,4 +152,29 @@ class EmbeddedSubscriptionsTest {
             )
         }
     }
+
+    /* ───────── v2.1.47（#2913 后续轮）：用户可删除订阅裁决 ───────── */
+
+    @Test
+    fun userRemovableSubscriptionDecisions() {
+        // 现行种子（667）不可删——产品唯一规则源，误删 = 全部规则清零
+        EmbeddedSubscriptions.seeds.forEach { seed ->
+            assertFalse(
+                EmbeddedSubscriptions.isUserRemovableSubscription(seed.id),
+                "current seed ${seed.id} must be protected from user removal",
+            )
+        }
+        // 本地订阅（#−2）与本地 HTTP（#−1）不可删——自定义规则与官方补充规则载体
+        assertFalse(EmbeddedSubscriptions.isUserRemovableSubscription(-2L), "local #−2 protected")
+        assertFalse(EmbeddedSubscriptions.isUserRemovableSubscription(-1L), "local http #−1 protected")
+        // 历史孤儿（86/233——removedSeeds 漏网行）可删——#2913 病灶的自救路径
+        EmbeddedSubscriptions.removedSeeds.forEach { removed ->
+            assertTrue(
+                EmbeddedSubscriptions.isUserRemovableSubscription(removed.id),
+                "orphan removed-seed ${removed.id} must be user-removable",
+            )
+        }
+        // 其余任意远端 id 可删（未来孤儿兜底）
+        assertTrue(EmbeddedSubscriptions.isUserRemovableSubscription(12345L), "arbitrary remote removable")
+    }
 }

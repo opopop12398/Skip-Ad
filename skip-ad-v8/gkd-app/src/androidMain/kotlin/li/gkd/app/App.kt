@@ -347,6 +347,13 @@ class App : Application() {
             // （12h 反馈 #2105/#2107/#2108/#2020——荣耀三件套/飞鸟听书不在
             // 两枚三方订阅覆盖内；见 VendorSplashRules 头注释）
             mergeVendorSplashRulesOnce()
+            // v2.1.47：上游误触组治理自愈（每启动核验——#3075 实锤批次一次性
+            // 写入可丢失：订阅删除重置/H5 恢复默认/批次异常路径都会让治理组
+            // 覆写行缺失，用户开分类即复活上游误触组（头像启发式/back 键）。
+            // 行存在（含显式开启）一概尊重；缺失即按组名锚定重写 off。
+            // 见 VendorSplashRules.ensureUpstreamGroupGovernance 头注释。
+            runCatching { VendorSplashRules.ensureUpstreamGroupGovernance() }
+                .onFailure { LogUtils.e("Upstream group governance ensure failed", it) }
         }
         appScope.launchLogged(Dispatchers.IO) {
             while (true) {
@@ -433,6 +440,26 @@ class App : Application() {
                     }
                 }
                 .onFailure { LogUtils.e("Douban v6 group upgrade failed", it) }
+            // v2.1.46 批次 v12（#3018/#2986 盲坐标误触根治）：存量 v6 豆瓣组
+            // 精确升级 v7（keys20-24/30-33 坐标级联全量剪除——#3018 实锤同一
+            // #2921 设备在 v6 上复发且恶化：级联逐档烧完 25+ 次 clickCenter 全
+            // 部落在广告热区，用户被拉起淘宝/京东/网页游戏。盲坐标唯一安全
+            // 形态是结构标记门控，纯容器坐标档永久出局）。排在 v6 升级之后：
+            // 跳版设备（≤v2.1.19 → v2.1.46）同批次 v4→v5→v6→v7 三跳落位。
+            // 用户删除/编辑/停用一概尊重，失败只记日志不回滚批次标记。
+            runCatching { VendorSplashRules.upgradeDoubanGroupToV7() }
+                .onSuccess { result ->
+                    if (result == VendorSplashRules.DoubanUpgradeOutcome.Upgraded) {
+                        EngineEventLogWriter.log(
+                            kind = "douban_v7_upgraded",
+                            message =
+                                "📦 豆瓣开屏规则已升级至 v7（#3018/#2986 误触根治）：" +
+                                    "盲坐标级联已全量剪除（点进广告根治——宁可不跳绝不点进广告），" +
+                                    "保留安全点击/结构化跳过钮/互动广告标记三层——可在订阅页查看或停用",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("Douban v7 group upgrade failed", it) }
             // v2.1.20 #2302：上游 667 微信朋友圈组一次性默认停用（头像启发式
             // 坐标 + 任意页返回链 = 误触源）；官方精准版组已随本批次合入本地
             // 订阅（默认关）。失败不影响批次标记（见函数头注释）。
@@ -463,6 +490,24 @@ class App : Application() {
                     }
                 }
                 .onFailure { LogUtils.e("WeChat mini-program v9 upgrade failed", it) }
+            // v2.1.46 批次 v13：存量设备朋友圈组默认开启升级（#3030/#2969/#2967
+            // 「朋友圈广告还是跳过不了」终局——v6 opt-in 语义对普通用户不可发现，
+            // 组停用即引擎不评估；#2302 治理后零误触反馈 vs 4 条不跳实锤，天平
+            // 翻转）。按组名定位 + 键保号替换（与 v6 原文精确比对，用户改动/
+            // 删除/手动开过一概尊重不覆盖）；失败只记日志不回滚批次标记。
+            runCatching { VendorSplashRules.upgradeWechatMomentsGroupToV13() }
+                .onSuccess { result ->
+                    if (result == VendorSplashRules.WechatMomentsUpgradeOutcome.Upgraded) {
+                        EngineEventLogWriter.log(
+                            kind = "wechat_moments_v13_upgraded",
+                            message =
+                                "📦 微信朋友圈广告规则已默认开启（v13 批次，#3030/#2969/#2967 修复）：" +
+                                    "精准点击 + 隐藏广告标记坐标限 3 次 + 返回键只救广告落地页（误触红线原样）——" +
+                                    "不想跳朋友圈广告可在订阅规则页停用本组",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("WeChat Moments v13 group upgrade failed", it) }
             // 空结果（订阅库异常态全拒）不落标记——下次启动重试
             if (outcome.rejectedApps.size < VendorSplashRules.APPS_JSON5.size) {
                 prefs.edit().putBoolean(guardKey, true).apply()

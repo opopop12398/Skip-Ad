@@ -139,8 +139,40 @@ object VendorSplashRules {
      *     667 v665 key10-13 级联同构，宽屏梯剔除 0.10 档防 #2237 width=1200
      *     误触复发）+ actionMaximum 5（全梯走完 + 一次余量）。上游组停用
      *     维持（级联已官方化，双跑反而双击）。存量 v5 组经
-     *     upgradeDoubanGroupToV6 精确替换（用户改动/删除不覆盖）。 */
-    const val RULES_VERSION = 11
+     *     upgradeDoubanGroupToV6 精确替换（用户改动/删除不覆盖）。
+     * v12（v2.1.46）：豆瓣盲坐标级联全量剪除（#3018/#2986 误触实锤——同一
+     *     #2921 设备 Xiaomi 23127PN0CC · width=1200 在 v6 上复发且恶化：
+     *     开屏窗口内级联规则 3-7 逐档烧完 25+ 次 clickCenter，用户实锤
+     *     「跳广告会直接打开广告app（淘宝/京东/网页游戏）」+#2986「询问
+     *     是否打开京东」弹窗——盲坐标在广告创意全屏可点的豆瓣新版上全梯
+     *     命中广告热区拉起 deeplink，级联自愈把误点一次放大成连点五次。
+     *     盲坐标的数学注定是赌布局：v5 五档校准于 AIsouler 快照，v6 注释
+     *     自认 #2237「0.10 点中广告本体」，#3018 实锤剩余全梯同病——无门控
+     *     纯容器坐标档永久出局（唯一安全形态是微信 v6 式结构标记门控）。
+     *     v12 政策：key0 安全面/key1 结构化跳过钮/key2 互动标记三层原样，
+     *     keys20-24/30-33 剪除，actionMaximum 5→3；图标式无文本无 id 变体
+     *     回为「零补充」（无快照不猜结构，补精准选择器需用户拍屏反馈）。
+     * v13（v2.1.46）：微信朋友圈精准组默认开启（#3030/#2969/#2967 不跳实锤
+     *     ——朋友圈 opt-in 语义与用户预期错位的终局翻转）。
+     *     病程与决策依据：v6（v2.1.20 #2302）把官方精准版设计为 opt-in
+     *     （enable:false + 订阅页手动开），上游组因误触停用同批落地。此后
+     *     2026-12 三位用户（vivo V2408A · Android 17 / HUAWEI PLA-AL10 ·
+     *     Android 12，跨 v2.1.44/v2.1.45）连续实锤「朋友圈广告还是跳过不了」，
+     *     引擎日志均为「已停用组[分段广告-朋友圈广告/…等43-46组]」——组
+     *     停用即引擎不评估，与选择器是否匹配无关；PLA-AL10 设备其他应用
+     *     拦截正常（累计 464），排除引擎/环境因素。反证检查：#2302 治理后
+     *     全库搜索无一条朋友圈误触类反馈（上游头像启发式误触源已由 v6 三
+     *     收紧结构性剪除——坐标只认隐藏广告标记 + actionMaximum=3 + 返回键
+     *     只救广告落地页），而「不跳过」反馈已 4 条——opt-in 语义对普通用户
+     *     不可发现（补盲通道实证：v2.1.43「广告规则一键开」enableAppAdGroups
+     *     对本地订阅组因无 categories 归属恒跳过，一键开也够不着它）。
+     *     政策 = 精准组默认开（enable:true），用户覆写仍最高优先（订阅页
+     *     可停用，RuleGroupPolicy 组级覆写链原样）；规则内容零改动（误触
+     *     三收紧原样保留）。存量 v2.1.20–v2.1.45 设备（组 enable:false 落
+     *     库态）经 upgradeWechatMomentsGroupToV13 按组名精确定位替换（与
+     *     v6 原文比对，用户改动/删除/手动开过一概尊重不覆盖，键保号）；新
+     *     装/跳版设备经 APPS_JSON5 直合即默认开。 */
+    const val RULES_VERSION = 13
 
     /**
      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
@@ -239,6 +271,177 @@ object VendorSplashRules {
                     actionCd: 500,
                     excludeMatches: '[desc="关闭" || text="关闭"][visibleToUser=true]',
                     matches: '[vid*="close" || vid*="Close"][width<=130 && height<=130][visibleToUser=true]',
+                  },
+                ],
+              }],
+            }
+        """.trimIndent()
+
+    /** v2.1.20 批次 v6 朋友圈条目**冻结原文**（upgradeWechatMomentsGroupToV13
+     * 的精确匹配基准——存量 v2.1.20–v2.1.45 设备上朋友圈组的存储态 = 本
+     * 原文解析后按组名定位、键替换为实际存储键；用户编辑过/手动开过
+     * enable 的组与原文不一致 → 不覆盖）。规则内容自 v6 起从未变过，
+     * v13 仅翻转 enable 默认与 desc——内容面字节级冻结防漂移（V4/V5/V6_
+     * DOUBAN_JSON5 同款纪律）。 */
+    internal val V6_WECHAT_MOMENTS_JSON5: String =
+        """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '分段广告-朋友圈广告',
+                desc: '官方精准版(v2.1.20 #2302)：文字/结构点击 + 隐藏广告标记坐标(限3次) + 返回键只救广告落地页；默认关闭，朋友圈规则固有误触风险仍存，谨慎开启',
+                enable: false,
+                activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[广告]',
+                    fastQuery: true,
+                    matches: '@LinearLayout[clickable=true] > [text="广告" || text="廣告" || text="Sponsored"][visibleToUser=true]',
+                  },
+                  {
+                    key: 1,
+                    name: '①坐标点击[广告]',
+                    fastQuery: true,
+                    actionDelay: 300,
+                    actionMaximum: 3,
+                    position: { left: 'width * 0.9223', top: 'height * 0.5' },
+                    matches: '@LinearLayout >2 [text="广告"][visibleToUser=false]',
+                  },
+                  {
+                    key: 2,
+                    name: '①单击[广告]',
+                    matches: '[getChild(0).desc$="的头像"] >2 [childCount=2] > LinearLayout[text=null][clickable=true][childCount=0][index=1]',
+                  },
+                  {
+                    preKeys: [0, 1, 2],
+                    key: 25,
+                    name: '②点击[关闭]',
+                    fastQuery: true,
+                    anyMatches: [
+                      '[text^="关闭" || text*="Close" || text="關閉此廣告"][clickable=true][visibleToUser=true]',
+                      '@LinearLayout[clickable=true] > [text="关闭该广告" || text*="Close"][visibleToUser=true]',
+                      '@LinearLayout[index=1][clickable=true] <2 * < * - [text*="广告"]',
+                      '@[text="关闭该广告"] -2 [text^="对这条广告不感兴趣"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    preKeys: [25],
+                    key: 50,
+                    name: '③点击[关闭]',
+                    matches: '[text="直接关闭" || text="Close" || text="关闭广告"][clickable=true]',
+                  },
+                  {
+                    preKeys: [50],
+                    key: 75,
+                    name: '④点击[确认]',
+                    fastQuery: true,
+                    matches: '@[text="确认"][visibleToUser=true] -2 [text="不感兴趣原因"]',
+                  },
+                  {
+                    key: 100,
+                    preKeys: [1],
+                    name: '⑤误触后-按[返回键]',
+                    action: 'back',
+                    fastQuery: true,
+                    matchRoot: true,
+                    actionDelay: 50,
+                    activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.webview.ui.tools.WebViewUI'],
+                    matches: '[parent=null]',
+                  },
+                  {
+                    key: 101,
+                    preKeys: [1],
+                    name: '⑤误触右上角-点击[取消]',
+                    fastQuery: true,
+                    matches: '@LinearLayout[clickable=true] > [text="取消"]',
+                  },
+                ],
+              }],
+            }
+        """.trimIndent()
+
+    /** v2.1.46 批次 v13 朋友圈条目（#3030/#2969/#2967 终局翻转：默认开启）。
+     * 与 V6_WECHAT_MOMENTS_JSON5 的差异（刻意仅两处）：enable false→true +
+     * desc 更新为默认开口径（含停用指引——默认开启的打扰面必须有用户可达
+     * 的关闭入口）。规则内容/组名/activityIds/键全部字节级一致——升级
+     * 精确比对与匹配行为面零变化（误触三收紧原样保留）。 */
+    private val V13_WECHAT_MOMENTS_JSON5: String =
+        """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '分段广告-朋友圈广告',
+                desc: '官方精准版(v2.1.46 批次v13 默认开启)：文字/结构点击 + 隐藏广告标记坐标(限3次) + 返回键只救广告落地页；不想跳朋友圈广告可在订阅规则页停用本组',
+                enable: true,
+                activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[广告]',
+                    fastQuery: true,
+                    matches: '@LinearLayout[clickable=true] > [text="广告" || text="廣告" || text="Sponsored"][visibleToUser=true]',
+                  },
+                  {
+                    key: 1,
+                    name: '①坐标点击[广告]',
+                    fastQuery: true,
+                    actionDelay: 300,
+                    actionMaximum: 3,
+                    position: { left: 'width * 0.9223', top: 'height * 0.5' },
+                    matches: '@LinearLayout >2 [text="广告"][visibleToUser=false]',
+                  },
+                  {
+                    key: 2,
+                    name: '①单击[广告]',
+                    matches: '[getChild(0).desc$="的头像"] >2 [childCount=2] > LinearLayout[text=null][clickable=true][childCount=0][index=1]',
+                  },
+                  {
+                    preKeys: [0, 1, 2],
+                    key: 25,
+                    name: '②点击[关闭]',
+                    fastQuery: true,
+                    anyMatches: [
+                      '[text^="关闭" || text*="Close" || text="關閉此廣告"][clickable=true][visibleToUser=true]',
+                      '@LinearLayout[clickable=true] > [text="关闭该广告" || text*="Close"][visibleToUser=true]',
+                      '@LinearLayout[index=1][clickable=true] <2 * < * - [text*="广告"]',
+                      '@[text="关闭该广告"] -2 [text^="对这条广告不感兴趣"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    preKeys: [25],
+                    key: 50,
+                    name: '③点击[关闭]',
+                    matches: '[text="直接关闭" || text="Close" || text="关闭广告"][clickable=true]',
+                  },
+                  {
+                    preKeys: [50],
+                    key: 75,
+                    name: '④点击[确认]',
+                    fastQuery: true,
+                    matches: '@[text="确认"][visibleToUser=true] -2 [text="不感兴趣原因"]',
+                  },
+                  {
+                    key: 100,
+                    preKeys: [1],
+                    name: '⑤误触后-按[返回键]',
+                    action: 'back',
+                    fastQuery: true,
+                    matchRoot: true,
+                    actionDelay: 50,
+                    activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.webview.ui.tools.WebViewUI'],
+                    matches: '[parent=null]',
+                  },
+                  {
+                    key: 101,
+                    preKeys: [1],
+                    name: '⑤误触右上角-点击[取消]',
+                    fastQuery: true,
+                    matches: '@LinearLayout[clickable=true] > [text="取消"]',
                   },
                 ],
               }],
@@ -428,33 +631,32 @@ object VendorSplashRules {
               ],
             }
             """.trimIndent(),
-            // 豆瓣（v6 · v2.1.44 · #2921 三重根因根治——级联官方化）。
+            // 豆瓣（v7 · v2.1.46 · #3018/#2986 盲坐标误触根治——级联全量剪除）。
             //
-            // #2921 现场证据（多轮零触发）：v5 宽度分档坐标过时（五档全不中）
-            // + 上游 667 级联组（0.10→0.135→0.17→0.20）被批次 v4 停用后
-            // 级联自愈陪葬 + 短手势 100ms 在 Xiaomi Android 17 不注册（引擎侧
-            // reliableTapDurationMillis 同批根治）。
+            // #3018/#2986 现场证据（同一 #2921 设备 Xiaomi 23127PN0CC ·
+            // Android 17 · width=1200 · v2.1.45）：上游 667 豆瓣组停用态下
+            // 本地订阅组触发「clickCenter × 级联规则 3-7 逐档烧完」（20:31
+            // 窗口 25+ 发，/root|/event|/verify 三源反复补发），用户实锤
+            // 「广告是淘宝会直接打开淘宝app」+#2986「京东广告弹窗询问是否
+            // 打开京东」——盲坐标落在广告热区拉起 deeplink。v6 级联自愈
+            // 设计（首档不中逐档补点）在该版豆瓣上全部落点都在广告本体，
+            // 级联反而把「误点一次」放大成「连点五次」。盲坐标唯一安全
+            // 形态是微信 v6 式结构标记门控（matches 先钉住广告卡特征再点
+            // 坐标）；无门控纯容器坐标档永久出局。
             //
-            // v6 规则面四层（评估顺序即优先级）：
-            // ① 安全面（v5 key0 原样）：六档文本/控件选择器 + sdk_view 小控件
-            //    关闭钮——有文字/控件 id 的开屏变体优先精准点击，零误触红线；
-            // ② 结构化跳过钮（上游 667 v665 rule1 同源合入）：可见「跳过」
-            //    文本的两层 @clickable 祖先——图标式跳过钮变体的结构性点击，
-            //    尺寸闸（<500x300）防误吃正文；
-            // ③④ 坐标 preKeys 级联双梯（667 v665 key10-13 级联同构移植，
-            //    按屏宽分梯互斥——每设备单梯单链，梯内 preKeys 链式自愈：
-            //    前档已匹配仍没跳过才放行后档）：
-            //    · keys20-24（width≥1200 宽屏梯，剔除 0.10 档——#2237
-            //      width=1200 上 0.10 点中广告本体拉起广告页的误触源；首档
-            //      0.125 为 1440 快照校准，末档 0.09 为 1216 校准兜底）；
-            //    · keys30-33（720≤width<1200 窄屏梯，667 原级联序）。
-            //    容器选择器三联（ad_parent/ad_view/sdk_view）+ [childCount!=0]
-            //    + 宽度闸（v5 防空容器/弹窗误配纪律原样）。
+            // v7 规则面（三层，全部选择器锚定、零坐标）：
+            // ① 安全面（v5/v6 key0 原样）：六档文本/控件选择器 + sdk_view
+            //    小控件关闭钮——有文字/控件 id 的开屏变体精准点击；
+            // ② 结构化跳过钮（667 v665 rule1 同源）：可见「跳过」文本的
+            //    两层 @clickable 祖先 + 尺寸闸（<500x300）防误吃正文；
+            // ③ 互动广告标记（667 rule0 同款）：广告页脚标记文案附近的
+            //    小型可点控件（尺寸闸 <200x200）。
+            // 图标式无文本无 id 变体（#2283/#2921 场景）回为「零补充」——
+            // 无快照不猜结构，补精准选择器需用户拍屏反馈；宁可不跳
+            // 绝不点进广告（#2237/#3018 两轮实锤永久规约）。
             //
-            // actionMaximum=5 组级：全梯走完（最长 5 档）+ 一次余量（667 上游
-            // 语义 actionMaximum:2 只约束到它自己的四档级联首点补发——官方
-            // 组覆盖全链路给满 5）。上游 667 组停用维持：级联已官方化，
-            // 双组双开 = 同一坐标双击。
+            // actionMaximum 5→3：v6 的 5 是级联专项（全梯+余量），剪梯后
+            // 三层各自命中即点，3 次留菜单链余量。上游 667 组停用维持。
             """
             {
               id: 'com.douban.frodo',
@@ -462,9 +664,9 @@ object VendorSplashRules {
               groups: [{
                 key: 0,
                 name: '开屏广告',
-                desc: '官方补充规则(v2.1.44 #2921)：安全点击 + 结构化跳过钮 + 坐标级联自愈（宽屏剔除0.10误触档）',
+                desc: '官方补充规则(v2.1.46 #3018/#2986)：安全点击 + 结构化跳过钮 + 互动广告标记（盲坐标级联已剪除——点进广告根治）',
                 matchTime: 10000,
-                actionMaximum: 5,
+                actionMaximum: 3,
                 resetMatch: 'app',
                 rules: [
                   {
@@ -491,166 +693,16 @@ object VendorSplashRules {
                     fastQuery: true,
                     matches: '@View[text=null][clickable=true][childCount=0][visibleToUser=true][width<200 && height<200] +(1,2) TextView[index=parent.childCount.minus(1)][childCount=0] <n FrameLayout[childCount>2][text=null][desc=null] >(n+6) [text*="第三方应用" || text*="扭动手机" || text*="点击或上滑" || text*="省钱好物" || text*="扭一扭"][visibleToUser=true]',
                   },
-                  {
-                    key: 20,
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.125' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
-                  },
-                  {
-                    key: 21,
-                    preKeys: [20],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.135' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
-                  },
-                  {
-                    key: 22,
-                    preKeys: [21],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.17' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
-                  },
-                  {
-                    key: 23,
-                    preKeys: [22],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.20' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
-                  },
-                  {
-                    key: 24,
-                    preKeys: [23],
-                    fastQuery: true,
-                    position: { left: 'width * 0.868', top: 'width * 0.09' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
-                  },
-                  {
-                    key: 30,
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.10' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
-                  },
-                  {
-                    key: 31,
-                    preKeys: [30],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.135' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
-                  },
-                  {
-                    key: 32,
-                    preKeys: [31],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.17' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
-                  },
-                  {
-                    key: 33,
-                    preKeys: [32],
-                    fastQuery: true,
-                    position: { left: 'width * 0.875', top: 'width * 0.20' },
-                    matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
-                  },
                 ],
               }],
             }
             """.trimIndent(),
-            // 微信（v6 · v2.1.20 · #2302 朋友圈误触治理——准确优先）。
-            //
-            // 上游 667「分段广告-朋友圈广告」组（key 0）三重误触缺陷的官方收敛版：
-            // ① 保留（上游原样）：①点击可见[广告]文本 / ①单击图标式结构钮 /
-            //    ②关闭 ③关闭 ④确认 菜单链 / ⑤误触右上角点[取消]；
-            // ② 收紧一：坐标规则只认「隐藏广告标记」变体——@LinearLayout 的孙节点
-            //    （>2 = 恰两层）是不可见 [text="广告"]（广告卡特征；上游变体(b) 的
-            //    「头像结构」启发式对普通好友动态同样命中 = #2302 误触主源，弃用）；
-            //    坐标 (0.9223, 0.5) 与 actionDelay 300 上游原样；
-            // ③ 收紧二：坐标规则 actionMaximum=3——每页面会话（resetMatch 默认
-            //    activity）最多 3 次尝试，①→⑤ 循环有界（上游无上限，实测 5 分钟 11 发）；
-            // ④ 收紧三：⑤误触后按[返回键]只在小程序（AppBrandUI——前缀匹配覆盖
-            //    AppBrandUI00/01/…）与内嵌网页（WebViewUI）两类广告落地页生效
-            //    （上游 activityIds:[] 任意页 + matchRoot——武装后任何页面都会被
-            //    劫持返回，聊天页/文章页误伤主诉）。
-            // 默认关（enable:false）：上游微信应用级 enable:false + 组 desc 警告的
-            // opt-in 语义原样保留——需要朋友圈广告跳过的用户在订阅页手动开启。
-            """
-            {
-              id: 'com.tencent.mm',
-              name: '微信',
-              groups: [{
-                key: 0,
-                name: '分段广告-朋友圈广告',
-                desc: '官方精准版(v2.1.20 #2302)：文字/结构点击 + 隐藏广告标记坐标(限3次) + 返回键只救广告落地页；默认关闭，朋友圈规则固有误触风险仍存，谨慎开启',
-                enable: false,
-                activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
-                rules: [
-                  {
-                    key: 0,
-                    name: '①点击[广告]',
-                    fastQuery: true,
-                    matches: '@LinearLayout[clickable=true] > [text="广告" || text="廣告" || text="Sponsored"][visibleToUser=true]',
-                  },
-                  {
-                    key: 1,
-                    name: '①坐标点击[广告]',
-                    fastQuery: true,
-                    actionDelay: 300,
-                    actionMaximum: 3,
-                    position: { left: 'width * 0.9223', top: 'height * 0.5' },
-                    matches: '@LinearLayout >2 [text="广告"][visibleToUser=false]',
-                  },
-                  {
-                    key: 2,
-                    name: '①单击[广告]',
-                    matches: '[getChild(0).desc$="的头像"] >2 [childCount=2] > LinearLayout[text=null][clickable=true][childCount=0][index=1]',
-                  },
-                  {
-                    preKeys: [0, 1, 2],
-                    key: 25,
-                    name: '②点击[关闭]',
-                    fastQuery: true,
-                    anyMatches: [
-                      '[text^="关闭" || text*="Close" || text="關閉此廣告"][clickable=true][visibleToUser=true]',
-                      '@LinearLayout[clickable=true] > [text="关闭该广告" || text*="Close"][visibleToUser=true]',
-                      '@LinearLayout[index=1][clickable=true] <2 * < * - [text*="广告"]',
-                      '@[text="关闭该广告"] -2 [text^="对这条广告不感兴趣"][visibleToUser=true]',
-                    ],
-                  },
-                  {
-                    preKeys: [25],
-                    key: 50,
-                    name: '③点击[关闭]',
-                    matches: '[text="直接关闭" || text="Close" || text="关闭广告"][clickable=true]',
-                  },
-                  {
-                    preKeys: [50],
-                    key: 75,
-                    name: '④点击[确认]',
-                    fastQuery: true,
-                    matches: '@[text="确认"][visibleToUser=true] -2 [text="不感兴趣原因"]',
-                  },
-                  {
-                    key: 100,
-                    preKeys: [1],
-                    name: '⑤误触后-按[返回键]',
-                    action: 'back',
-                    fastQuery: true,
-                    matchRoot: true,
-                    actionDelay: 50,
-                    activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.webview.ui.tools.WebViewUI'],
-                    matches: '[parent=null]',
-                  },
-                  {
-                    key: 101,
-                    preKeys: [1],
-                    name: '⑤误触右上角-点击[取消]',
-                    fastQuery: true,
-                    matches: '@LinearLayout[clickable=true] > [text="取消"]',
-                  },
-                ],
-              }],
-            }
-            """.trimIndent(),
+            // 微信朋友圈（v6 合入 · v13 批次默认开启——#3030/#2969/#2967
+            // 「朋友圈广告还是跳过不了」终局：opt-in 语义对普通用户不可发现，
+            // 组停用即引擎不评估。v13 翻转 enable 默认为 true（规则内容/误触
+            // 三收紧零改动；存量设备走 upgradeWechatMomentsGroupToV13；冻结
+            // 原文与决策依据见 V6_WECHAT_MOMENTS_JSON5 与 RULES_VERSION 注释）。
+            V13_WECHAT_MOMENTS_JSON5,
             // 微信小程序广告三连（v2.1.39 v7 首入；v2.1.41 v9 提速修订——
             // #2816 插屏① actionDelay 800→0 开屏就跳 / #2817 vid close 变体
             // + WebViewUI 补入；存量 v7 设备走 upgradeWechatMiniProgramGroupsToV9
@@ -1063,6 +1115,105 @@ object VendorSplashRules {
         }
     }
 
+    /** v13 朋友圈组默认开启升级的结果（App.kt 记引擎日志，不改批次标记——失败不阻断批次）。 */
+    enum class WechatMomentsUpgradeOutcome {
+        /** 存量 v6 原样组已替换为 v13 默认开启版（组名/键/规则内容不变，仅 enable 与 desc 翻新）。 */
+        Upgraded,
+
+        /** 本地订阅无微信应用（用户删除/全新安装走 APPS_JSON5 直合 v13 默认开）→ 不回加。 */
+        AppAbsent,
+
+        /** 朋友圈组不在场（用户删除）→ 不重建。 */
+        GroupsAbsent,
+
+        /** 组与 v6 原文不一致（用户编辑过/已在订阅页手动开过 enable——自行处置态）→ 不覆盖。 */
+        GroupsModified,
+
+        /** 替换被并发编辑拒绝 → 下次批次不再重试。 */
+        Conflict,
+
+        /** 基准常量解析失败（防御分支，测试钉死不可达）。 */
+        InternalError,
+    }
+
+    /**
+     * v2.1.46 批次 v13 配套动作：存量设备（v2.1.20–v2.1.45 合入过 v6
+     * 朋友圈组、enable:false 落库）的「分段广告-朋友圈广告」组精确升级为
+     * v13 默认开启版（#3030/#2969/#2967「朋友圈广告还是跳过不了」终局）。
+     *
+     * 路径与 v9 小程序升级同构：组键在 appendAppGroups 合入时可能被
+     * normalizeAppGroupKeys 重映射（v7 小程序批次后微信应用含多组）——按
+     * **组名**定位（组名在应用内唯一，validateGroupNames 保证），键保号
+     * 替换；expectedGroup = 存储组本体（已先比对「v6 原文换实际键」与存储
+     * 组完全一致——**用户手动开过 enable 的组与原文不一致，天然不覆盖**
+     * （该设备已自行处置），编辑/删除同理尊重）。升级仅翻转 enable 默认
+     * 与 desc，规则内容字节级一致（误触三收紧原样）；用户的组级开关覆写
+     * （AppGroupConfig subsId=-2）跨升级保留且仍最高优先——升级后用户仍
+     * 可在订阅规则页随时停用（RuleGroupPolicy 生效链原样）。
+     *
+     * 全新安装/跳版升级（≤v2.1.19 直升 v2.1.46+）不走本函数：本地订阅无
+     * 朋友圈组，APPS_JSON5 v13 内容（enable:true）首次合入即默认开。
+     *
+     * @return 升级结果（App.kt 记引擎日志，不改批次标记——失败不阻断批次）
+     */
+    suspend fun upgradeWechatMomentsGroupToV13(): WechatMomentsUpgradeOutcome {
+        val blocked =
+            SubscriptionRepository.withSubscription(SubscriptionIds.LOCAL) { subscription ->
+                upgradeWechatMomentsIn(subscription).let {
+                    if (it == WechatMomentsUpgradeOutcome.Upgraded) null else it
+                }
+            }
+        blocked?.let { return it }
+        val result =
+            SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { current ->
+                val v6Group = parseApp(V6_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val v13Group = parseApp(V13_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val app = current.apps.find { it.id == WECHAT_APP_ID }
+                if (v6Group == null || v13Group == null || app == null) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                val stored = app.groups.find { it.name == v6Group.name }
+                if (stored == null || stored != v6Group.copy(key = stored.key)) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                current.editResult {
+                    replaceAppGroup(app, stored.key, stored, v13Group.copy(key = stored.key))
+                }
+            }
+        return when (result) {
+            is SubscriptionEditResult.Success -> WechatMomentsUpgradeOutcome.Upgraded
+            is SubscriptionEditResult.Rejected -> WechatMomentsUpgradeOutcome.Conflict
+        }
+    }
+
+    /** v13 升级判定的纯函数核心（无 IO——测试直测）。
+     * Upgraded = 朋友圈组在场且与 v6 原文（键替换后）完全一致（可替换）；
+     * GroupsModified = 在场但被用户改动/手动开过；GroupsAbsent = 被删除；
+     * AppAbsent = 本地订阅无微信应用。 */
+    fun upgradeWechatMomentsIn(
+        subscription: RawSubscription,
+    ): WechatMomentsUpgradeOutcome {
+        val v6Group = parseApp(V6_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+            ?: return WechatMomentsUpgradeOutcome.InternalError
+        val v13Group = parseApp(V13_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+            ?: return WechatMomentsUpgradeOutcome.InternalError
+        // v13 与 v6 组名一致（升级不改名）——防御断言
+        if (v6Group.name != v13Group.name) return WechatMomentsUpgradeOutcome.InternalError
+        val app = subscription.apps.find { it.id == WECHAT_APP_ID }
+            ?: return WechatMomentsUpgradeOutcome.AppAbsent
+        val stored = app.groups.find { it.name == v6Group.name }
+            ?: return WechatMomentsUpgradeOutcome.GroupsAbsent
+        return if (stored == v6Group.copy(key = stored.key)) {
+            WechatMomentsUpgradeOutcome.Upgraded
+        } else {
+            WechatMomentsUpgradeOutcome.GroupsModified
+        }
+    }
+
     /** v4 批次豆瓣条目原文（upgradeDoubanGroupToV5 的 expectedGroup 精确
      * 匹配基准——只替换未被用户改动的 v4 组，用户编辑/删除/自建一概尊重）。 */
     private val V4_DOUBAN_JSON5: String =
@@ -1158,6 +1309,112 @@ object VendorSplashRules {
                 fastQuery: true,
                 position: { left: 'width * 0.875', top: 'width * 0.17' },
                 matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200 && width!=1216 && width!=1224 && width!=1440]',
+              },
+            ],
+          }],
+        }
+        """.trimIndent()
+
+    /** v6 批次豆瓣条目原文（upgradeDoubanGroupToV7 的 expectedGroup 精确匹配
+     * 基准——v2.1.44/v2.1.45 设备在场的豆瓣组形态（#2921 级联版）；v2.1.46
+     * 批次 v12 起该组被 v7 剪梯版替换，本原文仅作存量精确匹配用）。 */
+    internal val V6_DOUBAN_JSON5: String =
+        """
+        {
+          id: 'com.douban.frodo',
+          name: '豆瓣',
+          groups: [{
+            key: 0,
+            name: '开屏广告',
+            desc: '官方补充规则(v2.1.44 #2921)：安全点击 + 结构化跳过钮 + 坐标级联自愈（宽屏剔除0.10误触档）',
+            matchTime: 10000,
+            actionMaximum: 5,
+            resetMatch: 'app',
+            rules: [
+              {
+                key: 0,
+                fastQuery: true,
+                matches: [
+                  '[text*="跳过"][text.length<10][visibleToUser=true]',
+                  '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                  '[text="关闭"][visibleToUser=true]',
+                  '[desc*="关闭"][desc.length<6][visibleToUser=true]',
+                  '[vid*="skip"][clickable=true][visibleToUser=true]',
+                  '[vid*="close"][clickable=true][visibleToUser=true]',
+                  '@View[width<170 && height<170] <3 FrameLayout <2 FrameLayout < [vid="sdk_view"]',
+                  '@View[width<170 && height<170] <3 FrameLayout[childCount=3] < [vid="sdk_view"]',
+                ],
+              },
+              {
+                key: 1,
+                fastQuery: true,
+                matches: '@[clickable=true] >2 [text*="跳过"][text.length<10][width<500 && height<300][visibleToUser=true]',
+              },
+              {
+                key: 2,
+                fastQuery: true,
+                matches: '@View[text=null][clickable=true][childCount=0][visibleToUser=true][width<200 && height<200] +(1,2) TextView[index=parent.childCount.minus(1)][childCount=0] <n FrameLayout[childCount>2][text=null][desc=null] >(n+6) [text*="第三方应用" || text*="扭动手机" || text*="点击或上滑" || text*="省钱好物" || text*="扭一扭"][visibleToUser=true]',
+              },
+              {
+                key: 20,
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.125' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
+              },
+              {
+                key: 21,
+                preKeys: [20],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.135' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
+              },
+              {
+                key: 22,
+                preKeys: [21],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.17' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
+              },
+              {
+                key: 23,
+                preKeys: [22],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.20' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
+              },
+              {
+                key: 24,
+                preKeys: [23],
+                fastQuery: true,
+                position: { left: 'width * 0.868', top: 'width * 0.09' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=1200]',
+              },
+              {
+                key: 30,
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.10' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
+              },
+              {
+                key: 31,
+                preKeys: [30],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.135' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
+              },
+              {
+                key: 32,
+                preKeys: [31],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.17' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
+              },
+              {
+                key: 33,
+                preKeys: [32],
+                fastQuery: true,
+                position: { left: 'width * 0.875', top: 'width * 0.20' },
+                matches: '[vid="ad_parent" || vid="ad_view" || vid="sdk_view"][visibleToUser=true][childCount!=0][width>=720 && width<1200]',
               },
             ],
           }],
@@ -1289,12 +1546,11 @@ object VendorSplashRules {
     ): Pair<DoubanUpgradeOutcome, RawSubscription?> {
         val v5Group = parseApp(V5_DOUBAN_JSON5)?.groups?.singleOrNull()
             ?: return DoubanUpgradeOutcome.InternalError to null
-        val v6App =
-            APPS_JSON5
-                .mapNotNull { parseApp(it) }
-                .find { it.id == DOUBAN_APP_ID }
-                ?: return DoubanUpgradeOutcome.InternalError to null
-        val v6Group = v6App.groups.singleOrNull()
+        // v2.1.46：APPS_JSON5 豆瓣条目已是 v7（剪梯版）——v5→v6 升级的替换
+        // 目标改取 V6_DOUBAN_JSON5 冻结原文（批次原文常量化），随后的
+        // upgradeDoubanGroupToV7 在同一批次流内接力 v6→v7（App.kt 顺序
+        // 调用，跳版设备三跳落位 v7）。
+        val v6Group = parseApp(V6_DOUBAN_JSON5)?.groups?.singleOrNull()
             ?: return DoubanUpgradeOutcome.InternalError to null
         val app = subscription.apps.find { it.id == DOUBAN_APP_ID }
         when {
@@ -1335,6 +1591,86 @@ object VendorSplashRules {
         val result =
             SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { current ->
                 val (outcome, next) = upgradeDoubanGroupV6In(current)
+                when (outcome) {
+                    DoubanUpgradeOutcome.Upgraded ->
+                        SubscriptionEditResult.Success(requireNotNull(next))
+                    else -> SubscriptionEditResult.Rejected(SubscriptionFailureReason.RuleEditConflict)
+                }
+            }
+        return when (result) {
+            is SubscriptionEditResult.Success -> DoubanUpgradeOutcome.Upgraded
+            is SubscriptionEditResult.Rejected -> DoubanUpgradeOutcome.Conflict
+        }
+    }
+
+    /**
+     * v2.1.46 批次 v12 配套动作：存量设备的 v6 豆瓣组精确升级到 v7
+     * （#3018/#2986 盲坐标级联剪除——点进广告根治）。
+     *
+     * 与 v4→v5/v5→v6 升级同构（三层用户尊重语义原样）：
+     * · 豆瓣应用被用户删除 → 不回加；
+     * · key=0 组被用户删除 → 不重建；
+     * · 组内容与 v6 原文不一致（用户编辑过）→ 不覆盖；
+     * · 组与 v6 原文完全一致 → replaceAppGroup 原子替换（组键 0 不变，
+     *   用户的组开关覆写跨升级保留）。
+     *
+     * 跳版链路（≤v2.1.19 → v2.1.46 直升）：App.kt 批次流先跑 v5 升级
+     * （v4→v5）再跑 v6 升级（v5→v6）再跑本函数（v6→v7）——三跳都在
+     * 同一次批次执行内完成，豆瓣组落位 v7。全新安装首合并路径直接合入
+     * APPS_JSON5 v7 内容，不经本函数。
+     *
+     * @return 升级结果（App.kt 记引擎日志，不改批次标记——失败不阻断批次）
+     */
+    fun upgradeDoubanGroupV7In(
+        subscription: RawSubscription,
+    ): Pair<DoubanUpgradeOutcome, RawSubscription?> {
+        val v6Group = parseApp(V6_DOUBAN_JSON5)?.groups?.singleOrNull()
+            ?: return DoubanUpgradeOutcome.InternalError to null
+        val v7Group =
+            APPS_JSON5
+                .mapNotNull { parseApp(it) }
+                .find { it.id == DOUBAN_APP_ID }
+                ?.groups?.singleOrNull()
+                ?: return DoubanUpgradeOutcome.InternalError to null
+        val app = subscription.apps.find { it.id == DOUBAN_APP_ID }
+        when {
+            app == null -> return DoubanUpgradeOutcome.AppAbsent to null
+            app.groups.none { it.key == v6Group.key } ->
+                return DoubanUpgradeOutcome.GroupAbsent to null
+            app.groups.single { it.key == v6Group.key } != v6Group ->
+                return DoubanUpgradeOutcome.GroupModified to null
+        }
+        // replaceAppGroup 对缺失应用会走插入分支——预检已保证在场，此处仅
+        // 防御并发删除竞态（RuleMissing 拒绝，绝不回加）
+        val result =
+            subscription.editResult {
+                val currentApp =
+                    subscription.apps.find { it.id == DOUBAN_APP_ID }
+                        ?: return@editResult SubscriptionEditResult.Rejected(
+                            SubscriptionFailureReason.RuleMissing,
+                        )
+                replaceAppGroup(currentApp, v6Group.key, v6Group, v7Group)
+            }
+        return when (result) {
+            is SubscriptionEditResult.Success -> DoubanUpgradeOutcome.Upgraded to result.value
+            is SubscriptionEditResult.Rejected -> DoubanUpgradeOutcome.Conflict to null
+        }
+    }
+
+    suspend fun upgradeDoubanGroupToV7(): DoubanUpgradeOutcome {
+        // 读锁预检：用户删除/编辑场景直接返回（不回加不覆盖）
+        val blocked =
+            SubscriptionRepository.withSubscription(SubscriptionIds.LOCAL) { subscription ->
+                upgradeDoubanGroupV7In(subscription).first.let {
+                    if (it == DoubanUpgradeOutcome.Upgraded) null else it
+                }
+            }
+        blocked?.let { return it }
+        // 原子替换（replaceAppGroup 自带 expectedGroup 精确匹配——编辑竞态
+        // 由 RuleEditConflict 拦截，绝不覆盖用户刚做的改动）
+        val result =
+            SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { current ->
+                val (outcome, next) = upgradeDoubanGroupV7In(current)
                 when (outcome) {
                     DoubanUpgradeOutcome.Upgraded ->
                         SubscriptionEditResult.Success(requireNotNull(next))
@@ -1493,4 +1829,142 @@ object VendorSplashRules {
     private const val PDD_UPSTREAM_SUBS_ID = 667L
     private const val PDD_APP_ID = "com.xunmeng.pinduoduo"
     private const val PDD_UPSTREAM_GROUP_KEY = 2
+
+    /* ══════════ v2.1.47 上游误触组治理自愈（每启动幂等核验）══════════
+     *
+     * 病灶（#3075 实锤）：v2.1.46 vivo V2337A 设备引擎日志「组[本地·分段
+     * 广告-朋友圈广告 / 订阅667·分段广告-朋友圈广告]」——上游 667 朋友圈组
+     * 与本地 v13 精准组**双跑**。上游组含 v6 治理已剪除的头像启发式坐标
+     * 变体（#2302 误触源）——治理组覆写行（AppGroupConfig enable=false）
+     * 在该设备上不存在。组覆写一旦缺失，用户开启「分段广告」分类即可复活
+     * 上游组（分类覆写 < 组覆写 < 无组覆写时分类生效——RuleGroupPolicy
+     * 优先级链），双跑 + 误触源回归。
+     *
+     * 覆写行丢失的全部已知路径（一次性批次写入的固有脆弱性）：
+     * ① 订阅删除重置：667 行被删（SubscriptionPersistence.delete 同删全部
+     *    组配置），ensureEmbeddedSubscriptions 补行重种后组配置不回填——
+     *    批次标记（merged_v{N}）已落，永不重跑；
+     * ② H5「恢复默认」：治理组在「按应用搜索」显示为「已手动关闭」，用户
+     *    （如 #3075 病程：广告不跳 → 翻规则页 → 见组被关 → 恢复默认）删行
+     *    即解除治理；v2.1.20 v6 注释只保护了「覆写开」（row=true 尊重），
+     *    对删行无保护；
+     * ③ 批次执行路径异常：mergeIntoLocalSubscription 抛异常时整段 try 跳
+     *    catch——后续治理调用全部未执行（空结果守卫只覆盖 rejectedApps
+     *    全拒态，不覆盖异常态）。
+     *
+     * 修复语义（误触红线优先——「宁可不跳绝不点进广告」§5.9）：
+     * · 每次启动在订阅库就绪后核验治理组覆写行，**行缺失即重写 off**（自愈
+     *   ①②③全部丢失路径）；
+     * · 组按**组名**锚定（组键随上游改版漂移——v9 小程序组键重映射先例；
+     *   旧键行被 cleanupConfigs 判 obsolete 清理后，按当前键重写即自愈键漂移）；
+     * · **行存在（含 enable=true）一概不动**——用户显式开启（覆写开压过
+     *   治理）与批次已治理（row=false）都尊重，绝不覆盖用户选择；
+     * · 上游删组/删应用 → 按名找不到 → 自然跳过（不报错——豆瓣坐标组
+     *   已被上游作者移除，DOUBAN_UPSTREAM_GROUP_KEY=-1 的历史 no-op 实证
+     *   键锚定不可靠，本函数不沿用）；
+     * · 写入走与批次治理同一 setGroupJson 链（事务 + 引擎响应式刷新），
+     *   每次实际写入落一条治理日志（反馈可解释），无写入零日志零 DB 写。
+     */
+    private data class GovernedUpstreamGroup(
+        val appId: String,
+        val groupName: String,
+        val issueRef: String,
+        val reasonShort: String,
+    )
+
+    private val GOVERNED_UPSTREAM_GROUPS =
+        listOf(
+            GovernedUpstreamGroup(
+                appId = WECHAT_APP_ID,
+                groupName = "分段广告-朋友圈广告",
+                issueRef = "#2302",
+                reasonShort = "头像启发式坐标 + 任意页返回链（v6 治理剪除的误触源），本地 v13 精准组已默认开启",
+            ),
+            GovernedUpstreamGroup(
+                appId = PDD_APP_ID,
+                groupName = "全屏广告-弹窗广告",
+                issueRef = "#2804",
+                reasonShort = "back 动作挂在首页主框架（点个人中心被弹回首页），本地安全版组已就位",
+            ),
+        )
+
+    /** 单个待写入治理行（纯函数核心 [governedGroupWrites] 的输出）。 */
+    data class GovernanceWrite(
+        val appId: String,
+        val groupKey: Int,
+        val groupName: String,
+        val issueRef: String,
+        val reasonShort: String,
+    )
+
+    /**
+     * 治理决策纯函数：给定当前 667 订阅与既有组覆写行，返回需要（重）写入
+     * off 的治理组清单。行存在（任何值）→ 尊重不写；组/应用不在 → 跳过。
+     * jvmTest 直测（不触 Db/仓库）。
+     */
+    internal fun governedGroupWrites(
+        subscription: RawSubscription?,
+        existingAppGroupConfigs: List<li.gkd.db.SubsAppGroupConfig>,
+    ): List<GovernanceWrite> {
+        if (subscription == null || subscription.id != UPSTREAM_GOVERNANCE_SUBS_ID) return emptyList()
+        val existingKeys =
+            existingAppGroupConfigs
+                .filter { it.subsId == UPSTREAM_GOVERNANCE_SUBS_ID }
+                .mapTo(mutableSetOf()) { it.appId to it.groupKey }
+        val writes = mutableListOf<GovernanceWrite>()
+        GOVERNED_UPSTREAM_GROUPS.forEach { target ->
+            val app = subscription.apps.find { it.id == target.appId } ?: return@forEach
+            val group = app.groups.find { it.name == target.groupName } ?: return@forEach
+            if ((target.appId to group.key) in existingKeys) return@forEach
+            writes +=
+                GovernanceWrite(
+                    appId = target.appId,
+                    groupKey = group.key,
+                    groupName = group.name,
+                    issueRef = target.issueRef,
+                    reasonShort = target.reasonShort,
+                )
+        }
+        return writes
+    }
+
+    /**
+     * 每启动治理自愈入口（App.kt 订阅初始化后调用，runCatching 兜底）：
+     * 订阅库未就绪/667 不在场 → 静默返回（下次启动再核验）；有缺失行 →
+     * 逐组重写 off + 治理日志。
+     */
+    suspend fun ensureUpstreamGroupGovernance() {
+        val snapshot =
+            (li.gkd.app.subscription.SubscriptionRepository.snapshotFlow.value
+                as? li.gkd.app.state.Loadable.Ready)?.value ?: return
+        val subscription = snapshot.subscriptions[UPSTREAM_GOVERNANCE_SUBS_ID] ?: return
+        val configs =
+            try {
+                li.gkd.db.SubscriptionConfigStore.capture()
+            } catch (_: Throwable) {
+                return
+            }
+        val writes = governedGroupWrites(subscription, configs.appGroupConfigs)
+        writes.forEach { w ->
+            val json =
+                SubsCategoryControls.setGroupJson(
+                    subsId = UPSTREAM_GOVERNANCE_SUBS_ID,
+                    appId = w.appId,
+                    groupKey = w.groupKey,
+                    action = "off",
+                )
+            if (json.contains("\"ok\":true")) {
+                EngineEventLogWriter.log(
+                    kind = "upstream_group_governed",
+                    message =
+                        "🛡️ 上游误触组治理自愈（${w.issueRef}）：订阅667「${w.groupName}」组覆写已重建" +
+                            "（${w.reasonShort}）——该组因含误触源默认停用，本地安全版规则已就位；" +
+                            "确需上游原版行为可在「按应用搜索」显式开启该组（覆写开压过治理且不再回改）",
+                )
+            }
+        }
+    }
+
+    /** 治理目标订阅（667 = 唯一内嵌远端订阅，见 EmbeddedSubscriptions.seeds）。 */
+    private const val UPSTREAM_GOVERNANCE_SUBS_ID = 667L
 }

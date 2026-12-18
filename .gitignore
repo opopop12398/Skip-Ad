@@ -72,3 +72,8 @@ fonts-dist/
 .env
 .zscripts/
 tool-results/bash_*
+
+# Skill 升级(2026-12-18): GKD 上游快照内两文件命中上方 local-* 模式，显式放行
+# (gkd-snapshot/docs/local-development.md、gkd-snapshot/scripts/desktop/lib/local-paths.ts)
+!.agents/skills/skip-ad-project/references/gkd-snapshot/docs/local-development.md
+!.agents/skills/skip-ad-project/references/gkd-snapshot/scripts/desktop/lib/local-paths.ts

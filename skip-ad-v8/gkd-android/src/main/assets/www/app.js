@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.45"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97700"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.47"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97900"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -980,29 +980,33 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.45",
-  versionCode: 97700,
-  date: "2026-12-17",
-  title: "跳转延迟根治·检出归因版",
-  /* v2.1.45（97700）：「同版本有人秒跳有人没反应」根治 + 日志详情优化
-  * （12h 新反馈 12 条 + 生产遥测 + GKD v1.13.2 逐行对照）。
-  * ① 五项时序修复（快慢设备 40 倍差全在检出调度侧）：稳态地板 1600→
-  *  800ms + 被吞事件到期补偿扫描（根治「永不检出」）；forced 轮询与
-  *  地板解耦（稳态 500ms）；节点缓存 TTL 回滚上游 1s/2s；突发合并
-  *  回滚上游语义（仅稳态页）。对照仿真：小程序主路径 896→468ms
-  *  （p95 1684→715）；无 forcedTime 页「永不检出」35%→0%。
-  * ② 日志详情优化（为后续迭代准备）：每条跳过随行「检出通道/页面
-  *  态/端到端耗时」；§5 新增「事件→首扫」与「检出通道窗口」统计
-  *  ——下一轮「为什么这次跳得慢」反馈自带归因。 */
+  version: "2.1.47",
+  versionCode: 97900,
+  date: "2026-12-18",
+  title: "订阅删除入口·孤儿订阅自救版",
+  /* v2.1.47（97900）：#2913 订阅清理异常终局 + 订阅生效链修复
+  * （fb200 专项 + 修复轮闭环）。
+  * ① 订阅删除入口（#2913 根治）：此前全 App 无任何订阅删除入口
+  *  ——老版本遗留的失效订阅（如 86/233）永久卡死（每日更新失败
+  *  + 规则照常评估耗电 + 用户零自救路径）。新增「功能 → 规则 →
+  *  订阅规则分类」卡片删除按钮：主订阅 667 与本地订阅受保护
+  *  删不掉，失效远端订阅一键删除、即刻退出评估。
+  * ② 上游误触组治理自愈（#3075 双跑实锤）：微信朋友圈/拼多多
+  *  弹窗的旧版误触规则组停用状态每启动自动核验，意外丢失即
+  *  重建（用户显式开启的组永不覆盖）。
+  * ③ 本地订阅单向门补全：日志页「禁用」的恢复入口、广告规则
+  *  一键开对本地组的盲区、同应用双订阅消歧一次修齐。
+  * ④ 开屏提示纠偏：「七大分类默认已开启」失实口径回归真实
+  *  默认态（默认只跳开屏，其余按需开启）。 */
   features: [
-    "稳态页检出提速一倍（896→468ms）",
-    "「永不检出」根治（补偿扫描）",
-    "微信小程序稳态提速（forced 解耦 500ms）",
-    "节点缓存回滚上游（陈旧树遮蔽修复）",
-    "跳过日志带检出归因（通道/页面态/耗时）",
+    "新增订阅删除入口（#2913 根治）",
+    "主订阅与本地规则删除保护",
+    "误触规则组停用自动自愈",
+    "本地规则一键开盲区修复",
+    "开屏提示文案纠偏",
   ],
-  summary: "v2.1.45：「同版本有人秒跳、有人要等 1 秒甚至没反应」根治——快慢设备 40 倍差（52ms vs 2028ms）全在检出调度侧：稳态地板 1600→800ms + 被吞事件到期补偿扫描（「突发渲入+页面静止=永不检出」清零）；forced 轮询与地板解耦（稳态 500ms，微信已开>5s 进小程序主场景提速一倍以上）；节点缓存 TTL 回滚上游 1s/2s；突发合并回滚上游语义。对照仿真：小程序主路径 896→468ms（p95 1684→715）、无 forcedTime 页「永不检出」35%→0%",
-  notes: "v2.1.45 实现：【引擎时序】MatchTimingPolicy settledContentFloorMillis 800 + 新增 settledFollowUpMillis 500（checkFutureStartJob 稳态节拍解耦）；MatchEventDecision.ContentFloorDeferred 分流 + MatchInputStream.settledContentFloorExpiryMillis（流域→宿主钟域桥）+ AndroidMatchHost.scheduleFloorCompensation（到期补扫，锚后移幂等）；A11yQueryContext TTL 1s/2s；MatchInputs bursty=settled；【日志详情】AndroidActionRecord 归因四参（detectChannel/pageState/pageAgeMs/eventToActionMs）随触发行上传（消息尾部 + detail JSON 双载体）；MatchLatencyStats 归因计数 + onFloorCompensationDispatched + channelSummaryText；EngineEventDetail 四新字段（encodeDefaults=false 新旧互兼容）；FeedbackReport §5 新增「事件→首扫」「检出通道窗口」行；【分诊】#2961 小程序开屏=时序已修；#2967/#2969/#2960 朋友圈=组默认关+上游选择器过时（引导官方组+快照迭代）；#2965 功能类=规则内容层；#2964 PixelOS=服务保活引导；v2.1.44 全部修复全量继承",
+  summary: "v2.1.47：新增订阅删除入口（#2913 根治——老版本遗留的失效订阅现在可以在「功能 → 规则 → 订阅规则分类」一键删除，主订阅与本地规则受保护不可删）+ 上游误触规则组停用自动自愈（#3075）+ 本地规则一键开盲区与恢复入口修复 + 开屏提示文案纠偏",
+  notes: "v2.1.47 实现：【订阅删除 #2913】isUserRemovableSubscription 保护裁决（现行种子 667/本地 #−2/#−1 不可删）+ removeSubscriptionJson 删除链（文件+行+级联配置+快照同步）+ subsRemoveAsync 桥 + H5 删除按钮（确认弹窗+防抖+刷新）；【治理自愈 #3075】ensureUpstreamGroupGovernance 每启动幂等核验（行缺失按组名锚定重写 off，显式开启永不覆盖）；【本地单向门】manageableSubsItems 纳入 #−2 + isAdCategoryGroup 组名兜底 + 浏览行订阅 chip；【诊断增强】漏网种子行与订阅更新失败日志带源地址；【测试】订阅域 21 类 159 用例全绿 + check-appjs + secret-scan 通过；v2.1.46 全部修复全量继承",
 };
 
 
@@ -2752,10 +2756,18 @@ function renderSubsCategories() {
    * 条目列表；订阅之间物理分隔，多订阅堆叠不再谁是谁分不清 */
   let html = "";
   subsList.forEach(s => {
+    /* v2.1.47（#2913）：孤儿订阅删除入口——removable 由原生
+     * EmbeddedSubscriptions.isUserRemovableSubscription 裁决（现行种子 667 /
+     * 本地订阅不可删；漏网孤儿 86/233 等可删）。删除走 subsRemoveAsync
+     * （文件+行+级联配置+快照同步，引擎即刻退出评估）。 */
     html += '<div class="subs-grp">' +
       '<div class="subs-grp-hd">' +
         '<span class="subs-grp-name">' + esc(s.name || ("订阅#" + s.id)) + '</span>' +
         '<span class="chip">v' + esc(String(s.version)) + '</span>' +
+        (s.removable === true
+          ? '<button type="button" class="btn btn-ghost btn-sm sc-sub-del" data-sub-del="' + s.id +
+            '" data-sub-name="' + esc(s.name || ("订阅#" + s.id)) + '" aria-label="删除订阅 ' + esc(s.name || ("订阅#" + s.id)) + '">删除订阅</button>'
+          : "") +
       '</div>' +
       '<div class="subs-grp-bd">';
     (s.categories || []).forEach(c => {
@@ -2811,6 +2823,36 @@ function renderSubsCategories() {
           : "「" + (c ? c.name : "该分类") + "」将回到作者默认的关闭状态（规则保留，随时可再开）。",
         () => { scSet(item, "follow", "已恢复作者默认设定"); },
         "恢复默认");
+    });
+    /* v2.1.47（#2913）：孤儿订阅删除——确认弹窗（uiConfirm，禁 window.confirm）
+     * → subsRemoveAsync（原生保护规则：内嵌/本地订阅不可删）。 */
+    box.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-sub-del]");
+      if (!btn || btn.disabled) return;
+      const subsId = +btn.dataset.subDel;
+      const subName = btn.dataset.subName || ("订阅#" + subsId);
+      if (!subsId) return;
+      uiConfirm("删除订阅「" + subName + "」？",
+        "该订阅的全部规则组与开关设置将一并移除，规则即刻退出评估（主订阅与本地规则不受影响）。此操作不可撤销。",
+        () => {
+          btn.disabled = true;
+          btn.textContent = "删除中…";
+          netCall("subsRemoveAsync", JSON.stringify({ subsId: subsId })).then(r => {
+            btn.disabled = false;
+            btn.textContent = "删除订阅";
+            if (r && r.ok) {
+              toast("已删除订阅「" + subName + "」——规则组已退出评估");
+              renderSubsCategories();
+            } else {
+              toast((r && r.error) || "删除失败，稍后重试");
+            }
+          }).catch(() => {
+            btn.disabled = false;
+            btn.textContent = "删除订阅";
+            toast("网络异常，稍后重试");
+          });
+        },
+        "删除");
     });
   }
   /* v2.1.13 使用说明折叠已随 v2.1.15 迁「订阅规则分类使用说明」子模块
@@ -3109,7 +3151,11 @@ function saBrowseLoad() {
     div.innerHTML =
       '<div class="sa-app-hd cr-card" data-sa-expand role="button" tabindex="0" aria-expanded="' + expanded + '" aria-label="展开 ' + esc(a.appName) + ' 的规则组">' +
         '<div class="cr-main">' +
-          '<div class="sc-line1"><span class="cr-name">' + esc(a.appName) + '</span>' + saBadge(a) + ' <span class="sa-chev' + (expanded ? " open" : "") + '" aria-hidden="true">›</span></div>' +
+          /* v2.1.47：行内补订阅名 chip——本地订阅 #−2 并入浏览后，同一应用
+           * 可能双订阅各一行（667 / 本地），无 chip 无法区分（搜索视图本有）。 */
+          '<div class="sc-line1"><span class="cr-name">' + esc(a.appName) + '</span>' + saBadge(a) +
+          ' <span class="chip">' + esc(a.subsName || ("订阅#" + a.subsId)) + '</span>' +
+          ' <span class="sa-chev' + (expanded ? " open" : "") + '" aria-hidden="true">›</span></div>' +
           '<div class="cr-meta">' + esc(a.appId) + " · " + a.total + " 组规则 · " + a.effective + " 组生效</div>" +
         "</div>" +
         '<div class="cr-ops">' +
@@ -4784,8 +4830,14 @@ function showSplashTip() {
     /* v2.1.26 醒目提示（用户指令「开屏提示内容增加：默认只开启跳过 app
      * 开屏广告，其他针对性问题去订阅规则分类自行开启，提示文字用醒目
      * 颜色」）：琥珀金醒目条——默认订阅只开「开屏广告」组，弹窗/信息流
-     * 等针对性规则组按需自行开启（误触面最小化默认态）。 */
-    + '<div class="tip-scope">开屏 + 七大弹窗分类（全屏/局部/更新/评价/青少年/通知/权限）默认已开启——更多分类可到<b>订阅规则分类</b>自行开启；临时停用全部防护请用首页「暂停防护」</div>'
+     * 等针对性规则组按需自行开启（误触面最小化默认态）。
+     * v2.1.47 文案纠偏：v2.1.34 曾随 popupDefaultOnboard（升级/新装一次性
+     * 自动开七大弹窗分类）把本行写成「默认已开启」——v2.1.35 按用户指令
+     * 移除 onboard（按需订阅定案）后该口径即失实（新装/2.1.35+ 升级设备
+     * 实际只有开屏广告分类开启，667 作者默认其余全关），用户读旧文案以为
+     * 弹窗已防护、实际没有——「打开没有用」感知的预期错位源头之一。本行
+     * 回归 v2.1.26 指令语义（默认只开屏，其余到订阅规则分类按需开）。 */
+    + '<div class="tip-scope">默认只自动跳过<b>开屏广告</b>——应用内弹窗/信息流/权限提示等分类规则到<b>订阅规则分类</b>按需开启；临时停用全部防护请用首页「暂停防护」</div>'
     /* v8.2.7（用户指令）：去除「每周至少迭代一次」承诺——只强调上传的
      * 日志与反馈直接驱动下一次版本迭代与修复（节奏由真实数据决定） */
     + '<div class="tip-weekly">你上传的<b>日志和反馈</b>直接驱动下一次版本迭代与修复</div>'

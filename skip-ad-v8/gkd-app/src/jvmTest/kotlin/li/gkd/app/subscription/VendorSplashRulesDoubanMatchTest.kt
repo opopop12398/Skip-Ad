@@ -5,32 +5,29 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import li.gkd.app.model.ScreenSize
 import li.gkd.selector.NodeAdapter
 import li.gkd.selector.Selector
 import li.gkd.selector.SelectorCompileResult
 
 /**
- * v5→v6 豆瓣规则定向匹配测试（#2283/#2921 修复的「针对性测试」——用户指令
- * 「进行搜索学习完成后进行针对性测试没问题后再推送」）。
+ * 豆瓣规则定向匹配测试（#2283/#2921 修复与 #3018/#2986 剪梯根治的「针对性
+ * 测试」——用户指令「进行搜索学习完成后进行针对性测试没问题后再推送」）。
  *
  * 用合成节点树 + 真实选择器编译链（Selector.compile → match）逐变体验证：
- * · 图标式跳过钮变体（#2283/#2921：ad_view 容器无文本无控件 id）——
- *   v6 坐标级联双梯（宽屏 keys20-24 / 窄屏 keys30-33）容器档命中；
- * · 结构化跳过钮（v6 key1 · 667 v665 rule1 同源）：可见「跳过」文本的
+ * · 图标式跳过钮变体（#2283/#2921：ad_view 容器无文本无控件 id）——v12
+ *   剪梯后整组零命中（零补充语义：不跳 ≠ 事故，点进广告才是事故）；
+ * · 零坐标硬契约：组内永不携带 position/preKeys（盲坐标永不回流）；
+ * · 结构化跳过钮（key1 · 667 v665 rule1 同源）：可见「跳过」文本的
  *   两层 @clickable 祖先命中，尺寸闸防误吃正文；
- * · 梯间互斥（v6 语义）：宽梯档只认 width>=1200、窄梯档只认
- *   [720,1200)——同宽度不跨梯命中（互斥从 v5 的五档宽度类迁移为
- *   梯间宽度闸 + 梯内 preKeys 链式自愈）；
- * · 坐标计算（width*0.875/width*0.125 表达式 → 屏幕像素点）；
  * · 文本「跳过」变体（v4 安全面回归）；
  * · sdk_view 小控件变体（v4 结构面回归）；
- * · 互动广告标记变体（v6 key2 · 667 rule0 同款选择器的结构链）；
- * · 空容器闸（childCount!=0）与不可见容器闸。
+ * · 互动广告标记变体（key2 · 667 rule0 同款选择器的结构链）；
+ * · 空容器闸（childCount!=0 时代纪律升格为全组零命中）与不可见容器闸。
  *
- * 验证边界（§三十二.3）：合成树证明选择器匹配与坐标数学，证明不了真机
- * 豆瓣 SDK 的实际节点形态——#2921 设备的实机验证依赖批次 v11 推送后的
- * 用户回访（代理指标：douban_v6_upgraded 日志 + 规则命中记录）。
+ * 验证边界（§三十二.3）：合成树证明选择器匹配语义，证明不了真机豆瓣
+ * SDK 的实际节点形态——#3018 设备的实机验证依赖批次 v12 推送后的用户
+ * 回访（代理指标：douban_v7_upgraded 日志 + 规则命中记录 + 点进广告复发
+ * 归零）；图标式变体的精准选择器补充依赖用户拍屏快照反馈。
  */
 class VendorSplashRulesDoubanMatchTest {
     /** 合成节点（属性表驱动——覆盖选择器属性系统的全部取用面）。 */
@@ -99,8 +96,6 @@ class VendorSplashRulesDoubanMatchTest {
     private fun ruleSelector(key: Int): String =
         doubanGroup.rules.single { it.key == key }.matches!!.single()
 
-    private fun rulePosition(key: Int) = doubanGroup.rules.single { it.key == key }.position
-
     /** #2283/#2921 实锤形态：SplashActivity 树只有广告容器（vid=ad_view，无文本、
      * 无 skip/close 控件 id、无 sdk_view）——升级前 63~97 轮 not_matched 的窗口。 */
     private fun iconOnlySplash(containerVid: String, width: Int, height: Int): N =
@@ -140,22 +135,24 @@ class VendorSplashRulesDoubanMatchTest {
                 ),
         )
 
-    /** ① #2921 设备形态（图标式跳过钮 + 宽屏容器）：
-     * 宽梯容器档全可命中（preKeys 链由引擎逐档放行——选择器面同梯等宽），
-     * 窄梯档不跨梯命中，八档安全面全不命中，结构化跳过钮无文本不命中。 */
+    /** ① #2921/#3018 设备形态（图标式跳过钮 + 宽屏容器）剪梯后语义：
+     * v6 时代此形态会烧完整条坐标梯（级联逐档烧完 25+ 次 clickCenter，
+     * 全部落在广告热区拉起淘宝/京东——#3018/#2986 实锤）；v12 剪梯后
+     * **整组零命中**（安全面/结构化/互动标记都不命中即零点击），
+     * 图标式无文本无 id 变体回为「零补充」（无快照不猜结构）。 */
     @Test
-    fun width1200IconOnlySplashHitsWideLadderAndNoSafeSelector() {
+    fun iconOnlySplashTriggersNothingAfterLadderRemoval() {
         val root = iconOnlySplash("ad_view", width = 1200, height = 2670)
 
-        // 宽梯五档（20-24）容器选择器全部命中（梯内先后由 preKeys 链放行）
-        for (key in listOf(20, 21, 22, 23, 24)) {
-            val hit = match(ruleSelector(key), root)
-            assertNotNull(hit, "宽梯档位 $key 必须命中 width=1200 容器（#2921 级联修复本体）")
-            assertEquals("ad_view", hit.attr("vid"), "命中目标 = 广告容器")
-        }
-        // 窄梯四档（30-33）不跨梯命中 width=1200（梯间互斥——宽度闸 [720,1200)）
-        for (key in listOf(30, 31, 32, 33)) {
-            assertNull(match(ruleSelector(key), root), "窄梯档位 $key 不得命中 width=1200（梯间互斥）")
+        // 组级红线：v7 全部规则在此形态上零命中（#3018 点进广告根治的
+        // 选择器面证明——不跳 ≠ 事故，点进广告才是事故）
+        for (rule in doubanGroup.rules) {
+            for (selector in rule.matches.orEmpty()) {
+                assertNull(
+                    match(selector, root),
+                    "剪梯后任何规则不得命中图标式容器: key=${rule.key} $selector",
+                )
+            }
         }
 
         // 安全面八档（v4/v5 回归）：此形态全不命中（复现 not_matched×63 窗口）
@@ -166,57 +163,33 @@ class VendorSplashRulesDoubanMatchTest {
             )
         }
 
-        // 结构化跳过钮（v6 key1）：无可点祖先承载「跳过」文本，不命中
+        // 结构化跳过钮（key1）：无可点祖先承载「跳过」文本，不命中
         assertNull(match(ruleSelector(1), root), "无可见跳过文本时结构化档不命中")
-        // 互动广告标记（v6 key2）：无标记文本，不命中
+        // 互动广告标记（key2）：无标记文本，不命中
         assertNull(match(ruleSelector(2), root), "无互动标记时不命中")
-
-        // 坐标计算：首档 key20（width*0.875 / width*0.125，容器 bounds 0,0,1200,2670）
-        val point =
-            rulePosition(20)!!.calc(
-                li.gkd.app.subscription.RuleBounds(0, 0, 1200, 2670),
-                ScreenSize(1200, 2670),
-            )
-        assertEquals(1050.0f, point.first, "left = 0.875×1200 = 1050")
-        assertEquals(150.0f, point.second, "top = 0.125×1200 = 150（宽梯首档——1440 快照校准口径）")
     }
 
-    /** ② 梯间互斥全矩阵：宽度落梯唯一（宽梯 [1200,∞) / 窄梯 [720,1200)），
-     *  梯内档位全命中（级联语义——先后由 preKeys 链放行，选择器面等宽）。 */
+    /** ② 零坐标硬契约（v12 剪梯回归锁）：组内任何规则永不携带 position /
+     *  preKeys——盲坐标档永不回流（与 VendorSplashRulesTest v12 契约互为
+     *  选择器面/结构面双锁）。 */
     @Test
-    fun ladderWidthGatesAreMutuallyExclusiveAcrossRepresentativeWidths() {
-        // 宽度 → 期望命中的梯（宽=keys20-24 / 窄=keys30-33）
-        val matrix =
-            mapOf(
-                720 to "narrow", // 窄梯下界（667 宽度闸对齐）
-                1080 to "narrow", // 主流 FHD
-                1199 to "narrow", // 窄梯上界（开区间）
-                1200 to "wide", // #2921/#2237 设备（宽梯下界——闭区间）
-                1216 to "wide", // AIsouler 校准档（v6 归宽梯）
-                1440 to "wide", // QHD
-                1600 to "wide", // 高分屏
-            )
-        for ((width, expectedLadder) in matrix) {
+    fun blindCoordinateLadderIsFullyRemovedContract() {
+        assertTrue(doubanGroup.rules.isNotEmpty(), "组内规则非空")
+        assertTrue(doubanGroup.rules.none { it.position != null }, "零 position（盲坐标永不回流——#2237/#3018 两轮实锤）")
+        assertTrue(doubanGroup.rules.none { it.preKeys != null }, "零 preKeys（级联语义随坐标档退役）")
+        assertEquals(listOf(0, 1, 2), doubanGroup.rules.map { it.key }, "三规则三层（安全+结构化+互动）")
+        // iconOnlySplash 在任意宽度下同样零命中（全矩阵扫描——v6 梯间互斥
+        // 测试的剪梯后形态：宽度不再是命中变量，坐标档不存在了）
+        for (width in listOf(720, 1080, 1199, 1200, 1216, 1440, 1600)) {
             val root = iconOnlySplash("ad_parent", width = width, height = width * 2)
-            val wideKeys = listOf(20, 21, 22, 23, 24)
-            val narrowKeys = listOf(30, 31, 32, 33)
-            val wideHits = wideKeys.count { match(ruleSelector(it), root) != null }
-            val narrowHits = narrowKeys.count { match(ruleSelector(it), root) != null }
-            if (expectedLadder == "wide") {
-                assertEquals(wideKeys.size, wideHits, "width=$width 宽梯全档命中（级联梯内等宽）")
-                assertEquals(0, narrowHits, "width=$width 窄梯零命中（梯间互斥）")
-            } else {
-                assertEquals(narrowKeys.size, narrowHits, "width=$width 窄梯全档命中（级联梯内等宽）")
-                assertEquals(0, wideHits, "width=$width 宽梯零命中（梯间互斥）")
+            for (rule in doubanGroup.rules) {
+                for (selector in rule.matches.orEmpty()) {
+                    assertNull(
+                        match(selector, root),
+                        "width=$width 上 key=${rule.key} 不得命中: $selector",
+                    )
+                }
             }
-        }
-        // 容器 vid 三联各验证一档：ad_view 与 sdk_view 同样命中（上游容器宇宙并集）
-        for (vid in listOf("ad_parent", "ad_view", "sdk_view")) {
-            val root = iconOnlySplash(vid, width = 1080, height = 2340)
-            assertNotNull(
-                match(ruleSelector(30), root),
-                "容器 vid=$vid 必须可命中（上游两订阅容器宇宙）",
-            )
         }
     }
 
@@ -246,10 +219,8 @@ class VendorSplashRulesDoubanMatchTest {
         val hit = match(textSelector, root)
         assertNotNull(hit, "「跳过 3」（text.length=4<10）必须命中文本档")
         assertEquals("跳过 3", hit.attr("text"))
-        // 文本变体上坐标档不误触（容器不在场）
-        for (key in listOf(20, 21, 22, 23, 24, 30, 31, 32, 33)) {
-            assertNull(match(ruleSelector(key), root), "无广告容器时档位 $key 不命中")
-        }
+        // 剪梯后无坐标档可误触（组内零 position——契约在
+        // blindCoordinateLadderIsFullyRemovedContract 钉死，此处不再枚举档位）
     }
 
     /** ④ sdk_view 小控件变体（v4 结构面回归）——按引擎真实语义构造：
@@ -411,9 +382,10 @@ class VendorSplashRulesDoubanMatchTest {
     }
 
     /** ⑥ 空容器闸与不可见闸：childCount=0 / visibleToUser=false 的容器
-     * 永不触发坐标档（防空容器/后台窗口误配）。 */
+     * 在剪梯后的全部规则上零命中（v6 时代防空容器/后台窗口误配的坐标档
+     * 纪律，v12 升级为全组零命中断言）。 */
     @Test
-    fun emptyOrInvisibleContainerNeverTriggersCoordinateRules() {
+    fun emptyOrInvisibleContainerNeverTriggersAnyRule() {
         fun container(childCount: Int, visible: Boolean): N {
             val children =
                 (0 until childCount).map {
@@ -439,11 +411,13 @@ class VendorSplashRulesDoubanMatchTest {
                     attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2340),
                     children = listOf(node),
                 )
-            for (key in listOf(20, 21, 22, 23, 24, 30, 31, 32, 33)) {
-                assertNull(
-                    match(ruleSelector(key), root),
-                    "$label 不得触发档位 $key",
-                )
+            for (rule in doubanGroup.rules) {
+                for (selector in rule.matches.orEmpty()) {
+                    assertNull(
+                        match(selector, root),
+                        "$label 不得触发规则 key=${rule.key}",
+                    )
+                }
             }
         }
     }
