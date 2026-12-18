@@ -1134,4 +1134,121 @@ class VendorSplashRulesTest {
             "用户规则内容原样保留",
         )
     }
+
+    /* ───────── v2.1.47 上游误触组治理自愈（governedGroupWrites 纯函数契约）───────── */
+
+    /** 复刻 667 订阅微信/拼多多应用的真实组结构（组名锚定面——键值随上游改版漂移）。 */
+    private fun upstream667Fixture() =
+        RawSubscriptionParser.parse(
+            """
+            {
+              id: 667, name: 'id667的GKD订阅🚀', version: 667,
+              categories: [{key: 0, name: '开屏广告', enable: true}, {key: 8, name: '分段广告', enable: false}],
+              apps: [
+                {
+                  id: 'com.tencent.mm', name: '微信',
+                  groups: [
+                    {key: 0, name: '分段广告-朋友圈广告', rules: [{matches: '[text="广告"]'}]},
+                    {key: 10, name: '开屏广告-微信小程序', rules: [{matches: '[text*="跳过"]'}]}
+                  ]
+                },
+                {
+                  id: 'com.xunmeng.pinduoduo', name: '拼多多',
+                  groups: [
+                    {key: 0, name: '开屏广告', rules: [{matches: '[text*="跳过"]'}]},
+                    {key: 2, name: '全屏广告-弹窗广告', rules: [{matches: '[text="关闭"]'}]}
+                  ]
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+    @Test
+    fun governanceWritesMissingRowsOnly() {
+        // 无既有行 → 两个治理组全部待写（#3075 病灶态：行丢失 → 自愈重建）
+        val writes = VendorSplashRules.governedGroupWrites(upstream667Fixture(), emptyList())
+        assertEquals(2, writes.size, "微信朋友圈 + 拼多多弹窗两组均缺行 → 均待写")
+        val moments = writes.find { it.appId == "com.tencent.mm" }!!
+        assertEquals("分段广告-朋友圈广告", moments.groupName)
+        assertEquals(0, moments.groupKey, "组键按当前订阅解析（微信朋友圈 = key 0）")
+        assertEquals("#2302", moments.issueRef)
+        val pdd = writes.find { it.appId == "com.xunmeng.pinduoduo" }!!
+        assertEquals(2, pdd.groupKey)
+        assertEquals("#2804", pdd.issueRef)
+    }
+
+    @Test
+    fun governanceRespectsExistingRowsIncludingDeliberateOn() {
+        val sub = upstream667Fixture()
+        // 行存在（治理写入的 off）→ 不重写（幂等）
+        val offRow =
+            listOf(li.gkd.db.SubsAppGroupConfig(subsId = 667L, appId = "com.tencent.mm", groupKey = 0, enable = false))
+        assertEquals(
+            listOf("com.xunmeng.pinduoduo"),
+            VendorSplashRules.governedGroupWrites(sub, offRow).map { it.appId },
+            "已有 off 行的微信组跳过，仅补缺失的拼多多组",
+        )
+        // 行存在且 enable=true（用户显式开启）→ 绝不覆盖（用户选择优先）
+        val onRow =
+            listOf(
+                li.gkd.db.SubsAppGroupConfig(subsId = 667L, appId = "com.tencent.mm", groupKey = 0, enable = true),
+                li.gkd.db.SubsAppGroupConfig(subsId = 667L, appId = "com.xunmeng.pinduoduo", groupKey = 2, enable = false),
+            )
+        assertTrue(
+            VendorSplashRules.governedGroupWrites(sub, onRow).isEmpty(),
+            "显式开启行（enable=true）与既有 off 行都尊重——零写入",
+        )
+    }
+
+    @Test
+    fun governanceHealsKeyDriftAndSkipsAbsentUpstreamGroups() {
+        val sub = upstream667Fixture()
+        // 键漂移自愈：旧键行（key=7 假设上游改版前朋友圈组键）存在，但当前组
+        // 键为 0——旧键行对当前组无效 → 按当前键重写（cleanupConfigs 清掉旧键
+        // 行后同样落位）
+        val staleKeyRow =
+            listOf(li.gkd.db.SubsAppGroupConfig(subsId = 667L, appId = "com.tencent.mm", groupKey = 7, enable = false))
+        val writes = VendorSplashRules.governedGroupWrites(sub, staleKeyRow)
+        assertTrue(
+            writes.any { it.appId == "com.tencent.mm" && it.groupKey == 0 },
+            "旧键行不算数——按当前订阅组键解析重写（键漂移自愈）",
+        )
+        // 其他订阅的行不串门（subsId 隔离）
+        val strangerRow =
+            listOf(li.gkd.db.SubsAppGroupConfig(subsId = -2L, appId = "com.tencent.mm", groupKey = 0, enable = false))
+        assertEquals(
+            2,
+            VendorSplashRules.governedGroupWrites(sub, strangerRow).size,
+            "本地订阅(-2)的行不影响 667 治理判定（subsId 隔离）",
+        )
+        // 上游删组/删应用 → 按名找不到 → 跳过不报错（豆瓣坐标组先例：组已被
+        // 上游作者移除，治理目标自然消解）
+        val slimSub =
+            RawSubscriptionParser.parse(
+                """
+                {
+                  id: 667, name: 'x', version: 1,
+                  apps: [{id: 'com.tencent.mm', name: '微信', groups: [{key: 3, name: '功能类-自动授权登录', rules: [{matches: '[text="登录"]'}]}]}]
+                }
+                """.trimIndent(),
+            )
+        assertTrue(
+            VendorSplashRules.governedGroupWrites(slimSub, emptyList()).isEmpty(),
+            "上游无治理组（朋友圈组被删/改名）→ 零写入零报错",
+        )
+        // 订阅不在场（667 被删）→ 静默返回
+        assertTrue(VendorSplashRules.governedGroupWrites(null, emptyList()).isEmpty())
+        // 非 667 订阅 → 不治理
+        val otherSub =
+            RawSubscriptionParser.parse(
+                """
+                {
+                  id: 86, name: 'x', version: 1,
+                  apps: [{id: 'com.tencent.mm', name: '微信', groups: [{key: 0, name: '分段广告-朋友圈广告', rules: [{matches: '[text="广告"]'}]}]}]
+                }
+                """.trimIndent(),
+            )
+        assertTrue(VendorSplashRules.governedGroupWrites(otherSub, emptyList()).isEmpty(), "仅治理内嵌 667 订阅")
+    }
 }

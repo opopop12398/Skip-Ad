@@ -3110,7 +3110,11 @@ function saBrowseLoad() {
     div.innerHTML =
       '<div class="sa-app-hd cr-card" data-sa-expand role="button" tabindex="0" aria-expanded="' + expanded + '" aria-label="展开 ' + esc(a.appName) + ' 的规则组">' +
         '<div class="cr-main">' +
-          '<div class="sc-line1"><span class="cr-name">' + esc(a.appName) + '</span>' + saBadge(a) + ' <span class="sa-chev' + (expanded ? " open" : "") + '" aria-hidden="true">›</span></div>' +
+          /* v2.1.47：行内补订阅名 chip——本地订阅 #−2 并入浏览后，同一应用
+           * 可能双订阅各一行（667 / 本地），无 chip 无法区分（搜索视图本有）。 */
+          '<div class="sc-line1"><span class="cr-name">' + esc(a.appName) + '</span>' + saBadge(a) +
+          ' <span class="chip">' + esc(a.subsName || ("订阅#" + a.subsId)) + '</span>' +
+          ' <span class="sa-chev' + (expanded ? " open" : "") + '" aria-hidden="true">›</span></div>' +
           '<div class="cr-meta">' + esc(a.appId) + " · " + a.total + " 组规则 · " + a.effective + " 组生效</div>" +
         "</div>" +
         '<div class="cr-ops">' +
@@ -4785,8 +4789,14 @@ function showSplashTip() {
     /* v2.1.26 醒目提示（用户指令「开屏提示内容增加：默认只开启跳过 app
      * 开屏广告，其他针对性问题去订阅规则分类自行开启，提示文字用醒目
      * 颜色」）：琥珀金醒目条——默认订阅只开「开屏广告」组，弹窗/信息流
-     * 等针对性规则组按需自行开启（误触面最小化默认态）。 */
-    + '<div class="tip-scope">开屏 + 七大弹窗分类（全屏/局部/更新/评价/青少年/通知/权限）默认已开启——更多分类可到<b>订阅规则分类</b>自行开启；临时停用全部防护请用首页「暂停防护」</div>'
+     * 等针对性规则组按需自行开启（误触面最小化默认态）。
+     * v2.1.47 文案纠偏：v2.1.34 曾随 popupDefaultOnboard（升级/新装一次性
+     * 自动开七大弹窗分类）把本行写成「默认已开启」——v2.1.35 按用户指令
+     * 移除 onboard（按需订阅定案）后该口径即失实（新装/2.1.35+ 升级设备
+     * 实际只有开屏广告分类开启，667 作者默认其余全关），用户读旧文案以为
+     * 弹窗已防护、实际没有——「打开没有用」感知的预期错位源头之一。本行
+     * 回归 v2.1.26 指令语义（默认只开屏，其余到订阅规则分类按需开）。 */
+    + '<div class="tip-scope">默认只自动跳过<b>开屏广告</b>——应用内弹窗/信息流/权限提示等分类规则到<b>订阅规则分类</b>按需开启；临时停用全部防护请用首页「暂停防护」</div>'
     /* v8.2.7（用户指令）：去除「每周至少迭代一次」承诺——只强调上传的
      * 日志与反馈直接驱动下一次版本迭代与修复（节奏由真实数据决定） */
     + '<div class="tip-weekly">你上传的<b>日志和反馈</b>直接驱动下一次版本迭代与修复</div>'

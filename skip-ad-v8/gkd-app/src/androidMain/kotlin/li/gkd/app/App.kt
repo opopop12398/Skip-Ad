@@ -347,6 +347,13 @@ class App : Application() {
             // （12h 反馈 #2105/#2107/#2108/#2020——荣耀三件套/飞鸟听书不在
             // 两枚三方订阅覆盖内；见 VendorSplashRules 头注释）
             mergeVendorSplashRulesOnce()
+            // v2.1.47：上游误触组治理自愈（每启动核验——#3075 实锤批次一次性
+            // 写入可丢失：订阅删除重置/H5 恢复默认/批次异常路径都会让治理组
+            // 覆写行缺失，用户开分类即复活上游误触组（头像启发式/back 键）。
+            // 行存在（含显式开启）一概尊重；缺失即按组名锚定重写 off。
+            // 见 VendorSplashRules.ensureUpstreamGroupGovernance 头注释。
+            runCatching { VendorSplashRules.ensureUpstreamGroupGovernance() }
+                .onFailure { LogUtils.e("Upstream group governance ensure failed", it) }
         }
         appScope.launchLogged(Dispatchers.IO) {
             while (true) {

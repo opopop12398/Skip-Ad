@@ -69,6 +69,32 @@ object SubsCategoryControls {
      */
     private val AD_CATEGORY_PREFIXES = listOf("开屏广告", "局部广告", "全屏广告", "分段广告")
 
+    /**
+     * v2.1.47：广告类分组判定（[enableAppAdGroupsJson] 的组筛选核心，纯函数直测）。
+     *
+     * · 有分类体系的订阅（667 等）：组按分类归属判定（[RawSubscription.getCategory]
+     *   组名前缀匹配 → 分类名前缀 ∈ [AD_CATEGORY_PREFIXES]）——既有语义原样；
+     * · 无分类体系的订阅（本地 #−2）：**组名前缀 ∈ [AD_CATEGORY_PREFIXES] 兜底**。
+     *   病灶（v2.1.46 批次 v13 复盘已归档的盲区，「一键开也够不着它」）：本地订阅
+     *   无 categories → getCategory 恒 null → 旧判定对本地组恒 false → 一键开对
+     *   全部本地广告组（朋友圈 v13 / 豆瓣 v7 / 微信小程序 v9 / 荣耀三件…）恒 skip。
+     *   v13 只翻了朋友圈的默认值，用户经日志页「禁用」或组级覆写停掉其它本地组后，
+     *   一键开无法回开（且分类覆开压不过组级覆关——覆写优先级链决定）。本兜底
+     *   只在订阅无分类体系时生效（`categories.isEmpty()` 门），对 667 等有分类
+     *   订阅零行为变化。
+     */
+    internal fun isAdCategoryGroup(
+        subscription: RawSubscription,
+        group: RawSubscription.RawAppGroup,
+    ): Boolean {
+        val category = subscription.getCategory(group.name)
+        return if (category != null) {
+            AD_CATEGORY_PREFIXES.any { category.name.startsWith(it) }
+        } else {
+            subscription.categories.isEmpty() && AD_CATEGORY_PREFIXES.any { group.name.startsWith(it) }
+        }
+    }
+
     suspend fun enableAppAdGroupsJson(
         subsId: Long,
         appId: String,
@@ -96,10 +122,7 @@ object SubsCategoryControls {
             var skipped = 0
             var failed = 0
             app.groups.forEach { group ->
-                val category = raw.getCategory(group.name)
-                val isAdGroup =
-                    category != null && AD_CATEGORY_PREFIXES.any { category.name.startsWith(it) }
-                if (!isAdGroup || !group.valid) {
+                if (!isAdCategoryGroup(raw, group) || !group.valid) {
                     skipped++
                     return@forEach
                 }
@@ -195,6 +218,21 @@ object SubsCategoryControls {
         }
 
     /**
+     * v2.1.47：可管理订阅行筛选（[appGroupsJson] / [appListJson] 共用）。
+     *
+     * 病灶：旧 `isRemote` 过滤把本地订阅 #−2（VendorSplashRules 与用户自定义
+     * 规则载体）整档排除在「按应用搜索 / 按应用浏览」之外——但日志页「禁用」
+     * 按钮（subsGroupSetAsync，v2.1.20 起明确支持 subsId=-2）可以把本地组停用，
+     * 停用后 toast 指引的恢复入口「功能 → 规则 → 按应用搜索」里却看不到它：
+     * 组级覆写 false 压过任何分类开启（覆写优先级链），本地组就此成为 H5 的
+     * 单向门（停得了开不回）；v13 朋友圈组 desc 承诺的「可在订阅页停用本组」
+     * 同样没有落点。本筛选把 LOCAL 并入可管理面（enable=true 恒成立，
+     * ensureLocalSubscription 保证）。
+     */
+    internal fun manageableSubsItems(items: List<li.gkd.db.SubsItem>): List<li.gkd.db.SubsItem> =
+        items.filter { it.enable && (SubscriptionIds.isRemote(it.id) || it.id == SubscriptionIds.LOCAL) }
+
+    /**
      * 应用规则搜索（H5「按应用找规则」）：按应用名/包名模糊匹配启用中的远程
      * 订阅，返回命中应用及其全部规则组（含作者默认/覆写/生效态）。
      *
@@ -202,6 +240,9 @@ object SubsCategoryControls {
      * 作者组级建议关的组）——分类是批量强制面；组级开关是精确面（组配置
      * 最高优先级：组覆写开可越过分类默认关单开一组；组覆写关可在整类开
      * 后精确停用易误触组）。作者组级 enable:false 作为「作者建议」回显。
+     *
+     * v2.1.47：本地订阅 #−2 并入（[manageableSubsItems]——日志页「禁用」的
+     * 恢复入口补全，本地广告组可搜索/可开关/可恢复默认）。
      */
     suspend fun appGroupsJson(query: String): String =
         withContext(Dispatchers.IO) {
@@ -215,7 +256,7 @@ object SubsCategoryControls {
             }
             val items =
                 try {
-                    Db.subsItemDao.queryAll().filter { it.enable && SubscriptionIds.isRemote(it.id) }
+                    manageableSubsItems(Db.subsItemDao.queryAll())
                 } catch (_: Throwable) {
                     emptyList()
                 }
@@ -269,6 +310,9 @@ object SubsCategoryControls {
      * （null=跟随默认 / true=强制启用 / false=整应用停用）。effective 计数
      * 与 [buildAppGroupEntry] 同一生效判定。纯函数核心在
      * [buildAppListJson]（jvmTest 直测）。
+     *
+     * v2.1.47：本地订阅 #−2 并入（[manageableSubsItems]——与搜索视图同口径，
+     * 本地组浏览可见可管；同一应用双订阅各自成行，行内 subsName 区分）。
      */
     suspend fun appListJson(
         offset: Int,
@@ -284,7 +328,7 @@ object SubsCategoryControls {
             }
             val items =
                 try {
-                    Db.subsItemDao.queryAll().filter { it.enable && SubscriptionIds.isRemote(it.id) }
+                    manageableSubsItems(Db.subsItemDao.queryAll())
                 } catch (_: Throwable) {
                     emptyList()
                 }

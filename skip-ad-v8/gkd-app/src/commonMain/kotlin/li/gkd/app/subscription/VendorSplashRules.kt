@@ -1829,4 +1829,142 @@ object VendorSplashRules {
     private const val PDD_UPSTREAM_SUBS_ID = 667L
     private const val PDD_APP_ID = "com.xunmeng.pinduoduo"
     private const val PDD_UPSTREAM_GROUP_KEY = 2
+
+    /* ══════════ v2.1.47 上游误触组治理自愈（每启动幂等核验）══════════
+     *
+     * 病灶（#3075 实锤）：v2.1.46 vivo V2337A 设备引擎日志「组[本地·分段
+     * 广告-朋友圈广告 / 订阅667·分段广告-朋友圈广告]」——上游 667 朋友圈组
+     * 与本地 v13 精准组**双跑**。上游组含 v6 治理已剪除的头像启发式坐标
+     * 变体（#2302 误触源）——治理组覆写行（AppGroupConfig enable=false）
+     * 在该设备上不存在。组覆写一旦缺失，用户开启「分段广告」分类即可复活
+     * 上游组（分类覆写 < 组覆写 < 无组覆写时分类生效——RuleGroupPolicy
+     * 优先级链），双跑 + 误触源回归。
+     *
+     * 覆写行丢失的全部已知路径（一次性批次写入的固有脆弱性）：
+     * ① 订阅删除重置：667 行被删（SubscriptionPersistence.delete 同删全部
+     *    组配置），ensureEmbeddedSubscriptions 补行重种后组配置不回填——
+     *    批次标记（merged_v{N}）已落，永不重跑；
+     * ② H5「恢复默认」：治理组在「按应用搜索」显示为「已手动关闭」，用户
+     *    （如 #3075 病程：广告不跳 → 翻规则页 → 见组被关 → 恢复默认）删行
+     *    即解除治理；v2.1.20 v6 注释只保护了「覆写开」（row=true 尊重），
+     *    对删行无保护；
+     * ③ 批次执行路径异常：mergeIntoLocalSubscription 抛异常时整段 try 跳
+     *    catch——后续治理调用全部未执行（空结果守卫只覆盖 rejectedApps
+     *    全拒态，不覆盖异常态）。
+     *
+     * 修复语义（误触红线优先——「宁可不跳绝不点进广告」§5.9）：
+     * · 每次启动在订阅库就绪后核验治理组覆写行，**行缺失即重写 off**（自愈
+     *   ①②③全部丢失路径）；
+     * · 组按**组名**锚定（组键随上游改版漂移——v9 小程序组键重映射先例；
+     *   旧键行被 cleanupConfigs 判 obsolete 清理后，按当前键重写即自愈键漂移）；
+     * · **行存在（含 enable=true）一概不动**——用户显式开启（覆写开压过
+     *   治理）与批次已治理（row=false）都尊重，绝不覆盖用户选择；
+     * · 上游删组/删应用 → 按名找不到 → 自然跳过（不报错——豆瓣坐标组
+     *   已被上游作者移除，DOUBAN_UPSTREAM_GROUP_KEY=-1 的历史 no-op 实证
+     *   键锚定不可靠，本函数不沿用）；
+     * · 写入走与批次治理同一 setGroupJson 链（事务 + 引擎响应式刷新），
+     *   每次实际写入落一条治理日志（反馈可解释），无写入零日志零 DB 写。
+     */
+    private data class GovernedUpstreamGroup(
+        val appId: String,
+        val groupName: String,
+        val issueRef: String,
+        val reasonShort: String,
+    )
+
+    private val GOVERNED_UPSTREAM_GROUPS =
+        listOf(
+            GovernedUpstreamGroup(
+                appId = WECHAT_APP_ID,
+                groupName = "分段广告-朋友圈广告",
+                issueRef = "#2302",
+                reasonShort = "头像启发式坐标 + 任意页返回链（v6 治理剪除的误触源），本地 v13 精准组已默认开启",
+            ),
+            GovernedUpstreamGroup(
+                appId = PDD_APP_ID,
+                groupName = "全屏广告-弹窗广告",
+                issueRef = "#2804",
+                reasonShort = "back 动作挂在首页主框架（点个人中心被弹回首页），本地安全版组已就位",
+            ),
+        )
+
+    /** 单个待写入治理行（纯函数核心 [governedGroupWrites] 的输出）。 */
+    data class GovernanceWrite(
+        val appId: String,
+        val groupKey: Int,
+        val groupName: String,
+        val issueRef: String,
+        val reasonShort: String,
+    )
+
+    /**
+     * 治理决策纯函数：给定当前 667 订阅与既有组覆写行，返回需要（重）写入
+     * off 的治理组清单。行存在（任何值）→ 尊重不写；组/应用不在 → 跳过。
+     * jvmTest 直测（不触 Db/仓库）。
+     */
+    internal fun governedGroupWrites(
+        subscription: RawSubscription?,
+        existingAppGroupConfigs: List<li.gkd.db.SubsAppGroupConfig>,
+    ): List<GovernanceWrite> {
+        if (subscription == null || subscription.id != UPSTREAM_GOVERNANCE_SUBS_ID) return emptyList()
+        val existingKeys =
+            existingAppGroupConfigs
+                .filter { it.subsId == UPSTREAM_GOVERNANCE_SUBS_ID }
+                .mapTo(mutableSetOf()) { it.appId to it.groupKey }
+        val writes = mutableListOf<GovernanceWrite>()
+        GOVERNED_UPSTREAM_GROUPS.forEach { target ->
+            val app = subscription.apps.find { it.id == target.appId } ?: return@forEach
+            val group = app.groups.find { it.name == target.groupName } ?: return@forEach
+            if ((target.appId to group.key) in existingKeys) return@forEach
+            writes +=
+                GovernanceWrite(
+                    appId = target.appId,
+                    groupKey = group.key,
+                    groupName = group.name,
+                    issueRef = target.issueRef,
+                    reasonShort = target.reasonShort,
+                )
+        }
+        return writes
+    }
+
+    /**
+     * 每启动治理自愈入口（App.kt 订阅初始化后调用，runCatching 兜底）：
+     * 订阅库未就绪/667 不在场 → 静默返回（下次启动再核验）；有缺失行 →
+     * 逐组重写 off + 治理日志。
+     */
+    suspend fun ensureUpstreamGroupGovernance() {
+        val snapshot =
+            (li.gkd.app.subscription.SubscriptionRepository.snapshotFlow.value
+                as? li.gkd.app.state.Loadable.Ready)?.value ?: return
+        val subscription = snapshot.subscriptions[UPSTREAM_GOVERNANCE_SUBS_ID] ?: return
+        val configs =
+            try {
+                li.gkd.db.SubscriptionConfigStore.capture()
+            } catch (_: Throwable) {
+                return
+            }
+        val writes = governedGroupWrites(subscription, configs.appGroupConfigs)
+        writes.forEach { w ->
+            val json =
+                SubsCategoryControls.setGroupJson(
+                    subsId = UPSTREAM_GOVERNANCE_SUBS_ID,
+                    appId = w.appId,
+                    groupKey = w.groupKey,
+                    action = "off",
+                )
+            if (json.contains("\"ok\":true")) {
+                EngineEventLogWriter.log(
+                    kind = "upstream_group_governed",
+                    message =
+                        "🛡️ 上游误触组治理自愈（${w.issueRef}）：订阅667「${w.groupName}」组覆写已重建" +
+                            "（${w.reasonShort}）——该组因含误触源默认停用，本地安全版规则已就位；" +
+                            "确需上游原版行为可在「按应用搜索」显式开启该组（覆写开压过治理且不再回改）",
+                )
+            }
+        }
+    }
+
+    /** 治理目标订阅（667 = 唯一内嵌远端订阅，见 EmbeddedSubscriptions.seeds）。 */
+    private const val UPSTREAM_GOVERNANCE_SUBS_ID = 667L
 }
