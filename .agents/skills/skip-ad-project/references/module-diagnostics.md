@@ -105,8 +105,8 @@
 
 - commonMain `matching/`（45 文件）：根包 `MatchScheduleMachine.kt`（纯决策机）、`MatchCoordinator.kt`（命令分发+效果执行）、`MatchingRuntime.kt`、`MatchExecutionState.kt`、`ForegroundRuleSnapshot.kt`、`RuleReconciliation.kt`；`input/`（`MatchInputs.kt`、`MatchTimingPolicy.kt`、`MatchEventQueue.kt`、`MatchEventDecision.kt`、`ForegroundTracker.kt` 等 7）；`query/`（`RuleQuery.kt`、`RuleSelectorMatcher.kt`、`MatchNodeReader.kt`、`MatchQueryIncomplete.kt` 等 5）；`action/`（`ContinuousSwipe.kt`）；`diagnostics/`（22 文件：`MatchDiagnostics.kt`、`MatchDiagnosticFiles.kt`、`RuleSelectorDiagnostics.kt` 等）。
 - androidMain `matching/`（21 文件）：`AndroidMatchHost.kt`（1353 行，宿主核心）、`AndroidAutomationSession(s).kt`、`GlobalRuleAudit.kt`、`RuleStateSelfHeal.kt`、`input/AndroidForegroundState.kt`、`action/ActionPerformer.kt`、`action/A11yGestures.kt`、`query/A11yQueryContext.kt`、`query/A11yNodes.kt` 等。
-- `gkd-selector/src/commonMain/kotlin/li/gkd/selector/`（38 文件）：`Selector.kt`、`SelectorException.kt`、`FastQuery.kt`、`syntax/`、`property/`、`relation/`、`engine/SelectorProgram.kt`。
-- 上游对照纪律：引擎以 `gkd-kit/gkd` 为基准，改时序常数前先 diff 上游。
+- `gkd-selector/src/commonMain/kotlin/li/gkd/selector/`（38 文件）：`Selector.kt`、`SelectorException.kt`、`FastQuery.kt`、`syntax/`、`property/`、`relation/`、`engine/SelectorProgram.kt`（内部结构索引见本模块 §2.9）。
+- 上游对照纪律：引擎以 `gkd-kit/gkd` 为基准（固定快照 `gkd-snapshot/`，commit 301e7e0a；映射与差异分类见 `upstream-comparison/module-mapping.md`；强制流程见 SKILL.md §三.7），改时序常数前先 diff 上游。
 
 ### 2.2 关键方法与调用链
 
@@ -184,6 +184,23 @@ AccessibilityEvent → A11yService.onAccessibilityEvent [A11yService.kt:102]
 ### 2.8 相关历史问题
 
 - #2250/#2249/#2889 信息流扫描功耗事故（MatchTimingPolicy 头注释）；v2.1.35/36 召回（升级后全不拦截，前置闸门回退）；v2.1.38 地板 1600ms 开屏慢（回滚 800+补偿）；v2.1.45 检出延迟根治（896→468ms）。
+
+### 2.9 gkd-selector 内部结构索引（选择器专项诊断入口，2026-12-18 补）
+
+> `gkd-selector/` 与上游**逐字节一致**（差异分类 A 全量）——本索引同样适用于上游语义仲裁；官方语义说明书：`gkd-snapshot/docs/rule-expressions.md`（离线可读）。语义实证（`A < B` 直接子、`A > B` 祖先、`<<n` 索引系数、`@` 目标、`*` 通配）见 CLAUDE.md §四十三.1。
+
+| 子域 | 文件 | 职责（诊断时查什么） |
+|---|---|---|
+| 入口 | `Selector.kt`（:13 类，:89 `compile(source)`） | 选择器编译入口（`SelectorCompileResult`）；语法错的异常类型与位置信息 |
+| 词法/语法 | `syntax/SelectorTokenizer.kt`、`syntax/SelectorParser.kt`、`syntax/PropertySyntaxParser.kt`、`syntax/RelationSyntaxParser.kt`、`syntax/ParserContext.kt`、`syntax/ParserCursor.kt`、`syntax/PositionRecorder.kt`、`syntax/StringScanner.kt`、`syntax/SelectorPrinter.kt` | 语法解析：`SelectorSyntaxException`（消息格式 `Expected X, got Y at index N`）从这里抛出——"不兼容组["静默剔除问题的源头 |
+| 属性求值 | `property/PropertySelector.kt`、`property/PropertyExpression.kt`、`property/ExpressionEvaluator.kt`、`property/ExpressionTypeChecker.kt`、`property/BuiltinMembers.kt`、`property/CompareOperator.kt`、`property/ValueEvaluator.kt`、`property/ValueExpression.kt`、`property/RegexCompiler.kt` | `[attr="v"]` 六种比较算子、节点属性（vid/id/name/text/desc/clickable/index/depth 等）、正则 `~=` 的 find 语义——属性不匹配/未知属性类问题 |
+| 关系算子 | `relation/RelationSelector.kt`、`relation/RelationExpression.kt`、`relation/RelationOperator.kt` | `<`（父）/`>`（子）/`<<n`（第 n 代祖先）/`-`（下一兄弟）/`+`（上一兄弟）——关系链匹配失败类问题 |
+| 执行程序 | `engine/SelectorProgram.kt`、`engine/SelectorExpression.kt`、`engine/CompiledUnitSelector.kt` | 编译后执行：段序、目标标记 `@` 锚定最右节点、匹配预算 |
+| 快路径 | `FastQuery.kt` | 快查询值模型（`Id`/`Vid`/`Text` 密封类 + 比较器，编译后供 SelectorProgram 做快路径遍历）；**系统 API `findAccessibilityNodeInfosByText` 的实际调用点在 gkd-app 侧 `A11yQueryContext.getFastQueryNodes`（:228 → `getA11ByText`，gkd-app 不在 gkd-selector 内）**——文本命中直接取节点免全树遍历 |
+| 求值上下文 | `MatchContext.kt`、`MatchOptions.kt`、`NodeAdapter.kt`、`SelectorMatch.kt`、`SelectorObserver.kt`、`SelectorPosition.kt`、`SelectorResults.kt`、`SelectorToken.kt`、`SelectorTypeModel.kt`、`DefaultSelectorTypeModel.kt`、`LogicalOperator.kt` | 节点适配（A11yNodeAdapter）、逻辑组合 &&/\|\|、结果集与位置 |
+| 测试 | `commonTest/…/SelectorSyntaxTest.kt`、`SelectorQueryTest.kt`、`SelectorOptimizationTest.kt`、`RegexOptimizationTest.kt`、`SelectorExplanationTest.kt`、`SelectorPositionTest.kt` | 选择器行为基准；改选择器（理论上不应发生，A 类红线）必跑 |
+
+**纪律**：gkd-selector 是 A 类全量继承（与上游逐字节一致）——**任何对它的修改都违反"用户规则只走 GKD 构件"纪律（CLAUDE.md §二十八.2），除非用户明令且经三方评审**；`diff -r --exclude=build .agents/skills/skip-ad-project/references/gkd-snapshot/gkd-selector skip-ad-v8/gkd-selector` 应永远零输出（快照自检命令）。
 
 ## 模块 3：跳过结果记录
 

@@ -1,6 +1,6 @@
 # Skip-Ad 诊断剧本库（references/diagnosis-playbooks.md）
 
-> 5 个高频真实场景的完整诊断流程演练，是 `skip-ad-project` SKILL.md §七的落地文件。每个剧本基于**当前源码**（2026-12-17 HEAD `93441311` 核实全部路径与日志字面量）+ **真实历史事故**构建。
+> 5 个高频真实场景的完整诊断流程演练，是 `skip-ad-project` SKILL.md §七的落地文件。每个剧本基于**当前源码**（2026-12-17 HEAD `93441311` 核实全部路径与日志字面量）+ **真实历史事故**构建；2026-12-18 升级：每剧本插入"上游对照"步骤（对照资产：`gkd-snapshot/` 固定基准 301e7e0a + `upstream-comparison/` 映射与差异表，均位于本 references/ 目录内）。
 > **性质声明**：这是"接到该类问题时照单执行"的流程剧本。剧本中的"已知根因模式"全部来自已归档的真实事故（标注出处），但**每次实际诊断必须重新取证建立当前证据链，不得把历史结论直接冒充当前根因**。剧本本身没有编造任何当前不存在的故障或未经验证的修复结果。
 > **验证状态**：五条剧本的诊断路径（文件存在性、方法签名、日志字面量、测试入口）已逐项对照当前源码核实；演练中不可执行的步骤（需真机/用户日志）标注 PLAYBOOK-ONLY。
 
@@ -34,13 +34,20 @@
 - **B. 声明面**：`gkd-android/src/main/res/xml/a11y_info_standard.xml`（canRequestFilterKeyEvents）+ `AndroidManifest.xml` L157-198 三个 service 声明——**grep 确认声明未被重构删除**（#1227 同型事故先例：v8 重写丢失 REQUEST_INSTALL_PACKAGES，无报错存活以月计）。
 - **C. 显示链**：`WebUiBridge.a11yEnabledInSettings`（BridgeBoolCache TTL 2s，WebUiBridge.kt:119-124/:375）。
 
-### 1.5 官方 Android Skills 参与
+### 1.5 上游对照（GKD 基准 301e7e0a，SKILL.md §三.7）
+
+- **对照对象**：`service/A11yService.kt`——上游 268 行 / 本地 294 行，差异分类 **B**（diff 26 行：连接编排细化、EngineEventLogWriter/flush 钩子）；映射见 module-mapping.md M18。
+- **必辨真伪**：本地独有 `override fun onKeyEvent`（本地 :112，**上游无此方法**）是 **E 类有意设计**（v2.1.7 定案：按键消费制超越上游广播方案）——不是偏离 Bug，禁止"对齐上游"删除。
+- **结构事实**：service/ 24 文件两侧全保留无裁剪，Manifest 注册一致（Skip-Ad 仅多 PrivilegeServiceActivity 产品组件）——不要按旧说法找"被裁剪的磁贴"。
+- 上游快照路径：`gkd-snapshot/gkd-app/src/androidMain/kotlin/li/gkd/app/service/A11yService.kt`（本 references/ 目录内）。
+
+### 1.6 官方 Android Skills 参与
 
 - **无 AccessibilityService 专门官方 Skill**（官方 44 个 skills 无此领域）——缺口由本剧本 + 模块1 索引 + AOSP 文档补位：`android docs search "accessibility service lifecycle"`（android-cli 文档检索通道）。
 - 服务/组件声明审计：`android-permissions-security`（manifest 中 accessibility service 的 exported/BIND_ACCESSIBILITY_SERVICE 声明面）——辅助性，不改变主诊断路线。
 - 不为调用而调用：纯 OEM 省电问题不适用任何官方 Skill，如实标注"官方 Skill 未参与"。
 
-### 1.6 根因判断（证据链 + 历史事故库）
+### 1.7 根因判断（证据链 + 历史事故库）
 
 | 证据组合 | 根因判定 | 置信度 |
 |---|---|---|
@@ -50,13 +57,13 @@
 | 服务在场 + `已停用组[` 命中 | **不是服务问题**——转剧本 4（订阅面） | 高 |
 | 历史事故库：无障碍标志被瘦身删除（CLAUDE.md §5.6） | 若 grep 声明缺失 → 同型事故复发 | — |
 
-### 1.7 修复设计（若根因为代码缺陷）
+### 1.8 修复设计（若根因为代码缺陷）
 
 - 最小修改：恢复被删声明/标志（对齐上游 + VendorSplashRulesTest 型静态断言补防线）；勿另造保活机制（KeepAlive/`AutomatorServiceSwitching` 三修复函数已在场）。
 - **禁止**：把 `onKeyEvent` 消费制改成广播方案（广播投递无契约，永不当主路）；给服务连接加 runBlocking 等待（§5.8 桥线程红线）。
 - 兼容七问 + 回滚：见 SKILL.md §12.1；修复后过 `matchingRegression` + a11y_info XML 静态断言。
 
-### 1.8 验证与成功判据
+### 1.9 验证与成功判据
 
 - 测试面：`DesktopServiceSimulationTest`、`MatchDiagnosticLifetimeTest`、`AccessibilitySettingRecordTest`（JVM 可跑）；真机：开关无障碍 → `service_connected` 在触发记录页在场 → 实际跳过一条开屏广告并出现 `splash_dismissed`。
 - BLOCKED 说明：真机验证在无真机环境标 BLOCKED，附解锁条件（真机/模拟器 + `android emulator` 系命令）。
@@ -92,14 +99,20 @@
 - 安装：`WebUiBridge.installUpdate`（:2020-2040）/ `openInstallPerm`（:2042-2066）/ Compose `UpdateStatus.install`（:225-288，verifyApkSignature :236）/ `PackageInstall.android.kt:249-292`。
 - 清单链：`update/latest.json` 的 `apkMirrors`/`apkSha256`/`apkSize` 是否完整（v2.1.24 召回 = 预置清单缺 apkMirrors）。
 
-### 2.4 官方 Android Skills 参与
+### 2.4 上游对照（GKD 基准 301e7e0a，SKILL.md §三.7）
+
+- **对照不适用域**：`UpdateDownloader.kt`/`MirrorRoutePlanner.kt`/`FeedbackUploader.kt`/`FeedbackReplies.kt` 为差异分类 **C**（Skip-Ad 自建体系，上游走系统组件/无对应）——诊断走自有体系，不以上游为参照。
+- **可对照域**：`UpdateClient.kt`（B 类：三相探测/@tag 不可变键/RESTART_LADDER 均为本地叠加）；`NewVersion.kt`/`NetworkClients.kt`（B 类通道定制）——清单类问题可 diff 上游版本分离"继承面"与"定制面"。
+- 映射见 module-mapping.md M6/§3.7；上游快照 `gkd-snapshot/gkd-app/src/commonMain/kotlin/li/gkd/app/network/`。
+
+### 2.5 官方 Android Skills 参与
 
 - `android-permissions-security`：审计 `REQUEST_INSTALL_PACKAGES` + `canRequestPackageInstalls()` 预检 + FileProvider 导出面（安装授权类根因的官方审计框架）。
 - `android-intent-security`：审计 ACTION_VIEW 安装 Intent 的组件配置（manifest intent-filter 面）。
 - `android-cli`：`android docs search` 查各 OEM 安装器差异、构建产物检查（`android info`/build artifact inspection）。
 - 下载器本体（自建多源竞速/断点续传）：**官方无对应 Skill**——靠模块6 索引；不得用官方模板替换自建下载器（项目规则优先）。
 
-### 2.5 根因判断
+### 2.6 根因判断
 
 | 证据组合 | 根因 | 置信度 |
 |---|---|---|
@@ -109,14 +122,14 @@
 | `needPerm` 反复出现 | 用户未授权 or ROM 授权页无本应用开关（manifest 声明缺失时必现，#1227 型） | 高 |
 | `-7`/签名不一致 | 发布链错签 → **立即停止一切发布动作，按 CLAUDE.md §5.1 召回纪律处置** | 高 |
 
-### 2.6 修复设计
+### 2.7 修复设计
 
 - 用户侧引导修复（授权/网络）→ 不改代码，走 needPerm 引导文案。
 - 镜像问题 → 运维面：死道复活须 12h 内三次 206 探活实证 + 随新版 tag 调序（禁止改已发布清单字节）。
 - 代码缺陷（如新增镜像未过记分卡回写）→ 最小 diff + `UpdateDownloaderTest` 系用例 + 分批串行跑。
 - 签名事故 → 独立应急处置（reference：CLAUDE.md §5.1 + 本地应急处置方案），不与普通修复混批。
 
-### 2.7 验证
+### 2.8 验证
 
 network 域回归（`--tests "li.gkd.app.network.*"` 107 @Test 分批）+ `python3 scripts/test_update_manifest.py` + 发布类修复必须过 release-build.sh 四闸与六通道抽检；真机：下载→安装→覆盖升级全链（无真机标 BLOCKED）。
 
@@ -144,13 +157,19 @@ network 域回归（`--tests "li.gkd.app.network.*"` 107 @Test 分批）+ `pytho
 - **官方 Skills**：`android-cli`（`android docs search "<API> behavior changes <version>"`——官方版本行为变更文档检索是本剧本主参与方）；`android-permissions-security`（新版本权限收紧审计）；性能面（省电策略误杀后的扫描补偿风暴）可引 `android-profiler`（需真机）。
 - 官方文档是主要外部知识源（developer.android.com 行为变更页），官方 Skill 只是加速器。
 
-### 3.4 根因判断与修复
+### 3.4 上游对照（GKD 基准 301e7e0a，SKILL.md §三.7）
+
+- **对照对象**：`res/xml/a11y_info_*.xml`（B 类品牌化改造，能力位与上游一致性在 v2.1.45 已复核——a11y 能力位/服务配置与 GKD v1.13.2 一致）；`A11yQueryContext.kt` 节点读取（B 类）；上游对 ROM/API 差异的处理方式（快照 `docs/` + 上游 AGENTS.md 工程约束）。
+- **已知三处真 ROM 差异**（历史修复保持，非 Bug）：短手势 ≥150ms 下限（#2921）/ 特权 tap 三态回退（#2870）/ 静默重入复位 10s——上游无这三面，属分类 B/C 叠加（behavior-differences.md D5/D8/D9）。
+- OEM 类问题（省电杀服务/安装器差异）上游同样存在——查上游 GitHub issues 可佐证"非本项目回归"。
+
+### 3.5 根因判断与修复
 
 - 历史模式库：#1227（HONOR Android 10 安装权限，v8 重写丢 manifest 声明——"某手机能装某手机不能装"的已归档根因）；Android 14 广播限投（拍屏兜底收窄修复）；OEM 省电杀服务（KeepAlive 体系，非 bug）。
 - 版本行为差异修复必须：新 API 分支 + 旧版本回退路径同批改（如 `verifyApkSignature` 的 API 28+/26-27 双分支模式）；真机矩阵验证（无真机矩阵时——**这类修复不允许仅凭代码审查上线**，标 BLOCKED）。
 - 升级兼容七问必答（改动可能只影响新系统版本用户？旧系统回退路径完整？）。
 
-### 3.5 验证
+### 3.6 验证
 
 版本分支类改动：JVM 单测覆盖双分支（参考 `UpdateStatus` 签名预检测试模式）+ 真机矩阵（BLOCKED 时给解锁条件）；发布走标准门禁。
 
@@ -183,13 +202,20 @@ network 域回归（`--tests "li.gkd.app.network.*"` 107 @Test 分批）+ `pytho
 - 引擎消费闸：`rule/RuleGroupSources.kt:29` `usedSubscriptions`（`item.enable && hasRule`）——**"合入成功 ≠ 生效"的五步链**。
 - 规则内容面：`assets/subscriptions/667.json5`（1.4MB 单行，曾发生 954KB 截断事故，`BundledSubscriptionAssetsTest` 钉死）。
 
-### 4.4 官方 Android Skills 参与
+### 4.4 上游对照（GKD 基准 301e7e0a，SKILL.md §三.7）——本剧本对照价值最高
+
+- **选择器语义**：`gkd-selector/` 38 文件与上游**逐字节一致**——选择器语义仲裁时本地源码即上游真身，无需外部对照；官方语义说明书在快照 `docs/rule-expressions.md`（离线可读）。
+- **订阅解析**：`SubscriptionInputParser.kt`/`SubscriptionEditor.kt` 与上游**逐字节一致**（md5 相同）——解析/合并不可能是本地回归；`不兼容组[` 选择器编译失败类问题在两侧同源。
+- **引擎差异面**：matching 域 10 文件 B 类差异按 behavior-differences.md D1–D10 判定（稳态地板/合并窗/补偿扫描/自应用闸均为有意叠加）；"跳过太慢"类根因几乎在订阅内容而非引擎（引擎链路 p50 ~50ms）。
+- 映射见 module-mapping.md M1/M13/M14 + §3.2/§3.3/§3.5。
+
+### 4.5 官方 Android Skills 参与
 
 - **无 GKD 选择器/订阅规则专门 Skill**（官方不覆盖）——靠模块4 索引 + `gkd-selector` 源码语义（CLAUDE.md §四十三.1：`A < B` 直接子节点、`A > B` 父节点、`<<n` 偏移）。
 - `testing-setup`：为规则类修复设计回归面（VendorSplashRulesTest 契约断言模式、"试一试" CustomRuleTester 闭环）。
 - 误触类问题：`VendorSplashRulesTest.kt:604-627` 静态断言是红线检查面（"关闭"必须广告锚定 + 胶囊排除 + 尺寸闸）。
 
-### 4.5 根因判断
+### 4.6 根因判断
 
 | 证据组合 | 根因 | 置信度 |
 |---|---|---|
@@ -199,7 +225,7 @@ network 域回归（`--tests "li.gkd.app.network.*"` 107 @Test 分批）+ `pytho
 | 全应用零规则 + `规则源为空` | 升级态加载失败（历史 v2.1.35/36 召回型）→ 查 RuleStateSelfHeal 日志 | 高 |
 | NEED_MORE_EVIDENCE：无快照无日志 | 引导用户上传日志 + 触发记录 | — |
 
-### 4.6 修复设计与验证
+### 4.7 修复设计与验证
 
 - 规则内容修复：走 VendorSplashRules 批次（抬 RULES_VERSION + 每条带反馈编号 + 键保号替换）或上游订阅；**不改引擎时序来"适配"规则**。
 - 修复后：subscription 批回归（24 测试类）+ `CustomRuleTester` 试一试闭环 + 真实日志验证五步链（合入→enable 默认→开关入口→引擎过滤→日志验证）。
@@ -235,14 +261,20 @@ network 域回归（`--tests "li.gkd.app.network.*"` 107 @Test 分批）+ `pytho
 | 手势回调等待 | A11yGestures.kt:52-57（10s 兜底，协程侧非主线程） | 改动勿把等待挪回主线程 |
 | 服务重绑期阻塞 | A11yService 生命周期 + ServiceControl 互斥 | §5.8 |
 
-### 5.4 官方 Android Skills 参与（本剧本核心参与方）
+### 5.4 上游对照（GKD 基准 301e7e0a，SKILL.md §三.7）
+
+- **对照不适用域**：`WebUiBridge.kt`（2541 行 JS 桥）为分类 **C**——上游无 H5 桥（纯 Compose UI），桥阻塞类 ANR 是 Skip-Ad 产品层独有风险面，走自有红线（§5.8）。
+- **可对照域**：`A11yGestures.kt` 手势回调 10s 兜底为 B 类叠加（上游无此超时语义）；`MatchNodeReader` 并发 flaky 基线位于**双方共同实现**（分类 A）——该 flaky 可能同样存在于上游环境，归因时是新证据点（可佐证"非本地回归"）。
+- 映射见 module-mapping.md §3.2/§3.3 与 M22。
+
+### 5.5 官方 Android Skills 参与（本剧本核心参与方）
 
 - **`anr-audit-and-fix`**（主）：读其 SKILL.md + `references/`（`trace_analysis_guide.md` 分析 ANR trace、`risk_analysis_guide.md` 扫描代码库 ANR 风险）——对 5.3 高危面跑风险扫描模式，对用户 ANR trace 跑 trace 分析模式。
 - **`r8-analyzer`**（release 崩溃）：`references/CONFIGURATION.md`、`INSPECT-RULES.md`——混淆堆栈还原 + keep 规则审计（本项目 release 有混淆时才适用；keep 规则演进注意与 GKD 引擎反射面的兼容）。
 - **`android-profiler`**（性能退化类）：Perfetto/heap 工作流（真机；沙箱标 PLAYBOOK-ONLY/BLOCKED）。
 - **`android-cli`**：`adb`/`android device` 侧日志拉取与复现（有真机时）。
 
-### 5.5 根因判断
+### 5.6 根因判断
 
 | 证据组合 | 根因 | 置信度 |
 |---|---|---|
@@ -251,7 +283,7 @@ network 域回归（`--tests "li.gkd.app.network.*"` 107 @Test 分批）+ `pytho
 | 崩溃堆栈 `SelectorSyntaxException`/`IllegalStateException` | 规则/订阅数据异常形态 | 按堆栈 |
 | "?" 冻结 + 无 `renderer gone` 日志 | onRenderProcessGone 钩子缺失/失效 | 高 |
 
-### 5.6 修复设计与验证
+### 5.7 修复设计与验证
 
 - 桥阻塞类：把 IO 移到 `Dispatchers.IO` + 冷数据走"占位 + `__stateCb` 推送"（现成模式，勿发明新机制）；`runBridge` 3s 上界保持。
 - 渲染器死亡类：恢复/加固 `onRenderProcessGone`（重建语义：后台死亡延至回前台——v2.1.8 行为，勿改回立即重建）。

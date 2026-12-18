@@ -1,12 +1,12 @@
 ---
 name: skip-ad-project
-description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊断技能——AI 项目诊断与修复入口。适用仓库 xiaobaiba999/Skip-Ad。覆盖三类任务：① 本项目功能开发、Bug 修复、重构、性能功耗优化、测试、版本升级与发布，以及更新链、下载通道、规则订阅、无障碍服务、反馈日志、签名与清单的任何改动；② 用户问题诊断——接收用户描述、截图、设备日志、logcat、崩溃堆栈、ANR、Issue 反馈，分析日志、定位源码、确认根因、实施修复、测试验证并反馈结果；③ 调度 Google 官方 Android Skills（android-cli、anr-audit-and-fix、android-profiler、android-intent-security、android-permissions-security、r8-analyzer、testing-setup、jetpack-compose-performance，安装于 .agents/skills/）。凡涉及本仓库的诊断、修复、开发、审查、回归或发布，必须先加载本技能，遵循永久规则、证据链纪律、长期兼容红线与安全边界。
+description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊断技能——AI 项目诊断与修复入口。适用仓库 xiaobaiba999/Skip-Ad。覆盖三类任务：① 本项目功能开发、Bug 修复、重构、性能功耗优化、测试、版本升级与发布，以及更新链、下载通道、规则订阅、无障碍服务、反馈日志、签名与清单的任何改动；② 用户问题诊断——接收用户描述、截图、设备日志、logcat、崩溃堆栈、ANR、Issue 反馈，分析日志、定位源码、确认根因、实施修复、测试验证并反馈结果；③ 调度 Google 官方 Android Skills（android-cli、anr-audit-and-fix、android-profiler、android-intent-security、android-permissions-security、r8-analyzer、testing-setup、jetpack-compose-performance，安装于 .agents/skills/）；④ GKD 上游源码对照——内置固定基准快照（references/gkd-snapshot/，commit 301e7e0a = v1.13.2）与源码映射表，引擎域问题强制执行上游对照诊断流程（§三.7）。凡涉及本仓库的诊断、修复、开发、审查、回归或发布，必须先加载本技能，遵循永久规则、证据链纪律、长期兼容红线与安全边界。
 ---
 
 # Skip-Ad（开屏卫士）项目开发与智能诊断技能
 
 > **定位**：本技能是 Skip-Ad 的**唯一自建 Skill 入口**，兼做两件事——项目开发规范载体 + 用户问题诊断修复工作台。它不替代对当前源码的直接阅读，而是给出"查什么、在哪查、怎么修、修完怎么验证"的完整地图。
-> **快照与来源**：生成于 2026-12-17，基于仓库 `main` 分支 HEAD `93441311` 的实际源码逐项核实（六路源码调查 + 人工抽查），并完整提炼根目录 `CLAUDE.md`（1097 行 / 55 节）中仍然有效的永久规则。文中所有文件路径、类名、方法名、日志字面量均经源码存在性核验。
+> **快照与来源**：生成于 2026-12-17，基于仓库 `main` 分支 HEAD `93441311` 的实际源码逐项核实（六路源码调查 + 人工抽查），并完整提炼根目录 `CLAUDE.md`（1097 行 / 55 节）中仍然有效的永久规则。文中所有文件路径、类名、方法名、日志字面量均经源码存在性核验。（注：`93441311` 为灾难恢复**前**的历史 commit，沙箱历史重写后已不可 `git show`，树内容等价于恢复提交 `9748d56`——引用时以当前源码为准。）
 > **与 CLAUDE.md 的关系**：CLAUDE.md 是"案例法"（事故归档 + 逐轮定案），本技能是"导航图 + 诊断工作流"。两者内容冲突时，以当前源码为准，并回头修正本技能。
 > **时效警告**：本项目迭代极快（常态 ≥24h 一版）。版本号、行号、通道排序、订阅源、官方 Skills 版本都只是生成时刻的快照，使用前必须以当前源码复核（见 §13.4）。
 
@@ -22,6 +22,7 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
 6. 版本升级、versionCode/versionName 变更、发布、灰度、召回、救援。
 7. 更新链（清单 / 下载 / 镜像 / 安装）、规则订阅、自定义规则、无障碍服务、反馈日志、Issue 处理相关的任何改动。
 8. 涉及签名、令牌、GitHub 权限、Rulesets、Release、CDN、工作流的操作（先读 §11 安全边界）。
+9. 涉及 GKD 引擎域（选择器 / 规则匹配 / 调度 / 动作执行 / 无障碍服务 / 订阅解析）的问题诊断与代码修改——**必须执行 §三.7 强制源码对照流程**。
 
 **七种工作模式（按用户提供的信息形态对号入座）：**
 
@@ -45,6 +46,7 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
    - `android skills list` → 官方目录是否可达（CLI 首次运行会从 GitHub 下载 skills 包，离线时用安装时缓存的副本）；
    - 本仓库 8 个官方 Skills 位于 `.agents/skills/`（与自建技能同入口），直接 Read 其 `SKILL.md` 即可加载，**不需要复制改写它们，也不要破坏 `android skills update` 的更新机制**（更新命令：`android skills update --project=.`；注意 CLI 检测到项目内已有 `data/` 目录时会同时装到 `data/skills/`——本仓库只保留 `.agents/skills/` 这一份，删除 `data/skills/` 不影响更新）。
    - 官方 Skill 缺失或 CLI 不可用时：**降级继续**——直接查 Android 官方文档（`android docs search` 或 developer.android.com）+ 项目源码 + 本技能 references 索引，如实标注"官方 Skill 未参与"。
+5. **上游快照在场检查（引擎域任务必做）**：确认 `references/gkd-snapshot/UPSTREAM-METADATA.md` 存在且 baseline = `301e7e0a`（离线对照可用）；快照缺失或不符时按该文件 §五规约重建/审查（浅克隆约 1 分钟），**不得因快照缺失而跳过上游对照**。
 
 **本技能不授权任何高风险操作**（签名密钥、Token、GitHub 权限、Rulesets、Release、CDN、用户数据迁移、不可逆操作——一律等待用户明确批准，见 §11）。
 
@@ -124,10 +126,10 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
 | Compose UI 性能（UpdateStatus 等 Compose 面） | `jetpack-compose-performance` | 重组/线程/动画性能审计 | 非 Compose 的 H5 面（H5 问题走 §5.8 + app.js 索引） |
 
 **缺口声明（官方未覆盖的领域，必须靠本仓库知识 + AOSP 文档，不要等待官方）**：
-- **AccessibilityService / 无障碍引擎**：官方 Skills 目录（44 个）无专门 skill。诊断靠 references/module-diagnostics.md 模块1/2 + CLAUDE.md §5.6/§四十三 + AOSP 文档（developer.android.com/reference/android/accessibilityservice）。
-- **应用内更新链 / 自建下载器 / 多镜像路由**：官方无对应 skill；靠模块5/6/7 索引。
+- **AccessibilityService / 无障碍引擎**：官方 Skills 目录（44 个）无专门 skill。诊断靠 references/module-diagnostics.md 模块1/2 + CLAUDE.md §5.6/§四十三 + AOSP 文档（developer.android.com/reference/android/accessibilityservice）+ **上游快照内的 A11yService.kt 同源实现与 service/ 24 文件**（入口见 references/upstream-comparison/GKD-UPSTREAM-INDEX.md §一.1）。
+- **应用内更新链 / 自建下载器 / 多镜像路由**：官方无对应 skill；靠模块5/6/7 索引（自建体系，上游无对应物，对照不适用——差异分类 C）。
 - **GitHub Issue / device-logs 工单体系**：官方无对应 skill；靠模块9 索引 + `docs/ISSUE-SCHEMA.md`。
-- **GKD 选择器语义**：官方无对应 skill；靠 `gkd-selector` 源码 + CLAUDE.md §四十三.1 实证语义。
+- **GKD 选择器语义**：官方无对应 skill；靠 `gkd-selector` 源码（**与上游逐字节一致，本地即上游真身**）+ CLAUDE.md §四十三.1 实证语义 + 上游官方说明书 `references/gkd-snapshot/docs/rule-expressions.md`（离线可读）。
 
 **纪律**：不为了调用而调用（问题与 Skill 语义不符就不用）；官方 Skill 与项目规则冲突时**项目规则优先**（如本项目禁止把下载器换成官方模板方案）；官方 Skill 全部不适用时继续用官方文档 + 源码调查，它们不是唯一知识来源。
 
@@ -144,6 +146,57 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
 7. **执行相关测试与构建**（能跑则跑；跑不了的如实标 NOT_RUN/BLOCKED）。
 8. **审查完整 diff**：`git diff` 逐行过——不含 build 产物/token/keystore/无关文件。
 9. **修复后的反馈闭环**：每轮修复后必须在对应反馈 Issue 答复（根因 + 修复说明 + 获取方式）；答复脚本与实现同批提交（§5.7）。
+
+### 3.7 强制源码对照诊断流程（GKD 上游，引擎域问题必走）
+
+**触发场景（15 类，出现任一即必须执行本流程，不得直接下结论）**：广告无法跳过 / 错误点击（误点其他按钮）/ 误触 / 选择器匹配失败 / AccessibilityNodeInfo 获取异常 / 节点树结构变化 / 订阅规则失效 / 规则更新异常 / 页面卡顿 / CPU 占用异常 / 内存异常 / 无障碍服务异常 / Android 版本兼容问题 / OEM 系统兼容问题 / 新版本修改引发回归。
+
+**对照资产（全部随仓库离线可用，换账号即得）**：
+
+| 资产 | 路径 | 用途 |
+|---|---|---|
+| 上游固定快照 | `references/gkd-snapshot/`（commit `301e7e0a` = v1.13.2，与 skip-ad-v8 目录同构，1196 文件 SHA-256 可校验） | 上游实现真身 |
+| 文件级映射 | `references/upstream-comparison/module-mapping.md`（差异五源 A/B/C/D/E + 14 项重点映射 + 各域逐文件清单） | 查"本地 X 对应上游哪个文件、差异是什么" |
+| 行为级差异 | `references/upstream-comparison/behavior-differences.md`（20 项行为差异 + 处理决策树） | 查"为什么行为不同、是不是 Bug" |
+| 上游导读索引 | `references/upstream-comparison/GKD-UPSTREAM-INDEX.md`（15 问题域上游入口 + 上游官方文档 5 份导读） | 进快照找上游实现 |
+| 版本权威 | `references/gkd-snapshot/UPSTREAM-METADATA.md`（基准 commit / 检查记录 / 暂不合并清单 / 更新规约） | 确认对照的是哪个版本 |
+
+**七步标准流程**：
+
+| 步 | 动作 | 产出与衔接 |
+|---|---|---|
+| 1 | 收集问题证据：用户描述、复现步骤、日志/堆栈、Android 版本、设备与 ROM、相关配置与规则、当前项目版本 | 现象转译（§3.2）+ 日志时间线（§3.3） |
+| 2 | 定位 Skip-Ad 源码：模块索引（§六）查入口 → 沿调用链定位关键类与方法 → 确认实际执行路径——**不允许只看类名下结论** | 文件:行 + 调用链 |
+| 3 | 定位 GKD 基准源码：按 module-mapping.md 查对应上游文件（快照内同构路径）；对照方法、参数、状态流转与异常处理 | 上游 文件:行 |
+| 4 | 检查上游变化：查 UPSTREAM-METADATA.md 最近检查记录——上游在基准后是否有相关修复/行为变化/测试（当前零滞后；有新提交时按 upstream-change-history.md 流程） | 上游状态结论 |
+| 5 | 判断问题来源（五源判定，见下） | 来源判定 + 置信度 |
+| 6 | 形成诊断结论（§12.2 模板），必须明确：现象 / 根因 / 源码证据 / 基准版本行为 / 当前实现行为 / 差异原因 / 推荐处理方案 / 可能影响 / 验证方法 | 诊断报告 |
+| 7 | 若获授权实施修改：先分析影响范围（§九 + §12.1 七问），再做最小化修改与回归测试（§十）——引擎语义类改动必须含 matchingRegression 场景锚点 | 修复 + 验证记录 |
+
+**五源判定仲裁规则**：
+
+1. 先查 module-mapping.md 该文件的差异分类：
+   - **A（直接继承，本地未改）**→ 问题若在本地复现，大概率上游同病——可查上游 GitHub issues 佐证；修复走自有方案（"对齐上游"不可行，上游同病）；
+   - **B（自有修改）**→ diff 逐条对照修改意图（behavior-differences.md + CLAUDE.md 对应章节）判断修改是否引入问题；修复**必须保住既有叠加优化的意图**——功耗三红线/检出延迟根治是 22 天密集迭代换来的，**禁止无脑回退到上游**；
+   - **C（Skip-Ad 新增）**→ 问题在新增逻辑内，上游无参考，走自有体系（如更新下载器、反馈体系、H5 桥）；
+   - **D（上游已改未同步）**→ **当前恒为零**（上游在基线 2026-11-13 后零提交）；未来出现时按 UPSTREAM-METADATA §五判据评估是否同步；
+   - **E（有意设计差异）**→ 不是 Bug（如 onKeyEvent 消费制 v2.1.7 定案、包名 com.zai.adshield 覆盖升级生命线、服务编排产品化）；"对齐上游"提案直接否决，除非用户明令重新裁决。
+2. **GKD 源码是参考依据，不是绝对正确答案**——"与 GKD 不同"本身不构成 Bug 结论，必须回到用户业务需求与历史改动证据（behavior-differences.md 决策树）；
+3. 每步结论标注置信度（高/中/低）；低置信必须输出 `NEED_MORE_EVIDENCE` + 缺失证据清单 + 最小采集方案，**禁止为填表而猜**。
+
+**源码工作十条铁律**（本流程及一切源码工作的底线）：① 先读真实源码再下结论；② 不根据文件名猜测功能；③ 不把历史报告当作当前事实（以源码为准）；④ 触发上述 15 类场景时不跳过上游对照；⑤ 不忽略项目特有差异（E 类优先排除）；⑥ 不为修一个问题破坏其他功能；⑦ 不做无必要的大规模重构；⑧ 不删除旧用户兼容逻辑；⑨ 不把"测试通过"等同"所有场景无问题"；⑩ 不把推测写成实测结论（证据等级制度兜底，见 case-index.md 准入纪律）。
+
+**对照命令速查**：
+
+```bash
+SNAP=.agents/skills/skip-ad-project/references/gkd-snapshot
+diff $SNAP/gkd-app/src/commonMain/kotlin/li/gkd/app/matching/input/MatchTimingPolicy.kt \
+    skip-ad-v8/gkd-app/src/commonMain/kotlin/li/gkd/app/matching/input/MatchTimingPolicy.kt   # 单文件
+diff -r --exclude=build $SNAP/gkd-app skip-ad-v8/gkd-app                                     # 全模块
+diff -r --exclude=build $SNAP/gkd-selector skip-ad-v8/gkd-selector                          # 应永远零输出（A 类全量）
+```
+
+**经验沉淀**：走完本流程且验证通过的有价值案例 → 按九字段模板录入 `references/case-index.md`（准入纪律见该文件，未验证推测不得入确认区）；新发现的行为差异 → 补入 `behavior-differences.md`。
 
 ## 四、项目架构地图
 
@@ -170,13 +223,13 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
 | `docs/` | `ISSUE-SCHEMA.md`、`CHANGELOG.md`、`recurring-problems.md`、`SECURITY.md`、`GKD-COMPAT.md`、`TEST-PLAN.md`、发布证据 `release-evidence-*.md` |
 | `.agents/skills/` | 自建 Skill（本技能）+ 8 个 Google 官方 Android Skills |
 | `src/` + `public/` + `prisma/` + `package.json` | 根 Web 站点（Next.js 辅助面，与 APK 构建无关） |
-| `reports/`、`compatibility/`、`db/`、`data/`、`examples/`、`mini-services/` | 本地分析工件与兼容性矩阵（不进发布链；`data/` 目录注意：android CLI 会把它当 agent 目录，见 §二） |
+| `reports/`、`compatibility/`、`db/`、`data/`、`examples/` | 本地分析工件与兼容性矩阵（不进发布链；`data/` 目录注意：android CLI 会把它当 agent 目录，见 §二；`reports/skill/` 为 Skill 升级审计报告，只读保留） |
 
 ### 4.3 v8 现役工程（`skip-ad-v8/`，Kotlin Multiplatform）
 
-- `build.gradle.kts`：版本权威源（快照：`gkdVersionName = "2.1.45"`、`gkdVersionCode = 97700`）。
-- **`gkd-app/`** 核心逻辑模块（包 `li.gkd.app`）：`network/`（更新链 + 反馈链：`AppLinks.kt`、`UpdateClient.kt`、`UpdateDownloader.kt`、`MirrorRoutePlanner.kt`、`NewVersion.kt`、`FeedbackUploader.kt`、`FeedbackReplies.kt` 等）、`matching/`（引擎，commonMain 45 文件 + androidMain 21 文件）、`record/`（结果记录 10 文件）、`subscription/`（29 文件）、`service/`（无障碍服务）、`upload/`（反馈报告组装）、`ui/webui/WebUiBridge.kt`（约 2542 行 JS 桥）、`ui/update/UpdateStatus.kt`（Compose 更新 UI）、`logging/LogUtils.kt`。
-- **`gkd-android/`** Android 应用壳：`applicationId = "com.zai.adshield"`（**与 v7 同包名，覆盖升级的生命线**）、`AndroidManifest.xml`（`REQUEST_INSTALL_PACKAGES` 永久保留，L28-31 注释记录 #1227 事故）、`res/xml/a11y_info_*.xml`（三个无障碍服务配置）、`assets/www/`（H5：`app.js` 约 7093 行）、`assets/subscriptions/667.json5`（唯一内嵌订阅快照，1.4MB 单行）。
+- `build.gradle.kts`：版本权威源（快照：`gkdVersionName = "2.1.46"`、`gkdVersionCode = 97800`；快照值核对机制见 `MAINTENANCE.md`）。
+- **`gkd-app/`** 核心逻辑模块（包 `li.gkd.app`）：`network/`（更新链 + 反馈链：`AppLinks.kt`、`UpdateClient.kt`、`UpdateDownloader.kt`、`MirrorRoutePlanner.kt`、`NewVersion.kt`、`FeedbackUploader.kt`、`FeedbackReplies.kt` 等）、`matching/`（引擎，commonMain 45 文件 + androidMain 21 文件）、`record/`（结果记录 10 文件）、`subscription/`（29 文件）、`service/`（无障碍服务）、`upload/`（反馈报告组装）、`ui/webui/WebUiBridge.kt`（约 2541 行 JS 桥）、`ui/update/UpdateStatus.kt`（Compose 更新 UI）、`logging/LogUtils.kt`。
+- **`gkd-android/`** Android 应用壳：`applicationId = "com.zai.adshield"`（**与 v7 同包名，覆盖升级的生命线**）、`AndroidManifest.xml`（`REQUEST_INSTALL_PACKAGES` 永久保留，L28-31 注释记录 #1227 事故）、`res/xml/a11y_info_*.xml`（三个无障碍服务配置）、`assets/www/`（H5：`app.js` 约 7094 行）、`assets/subscriptions/667.json5`（唯一内嵌订阅快照，1.4MB 单行）。
 - **`gkd-selector/`**（选择器引擎，38 文件）、**`gkd-db/`**（Room：`EngineEventLog` 等）、**`gkd-hidden-api/`**（隐藏 API 桩）、**`gkd-a11y-fixture/`**（无障碍测试夹具）、**`gkd-aidl/`**。
 - minSdk 26（Android 8.0）/ compileSdk 37；签名：release 变体构建期铁闸强制官方 keystore（`gkd-android/build.gradle.kts` afterEvaluate），签名方案演进（v3 lineage 等）全部未经 PoC 验证、禁止擅动。
 
@@ -224,7 +277,7 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
 
 - **卫士内置远端订阅源上限 2 个**（当前仅 667；86/233 已入 `removedSeeds` 自动移除）。增减四件套：`EmbeddedSubscriptions.kt` + 资产 `assets/subscriptions/` + 测试 + 文案同步。本地订阅 `#−2` 不占名额。
 - **载体订阅启用链核查（五步链）**：合入哪个订阅 → `subs_item.enable` 默认值 → 用户开关入口 → 引擎消费侧过滤 → 真实日志验证。"合入成功 ≠ 生效"（v2.1.1 官方补充规则从未生效事故）。
-- **厂商预装应用规则盲区**走 `VendorSplashRules` 批次合入本地订阅（`RULES_VERSION` 抬升加批次，快照 11；一次性守卫 `merged_v{N}`；用户删除后本版本不再强制回加），不改内置订阅快照、不等三方 PR。
+- **厂商预装应用规则盲区**走 `VendorSplashRules` 批次合入本地订阅（`RULES_VERSION` 抬升加批次，快照 13——含豆瓣 v12 / 朋友圈 v13 批次；一次性守卫 `merged_v{N}`；用户删除后本版本不再强制回加），不改内置订阅快照、不等三方 PR。
 - **同应用多批次追加必须拆条目**：`mergeApp` 组名重复即整应用拒绝（`SubscriptionEditor.validateGroupNames` → `RuleNameDuplicate`）；对已合入组升级必须按组名定位 + 键保号替换（`upgradeWechatMiniProgramGroupsToV9` 教训）。
 
 ### 5.3 日志真实性（§三）
@@ -274,7 +327,7 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
 
 ### 5.9 引擎与功耗（§二十/§四十二/§五十一/§五十四）
 
-- **GKD 引擎同步纪律**：matching 引擎以 `gkd-kit/gkd` 上游为基准；**改任何时序常数前先 diff 上游**（浅克隆 gkd-kit/gkd 后 `diff -rq`）。v2.1.45 的稳态地板补偿扫描 / forced 轮询解耦 500ms / 节点缓存 TTL 回滚 1s/2s / 突发合并回滚上游语义是当前形态（`MatchTimingPolicy.kt`、`MatchInputs.kt`、`A11yQueryContext.kt`）。
+- **GKD 引擎同步纪律**：matching 引擎以 `gkd-kit/gkd` 上游为基准（固定快照 `references/gkd-snapshot/`，commit 301e7e0a）；**改任何时序常数前先 diff 上游**（流程见 §三.7，映射见 `references/upstream-comparison/module-mapping.md`）。上游 8 个时序常数（contentMerge 100/foregroundRetry 100/foregroundWait 3000/rootWait 500/followUp 300/followUpWindow 3000/pageSettle 5000/serviceHandoff 1000）本地全部继承且默认值一致；**三个自有时序面（settledContentFloor 800/settledFollowUp 500/splashFastWindow 1500）上游无对应物，回退它们无需对照上游**。v2.1.45 的稳态地板补偿扫描 / forced 轮询解耦 500ms / 节点缓存 TTL 回滚 1s/2s / 突发合并回滚上游语义是当前形态（`MatchTimingPolicy.kt`、`MatchInputs.kt`、`A11yQueryContext.kt`）。
 - **功耗三红线（任何"提速/功耗"改动不得回退）**：①开屏/新窗口（WindowState）零地板零合并；②未稳态页开屏保护窗内零合并；③动作后 3s 验证窗零地板。稳态页扫描 ≤2/s（`settledFollowUpMillis=500` + 稳态内容地板 `settledContentFloorMillis=800` 快照值）。
 - **"提速类"需求先找结构性重叠**（串行等待/单点依赖/一次性执行），禁止只砍定时器毫秒。
 - **"跳过太慢"类反馈的根因几乎都在订阅规则内容**，不在引擎（引擎链路事件→动作 p50 ~50ms 级）——先查订阅原文与"已停用组"，再怀疑引擎。
@@ -291,7 +344,21 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
 
 以下机制已按用户明令退役，**任何未来会话不得以"历史上曾有"为由恢复**：下载前探测/测速（§一）；[新版本通知] Issue 通道（§十二）；主仓 @tag/@main APK 镜像（§5.5）；版本名元组比较（§十九）；"发现即返回"快路径（§三十七）；帮助页底部 Tab、五磁贴报告形态、日出日落深色机群、H5 中转特权服务页、纯色实底"省电"玻璃档（§五十五）；暂停防护的全局 pauseTimers（§三十三）；`window.confirm` 三件套（§三十三）；"按跳过记录生成名单"（§五十一.4）；逐人回复推送活动（§四十.6）。恢复任何一项前必须有用户明令。
 
-## 六、模块诊断索引
+## 六、Skill 参考资料总表与模块诊断索引
+
+本技能全部参考资料的职责与入口（按需读取，禁止一次全读）：
+
+| 文件 | 职责 | 什么时候读 |
+|---|---|---|
+| `references/module-diagnostics.md` | 10 模块诊断索引（源码路径/调用链/日志关键词/排查步骤/测试入口） | 任何模块相关问题 |
+| `references/diagnosis-playbooks.md` | 5 个高频诊断剧本（无障碍/更新下载/版本兼容/规则匹配/ANR，含上游对照步骤） | 同类问题照单执行 |
+| `references/upstream-comparison/module-mapping.md` | Skip-Ad ↔ GKD 文件级映射 + 差异五源分类 + 各域逐文件清单 | 引擎域诊断/修改（§三.7） |
+| `references/upstream-comparison/behavior-differences.md` | 行为级差异 20 项 + 处理决策树 | "与 GKD 行为不同"类问题 |
+| `references/upstream-comparison/GKD-UPSTREAM-INDEX.md` | 上游 15 问题域入口 + 上游官方文档导读 | 进快照找上游实现 |
+| `references/upstream-comparison/upstream-change-history.md` | 上游演进检查日志与同步流程 | 上游更新检查/同步决策 |
+| `references/gkd-snapshot/` | GKD 上游固定快照 + UPSTREAM-METADATA + 来源声明 + SHA256SUMS | §三.7 第三步对照 |
+| `references/case-index.md` | 修复案例索引（九字段 + 证据等级 + 准入纪律） | 同类问题先查案例，防重复已证伪修法 |
+| `MAINTENANCE.md`（技能根） | Skill 维护说明：版本快照核对/上游月检/知识库更新/双体系边界/跨账号交接 | 维护会话/新账号交接 |
 
 诊断 10 大模块的完整索引（源码路径 / 关键类与方法 / 调用关系 / 常见故障与日志关键词 grep 表 / 排查步骤 / 测试入口 / 相关历史问题）位于 **`references/module-diagnostics.md`**——处理任何模块相关问题前先读对应小节。
 
@@ -310,7 +377,7 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
 
 ## 七、诊断剧本库（5 个已演练场景）
 
-`references/diagnosis-playbooks.md` 收录 5 个真实诊断场景的完整流程演练（基于当前源码与历史真实事故构建，标注了每步"查什么文件、grep 什么关键词、用哪个官方 Skill、根因判据是什么、怎么修、怎么验证"）：① AccessibilityService 无法正常工作；② 更新下载或安装失败；③ Android 某版本兼容性问题；④ 规则匹配异常；⑤ ANR 或崩溃。遇到同类问题时先读对应剧本照单执行，再按实际情况调整——**剧本中的根因模式引用真实历史事故，但每次诊断必须重新取证，不得直接套用历史结论冒充当前根因**。
+`references/diagnosis-playbooks.md` 收录 5 个真实诊断场景的完整流程演练（基于当前源码与历史真实事故构建，标注了每步"查什么文件、grep 什么关键词、用哪个官方 Skill、上游对照什么、根因判据是什么、怎么修、怎么验证"）：① AccessibilityService 无法正常工作；② 更新下载或安装失败；③ Android 某版本兼容性问题；④ 规则匹配异常；⑤ ANR 或崩溃。每个剧本在"源码定位"与"根因判断"之间含**"上游对照"步骤**（剧本 1/3/4/5 对照价值最高；剧本 2 的下载器域为分类 C 自建体系，标注"对照不适用"）。遇到同类问题时先读对应剧本照单执行，再按实际情况调整——**剧本中的根因模式引用真实历史事故，但每次诊断必须重新取证，不得直接套用历史结论冒充当前根因**。
 
 ## 八、开发与修复工作流（强制九步）
 
@@ -404,12 +471,13 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
 
 ## 十三、当前项目事实与待核实事项
 
-### 13.1 已验证事实（快照 2026-12-17，全部经当前源码核验）
+### 13.1 已验证事实（快照 2026-12-18 复核更新，全部经当前源码核验）
 
-- 仓库：`main` 分支干净，远程 `origin = https://github.com/xiaobaiba999/Skip-Ad.git`；当前正式版 **v2.1.45 / versionCode 97700**（`skip-ad-v8/build.gradle.kts`；根 `update/latest.json` 同值）。
+- 仓库：主仓 = `github.com/xiaobaiba999/Skip-Ad`，Gitee 官方镜像 = `gitee.com/zhao-zhao-lu123/skid-ad`；`git remote` 的 origin 指向因克隆来源而异（本沙箱 clone 自 Gitee，故 origin=Gitee——**不要把 origin 当作主仓判断依据**，多仓关系见 §4.1）。`main` 基线 = `9748d56`（v2.1.46 恢复提交，本地领先 origin/main 1 个提交待推送；工作区常含未提交的 Skill 维护改动，属正常状态——发布前必须干净树）。当前正式版 **v2.1.46 / versionCode 97800**（`skip-ad-v8/build.gradle.kts`；根 `update/latest.json` 同值）；另存 `rust/core` 分支为已停止的 Rust 实验线（不推进、不删除）。
 - 包名：v7 与 v8 均为 `com.zai.adshield`；v8 minSdk 26。
-- 订阅：唯一远端内嵌源 667（1.4MB 单行 json5）；本地订阅 `#−2` 承载 VendorSplashRules（`RULES_VERSION = 11`，14 条目/13 应用，微信双条目）与自定义规则。
-- 工作流三个均已激活；测试规模：gkd-app jvmTest 119 个测试类（network 包根 107 @Test；subscription 24 测试类）；核心文件：`WebUiBridge.kt` ≈2542 行、`app.js` ≈7093 行、`UpdateDownloader.kt` ≈1377 行。
+- 订阅：唯一远端内嵌源 667（1.4MB 单行 json5）；本地订阅 `#−2` 承载 VendorSplashRules（`RULES_VERSION = 13`，含豆瓣 v12 / 朋友圈 v13 批次）与自定义规则。
+- 工作流三个均已激活；测试规模：gkd-app jvmTest 119 个测试类（network 包根 107 @Test；subscription 24 测试类）；核心文件：`WebUiBridge.kt` ≈2541 行、`app.js` ≈7094 行、`UpdateDownloader.kt` ≈1377 行。
+- **GKD 上游对照体系已建立**（2026-12-18）：固定快照 `references/gkd-snapshot/`（基准 `301e7e0a` = v1.13.2，与上游逐字节一致，1196 文件 SHA-256 校验通过）+ 文件级映射 + 行为差异 + 上游导读 + 案例索引（资产总表见 §六）；上游关系唯一权威为 `references/gkd-snapshot/UPSTREAM-METADATA.md`。
 - **Google 官方 Android Skills 已真实接入 8 个**（安装于 `.agents/skills/`，CLI `android` v1.1.17205650，官方 skills 目录共 44 个）：
 
 | Skill | last-updated（官方 metadata） | 在本项目的典型用途 |
@@ -446,4 +514,4 @@ description: Skip-Ad（开屏卫士 / adshield）项目专属开发与智能诊�
 
 ### 13.4 时效性警告（给后续开发者）
 
-本项目**每日迭代**。本技能中的版本号、通道排序、镜像清单、订阅源、行数、脚本行为、官方 Skills 版本都可能在你读到的当天就已经变化。**规则是持久的，数字是易腐的**——使用流程：先读本技能建立框架 → 再用当前源码逐项复核你将触碰的路径与结论 → 发现本技能与源码不一致时，以源码为准，并在方便时修订本技能。CLAUDE.md 是更细的案例法，两者共同维护，都不替代对当前源码的直接阅读。
+本项目**每日迭代**。本技能中的版本号、通道排序、镜像清单、订阅源、行数、脚本行为、官方 Skills 版本都可能在你读到的当天就已经变化。**规则是持久的，数字是易腐的**——使用流程：先读本技能建立框架 → 再用当前源码逐项复核你将触碰的路径与结论 → 发现本技能与源码不一致时，以源码为准，并在方便时修订本技能。数字快照的**集中核对机制**（每次维护会话执行，防止本节漂移）见 `MAINTENANCE.md` §二；上游版本状态以 `references/gkd-snapshot/UPSTREAM-METADATA.md` 为准。CLAUDE.md 是更细的案例法，两者共同维护，都不替代对当前源码的直接阅读。

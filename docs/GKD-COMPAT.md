@@ -1,5 +1,21 @@
 # GKD 订阅兼容性说明（v5.4.0）
 
+> ---
+> **【历史文档标注（2026-12-18 添加）】**
+>
+> **适用范围**：本文档描述的是 **v5.4.0（v7 时代 Web 端 + 自研解析器路线）** 的订阅兼容设计，对应旧实现 `android/app/src/main/java/com/skipad/engine/RuleDslParser.java`（该路径已不存在；v7 线现位于 `android-app/`）。**该路线已被 v8 取代，本文仅作历史资料保留。**
+>
+> **已过时的核心论点**（与 v8 现实相反）：本文"Q1：为什么不用 GKD 原生引擎直接嵌入？"一节描述的"语法 100% 兼容 + 判定同构、不嵌入 GKD 原生引擎"路线已废弃——**v8（skip-ad-v8/）直接以 GKD（gkd-kit/gkd，GPL-3.0）为基座重构**：
+>
+> - `gkd-selector/` 选择器引擎与上游 **逐字节一致**（38 文件，未改一行）；
+> - 订阅解析/合并构件 `SubscriptionInputParser.kt` / `SubscriptionEditor.kt` 与上游**逐字节一致**（社区订阅原生消费）；
+> - 差异全部在产品层（内嵌订阅/本地订阅/更新链/反馈体系/H5 界面），差异清单见 `.agents/skills/skip-ad-project/references/upstream-comparison/module-mapping.md`；
+> - 上游基准：GKD v1.13.2（commit `301e7e0a`），固定快照与来源声明在 `.agents/skills/skip-ad-project/references/gkd-snapshot/`（离线可检索）。
+>
+> **本文仍有参考价值的部分**：§一 选择器语法子集表（属性/关系符语义在 v8 的 gkd-selector 中同样成立，权威语义以 `.agents/skills/skip-ad-project/references/gkd-snapshot/docs/rule-expressions.md` 与 CLAUDE.md §四十三.1 实证为准）。
+>
+> ---
+
 | 项 | 说明 |
 | --- | --- |
 | 版本 | v5.4.0 |
