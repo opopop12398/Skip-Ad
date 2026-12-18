@@ -34,8 +34,8 @@ const token = getGhToken();
 const REPO = "xiaobaiba999/Skip-Ad";
 const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "skip-ad-replies-v2146-moments" };
 
-const DL2145 = `\n\n---\n**当前版本直链（v2.1.45）**：[Gitee 直链（免 VPN）](https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v2.1.45/adshield-v2.1.45.apk) · [全部下载通道见 README](https://github.com/xiaobaisha999/Skip-Ad#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)（同签名覆盖安装，授权与数据全保留）`;
-const V2146 = `**v2.1.46 发布后**：卫士「关于/版本」页会收到更新提示，或见 [GitHub Releases](https://github.com/xiaobaisha999/Skip-Ad/releases) 与 [Gitee 发布页](https://gitee.com/zhao-zhao-lu123/skid-ad/releases)（大陆直连）`;
+const DL2145 = `\n\n---\n**当前版本直链（v2.1.45）**：[Gitee 直链（免 VPN）](https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v2.1.45/adshield-v2.1.45.apk) · [全部下载通道见 README](https://github.com/xiaobaiba999/Skip-Ad#%EF%B8%8F-%E4%B8%8B%E8%BD%BD%E4%B8%8E%E5%AE%89%E8%A3%85)（同签名覆盖安装，授权与数据全保留）`;
+const V2146 = `**v2.1.46 发布后**：卫士「关于/版本」页会收到更新提示，或见 [GitHub Releases](https://github.com/xiaobaiba999/Skip-Ad/releases) 与 [Gitee 发布页](https://gitee.com/zhao-zhao-lu123/skid-ad/releases)（大陆直连）`;
 
 const replies = [
   // ═══ 朋友圈广告不跳（#3030/#2969/#2967）——本批修复本体（批次 v13）═══
