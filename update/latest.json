@@ -5,21 +5,21 @@
   "releaseTag": "v2.1.46",
   "releaseName": "v2.1.46 · 豆瓣误点根治·朋友圈默认开启版",
   "releaseNotes": "# 开屏卫士 v2.1.46 · 豆瓣误点根治·朋友圈默认开启版\n\nversionCode: 97800\n\n## 更新内容\n\n- **豆瓣「点进广告」终局根治（#3018/#2986）**：同一设备四轮病程收官——盲坐标级联档全量剪除（无结构门控的纯容器坐标档永久出局，级联自愈曾把误点一次放大成连点五次、拉起淘宝/京东/网页游戏）。宁可不跳，绝不点进广告：安全点击 / 结构化跳过钮 / 互动广告标记三层原样保留。\n- **微信朋友圈广告规则默认开启（#3030/#2969/#2967 不跳根治）**：官方精准组此前默认关闭（opt-in 不可发现）。本版默认开启——规则内容与误触三收紧（坐标只认隐藏广告标记 + 每页限 3 次 + 返回键只救广告落地页）字节级不动，仅翻默认。您编辑过/删除过/手动开过本组的设备一概不覆盖；不想跳朋友圈广告可随时在订阅规则页停用本组。\n- **拍屏回流直达修复（#3011——16 个版本从未生效的暗病）**：拍屏后打开卫士直达快照点选流。双根因修复：Intent extra 类型错配（Long 存 Boolean 读永远 false）+ 留原地模式下 60 秒内手动打开同达点选流（与 H5 直达窗口一致）。拍后留原地默认不变（#2927）。\n- **用户配置保护铁律不变**：豆瓣 v6 存量组精确升级 v7、朋友圈 v6 存量组精确升级 v13——均与冻结原文逐字节比对，用户改动过/删除/停用/手动开过的组一概不覆盖；组级开关（订阅页开关）跨升级保留且始终最高优先。\n\n## 兼容性\n\n- v2.1.x / v8.x / v7.15.x 全系直接覆盖升级（versionCode 97800 大于全部存量，含 v2.1.45=97700）\n- 跳版本升级正确（≤v2.1.19 直升本版：豆瓣 v4→v5→v6→v7 同批次三跳落位；朋友圈走 APPS_JSON5 直合默认开）\n- 签名证书不变，无障碍授权/自定义规则/白名单/订阅数据全保留\n- 无数据库结构变化；无可逆性风险（升级仅替换订阅内容中的冻结原文组，用户开关层不触碰）\n\n## 版本信息\n\n- versionName：2.1.46 · versionCode：97800\n- 签名证书 SHA-256：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`（与历史全部正式版一致）\n",
-  "publishedAt": "2026-12-18T03:26:00Z",
-  "apkUrl": "https://github.com/xiaobaisha999/Skip-Ad/releases/download/v2.1.46/adshield-v2.1.46.apk",
+  "publishedAt": "2026-12-18T03:47:42Z",
+  "apkUrl": "https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.46/adshield-v2.1.46.apk",
   "apkFileName": "adshield-v2.1.46.apk",
   "apkSha256": "efd62698d0e0e702b4fc7328dc097467c2542930dc4f5d25fd71b4be471d9d23",
   "apkSize": 4318513,
   "packageName": "com.zai.adshield",
   "minSupportedVersionCode": 0,
   "mandatoryUpdate": false,
-  "manifestUpdatedAt": "2026-12-18T03:26:00Z",
+  "manifestUpdatedAt": "2026-12-18T03:47:42Z",
   "apkMirrors": [
     "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v2.1.46/adshield-v2.1.46.apk",
     "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.46.apk",
-    "https://gh-proxy.com/https://github.com/xiaobaisha999/Skip-Ad/releases/download/v2.1.46/adshield-v2.1.46.apk",
-    "https://gcore.jsdelivr.net/gh/xiaobaisha999/Skip-Ad@cdn/adshield-v2.1.46.apk",
-    "https://testingcf.jsdelivr.net/gh/xiaobaisha999/Skip-Ad@cdn/adshield-v2.1.46.apk",
-    "https://cdn.jsdelivr.net/gh/xiaobaisha999/Skip-Ad@cdn/adshield-v2.1.46.apk"
+    "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.46/adshield-v2.1.46.apk",
+    "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.46.apk",
+    "https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.46.apk",
+    "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.46.apk"
   ]
 }
