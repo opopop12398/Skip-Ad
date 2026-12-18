@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.46"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97800"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.47"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97900"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -980,30 +980,33 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.46",
-  versionCode: 97800,
+  version: "2.1.47",
+  versionCode: 97900,
   date: "2026-12-18",
-  title: "豆瓣误点根治·朋友圈默认开启版",
-  /* v2.1.46（97800）：诊断轮三修复（豆瓣点进广告/快照回流/朋友圈
-  * 不跳——两轮真实反馈闭环）。
-  * ① 豆瓣盲坐标级联终局剪除：#3018/#2986 同设备四轮病程收官，
-  *  盲坐标档全量剪除（宁可不跳绝不点进广告），保留安全点击/
-  *  结构化跳过钮/互动标记三层。
-  * ② 拍屏回流暗病根治：#3011 v2.1.30 起的 extra 类型错配
-  *  （Long 存 Boolean 读永远 false）修复 + 60s 内打开卫士直达
-  *  快照点选流。
-  * ③ 朋友圈官方精准组默认开启：#3030/#2969/#2967 终局——规则
-  *  内容/误触三收紧字节级不动仅翻默认，用户改动过的组不覆盖，
-  *  可随时在订阅页停用。 */
+  title: "订阅删除入口·孤儿订阅自救版",
+  /* v2.1.47（97900）：#2913 订阅清理异常终局 + 订阅生效链修复
+  * （fb200 专项 + 修复轮闭环）。
+  * ① 订阅删除入口（#2913 根治）：此前全 App 无任何订阅删除入口
+  *  ——老版本遗留的失效订阅（如 86/233）永久卡死（每日更新失败
+  *  + 规则照常评估耗电 + 用户零自救路径）。新增「功能 → 规则 →
+  *  订阅规则分类」卡片删除按钮：主订阅 667 与本地订阅受保护
+  *  删不掉，失效远端订阅一键删除、即刻退出评估。
+  * ② 上游误触组治理自愈（#3075 双跑实锤）：微信朋友圈/拼多多
+  *  弹窗的旧版误触规则组停用状态每启动自动核验，意外丢失即
+  *  重建（用户显式开启的组永不覆盖）。
+  * ③ 本地订阅单向门补全：日志页「禁用」的恢复入口、广告规则
+  *  一键开对本地组的盲区、同应用双订阅消歧一次修齐。
+  * ④ 开屏提示纠偏：「七大分类默认已开启」失实口径回归真实
+  *  默认态（默认只跳开屏，其余按需开启）。 */
   features: [
-    "豆瓣点进广告根治（盲坐标全剪除）",
-    "朋友圈广告规则默认开启",
-    "拍屏后打开卫士直达点选规则",
-    "用户改动过的规则永不覆盖",
-    "订阅域 148 用例回归全绿",
+    "新增订阅删除入口（#2913 根治）",
+    "主订阅与本地规则删除保护",
+    "误触规则组停用自动自愈",
+    "本地规则一键开盲区修复",
+    "开屏提示文案纠偏",
   ],
-  summary: "v2.1.46：豆瓣「点进广告」终局根治（#3018/#2986——盲坐标级联档全量剪除，宁可不跳绝不点进广告）+ 朋友圈广告规则默认开启（#3030/#2969/#2967 不跳根治——官方精准组仅翻默认，误触三收紧原样，订阅页可停）+ 拍屏回流 16 版暗病根治（#3011——Long/Boolean extra 类型错配修复 + 60s 窗直达快照点选）",
-  notes: "v2.1.46 实现：【豆瓣·批次 v12】APPS_JSON5 keys20-24/30-33 坐标档全量剪除 + actionMaximum 5→3 + V6_DOUBAN_JSON5 冻结常量 + upgradeDoubanGroupToV7 存量三跳链（v4→v5→v6→v7，用户改动/删除/停用一概尊重）；【快照 #3011】MainActivity getLongExtra 读取（putExtra 传 Long——v2.1.30 起类型错配根治）+ VolumeCaptureFlow.isRecentCaptureWithin(60s) 手动打开同达点选流，#2927 留原地默认不动；【朋友圈·批次 v13】V6_WECHAT_MOMENTS_JSON5 冻结原文 + upgradeWechatMomentsGroupToV13 按组名键保号替换（仅 enable+desc 两行差异，机器比对 0 意外差异），AppGroupConfig 组级开关跨升级保留仍最高优先；新装默认开，可随时停用；【测试】订阅域 21 类 148 用例 + DoubanMatch 7 + 朋友圈专项全绿；jvmTest 744 / host 82 / selector 88（1+1 失败均为历史预存 flaky/基线，零新增）；v2.1.45 全部修复全量继承",
+  summary: "v2.1.47：新增订阅删除入口（#2913 根治——老版本遗留的失效订阅现在可以在「功能 → 规则 → 订阅规则分类」一键删除，主订阅与本地规则受保护不可删）+ 上游误触规则组停用自动自愈（#3075）+ 本地规则一键开盲区与恢复入口修复 + 开屏提示文案纠偏",
+  notes: "v2.1.47 实现：【订阅删除 #2913】isUserRemovableSubscription 保护裁决（现行种子 667/本地 #−2/#−1 不可删）+ removeSubscriptionJson 删除链（文件+行+级联配置+快照同步）+ subsRemoveAsync 桥 + H5 删除按钮（确认弹窗+防抖+刷新）；【治理自愈 #3075】ensureUpstreamGroupGovernance 每启动幂等核验（行缺失按组名锚定重写 off，显式开启永不覆盖）；【本地单向门】manageableSubsItems 纳入 #−2 + isAdCategoryGroup 组名兜底 + 浏览行订阅 chip；【诊断增强】漏网种子行与订阅更新失败日志带源地址；【测试】订阅域 21 类 159 用例全绿 + check-appjs + secret-scan 通过；v2.1.46 全部修复全量继承",
 };
 
 
