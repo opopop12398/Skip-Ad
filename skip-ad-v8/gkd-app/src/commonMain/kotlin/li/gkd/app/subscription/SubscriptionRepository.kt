@@ -168,6 +168,37 @@ object SubscriptionRepository {
                         val existing = items.firstOrNull { it.id == removed.id } ?: return@forEach
                         if (!EmbeddedSubscriptions.shouldRemoveLegacySeed(removed, existing.updateUrl)) {
                             LogUtils.w("Embedded subscription ${removed.id} kept (custom updateUrl)")
+                            /* v2.1.47（fb200 专项 · #2913 实锤）：漏网种子行可见化。
+                             * 病灶：HONOR WKL-AN20（v2.1.42）引擎日志实证订阅 86/233
+                             * 仍活跃参与评估（三订阅并行 + 86 更新失败
+                             * SubscriptionUpdateUrlRequestFailed）——两源分别在
+                             * v8.1.8/v2.1.14 进 removedSeeds，但移除仅当 updateUrl
+                             * 精确命中 knownUpdateUrls（用户自定义 URL 永不动的
+                             * 纪律）。该设备的 86/233 行 URL 不在已知清单（历史
+                             * 更早版本的种子通道在灾难恢复后已无档案），旧实现
+                             * 只有 LogUtils.w（反馈上传不可见）——漏网态对用户与
+                             * 开发者都不可见，无法收敛。
+                             * 修复（诊断前置，不破用户选择纪律）：保留决策不变，
+                             * 但落一条引擎事件日志（每订阅每 24h 至多一条——
+                             * EngineRateGate 防每启动刷屏，与 app_no_rules 同款），
+                             * 带出 updateUrl 本体：下轮该设备反馈即可拿到确切 URL
+                             * 补进 knownUpdateUrls 完成自动移除收敛；用户侧同一条
+                             * 日志给出手动删除指引（该源已停更，保留徒增评估耗电）。 */
+                            if (li.gkd.app.record.EngineRateGate.tryAcquire(
+                                    "subs_removed_seed_kept:${removed.id}",
+                                    24 * 60 * 60_000L,
+                                )
+                            ) {
+                                runCatching {
+                                    EngineEventLogWriter.log(
+                                        kind = "subscription_removed_seed_kept",
+                                        message =
+                                            "ℹ️ 订阅 #${removed.id} 未随择优收敛自动移除（updateUrl 非历史种子通道）· 源：${existing.updateUrl ?: "无"}" +
+                                                "——若是您手动添加的源请忽略；若不是，该源已停止维护且会增加扫描耗电，可在订阅管理中删除",
+                                        level = 0,
+                                    )
+                                }
+                            }
                             return@forEach
                         }
                         try {
@@ -712,10 +743,14 @@ object SubscriptionRepository {
                                 setUpdateError(entry.subsItem.id, e)
                                 // v8.0.8：订阅更新失败落库详细通道（诊断「规则为什么一直是旧版」），
                                 // 只记异常摘要不记堆栈（堆栈过长且敏感）
+                                // v2.1.47（fb200 专项 · #2913）：消息追加 updateUrl 本体——
+                                // 漏网种子行（86/233 的历史通道 URL 不在 knownUpdateUrls）的
+                                // 确切地址随反馈上传直接可见，下轮即可补全移除清单完成收敛。
+                                // 订阅源 URL 为社区公开地址，非敏感信息。
                                 runCatching {
                                     EngineEventLogWriter.log(
                                         kind = "subscription_update_failed",
-                                        message = "⚠️ 订阅更新失败（id=${entry.subsItem.id}）：${(e.message ?: e.javaClass.simpleName).take(120)}",
+                                        message = "⚠️ 订阅更新失败（id=${entry.subsItem.id}）：${(e.message ?: e.javaClass.simpleName).take(120)} · 源：${entry.subsItem.updateUrl ?: "无"}",
                                         level = 1,
                                     )
                                 }
