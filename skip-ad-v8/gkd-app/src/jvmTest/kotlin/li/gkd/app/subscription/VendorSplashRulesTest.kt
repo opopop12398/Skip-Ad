@@ -150,7 +150,7 @@ class VendorSplashRulesTest {
      * 面原样，坐标档/preKeys 全部剪除，宁可不跳绝不点进广告。 */
     @Test
     fun v12DoubanBatchRemovesBlindCoordinateLadder() {
-        assertEquals(12, VendorSplashRules.RULES_VERSION, "批次版本 = v12（App.kt 守卫键联动；v2.1.46 豆瓣盲坐标级联剪除）")
+        assertEquals(13, VendorSplashRules.RULES_VERSION, "批次版本 = v13（App.kt 守卫键联动；v12 豆瓣盲坐标级联剪除 + v13 朋友圈精准组默认开启——#3030/#2969/#2967）")
         val doubanSource =
             VendorSplashRules.APPS_JSON5.single { it.contains("com.douban.frodo") }
         val app = assertNotNull(VendorSplashRules.parseApp(doubanSource))
@@ -585,7 +585,9 @@ class VendorSplashRulesTest {
 
     /** v6 批次（微信 · #2302 朋友圈误触治理——准确优先）：
      *  上游三重缺陷（头像启发式坐标对普通动态同样命中 / ⑤返回键任意页劫持 /
-     *  无 actionMaximum 循环无界）的官方收敛契约。 */
+     *  无 actionMaximum 循环无界）的官方收敛契约；v13（v2.1.46）翻转默认
+     *  开启（#3030/#2969/#2967 不跳实锤——opt-in 语义对普通用户不可发现，
+     *  组停用即引擎不评估），规则内容/误触三收紧契约原样钉死。 */
     @Test
     fun v6BatchWechatMomentsAccuracyFirstContract() {
         val wechatSource =
@@ -596,7 +598,7 @@ class VendorSplashRulesTest {
         val group = app.groups.single()
         assertEquals(0, group.key, "组键 0（与上游同名同键——订阅页可对照）")
         assertEquals("分段广告-朋友圈广告", group.name)
-        assertEquals(false, group.enable, "默认关（上游应用级 enable:false + 警告 opt-in 语义原样保留）")
+        assertEquals(true, group.enable, "默认开（v13 批次 · #3030/#2969/#2967——v6 opt-in 语义对普通用户不可见，#2302 治理后零误触反馈 vs 4 条不跳实锤，天平翻转；用户覆写链仍最高优先）")
         assertEquals(
             listOf(".plugin.sns.ui.SnsTimeLineUI", ".plugin.sns.ui.improve.ImproveSnsTimelineUI", ".plugin.profile.ui.ContactInfoUI"),
             group.activityIds,
@@ -927,6 +929,101 @@ class VendorSplashRulesTest {
         assertTrue(inter.rules.any { it.matches.orEmpty().any { m -> m.contains("vid*=\"close\"") } }, "升级后 vid close 档在场")
         assertEquals(3, after.groups.size, "组数不变（朋友圈 + 插屏 + 激励）")
         assertEquals(3, after.groups.map { it.key }.toSet().size, "键保号——升级不改键")
+    }
+
+    /** v13 朋友圈组默认开启升级契约（upgradeWechatMomentsGroupToV13 纯函数核心）：
+     *  #3030/#2969/#2967「朋友圈广告还是跳过不了」终局——存量 v6 enable:false
+     *  落库组判定可升级；用户改动/手动开过（#3024 形态）/删除一概尊重不覆盖。 */
+    @Test
+    fun v13UpgradeWechatMomentsOutcomes() {
+        // 模拟存量设备（v2.1.20–v2.1.45）真实落库：v6 朋友圈组（V6 冻结原文，
+        // enable:false——不是 APPS_JSON5 里的 v13 版）先入，v7 小程序组追加
+        // （键重映射）——与 v9 测试 legacyWithV7 同构，朋友圈组用 V6 基准常量。
+        var sub = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+        sub = sub.editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V6_WECHAT_MOMENTS_JSON5)!!) }.let { (it as SubscriptionEditResult.Success).value }
+        sub = sub.editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V7_WECHAT_MINIPROGRAM_JSON5)!!) }.let { (it as SubscriptionEditResult.Success).value }
+
+        // ① v6 原样在场（键已被小程序批次重映射）→ 按组名命中，可升级
+        assertEquals(
+            VendorSplashRules.WechatMomentsUpgradeOutcome.Upgraded,
+            VendorSplashRules.upgradeWechatMomentsIn(sub),
+            "v6 原样在场（enable:false 落库态）→ 按组名命中，判定可升级",
+        )
+
+        // ② 用户已在订阅页手动开过 enable（#3024 形态——已自行处置）→ GroupsModified 不覆盖
+        val userEnabled =
+            sub.editResult {
+                val app = sub.apps.single { it.id == "com.tencent.mm" }
+                val g = app.groups.first { it.name == "分段广告-朋友圈广告" }
+                replaceAppGroup(app, g.key, g, g.copy(enable = true))
+            }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMomentsUpgradeOutcome.GroupsModified,
+            VendorSplashRules.upgradeWechatMomentsIn(userEnabled),
+            "用户手动开过的组与 v6 原文不一致 → 不覆盖（该设备已自行处置）",
+        )
+
+        // ③ 用户编辑过组内容（改 desc）→ 同样 GroupsModified 不覆盖
+        val userEdited =
+            sub.editResult {
+                val app = sub.apps.single { it.id == "com.tencent.mm" }
+                val g = app.groups.first { it.name == "分段广告-朋友圈广告" }
+                replaceAppGroup(app, g.key, g, g.copy(desc = "用户自定义说明"))
+            }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(VendorSplashRules.WechatMomentsUpgradeOutcome.GroupsModified, VendorSplashRules.upgradeWechatMomentsIn(userEdited))
+
+        // ④ 用户删除朋友圈组 → GroupsAbsent（不重建）
+        val deleted =
+            sub.editResult {
+                removeAppGroups("com.tencent.mm") { it.name == "分段广告-朋友圈广告" }
+                SubscriptionEditResult.Success(Unit)
+            }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(VendorSplashRules.WechatMomentsUpgradeOutcome.GroupsAbsent, VendorSplashRules.upgradeWechatMomentsIn(deleted))
+
+        // ⑤ 本地订阅无微信应用 → AppAbsent（不回加）
+        assertEquals(
+            VendorSplashRules.WechatMomentsUpgradeOutcome.AppAbsent,
+            VendorSplashRules.upgradeWechatMomentsIn(RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)),
+        )
+    }
+
+    /** v13 升级落库路径仿真：升级判定 Upgraded 后，单事务键保号替换——
+     *  enable 翻 true + desc 更新，规则内容/组名/键零变化（误触三收紧原样）。 */
+    @Test
+    fun v13UpgradeReplacementEnablesGroupAtomically() {
+        var sub = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+        sub = sub.editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V6_WECHAT_MOMENTS_JSON5)!!) }.let { (it as SubscriptionEditResult.Success).value }
+        sub = sub.editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V7_WECHAT_MINIPROGRAM_JSON5)!!) }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(VendorSplashRules.WechatMomentsUpgradeOutcome.Upgraded, VendorSplashRules.upgradeWechatMomentsIn(sub))
+
+        // 复刻 upgradeWechatMomentsGroupToV13 的事务体（纯函数部分）
+        val v6Group = VendorSplashRules.parseApp(VendorSplashRules.V6_WECHAT_MOMENTS_JSON5)!!.groups.single()
+        val v13Group = VendorSplashRules.parseApp(VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") })!!.groups.single()
+        val app = sub.apps.single { it.id == "com.tencent.mm" }
+        val stored = app.groups.single { it.name == v6Group.name }
+        assertEquals(stored, v6Group.copy(key = stored.key), "v6 原样在场——比对基准成立")
+        val upgraded =
+            sub.editResult {
+                replaceAppGroup(app, stored.key, stored, v13Group.copy(key = stored.key))
+            }.let { (it as SubscriptionEditResult.Success).value }
+
+        val after = upgraded.apps.single { it.id == "com.tencent.mm" }
+        assertEquals(3, after.groups.size, "组数不变（朋友圈 + 插屏 + 激励）")
+        val moments = after.groups.single { it.name == "分段广告-朋友圈广告" }
+        assertEquals(stored.key, moments.key, "键保号——升级不改键")
+        assertEquals(true, moments.enable, "升级后朋友圈组默认开启（v13 翻转本体）")
+        assertTrue(moments.desc!!.contains("默认开启"), "desc 已更新为默认开口径（含停用指引）")
+        // 规则内容零变化（误触三收紧原样）：键集合 + 每条规则与 v6 基准逐项一致
+        assertEquals(
+            v6Group.rules.map { it.key }.toSet(),
+            moments.rules.map { it.key }.toSet(),
+            "规则键集合不变（0/1/2/25/50/75/100/101）",
+        )
+        assertEquals(v6Group.rules, moments.rules, "规则内容字节级一致——升级只翻 enable 与 desc")
+        assertEquals(v6Group.activityIds, moments.activityIds, "组级 activityIds 不变（朋友圈三页）")
+        assertEquals(v6Group.name, moments.name, "组名不变（按组名定位的锚）")
+        // 用户手动开过的形态（v13 判定不覆盖）语义保护断言：比对基准必须含 enable:false
+        assertEquals(false, v6Group.enable, "V6 冻结基准保持 enable:false（用户手开态天然落入 GroupsModified 保护）")
     }
 
     /** v7 双路径合入仿真：老设备（v6 朋友圈已合入）追加新组 + 新设备全量合入。 */

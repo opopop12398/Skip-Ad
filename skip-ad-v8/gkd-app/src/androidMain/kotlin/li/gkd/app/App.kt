@@ -483,6 +483,24 @@ class App : Application() {
                     }
                 }
                 .onFailure { LogUtils.e("WeChat mini-program v9 upgrade failed", it) }
+            // v2.1.46 批次 v13：存量设备朋友圈组默认开启升级（#3030/#2969/#2967
+            // 「朋友圈广告还是跳过不了」终局——v6 opt-in 语义对普通用户不可发现，
+            // 组停用即引擎不评估；#2302 治理后零误触反馈 vs 4 条不跳实锤，天平
+            // 翻转）。按组名定位 + 键保号替换（与 v6 原文精确比对，用户改动/
+            // 删除/手动开过一概尊重不覆盖）；失败只记日志不回滚批次标记。
+            runCatching { VendorSplashRules.upgradeWechatMomentsGroupToV13() }
+                .onSuccess { result ->
+                    if (result == VendorSplashRules.WechatMomentsUpgradeOutcome.Upgraded) {
+                        EngineEventLogWriter.log(
+                            kind = "wechat_moments_v13_upgraded",
+                            message =
+                                "📦 微信朋友圈广告规则已默认开启（v13 批次，#3030/#2969/#2967 修复）：" +
+                                    "精准点击 + 隐藏广告标记坐标限 3 次 + 返回键只救广告落地页（误触红线原样）——" +
+                                    "不想跳朋友圈广告可在订阅规则页停用本组",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("WeChat Moments v13 group upgrade failed", it) }
             // 空结果（订阅库异常态全拒）不落标记——下次启动重试
             if (outcome.rejectedApps.size < VendorSplashRules.APPS_JSON5.size) {
                 prefs.edit().putBoolean(guardKey, true).apply()

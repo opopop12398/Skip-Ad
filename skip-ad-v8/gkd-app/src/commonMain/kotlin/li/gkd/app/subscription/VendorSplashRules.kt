@@ -151,8 +151,28 @@ object VendorSplashRules {
      *     纯容器坐标档永久出局（唯一安全形态是微信 v6 式结构标记门控）。
      *     v12 政策：key0 安全面/key1 结构化跳过钮/key2 互动标记三层原样，
      *     keys20-24/30-33 剪除，actionMaximum 5→3；图标式无文本无 id 变体
-     *     回为「零补充」（无快照不猜结构，补精准选择器需用户拍屏反馈）。 */
-    const val RULES_VERSION = 12
+     *     回为「零补充」（无快照不猜结构，补精准选择器需用户拍屏反馈）。
+     * v13（v2.1.46）：微信朋友圈精准组默认开启（#3030/#2969/#2967 不跳实锤
+     *     ——朋友圈 opt-in 语义与用户预期错位的终局翻转）。
+     *     病程与决策依据：v6（v2.1.20 #2302）把官方精准版设计为 opt-in
+     *     （enable:false + 订阅页手动开），上游组因误触停用同批落地。此后
+     *     2026-12 三位用户（vivo V2408A · Android 17 / HUAWEI PLA-AL10 ·
+     *     Android 12，跨 v2.1.44/v2.1.45）连续实锤「朋友圈广告还是跳过不了」，
+     *     引擎日志均为「已停用组[分段广告-朋友圈广告/…等43-46组]」——组
+     *     停用即引擎不评估，与选择器是否匹配无关；PLA-AL10 设备其他应用
+     *     拦截正常（累计 464），排除引擎/环境因素。反证检查：#2302 治理后
+     *     全库搜索无一条朋友圈误触类反馈（上游头像启发式误触源已由 v6 三
+     *     收紧结构性剪除——坐标只认隐藏广告标记 + actionMaximum=3 + 返回键
+     *     只救广告落地页），而「不跳过」反馈已 4 条——opt-in 语义对普通用户
+     *     不可发现（补盲通道实证：v2.1.43「广告规则一键开」enableAppAdGroups
+     *     对本地订阅组因无 categories 归属恒跳过，一键开也够不着它）。
+     *     政策 = 精准组默认开（enable:true），用户覆写仍最高优先（订阅页
+     *     可停用，RuleGroupPolicy 组级覆写链原样）；规则内容零改动（误触
+     *     三收紧原样保留）。存量 v2.1.20–v2.1.45 设备（组 enable:false 落
+     *     库态）经 upgradeWechatMomentsGroupToV13 按组名精确定位替换（与
+     *     v6 原文比对，用户改动/删除/手动开过一概尊重不覆盖，键保号）；新
+     *     装/跳版设备经 APPS_JSON5 直合即默认开。 */
+    const val RULES_VERSION = 13
 
     /**
      * v2 批次新应用选择器六档（#2154/#2155 实锤后加固）：前三档文字面（跳过
@@ -251,6 +271,177 @@ object VendorSplashRules {
                     actionCd: 500,
                     excludeMatches: '[desc="关闭" || text="关闭"][visibleToUser=true]',
                     matches: '[vid*="close" || vid*="Close"][width<=130 && height<=130][visibleToUser=true]',
+                  },
+                ],
+              }],
+            }
+        """.trimIndent()
+
+    /** v2.1.20 批次 v6 朋友圈条目**冻结原文**（upgradeWechatMomentsGroupToV13
+     * 的精确匹配基准——存量 v2.1.20–v2.1.45 设备上朋友圈组的存储态 = 本
+     * 原文解析后按组名定位、键替换为实际存储键；用户编辑过/手动开过
+     * enable 的组与原文不一致 → 不覆盖）。规则内容自 v6 起从未变过，
+     * v13 仅翻转 enable 默认与 desc——内容面字节级冻结防漂移（V4/V5/V6_
+     * DOUBAN_JSON5 同款纪律）。 */
+    internal val V6_WECHAT_MOMENTS_JSON5: String =
+        """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '分段广告-朋友圈广告',
+                desc: '官方精准版(v2.1.20 #2302)：文字/结构点击 + 隐藏广告标记坐标(限3次) + 返回键只救广告落地页；默认关闭，朋友圈规则固有误触风险仍存，谨慎开启',
+                enable: false,
+                activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[广告]',
+                    fastQuery: true,
+                    matches: '@LinearLayout[clickable=true] > [text="广告" || text="廣告" || text="Sponsored"][visibleToUser=true]',
+                  },
+                  {
+                    key: 1,
+                    name: '①坐标点击[广告]',
+                    fastQuery: true,
+                    actionDelay: 300,
+                    actionMaximum: 3,
+                    position: { left: 'width * 0.9223', top: 'height * 0.5' },
+                    matches: '@LinearLayout >2 [text="广告"][visibleToUser=false]',
+                  },
+                  {
+                    key: 2,
+                    name: '①单击[广告]',
+                    matches: '[getChild(0).desc$="的头像"] >2 [childCount=2] > LinearLayout[text=null][clickable=true][childCount=0][index=1]',
+                  },
+                  {
+                    preKeys: [0, 1, 2],
+                    key: 25,
+                    name: '②点击[关闭]',
+                    fastQuery: true,
+                    anyMatches: [
+                      '[text^="关闭" || text*="Close" || text="關閉此廣告"][clickable=true][visibleToUser=true]',
+                      '@LinearLayout[clickable=true] > [text="关闭该广告" || text*="Close"][visibleToUser=true]',
+                      '@LinearLayout[index=1][clickable=true] <2 * < * - [text*="广告"]',
+                      '@[text="关闭该广告"] -2 [text^="对这条广告不感兴趣"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    preKeys: [25],
+                    key: 50,
+                    name: '③点击[关闭]',
+                    matches: '[text="直接关闭" || text="Close" || text="关闭广告"][clickable=true]',
+                  },
+                  {
+                    preKeys: [50],
+                    key: 75,
+                    name: '④点击[确认]',
+                    fastQuery: true,
+                    matches: '@[text="确认"][visibleToUser=true] -2 [text="不感兴趣原因"]',
+                  },
+                  {
+                    key: 100,
+                    preKeys: [1],
+                    name: '⑤误触后-按[返回键]',
+                    action: 'back',
+                    fastQuery: true,
+                    matchRoot: true,
+                    actionDelay: 50,
+                    activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.webview.ui.tools.WebViewUI'],
+                    matches: '[parent=null]',
+                  },
+                  {
+                    key: 101,
+                    preKeys: [1],
+                    name: '⑤误触右上角-点击[取消]',
+                    fastQuery: true,
+                    matches: '@LinearLayout[clickable=true] > [text="取消"]',
+                  },
+                ],
+              }],
+            }
+        """.trimIndent()
+
+    /** v2.1.46 批次 v13 朋友圈条目（#3030/#2969/#2967 终局翻转：默认开启）。
+     * 与 V6_WECHAT_MOMENTS_JSON5 的差异（刻意仅两处）：enable false→true +
+     * desc 更新为默认开口径（含停用指引——默认开启的打扰面必须有用户可达
+     * 的关闭入口）。规则内容/组名/activityIds/键全部字节级一致——升级
+     * 精确比对与匹配行为面零变化（误触三收紧原样保留）。 */
+    private val V13_WECHAT_MOMENTS_JSON5: String =
+        """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '分段广告-朋友圈广告',
+                desc: '官方精准版(v2.1.46 批次v13 默认开启)：文字/结构点击 + 隐藏广告标记坐标(限3次) + 返回键只救广告落地页；不想跳朋友圈广告可在订阅规则页停用本组',
+                enable: true,
+                activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[广告]',
+                    fastQuery: true,
+                    matches: '@LinearLayout[clickable=true] > [text="广告" || text="廣告" || text="Sponsored"][visibleToUser=true]',
+                  },
+                  {
+                    key: 1,
+                    name: '①坐标点击[广告]',
+                    fastQuery: true,
+                    actionDelay: 300,
+                    actionMaximum: 3,
+                    position: { left: 'width * 0.9223', top: 'height * 0.5' },
+                    matches: '@LinearLayout >2 [text="广告"][visibleToUser=false]',
+                  },
+                  {
+                    key: 2,
+                    name: '①单击[广告]',
+                    matches: '[getChild(0).desc$="的头像"] >2 [childCount=2] > LinearLayout[text=null][clickable=true][childCount=0][index=1]',
+                  },
+                  {
+                    preKeys: [0, 1, 2],
+                    key: 25,
+                    name: '②点击[关闭]',
+                    fastQuery: true,
+                    anyMatches: [
+                      '[text^="关闭" || text*="Close" || text="關閉此廣告"][clickable=true][visibleToUser=true]',
+                      '@LinearLayout[clickable=true] > [text="关闭该广告" || text*="Close"][visibleToUser=true]',
+                      '@LinearLayout[index=1][clickable=true] <2 * < * - [text*="广告"]',
+                      '@[text="关闭该广告"] -2 [text^="对这条广告不感兴趣"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    preKeys: [25],
+                    key: 50,
+                    name: '③点击[关闭]',
+                    matches: '[text="直接关闭" || text="Close" || text="关闭广告"][clickable=true]',
+                  },
+                  {
+                    preKeys: [50],
+                    key: 75,
+                    name: '④点击[确认]',
+                    fastQuery: true,
+                    matches: '@[text="确认"][visibleToUser=true] -2 [text="不感兴趣原因"]',
+                  },
+                  {
+                    key: 100,
+                    preKeys: [1],
+                    name: '⑤误触后-按[返回键]',
+                    action: 'back',
+                    fastQuery: true,
+                    matchRoot: true,
+                    actionDelay: 50,
+                    activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.webview.ui.tools.WebViewUI'],
+                    matches: '[parent=null]',
+                  },
+                  {
+                    key: 101,
+                    preKeys: [1],
+                    name: '⑤误触右上角-点击[取消]',
+                    fastQuery: true,
+                    matches: '@LinearLayout[clickable=true] > [text="取消"]',
                   },
                 ],
               }],
@@ -506,101 +697,12 @@ object VendorSplashRules {
               }],
             }
             """.trimIndent(),
-            // 微信（v6 · v2.1.20 · #2302 朋友圈误触治理——准确优先）。
-            //
-            // 上游 667「分段广告-朋友圈广告」组（key 0）三重误触缺陷的官方收敛版：
-            // ① 保留（上游原样）：①点击可见[广告]文本 / ①单击图标式结构钮 /
-            //    ②关闭 ③关闭 ④确认 菜单链 / ⑤误触右上角点[取消]；
-            // ② 收紧一：坐标规则只认「隐藏广告标记」变体——@LinearLayout 的孙节点
-            //    （>2 = 恰两层）是不可见 [text="广告"]（广告卡特征；上游变体(b) 的
-            //    「头像结构」启发式对普通好友动态同样命中 = #2302 误触主源，弃用）；
-            //    坐标 (0.9223, 0.5) 与 actionDelay 300 上游原样；
-            // ③ 收紧二：坐标规则 actionMaximum=3——每页面会话（resetMatch 默认
-            //    activity）最多 3 次尝试，①→⑤ 循环有界（上游无上限，实测 5 分钟 11 发）；
-            // ④ 收紧三：⑤误触后按[返回键]只在小程序（AppBrandUI——前缀匹配覆盖
-            //    AppBrandUI00/01/…）与内嵌网页（WebViewUI）两类广告落地页生效
-            //    （上游 activityIds:[] 任意页 + matchRoot——武装后任何页面都会被
-            //    劫持返回，聊天页/文章页误伤主诉）。
-            // 默认关（enable:false）：上游微信应用级 enable:false + 组 desc 警告的
-            // opt-in 语义原样保留——需要朋友圈广告跳过的用户在订阅页手动开启。
-            """
-            {
-              id: 'com.tencent.mm',
-              name: '微信',
-              groups: [{
-                key: 0,
-                name: '分段广告-朋友圈广告',
-                desc: '官方精准版(v2.1.20 #2302)：文字/结构点击 + 隐藏广告标记坐标(限3次) + 返回键只救广告落地页；默认关闭，朋友圈规则固有误触风险仍存，谨慎开启',
-                enable: false,
-                activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
-                rules: [
-                  {
-                    key: 0,
-                    name: '①点击[广告]',
-                    fastQuery: true,
-                    matches: '@LinearLayout[clickable=true] > [text="广告" || text="廣告" || text="Sponsored"][visibleToUser=true]',
-                  },
-                  {
-                    key: 1,
-                    name: '①坐标点击[广告]',
-                    fastQuery: true,
-                    actionDelay: 300,
-                    actionMaximum: 3,
-                    position: { left: 'width * 0.9223', top: 'height * 0.5' },
-                    matches: '@LinearLayout >2 [text="广告"][visibleToUser=false]',
-                  },
-                  {
-                    key: 2,
-                    name: '①单击[广告]',
-                    matches: '[getChild(0).desc$="的头像"] >2 [childCount=2] > LinearLayout[text=null][clickable=true][childCount=0][index=1]',
-                  },
-                  {
-                    preKeys: [0, 1, 2],
-                    key: 25,
-                    name: '②点击[关闭]',
-                    fastQuery: true,
-                    anyMatches: [
-                      '[text^="关闭" || text*="Close" || text="關閉此廣告"][clickable=true][visibleToUser=true]',
-                      '@LinearLayout[clickable=true] > [text="关闭该广告" || text*="Close"][visibleToUser=true]',
-                      '@LinearLayout[index=1][clickable=true] <2 * < * - [text*="广告"]',
-                      '@[text="关闭该广告"] -2 [text^="对这条广告不感兴趣"][visibleToUser=true]',
-                    ],
-                  },
-                  {
-                    preKeys: [25],
-                    key: 50,
-                    name: '③点击[关闭]',
-                    matches: '[text="直接关闭" || text="Close" || text="关闭广告"][clickable=true]',
-                  },
-                  {
-                    preKeys: [50],
-                    key: 75,
-                    name: '④点击[确认]',
-                    fastQuery: true,
-                    matches: '@[text="确认"][visibleToUser=true] -2 [text="不感兴趣原因"]',
-                  },
-                  {
-                    key: 100,
-                    preKeys: [1],
-                    name: '⑤误触后-按[返回键]',
-                    action: 'back',
-                    fastQuery: true,
-                    matchRoot: true,
-                    actionDelay: 50,
-                    activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.webview.ui.tools.WebViewUI'],
-                    matches: '[parent=null]',
-                  },
-                  {
-                    key: 101,
-                    preKeys: [1],
-                    name: '⑤误触右上角-点击[取消]',
-                    fastQuery: true,
-                    matches: '@LinearLayout[clickable=true] > [text="取消"]',
-                  },
-                ],
-              }],
-            }
-            """.trimIndent(),
+            // 微信朋友圈（v6 合入 · v13 批次默认开启——#3030/#2969/#2967
+            // 「朋友圈广告还是跳过不了」终局：opt-in 语义对普通用户不可发现，
+            // 组停用即引擎不评估。v13 翻转 enable 默认为 true（规则内容/误触
+            // 三收紧零改动；存量设备走 upgradeWechatMomentsGroupToV13；冻结
+            // 原文与决策依据见 V6_WECHAT_MOMENTS_JSON5 与 RULES_VERSION 注释）。
+            V13_WECHAT_MOMENTS_JSON5,
             // 微信小程序广告三连（v2.1.39 v7 首入；v2.1.41 v9 提速修订——
             // #2816 插屏① actionDelay 800→0 开屏就跳 / #2817 vid close 变体
             // + WebViewUI 补入；存量 v7 设备走 upgradeWechatMiniProgramGroupsToV9
@@ -1010,6 +1112,105 @@ object VendorSplashRules {
             absent == v7App.groups.size -> WechatMiniProgramUpgradeOutcome.GroupsAbsent
             clean == 0 -> WechatMiniProgramUpgradeOutcome.GroupsModified
             else -> WechatMiniProgramUpgradeOutcome.Upgraded
+        }
+    }
+
+    /** v13 朋友圈组默认开启升级的结果（App.kt 记引擎日志，不改批次标记——失败不阻断批次）。 */
+    enum class WechatMomentsUpgradeOutcome {
+        /** 存量 v6 原样组已替换为 v13 默认开启版（组名/键/规则内容不变，仅 enable 与 desc 翻新）。 */
+        Upgraded,
+
+        /** 本地订阅无微信应用（用户删除/全新安装走 APPS_JSON5 直合 v13 默认开）→ 不回加。 */
+        AppAbsent,
+
+        /** 朋友圈组不在场（用户删除）→ 不重建。 */
+        GroupsAbsent,
+
+        /** 组与 v6 原文不一致（用户编辑过/已在订阅页手动开过 enable——自行处置态）→ 不覆盖。 */
+        GroupsModified,
+
+        /** 替换被并发编辑拒绝 → 下次批次不再重试。 */
+        Conflict,
+
+        /** 基准常量解析失败（防御分支，测试钉死不可达）。 */
+        InternalError,
+    }
+
+    /**
+     * v2.1.46 批次 v13 配套动作：存量设备（v2.1.20–v2.1.45 合入过 v6
+     * 朋友圈组、enable:false 落库）的「分段广告-朋友圈广告」组精确升级为
+     * v13 默认开启版（#3030/#2969/#2967「朋友圈广告还是跳过不了」终局）。
+     *
+     * 路径与 v9 小程序升级同构：组键在 appendAppGroups 合入时可能被
+     * normalizeAppGroupKeys 重映射（v7 小程序批次后微信应用含多组）——按
+     * **组名**定位（组名在应用内唯一，validateGroupNames 保证），键保号
+     * 替换；expectedGroup = 存储组本体（已先比对「v6 原文换实际键」与存储
+     * 组完全一致——**用户手动开过 enable 的组与原文不一致，天然不覆盖**
+     * （该设备已自行处置），编辑/删除同理尊重）。升级仅翻转 enable 默认
+     * 与 desc，规则内容字节级一致（误触三收紧原样）；用户的组级开关覆写
+     * （AppGroupConfig subsId=-2）跨升级保留且仍最高优先——升级后用户仍
+     * 可在订阅规则页随时停用（RuleGroupPolicy 生效链原样）。
+     *
+     * 全新安装/跳版升级（≤v2.1.19 直升 v2.1.46+）不走本函数：本地订阅无
+     * 朋友圈组，APPS_JSON5 v13 内容（enable:true）首次合入即默认开。
+     *
+     * @return 升级结果（App.kt 记引擎日志，不改批次标记——失败不阻断批次）
+     */
+    suspend fun upgradeWechatMomentsGroupToV13(): WechatMomentsUpgradeOutcome {
+        val blocked =
+            SubscriptionRepository.withSubscription(SubscriptionIds.LOCAL) { subscription ->
+                upgradeWechatMomentsIn(subscription).let {
+                    if (it == WechatMomentsUpgradeOutcome.Upgraded) null else it
+                }
+            }
+        blocked?.let { return it }
+        val result =
+            SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { current ->
+                val v6Group = parseApp(V6_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val v13Group = parseApp(V13_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val app = current.apps.find { it.id == WECHAT_APP_ID }
+                if (v6Group == null || v13Group == null || app == null) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                val stored = app.groups.find { it.name == v6Group.name }
+                if (stored == null || stored != v6Group.copy(key = stored.key)) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                current.editResult {
+                    replaceAppGroup(app, stored.key, stored, v13Group.copy(key = stored.key))
+                }
+            }
+        return when (result) {
+            is SubscriptionEditResult.Success -> WechatMomentsUpgradeOutcome.Upgraded
+            is SubscriptionEditResult.Rejected -> WechatMomentsUpgradeOutcome.Conflict
+        }
+    }
+
+    /** v13 升级判定的纯函数核心（无 IO——测试直测）。
+     * Upgraded = 朋友圈组在场且与 v6 原文（键替换后）完全一致（可替换）；
+     * GroupsModified = 在场但被用户改动/手动开过；GroupsAbsent = 被删除；
+     * AppAbsent = 本地订阅无微信应用。 */
+    fun upgradeWechatMomentsIn(
+        subscription: RawSubscription,
+    ): WechatMomentsUpgradeOutcome {
+        val v6Group = parseApp(V6_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+            ?: return WechatMomentsUpgradeOutcome.InternalError
+        val v13Group = parseApp(V13_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+            ?: return WechatMomentsUpgradeOutcome.InternalError
+        // v13 与 v6 组名一致（升级不改名）——防御断言
+        if (v6Group.name != v13Group.name) return WechatMomentsUpgradeOutcome.InternalError
+        val app = subscription.apps.find { it.id == WECHAT_APP_ID }
+            ?: return WechatMomentsUpgradeOutcome.AppAbsent
+        val stored = app.groups.find { it.name == v6Group.name }
+            ?: return WechatMomentsUpgradeOutcome.GroupsAbsent
+        return if (stored == v6Group.copy(key = stored.key)) {
+            WechatMomentsUpgradeOutcome.Upgraded
+        } else {
+            WechatMomentsUpgradeOutcome.GroupsModified
         }
     }
 
