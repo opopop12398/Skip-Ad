@@ -1,7 +1,7 @@
 {
-  "checked_at": "2026-12-18T20:36:39Z",
-  "result": "released",
-  "message": "已合并上游 2.1.47（versionCode 97900）并发版 v2.1.47 / 97901",
+  "checked_at": "2026-12-19T20:28:51Z",
+  "result": "no-update",
+  "message": "上游无新版（2.1.47 / versionCode 97900），当前 v2.1.47 / 97901",
   "upstream": {
     "name": "2.1.47",
     "versionCode": "97900"
@@ -11,5 +11,5 @@
     "versionCode": "97901",
     "branch": "dns-integration"
   },
-  "run_url": "https://github.com/opopop12398/Skip-Ad/actions/runs/50382140807"
+  "run_url": "https://github.com/opopop12398/Skip-Ad/actions/runs/50535922670"
 }
