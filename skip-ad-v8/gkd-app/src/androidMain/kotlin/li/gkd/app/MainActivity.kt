@@ -240,6 +240,12 @@ class MainActivity : ComponentActivity() {
                 UpdateClient.prewarm(appScope)
             } catch (_: Throwable) {
             }
+            /* v2.1.54 装后清理：私有更新目录里「已安装版本及更早版本」的
+             * 安装包开机即清（不留垃圾；未安装的新包保留）。失败只记日志。 */
+            try {
+                li.gkd.app.platform.UpdateApkVerifier.cleanupInstalledApks(li.gkd.app.storage.appStorage().sharedCache)
+            } catch (_: Throwable) {
+            }
         }, "boot-warmup").start()
         setContent {
             // v8.0.8：首帧底色兑底（与 windowBackground / WebView 底色三色一致 #F2F7F3）——

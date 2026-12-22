@@ -39,11 +39,13 @@ import li.gkd.app.network.SettingsRouteScoreStore
 import li.gkd.app.network.UpdateCheckFailures
 import li.gkd.app.network.UpdateClient
 import li.gkd.app.network.UpdateDownloader
+import li.gkd.app.network.UpdateErrorTexts
 import li.gkd.app.network.logNetworkFailure
 import li.gkd.app.upload.FeedbackRecord
 import li.gkd.app.upload.FeedbackReport
 import li.gkd.app.upload.UserFeedback
 import li.gkd.app.record.EngineEventLogWriter
+import li.gkd.app.platform.UpdateApkVerifier
 import li.gkd.app.platform.requestAutomatorRestart
 import li.gkd.app.service.A11yService
 import li.gkd.app.settings.FileSettingsStorage
@@ -1955,6 +1957,10 @@ class WebUiBridge(activity: MainActivity) {
                  * 事件日志，随该设备的归并总日志 Issue（72h 自动/手动上传）
                  * 送达；每版本每安装只记一次（kv updLogVer 钉，防日志膨胀）。 */
                 runCatching { logUpdateFoundOnce(v) }
+                /* v2.1.54：记住清单对安装包的声明（版本号/大小/哈希）——
+                 * 下载完成后的四重校验与安装闸据此核对包身份；跨进程死亡
+                 * 持久化（已下载未安装的包重启后仍可被校验）。 */
+                runCatching { UpdateDownload.rememberVersion(v) }
                 val mirrors =
                     if (v.apkMirrors.isNotEmpty()) {
                         buildList {
@@ -2056,6 +2062,13 @@ class WebUiBridge(activity: MainActivity) {
     fun installUpdate(): String {
         val file = UpdateDownload.targetFile()
         if (!file.exists()) return "{\"ok\":false,\"error\":\"安装包不存在，请重新下载\"}"
+        /* v2.1.54 安装闸：只安装「四重校验通过且文件戳一致」的包（大小/SHA-256/
+         * 包名版本/签名信任链）。桥线程只核对文件戳——无戳（如进程重启后遗留的
+         * 已下载包）则转异步校验，H5 轮询到 done 后再点安装。 */
+        if (!UpdateDownload.isVerified(file)) {
+            UpdateDownload.verifyAsync()
+            return "{\"ok\":false,\"reason\":\"verifying\",\"error\":\"正在校验安装包，请稍候再点安装\"}"
+        }
         // v8.2.4：安装授权预检（12h 反馈 #1227「无法弹出安装」——HONOR Android 10
         // 实锤。此前仅靠 tryStartActivity 的异常回退：权限未授予时多数 ROM
         // 静默不弹安装器或抛 ActivityNotFoundException，用户只看到「拉起失败」
@@ -2098,6 +2111,22 @@ class WebUiBridge(activity: MainActivity) {
             false
         }
         return if (fallback) "{\"ok\":true,\"fallback\":true}" else "{\"ok\":false}"
+    }
+
+    /**
+     * v2.1.54 原生 Toast 桥：H5 操作反馈直通系统 Toast（android.widget.Toast）。
+     * 系统 Toast 由 system_server 进程渲染，不占 WebView 的 JS 线程与渲染
+     * 管线——页内 H5 toast 在列表重渲染、大段 HTML 拼接、样式重算阻塞时会
+     * 迟到甚至丢失，这正是「提示不如别人快」的直接原因。桥线程只做参数
+     * 整理，展示切主线程；无桥环境（浏览器预览）由 H5 回退页内实现。
+     */
+    @JavascriptInterface
+    fun showToast(text: String?) {
+        val msg = text?.trim().orEmpty()
+        if (msg.isEmpty()) return
+        appScope.launch {
+            android.widget.Toast.makeText(app, msg.take(120), android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     @JavascriptInterface
@@ -2283,6 +2312,119 @@ private object UpdateDownload {
     @Volatile var switching: String = ""
     @Volatile var err: String = ""
 
+    /** v2.1.54：致命失败（完整性/身份/签名校验未通过——安装包已删除，
+     * 「断点已保留」类文案不适用）。 */
+    @Volatile var fatal: Boolean = false
+
+    /** v2.1.54：四重校验通过时的文件戳（长度:修改时间）——安装闸只认戳一致的文件。 */
+    @Volatile private var verifiedStamp: String? = null
+
+    /** v2.1.54：在途异步校验句柄（无戳文件转校验时防重入）。 */
+    @Volatile private var verifyJob: Job? = null
+
+    /** v2.1.54：清单对安装包的声明（版本号；大小/哈希随下载任务传入）。 */
+    @Volatile private var expectedVersionCode: Int = 0
+
+    fun stampOf(file: File): String = file.length().toString() + ":" + file.lastModified()
+
+    private fun kvPrefs(): android.content.SharedPreferences =
+        app.getSharedPreferences("webui_kv", Context.MODE_PRIVATE)
+
+    /** 安装闸：文件存在、戳一致即视为已通过四重校验（目录为应用私有，仅本应用可写）。 */
+    fun isVerified(file: File): Boolean = verifiedStamp?.let { it == stampOf(file) } == true
+
+    /** v2.1.54：清单声明记忆（跨进程持久化，供下载完成校验与重启后补校验）。 */
+    fun rememberVersion(v: li.gkd.app.network.NewVersion) {
+        expectedVersionCode = v.versionCode
+        appScope.launch(Dispatchers.IO) {
+            runCatching { kvPrefs().edit().putInt("updExpCode", v.versionCode).apply() }
+        }
+    }
+
+    /** 下载任务声明（哈希/大小）持久化——进程重启后补校验仍有清单口径可比。 */
+    private fun rememberDownload(sha: String?, sizeBytes: Long) {
+        runCatching {
+            kvPrefs().edit().putString("updExpSha", sha ?: "").putLong("updExpSize", sizeBytes).apply()
+        }
+    }
+
+    /** 进程重启后恢复清单声明（kv 持久化的期望版本号）。 */
+    private fun expectedCode(): Int {
+        if (expectedVersionCode == 0) {
+            expectedVersionCode = runCatching { kvPrefs().getInt("updExpCode", 0) }.getOrDefault(0)
+        }
+        return expectedVersionCode
+    }
+
+    /**
+     * v2.1.54 安装前四重校验（IO 线程；见 [UpdateApkVerifier]）。
+     * 通过 → 记文件戳；不通过 → 安装包已删除、state=failed（fatal）。
+     */
+    private fun verifyDownloaded(file: File, sha: String?, sizeBytes: Long): Boolean {
+        state = "verifying"
+        UpdateDownloadNotifier.verifying()
+        val decision =
+            UpdateApkVerifier.verifyBlocking(
+                file,
+                UpdateApkVerifier.Expectation(sha256 = sha, size = sizeBytes, versionCode = expectedCode()),
+            )
+        return when (decision) {
+            UpdateApkVerifier.Decision.Accepted -> {
+                verifiedStamp = stampOf(file)
+                true
+            }
+            is UpdateApkVerifier.Decision.Rejected -> {
+                verifiedStamp = null
+                state = "failed"
+                fatal = true
+                err = decision.reason
+                UpdateDownloadNotifier.clear()
+                false
+            }
+        }
+    }
+
+    /** 无戳文件（进程重启后遗留的已下载包）→ 后台补校验；结果经 updateProgress 可见。 */
+    fun verifyAsync() {
+        synchronized(this) {
+            if (verifyJob?.isActive == true) return
+            val file = targetFile()
+            state = "verifying"
+            err = ""
+            fatal = false
+            UpdateDownloadNotifier.verifying()
+            verifyJob =
+                appScope.launch(Dispatchers.IO) {
+                    try {
+                        val prefs = runCatching { kvPrefs() }.getOrNull()
+                        val expSha = prefs?.getString("updExpSha", null)?.takeIf { it.isNotBlank() }
+                        val expSize = prefs?.getLong("updExpSize", 0L) ?: 0L
+                        val ok = verifyDownloaded(file, expSha, expSize.takeIf { it > 0 } ?: file.length())
+                        if (ok) {
+                            state = "done"
+                            bytes = file.length()
+                            total = file.length()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        verifiedStamp = null
+                        state = "failed"
+                        fatal = true
+                        err = "安装包校验失败，请重新下载"
+                        file.delete()
+                        UpdateDownloadNotifier.clear()
+                    }
+                }
+        }
+    }
+
+    /** v2.1.54 装后清理（启动时调用——清掉已安装版本及更早版本的安装包）。 */
+    fun housekeeping() {
+        val dir = targetFile().parentFile ?: return
+        UpdateApkVerifier.cleanupInstalledApks(dir)
+    }
+
     /** v2.1.2：下载协程句柄（看门狗/用户取消的取消目标）。 */
     @Volatile private var job: Job? = null
 
@@ -2329,6 +2471,8 @@ private object UpdateDownload {
         resuming = false
         switching = ""
         err = ""
+        fatal = false
+        verifiedStamp = null
         cancelReason = ""
         lastAdvanceAt = System.currentTimeMillis()
         /* v2.1.22：通知栏进度通知（AutoUpdateProject 式）——新任务开始前
@@ -2340,6 +2484,7 @@ private object UpdateDownload {
         /* v2.1.2：排序（含记分卡文件读）+ 下载全程都在 IO 线程——桥线程只做
          * 参数校验与状态复位（瞬时返回；JavaBridge 线程零文件 IO）。 */
         job = scope.launch(Dispatchers.IO) {
+            rememberDownload(sha, sizeBytes)
             /* v2.1.23 全链自动重试轮（用户实锤「最新版本首次下载必失败、第二次
              * 才成功」根因二）：一轮全链（探测竞速→多源会话×3→顺序单流兜底）
              * 失败不再直接报「下载失败」——非完整性失败（网络抖动/镜像瞬断，
@@ -2438,10 +2583,14 @@ private object UpdateDownload {
             if (!downloaded) {
                 throw retryError ?: IllegalStateException("download failed")
             }
-                state = "done"
-                bytes = total.takeIf { it > 0 } ?: file.length()
-                // v2.1.22：下载完成——通知栏进度收场 + 完成通知（点击直接安装）
-                UpdateDownloadNotifier.done(file)
+            /* v2.1.54 安装前四重校验：大小/SHA-256/包名版本/签名信任链——
+             * 不通过即删档并报错（fatal：断点已作废，必须重新下载）；
+             * 通过才落 done、发完成通知（通知栏安装入口只指向校验过的包）。 */
+            if (!verifyDownloaded(file, sha, sizeBytes)) return@launch
+            state = "done"
+            bytes = total.takeIf { it > 0 } ?: file.length()
+            // v2.1.22：下载完成——通知栏进度收场 + 完成通知（点击直接安装）
+            UpdateDownloadNotifier.done(file)
             } catch (e: CancellationException) {
                 // v2.1.2：取消（用户取消 / 连接看门狗超时）——断点已由下载器
                 // preserveFrontier 保留；状态落 failed + 明确原因（UI 恢复
@@ -2464,6 +2613,10 @@ private object UpdateDownload {
                 // v2.1.22：失败——通知栏进度通知收场。
                 UpdateDownloadNotifier.clear()
                 state = "failed"
+                // v2.1.54：完整性失败（SHA/大小不符）安装包已删——断点作废，
+                // 「已保留断点」文案不适用（fatal 标记供 H5 区分文案）
+                fatal = e is DownloadIntegrityException
+                verifiedStamp = null
                 err = DownloadFailures.classify(e)
                 logNetworkFailure(
                     "Update download failed",
@@ -2519,7 +2672,9 @@ private object UpdateDownload {
             append(",\"sourceCount\":").append(sourceCount)
             append(",\"resuming\":").append(resuming)
             append(",\"switching\":").append(WebUiState.jsonStr(switching))
-            append(",\"err\":").append(WebUiState.jsonStr(err))
+            append(",\"err\":").append(WebUiState.jsonStr(UpdateErrorTexts.sanitize(err)))
+            append(",\"fatal\":").append(fatal)
+            append(",\"verified\":").append(isVerified(targetFile()))
             append("}")
         }
     }
