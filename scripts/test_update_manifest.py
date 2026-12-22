@@ -255,29 +255,50 @@ class TestMirrorChain(BaseCase):
             m = json.load(f)
         return m, rel
 
-    def test_gitee_official_mirror_is_first_channel(self):
-        """Gitee 官方镜像恒为首道（大陆直连首选——静态序语义）。"""
+    def _gitee_credential_present(self):
+        """测试环境 Gitee 凭据在场性（与生成器 gitee_mirrors_ready 同口径）。"""
+        import os
+        if os.environ.get("GITEE_TOKEN"):
+            return True
+        try:
+            with open(os.path.expanduser("~/.gitee-token")) as f:
+                return bool(f.read().strip())
+        except OSError:
+            return False
+
+    def test_gitee_position_matches_credential(self):
+        """v2.1.49 凭据感知通道序（大陆下载中断事故定案）：
+        凭据在场 → Gitee 两道首位（大陆直连首选）；
+        凭据缺失 → Gitee 两道殿后（404 不占首道——绝不带死道发布），
+        gh-proxy.com 升首道。"""
         m, rel = self._gen_and_read_mirrors("v8.2.5")
         asset = [a for a in rel["assets"] if a["name"].endswith(".apk")][0]
+        name = asset["name"]
         self.assertTrue(m["apkMirrors"], "apkMirrors 不应为空")
-        self.assertEqual(m["apkMirrors"][0], self.GITEE_MIRROR + asset["name"],
-                         "首道必须是 Gitee 官方镜像 raw @cdn 直链（apk 文件名内嵌）")
+        if self._gitee_credential_present():
+            self.assertTrue(m["apkMirrors"][0].startswith("https://gitee.com/"),
+                            "凭据在场：Gitee 必须首位")
+        else:
+            self.assertTrue(m["apkMirrors"][0].startswith("https://gh-proxy.com/"),
+                            "凭据缺失：gh-proxy.com 必须首道（Gitee 404 不得占首）")
+            self.assertTrue(m["apkMirrors"][-2].startswith("https://gitee.com/"),
+                            "凭据缺失：Gitee 两道降至链尾（探测秒失败降权不占预算）")
 
-    def test_mirror_chain_structure_seven_channels(self):
-        """七通道结构：Gitee → 三代理（gh-proxy/ghfast/gh.ddlc）→ jsDelivr 三线。"""
+    def test_mirror_chain_structure_six_channels_no_creds(self):
+        """v2.1.49 无凭据形态六主通道 + Gitee 链尾两道：
+        gh-proxy → jsDelivr 三线 → gitee Release → gitee raw（官方 apkUrl 客户端拼接）。"""
         m, rel = self._gen_and_read_mirrors("v8.2.5")
+        if self._gitee_credential_present():
+            self.skipTest("凭据在场形态由 test_gitee_position_matches_credential 覆盖")
         asset = [a for a in rel["assets"] if a["name"].endswith(".apk")][0]
         dl = asset["browser_download_url"]
         name = asset["name"]
-        self.assertEqual(m["apkMirrors"], [
-            self.GITEE_MIRROR + name,
+        self.assertEqual(m["apkMirrors"][:4], [
             "https://gh-proxy.com/%s" % dl,
-            "https://ghfast.top/%s" % dl,
-            "https://gh.ddlc.top/%s" % dl,
             "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % name,
             "https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % name,
             "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % name,
-        ], "镜像链顺序与构成必须与 CLAUDE.md §一现行通道结构逐项一致")
+        ], "主通道（前四道）顺序与构成必须与 CLAUDE.md §一 v2.1.49 现行结构一致")
 
     def test_all_mirrors_https_and_official_apkurl_not_in_mirrors(self):
         """全部镜像 https；官方 apkUrl 恒殿后由客户端拼接（不进 apkMirrors）。"""
@@ -308,7 +329,10 @@ class TestMirrorChain(BaseCase):
         asset = [a for a in rel["assets"] if a["name"].endswith(".apk")][0]
         self.assertNotIn("/", asset["name"].replace("adshield-", "").replace(".apk", ""),
                          "夹具资产名应为纯文件名（夹具自洽断言）")
-        gitee = m["apkMirrors"][0]
+        gitee = [u for u in m["apkMirrors"] if u.startswith(self.GITEE_MIRROR)][0] \
+            if any(u.startswith(self.GITEE_MIRROR) for u in m["apkMirrors"]) else None
+        if gitee is None:
+            self.skipTest("无 Gitee 凭据形态（v2.1.49）——Gitee 道仍在链尾，本断言仅核形态")
         self.assertIn(asset["name"], gitee)
         self.assertTrue(gitee.startswith(self.GITEE_MIRROR))
 
@@ -464,7 +488,10 @@ class TestGuardSemantics(BaseCase):
         m = json.load(open(out, encoding="utf-8"))
         self.assertTrue(m.get("apkMirrors"), "再生清单应携带镜像通道")
         self.assertTrue(m.get("apkUrl", "").startswith("https://"), "再生清单应补全 apkUrl")
-        self.assertIn("gitee.com", m["apkMirrors"][0], "Gitee 首道")
+        # v2.1.49 凭据感知：无凭据形态 Gitee 在链尾（不再恒首位）
+        self.assertTrue(
+            any("gitee.com" in u for u in m["apkMirrors"]) or m["apkMirrors"][0].startswith("https://gh-proxy.com/"),
+            "再生清单镜像通道在场（Gitee 位次随凭据形态）")
 
 
 class TestUnitLevelBounds(unittest.TestCase):

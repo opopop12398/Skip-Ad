@@ -381,21 +381,56 @@ def main(argv):
     dl_url = apk_asset.get("browser_download_url") or ""
     tag_name = (manifest.get("releaseTag") or "").lstrip("v")
     if dl_url:
+        # ═══ v2.1.49 通道序定案（用户实锤「国内不开vpn就无法正常下载，一直中断，
+        # 彻底解决，并永久记录」· 2026-12-22）═══
+        # 病灶：v2.1.21 起 Gitee 两道排镜像链首位，但 v2.1.46–v2.1.48 连续三版
+        # 发布时 Gitee 凭据缺失（沙箱无 ~/.gitee-token），Gitee 仓停在 v2.1.45
+        # ——清单带出 Gitee URL 全部 404。大陆用户每次下载先撞两道死道（404
+        # 秒失败 + 记分卡降权，但镜像序是静态的——降权不改顺序），实际可用
+        # 流量全压 gh-proxy + jsDelivr（境外中转高峰劣化）=「一直中断」。
+        # 【永久规则】（本注释即记录——CLAUDE.md §一同步修订）：
+        # ① Gitee 通道在清单中的前提 = Gitee 仓当版 APK 确已推到位
+        #   （Gitee Release 附件 + cdn 分支）。**凭据缺失时 Gitee 两道必须
+        #   从镜像链移除（或降至末尾），绝不允许带着 404 占首道发布**——
+        #   "清单先上线而通道 404"与 v2.1.43 铁律同罪。
+        # ② Gitee 仓恢复更新后（凭据恢复），将下方 gitee_mirrors_ready()
+        #   打开即可回到「Gitee 首道」形态（大陆直连 2.19MB/s 实测）。
+        # ③ 境外中转健康画像（2026-12-22 实测）：gh-proxy.com 3.2s/4.3MB 全量
+        #    ✓ · gcore@cdn 3.0s 全量 ✓ · ghproxy.net 慢+断流（120s 仅 2.4MB
+        #    超时）✗ 不收录 · ghfast.top/gh.ddlc.top 前版已剪除维持。
+        def gitee_mirrors_ready():
+            # 发布环境 Gitee 凭据在场性核验：~/.gitee-token 或 GITEE_TOKEN。
+            # 凭据在场 ≈ 发布管道能推 Gitee（发布铁律已保证先推后发清单）；
+            # 凭据缺失 = Gitee 大概率未同步 → 通道不进清单（404 防线）。
+            import os
+            token = os.environ.get("GITEE_TOKEN") or ""
+            if not token:
+                try:
+                    with open(os.path.expanduser("~/.gitee-token")) as f:
+                        token = f.read().strip()
+                except OSError:
+                    token = ""
+            return bool(token)
         mirrors = []
-        if tag_name:
-            # ① Gitee Release 附件直链（发布流程铁律：此 URL 要求 Gitee 侧
-            # Release + APK 附件先行创建——scripts/create-gitee-release-*.py）
+        if tag_name and gitee_mirrors_ready():
+            # Gitee 首道两枚（凭据在场 = 发布管道已推 Gitee——大陆直连首选）
             mirrors.append(
                 "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v%s/%s"
                 % (tag_name, apk_name))
-        # ② gitee raw @cdn 备线
-        mirrors.append("https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/%s" % apk_name)
-        # ③ Release 资产代理（ghfast/gh.ddlc 死道已剪——v2.1.44）
+            mirrors.append("https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/%s" % apk_name)
+        # ① Release 资产代理（凭据缺失时的第一道；ghfast/gh.ddlc 死道已剪 v2.1.44）
         mirrors.append("https://gh-proxy.com/%s" % dl_url)
-        # ④⑤⑥ jsDelivr @cdn 三线
+        # ②③④ jsDelivr @cdn 三线（境外 CDN——大陆间歇可达，多线冗余）
         mirrors.append("https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name)
         mirrors.append("https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name)
         mirrors.append("https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/%s" % apk_name)
+        if tag_name and not gitee_mirrors_ready():
+            # Gitee 降殿后（凭据缺失时）：404 探测秒失败降权不占预算——
+            # 留在链尾的意图是 Gitee 万一被其他途径同步（如手动）仍可用。
+            mirrors.append(
+                "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v%s/%s"
+                % (tag_name, apk_name))
+            mirrors.append("https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/%s" % apk_name)
         manifest["apkMirrors"] = mirrors
 
     if args.out:

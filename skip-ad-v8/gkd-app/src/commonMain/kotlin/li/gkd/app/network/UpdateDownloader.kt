@@ -873,12 +873,20 @@ object UpdateDownloader {
      * （SHA/大小不符）特殊处理：删除断点字节防毒段被后续会话复用，再走
      * 单流全新下载。取消（CancellationException）永远如实上抛不重试。 */
 
-    /** 多源会话重试上限（首次 + 2 次重试 = 至多 3 会话；位图复用代价极低）。 */
-    private const val MULTI_SESSION_RETRY_MAX = 2
+    /**
+     * 多源会话重试上限。
+     *
+     * v2.1.49（用户实锤「国内不开vpn就无法正常下载，一直中断，彻底解决」）：
+     * 2 → 3。大陆境外中转（gh-proxy/jsDelivr）高峰断流多为秒级抖动——
+     * 位图断点复用使重开代价极低（只拉缺失段），第 3 次重开的边际收益
+     * 显著高于直接落入 30s 看门狗的单流循环。
+     */
+    private const val MULTI_SESSION_RETRY_MAX = 3
 
-    /** 会话重试退避基数（线性递增：1×/2×——探测竞速已在途，小退避足够）。 */
+    /** 会话重试退避基数（线性递增：1×/2×/3×——v2.1.49 基数 1.2s→0.8s：
+     * 大陆断流是秒级抖动，更快的重开窗口命中率更高）。 */
     @Volatile
-    internal var sessionRetryBackoffMs: Long = 1_200L
+    internal var sessionRetryBackoffMs: Long = 800L
 
     /** 工人段失败微退避（防瞬时抖动快速烧穿连败预算；测试可置 0 提速）。 */
     @Volatile

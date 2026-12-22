@@ -15,11 +15,11 @@
   "mandatoryUpdate": false,
   "manifestUpdatedAt": "2026-12-22T06:54:59Z",
   "apkMirrors": [
-    "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v2.1.48/adshield-v2.1.48.apk",
-    "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.48.apk",
     "https://gh-proxy.com/https://github.com/xiaobaiba999/Skip-Ad/releases/download/v2.1.48/adshield-v2.1.48.apk",
     "https://gcore.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.48.apk",
     "https://testingcf.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.48.apk",
-    "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.48.apk"
+    "https://cdn.jsdelivr.net/gh/xiaobaiba999/Skip-Ad@cdn/adshield-v2.1.48.apk",
+    "https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v2.1.48/adshield-v2.1.48.apk",
+    "https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.48.apk"
   ]
 }

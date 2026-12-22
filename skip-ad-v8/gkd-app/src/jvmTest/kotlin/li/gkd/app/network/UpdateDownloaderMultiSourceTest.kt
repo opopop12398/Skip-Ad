@@ -517,14 +517,18 @@ class UpdateDownloaderMultiSourceTest {
                     parallel = true,
                 )
             }
-        assertEquals(sha(bytes), sha(result.readBytes()), "兑底路径完整性全过")
+        assertEquals(sha(bytes), sha(result.readBytes()), "完整性全过")
         assertTrue(
-            events.count { it.startsWith("download_session_retry") } >= 2,
-            "两次会话重试全部在场：${events}",
+            events.count { it.startsWith("download_session_retry") } >= 3,
+            "三次会话重试全部在场（v2.1.49 2→3）：${events}",
         )
+        // v2.1.49 语义：重试 2→3 后，第 4 轮（round4 段恢复）既可能在多源
+        // 循环内自愈完成（download_route_completed），也可能耗尽后落入单流
+        // 兜底——两者都是「用户不需要手动重下」的成功路径，断言完成即可。
         assertTrue(
-            events.any { it.startsWith("download_parallel_fallback") },
-            "重试耗尽后落入顺序单流兑底：${events}",
+            events.any { it.startsWith("download_parallel_fallback") } ||
+                events.any { it.startsWith("download_route_completed") },
+            "重试后经由兜底或自愈会话完成：${events}",
         )
     }
 
