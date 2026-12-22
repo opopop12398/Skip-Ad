@@ -1098,6 +1098,7 @@ appendAppGroups 合入时组键被 normalizeAppGroupKeys 重映射（朋友圈�
 - **APK AndroidManifest meta-data 内嵌构建 HEAD 哈希 + 构建时间戳** → 跨提交/跨时刻重建必然变字节（同树同刻重建逐字节一致；跨提交仅 meta-data 三行差异，app 内容等价）。**先例：v2.1.41 发行资产内嵌哈希 2d53f269… 不属于任何最终提交——内嵌元数据历来只是装饰。**
 - **发布自洽唯一准绳 = 单一资产文件 + 全渠道（GitHub/Gitee Release、cdn 孤儿分支、三处清单）同 SHA**——资产取 release-build.sh 四闸运行产物（HEAD==tag 发布树所建）；收尾提交只改 dist/清单/文档（零 app 输入变更），**绝不因内嵌哈希不符而追 rebuild（无限循环陷阱）**。
 - tag 流程序列：功能提交 → tag（临时位）→ 构建 → dist 归档提交 → tag -f 移至归档提交 → release-build.sh 四闸 → 资产定稿收尾提交 → tag -f 终位 → 推送。
+- **Release API tag 竞态（v2.1.49 事故档案 · §三续）**：先调 Release API 后推代码 → API 在**当时的 main HEAD** 自动打 tag，代码推送晚于建 Release 即 tag 指向不含本版代码的旧树（v2.1.49 实锤：tag=1aa9f3b 缺四修复，代码在 main a058f74；资产/清单/CDN 不受影响，仅源码考古错位）。**固化序列：先 `push origin HEAD:refs/heads/main` + `push tag`，再调 Release API；或建 Release 显式传 `target_commitish`（已推送的 dist 提交）**。已错位不强推修正（§「不 force push」红线），证据档记录即结案。
 
 ### 4. 深色模式跟随系统定案（sun 机群退役）
 - 三态 = sys（跟随系统）/ custom / on；sys 实现 = `matchMedia("(prefers-color-scheme: dark)")` change 监听（addListener 旧 WebView 兜底）+ 60s 兜底拍 + 回前台即拍；存量 `uiDark="sun"` 读侧归一 `sys`（dfReadPrefs 幂等映射，不写回）。
