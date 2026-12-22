@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.48"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "98000"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.49"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "98100"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -980,29 +980,26 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.48",
-  versionCode: 98000,
+  version: "2.1.49",
+  versionCode: 98100,
   date: "2026-12-22",
-  title: "订阅镜像回退·多窗口快照版",
-  /* v2.1.48（98000 · 正式基线 v2.1.47 直进——测试通过后直接发布）：
-  * ① 订阅自动更新多镜像回退（#3377 实锤 4 台 SubscriptionUpdateUrl
-  *  RequestFailed——主通道 gcore.jsdelivr 间歇不可达 = 订阅停更）：
-  *  jsDelivr 三域回退链（用户自定义 URL 永不替换）+ 镜像成功日志；
-  * ② 快照多窗口合并（JDD GkdBrain 移植）：独立悬浮窗广告窗口
-  *  从此在节点树里可选（「拍屏看得到、树里没有」根因）+ 每窗口
-  *  独立 5000 预算（WebView 巨树不再挤掉其它位置节点）；
-  * ③ 动作失败补点（#3402/#3396 华为/三星 10 例实锤）：click 系
-  *  动作失败也获一次重试（与 v2.1.47 无效点击补点同一钩子）；
-  * ④ 深杀恢复出口（#3394 OPPO 实锤「自动绑定恢复没有反应」）：
-  *  一键恢复连续 2 次失败自动打开无障碍设置页。 */
+  title: "液态玻璃·特权页对齐版",
+  /* v2.1.49（98100）四项体验修复（用户实锤驱动）：
+  * ① 底部导航错位根治（部分厂商 WebView 对 fixed 元素 transform
+  *  定位基准计算错误——translateX(-50%) 换 margin:0 auto 纯盒模型居中）；
+  * ② 特权服务页 UI 对齐 GKD 同款（GkPrivilegeTopBar 品牌绿顶栏 +
+  *  fillMaxSize——库默认 Material 蓝调 topBar 是"不和谐"本体）；
+  * ③ 液态玻璃升级（参照 Tiontec/android-liquid-glass-skill 的
+  *  drawLiquidRim 语义——上下不对称透镜边缘光，毛玻璃→液态玻璃）；
+  * ④ 深杀防杀引导（服务待恢复态同屏给"锁定任务+电池无限制"治本指引）。 */
   features: [
-    "订阅自动更新多镜像回退（停更根治）",
-    "快照多窗口合并（悬浮窗广告可见）",
-    "点击失败自动补点（华为/三星）",
-    "深杀后一键恢复自动开设置页",
+    "底部导航错位根治（厂商 WebView 兼容）",
+    "特权服务页 UI 对齐 GKD 品牌绿",
+    "液态玻璃透镜边缘光（Apple 式 rim）",
+    "深杀反复被杀治本引导",
   ],
-  summary: "v2.1.48（v2.1.47 正式基线直进）：订阅自动更新多镜像回退（#3377 停更根治——jsDelivr 三域）+ 快照多窗口合并（JDD 移植——悬浮窗广告节点可见）+ 动作失败补点（#3402）+ OPPO 深杀恢复出口（#3394）——测试版供实测",
-  notes: "v2.1.48 实现（全部在 v2.1.47 正式基线上，无测试分叉合入）：【订阅可靠性】EmbeddedSubscriptions.updateFallbackUrls 纯函数裁决（现行/历史种子 URL 享 jsDelivr 三域回退；自定义 URL 永不替换）+ fetchUpdate 失败按镜像链重试 + subscription_update_mirror 日志；【快照 JDD 移植】captureMultiWindowNodeInfoList（service.windowInfos 非活动窗口合并 + 身份去重 + 每窗口独立预算 + 多根树）；【动作失败补点】observed 失败路径（click 系）触发 onRetryNeeded；【深杀出口】H5 reviveFailCount≥2 自动 a11yOpenSettings；v2.1.47 全部修复全量继承",
+  summary: "v2.1.49：底部导航错位根治（厂商 WebView transform 兼容）+ 特权服务页 UI 对齐 GKD（品牌绿顶栏）+ 液态玻璃升级（liquid-glass-skill rim 语义）+ 深杀治本引导——四项体验修复",
+  notes: "v2.1.49 实现：【底栏】.tabbar translateX(-50%)→left:0;right:0;margin:auto（华为/鸿蒙部分 WebView transform 基准错误根治）；【特权页】PrivilegeScaffold 加 modifier fillMaxSize + GkPrivilegeTopBar（GKD 同款组件）；【液态玻璃】liquid-glass-skill material-layering 的 rim 上下不对称内发光（CSS box-shadow 实现，零性能损耗）；【深杀】hero 待恢复态加防杀两步指引；v2.1.48 全部修复全量继承",
 };
 
 
@@ -1541,7 +1538,9 @@ function renderHero(running, enabledInSettings, masterOn) {
     title.textContent = "服务待恢复";
     sub.textContent = "系统仍登记，正在/可一键重拉";
     revive.style.display = "";
-    tip.textContent = "点「一键恢复」重新拉起（不碰系统设置，无需 10 秒等待）";
+    /* v2.1.49（#3394 后续·部分厂商深杀补强）：待恢复态多发生在清理后台后
+     * ——同屏给防杀两步（最近任务锁定 + 电池无限制），治本不治标。 */
+    tip.textContent = "点「一键恢复」重新拉起（不碰系统设置，无需 10 秒等待）；反复被杀请在最近任务里锁定卫士 + 电池设为无限制";
   } else {
     card.classList.remove("on", "paused");
     mascot.innerHTML = mascotImg(88, "off");

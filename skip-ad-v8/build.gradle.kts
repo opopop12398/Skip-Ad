@@ -387,9 +387,9 @@ plugins {
 // 隔离复跑全绿——2 核沙箱调度器线程数依赖，与本版改动无关）；host
 // 82 用例（1 失败=A11yWindowReadTest，v8.0.7 起基线预存）；selector
 // 88/88 全绿；本版三修复源码级核验全过。
-extra["gkdVersionName"] = "2.1.48" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.49" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 98000
+extra["gkdVersionCode"] = 98100
 
 object Cfg {
     val compileSdk

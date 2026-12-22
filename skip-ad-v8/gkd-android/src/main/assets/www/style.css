@@ -83,6 +83,50 @@ body {
   z-index: 10;
 }
 
+/* ═══ v2.1.49 液态玻璃·透镜边缘光（参照 Tiontec/android-liquid-glass-skill
+   的 drawLiquidRim 语义——CSS 实现，零 JS 零性能损耗）═══
+   技能核心结论："液态玻璃"与"经典细线边框"的分水岭 = 上下不对称的
+   内发光 rim（顶部亮、底部弱——Apple 环境光自上方语义）。现有玻璃
+   体系（v2.1.22 backdrop-filter 毛玻璃 = 技能所述 frosted 退化档）
+   缺这一层。以下用两层渐变 box-shadow 复刻 rim：
+   · inset 0 1px 0 白（顶部提亮，topBias≈0.55 强度）
+   · inset 0 -1px 0 弱白（底部 rim 渐弱）
+   · 圆角元素边缘自然收光（border-radius 已在场）。
+   深色模式 rim 白度减半（防止亮边刺眼）。 */
+.tabbar,
+.dlg-card,
+.topbar {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, .58),   /* rim 顶（topBias 提亮） */
+    inset 0 -1px 0 rgba(255, 255, 255, .22),     /* rim 底（渐弱不对称） */
+    0 10px 34px -12px rgba(12, 32, 21, .32),
+    0 2px 8px rgba(12, 32, 21, .06);
+}
+html[data-theme="dark"] .tabbar,
+html[data-theme="dark"] .dlg-card,
+html[data-theme="dark"] .topbar {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, .26),
+    inset 0 -1px 0 rgba(255, 255, 255, .10),
+    0 10px 34px -12px rgba(0, 0, 0, .5),
+    0 2px 8px rgba(0, 0, 0, .2);
+}
+/* 玻璃材质下的液态按钮（主按钮的 rim 同款——Apple 玻璃按钮观感） */
+html[data-glass="on"] .btn-primary {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, .5),
+    inset 0 -1px 0 rgba(255, 255, 255, .18),
+    0 6px 18px -8px rgba(5, 150, 105, .55);
+}
+html[data-theme="dark"][data-glass="on"] .btn-primary {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, .24),
+    inset 0 -1px 0 rgba(255, 255, 255, .09),
+    0 6px 18px -8px rgba(0, 0, 0, .5);
+}
+/* 键盘在场降载期：rim 保留（纯 box-shadow 无 backdrop 采样成本） */
+
+
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-logo { display: flex; }
 .brand-name { font-size: 17px; font-weight: 700; letter-spacing: .5px; }
@@ -745,11 +789,17 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: #2c3b33; }
 /* v2.1.22 底栏悬浮胶囊（用户指令「底栏同步进行优化」——Apple 液态玻璃
  * 原生底栏形态：离底悬浮 + 大圆角胶囊 + 玻璃材质 + 安全区外置）：
  * 玻璃参数（--lg-tab/--lg-blur）随材质风格页通透度/磨砂感滑杆实时联动 */
+/* v2.1.49 底栏居中方式根治（用户实锤「常驻功能底部按钮错位」·部分厂商
+ * WebView 对 fixed 元素的 transform 定位基准计算错误——华为/鸿蒙部分
+ * WebView 版本 translateX(-50%) 以文档流为基准而非视口，导致底栏整体
+ * 偏移、tab 按钮错位）。改用 left:0;right:0;margin:0 auto——纯盒模型
+ * 居中零 transform，所有 WebView 一致。 */
 .tabbar {
   position: fixed;
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
   width: calc(100% - 24px);
   max-width: 456px;
   display: flex;
