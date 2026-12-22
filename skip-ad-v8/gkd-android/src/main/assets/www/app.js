@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.49"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "98100"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.54"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "98600"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -980,26 +980,28 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.49",
-  versionCode: 98100,
+  version: "2.1.54",
+  versionCode: 98600,
   date: "2026-12-22",
-  title: "液态玻璃·特权页对齐版",
-  /* v2.1.49（98100）四项体验修复（用户实锤驱动）：
-  * ① 底部导航错位根治（部分厂商 WebView 对 fixed 元素 transform
-  *  定位基准计算错误——translateX(-50%) 换 margin:0 auto 纯盒模型居中）；
-  * ② 特权服务页 UI 对齐 GKD 同款（GkPrivilegeTopBar 品牌绿顶栏 +
-  *  fillMaxSize——库默认 Material 蓝调 topBar 是"不和谐"本体）；
-  * ③ 液态玻璃升级（参照 Tiontec/android-liquid-glass-skill 的
-  *  drawLiquidRim 语义——上下不对称透镜边缘光，毛玻璃→液态玻璃）；
-  * ④ 深杀防杀引导（服务待恢复态同屏给"锁定任务+电池无限制"治本指引）。 */
+  title: "安全校验·交互统一版",
+  /* v2.1.54（98600 · v2.1.49 正式基线直进 · 测试版不发布，用户手动实测）：
+  *  ① 更新安装前四重校验（R0 安全）：大小下限 + SHA-256 + 包名/版本号 +
+  *     内置官方签名证书信任链——H5 路径此前安装前零校验；
+  *  ② 多源并行池慢线让段（10s 窗口均值 < 16KB/s 且另有线路时整源退场）；
+  *  ③ 更新类错误文案出口统一脱敏（不携带任何地址）；装后自动清理旧安装包；
+  *  ④ 原生 Toast 桥（操作反馈不占 WebView 管线）、动效令牌表 + 合成器纪律、
+  *     弹窗底部锚定整卡可点；
+  *  ⑤ 功能页三组重排 + 常见问题页、版本行四态状态、SearchField/CollapseGroup
+  *     统一搜索与折叠交互（自定义规则页新增搜索）。 */
   features: [
-    "底部导航错位根治（厂商 WebView 兼容）",
-    "特权服务页 UI 对齐 GKD 品牌绿",
-    "液态玻璃透镜边缘光（Apple 式 rim）",
-    "深杀反复被杀治本引导",
+    "更新安装前四重校验（含官方签名）",
+    "慢线路自动让段，不再干等",
+    "操作提示走系统 Toast，响应更快",
+    "功能页三组重排 + 常见问题页",
+    "搜索折叠统一 · 弹窗底部锚定",
   ],
-  summary: "v2.1.49：底部导航错位根治（厂商 WebView transform 兼容）+ 特权服务页 UI 对齐 GKD（品牌绿顶栏）+ 液态玻璃升级（liquid-glass-skill rim 语义）+ 深杀治本引导——四项体验修复",
-  notes: "v2.1.49 实现：【底栏】.tabbar translateX(-50%)→left:0;right:0;margin:auto（华为/鸿蒙部分 WebView transform 基准错误根治）；【特权页】PrivilegeScaffold 加 modifier fillMaxSize + GkPrivilegeTopBar（GKD 同款组件）；【液态玻璃】liquid-glass-skill material-layering 的 rim 上下不对称内发光（CSS box-shadow 实现，零性能损耗）；【深杀】hero 待恢复态加防杀两步指引；v2.1.48 全部修复全量继承",
+  summary: "v2.1.54（v2.1.49 正式基线直进）：更新链安全补强（安装前四重校验 + 慢线让段 + 错误脱敏 + 装后清理）与交互统一（系统 Toast、动效令牌、弹窗底部锚定、功能页分组与常见问题、搜索/折叠组件收编）。",
+  notes: "【更新安全】下载完成的安装包在交给系统安装器之前依次过四道闸：大小下限与清单一致、SHA-256 一致、包名与版本号与清单一致、签名证书属于内置官方证书集合——任何一项不符都会删除安装包并提示重新下载。清单没有提供哈希时由签名闸兜底。【下载】多条线路并行下载时，连续 10 秒平均速度低于 16KB/s 的线路会自动把剩余分段让给更快的线路；只剩一条线路时永不触发。更新相关的错误提示不再显示任何服务器地址；新版本安装完成后旧安装包自动清理。【交互】页面内的操作提示改为系统 Toast；动画统一使用动效令牌并只动 transform/opacity；确认弹窗改为底部锚定、按钮等宽整颗可点；功能页按「规则与防护 / 通用与显示 / 帮助与反馈」三组重排并新增常见问题页；版本页显示检查中 / 新版本 / 下载进度状态；搜索框与折叠交互收编为统一组件，自定义规则页新增搜索。"
 };
 
 
@@ -2283,18 +2285,88 @@ function wlTotalRow() {
   return wlTotalEl;
 }
 
+/* ══════════ v2.1.54 统一交互组件（SearchField / CollapseGroup）══════════
+ * 此前三处搜索各写一套（白名单：同步过滤；订阅规则按应用：桥侧异步 400ms；
+ * 自定义规则：没有搜索），展开/收起七处五种机制——同一个 App 里连续遇到
+ * 几种手感。收编为两个组件：新交互只允许在这里出现一次。
+ * SearchField.mount(input, { source, debounce, onQuery })
+ *   · debounce：本地源 0ms / 异步源统一 300ms
+ *   · match：默认归一化匹配（全半角、大小写、首尾空格），可覆盖
+ *   · 统一清除按钮、aria-label；空态文案由调用方按场景给出（必填，不许静默空白）
+ * CollapseGroup：统一 aria-expanded + .collapsed 语义（箭头旋转只动 transform） */
+var SearchField = {
+  normalize: function (q) {
+    var s = String(q == null ? "" : q).replace(/[\uff01-\uff5e]/g, function (ch) {
+      return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0);
+    }).replace(/\u3000/g, " ");
+    return s.trim().toLowerCase();
+  },
+  match: function (text, normalizedQuery) {
+    if (!normalizedQuery) return true;
+    return SearchField.normalize(text).indexOf(normalizedQuery) >= 0;
+  },
+  mount: function (input, opts) {
+    if (!input || input.dataset.sfBound === "1") return input;
+    input.dataset.sfBound = "1";
+    opts = opts || {};
+    var debounce = opts.debounce || 0;
+    if (!input.getAttribute("aria-label")) input.setAttribute("aria-label", "搜索");
+    var timer = null;
+    var clear = null;
+    var row = input.parentElement;
+    if (row) {
+      clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "sf-clear";
+      clear.setAttribute("aria-label", "清除搜索");
+      clear.textContent = "\u00d7";
+      clear.hidden = true;
+      row.appendChild(clear);
+      clear.addEventListener("click", function () {
+        input.value = "";
+        fire();
+        try { input.focus(); } catch (e) {}
+      });
+    }
+    function syncClear() { if (clear) clear.hidden = !String(input.value || "").trim(); }
+    function fire() {
+      var q = String(input.value || "").trim();
+      syncClear();
+      opts.onQuery(q);
+    }
+    input.addEventListener("input", function () {
+      if (timer) clearTimeout(timer);
+      if (debounce > 0) timer = setTimeout(function () { timer = null; fire(); }, debounce);
+      else fire();
+    });
+    syncClear();
+    return input;
+  }
+};
+var CollapseGroup = {
+  setState: function (head, expanded) {
+    if (!head) return;
+    head.setAttribute("aria-expanded", expanded ? "true" : "false");
+    head.classList.toggle("collapsed", !expanded);
+  },
+  /* 文本折叠（clamp 模式）：就地切换不整表重渲染 */
+  toggleClamp: function (btn, body) {
+    var clamped = body.classList.toggle("fbr-clamp");
+    btn.textContent = clamped ? "展开全文" : "收起";
+    CollapseGroup.setState(btn, !clamped);
+  }
+};
+
 /* v8.0.6 搜索框：动态创建（index.html 有静态行时只绑事件），回车/输入即时过滤
- * v8.0.7：聚焦期间仅搜索词变化才整表重渲染，其余签名变化延后到失焦补渲染 */
+ * v8.0.7：聚焦期间仅搜索词变化才整表重渲染，其余签名变化延后到失焦补渲染
+ * v2.1.54：改走 SearchField（本地源 0ms 防抖 + 统一清除按钮/aria） */
 function bindWlSearch() {
   const el = document.getElementById("wl-search");
   if (!el) return;
   wlSearchEl = el;
   if (el.dataset.bound === "1") return;
   el.dataset.bound = "1";
-  el.addEventListener("input", () => {
-    wlQuery = el.value || "";
-    renderWhitelist(false);
-  });
+  SearchField.mount(el, { debounce: 0, onQuery: q => { wlQuery = q; renderWhitelist(false); } });
   el.addEventListener("blur", () => {
     if (wlPendingRender) { wlPendingRender = false; renderWhitelist(false); }
   });
@@ -2417,7 +2489,7 @@ function renderWhitelist(force) {
       + "</div>" + html;
   }
   if (!q && known.length > WL_PREVIEW_COUNT) {
-    html += '<div class="wl-toggle" id="wl-toggle" role="button" tabindex="0">'
+    html += '<div class="wl-toggle" id="wl-toggle" role="button" tabindex="0" aria-expanded="' + (wlExpanded ? "true" : "false") + '">'
       + (wlExpanded ? "收起 ▴" : "展开全部 " + known.length + " 款 ▾")
       + "</div>";
   }
@@ -2916,11 +2988,9 @@ function renderSubsAppSearch() {
       uiConfirm("恢复默认？", "该规则组将回到订阅作者的默认设定（分类开关与组自身默认共同决定，可能变为关闭）。",
         () => { sgSet(item, "follow", "已恢复作者默认设定"); }, "恢复默认");
     });
-    /* 输入防抖 400ms（服务端搜索——不每键一查） */
-    input.addEventListener("input", () => {
-      if (subsAppSearchTimer) clearTimeout(subsAppSearchTimer);
-      subsAppSearchTimer = setTimeout(doSubsAppSearch, 400);
-    });
+    /* v2.1.54：搜索交互统一（SearchField——异步源统一 300ms 防抖 + 清除按钮；
+     * 服务端搜索不每键一查的语义不变） */
+    SearchField.mount(input, { debounce: 300, onQuery: () => doSubsAppSearch() });
   }
   doSubsAppSearch();
 }
@@ -3410,6 +3480,12 @@ if ($("#cr-svc-enable")) {
     setTimeout(renderCrSvcBanner, 1200);
   });
 }
+let crQuery = "";
+function bindCrSearch() {
+  const el = document.getElementById("cr-search");
+  if (!el) return;
+  SearchField.mount(el, { debounce: 0, onQuery: q => { crQuery = q; renderCustomRules(); } });
+}
 function renderCustomRules() {
   renderCrSvcBanner(); // 页面进入即实况（含 3s 冷启动竞态重试路径）
   const box = $("#cr-list");
@@ -3437,11 +3513,24 @@ function renderCustomRules() {
     return;
   }
   crData = d;
+  bindCrSearch();
+  /* v2.1.54：自定义规则页新增搜索（本地源——备注 / 应用 / 按钮文字归一化匹配） */
+  let rules = d.rules || [];
+  const crNq = SearchField.normalize(crQuery);
+  if (crNq && rules.length) {
+    rules = rules.filter(r => SearchField.match(r.remark || r.groupName, crNq)
+      || SearchField.match(r.appId, crNq) || SearchField.match(r.appLabel, crNq)
+      || SearchField.match((crMainRuleOf(r).matches || [])[0] || "", crNq));
+    if (!rules.length) {
+      box.innerHTML = '<div class="empty">没有找到匹配的规则——试试备注、应用名或按钮文字</div>';
+      return;
+    }
+  }
   if (!d.rules || !d.rules.length) {
     box.innerHTML = '<div class="empty">还没有自定义规则——点「新增规则（拍屏选按钮）」去广告页拍一张，点一下按钮文字就能建；或「手动填写」</div>';
     return;
   }
-  box.innerHTML = d.rules.map(r => {
+  box.innerHTML = rules.map(r => {
     const target = r.scope === "global"
       ? "所有应用"
       : (r.appLabel ? r.appLabel + " · " + r.appId : r.appId);
@@ -4953,6 +5042,8 @@ function cmpVer(a, b) {
  * cmpVer 仅保留给无码清单（古旧兼容）与无版本场景。新代码禁止
  * 直接 cmpVer 比版本新旧（版本号重启后即埋雷）。 */
 function updCodeOf(d) { return (d && +d.versionCode > 0) ? +d.versionCode : 0; }
+/* v2.1.54：清单是否比本机新（版本行状态机用；与「检查更新」按钮同口径） */
+function isNewerVersion(d) { return updCodeOf(d) > 0 ? updCodeOf(d) > +appCode() : cmpVer(String((d && d.tag) || "").replace(/^v/, ""), appVer()) > 0; }
 function appCodeNum() { const c = +appCode(); return c > 0 ? c : 0; }
 /* 清单 d 是否比本机严格更新（码优先；无码回落 cmpVer） */
 function updNewerThanApp(d) {
@@ -5177,7 +5268,7 @@ function beginChannel() {
       const wrap = $("#page-progress-wrap");
       if (wrap) wrap.style.display = "";
       const bar = $("#page-bar"), txt = $("#page-progress-text");
-      if (bar) bar.style.width = "0%";
+      setProgress(bar, 0);
       if (txt) {
         txt.style.whiteSpace = "pre-line";
         txt.textContent = "正在连接下载源（1/" + urls.length + "）…";
@@ -5240,6 +5331,10 @@ function startPageDownload(d) {
   beginChannel();
 }
 
+/* v2.1.54 合成器纪律：进度条进度写 transform:scaleX（不再改 width） */
+function setProgress(el, pct) {
+  if (el) el.style.transform = "scaleX(" + (Math.max(0, Math.min(100, pct)) / 100) + ")";
+}
 function startProgressPoll() {
   if (ubTimer) clearInterval(ubTimer);
   /* v2.1.2 轮询防死（「一直显示下载中/准备中」根治之一）：旧版 catch 一次
@@ -5276,7 +5371,8 @@ function startProgressPoll() {
      * connecting 事件——连接期从黑盒变为「第 i/N 源 · 域名 · 秒数」）。 */
     if (d.state === "connecting") {
       if (!connectSince) connectSince = Date.now();
-      if (bar) bar.style.width = "0%";
+      setProgress(bar, 0);
+      setVerState("downloading", d.switching ? "自动重试中" : "连接下载源");
       if (txt) {
         txt.style.whiteSpace = "pre-line";
         if (d.switching) {
@@ -5292,7 +5388,8 @@ function startProgressPoll() {
       armCancel();
     } else if (d.state === "running") {
       connectSince = 0;
-      if (bar) bar.style.width = d.percent + "%";
+      setProgress(bar, d.percent);
+      setVerState("downloading", "下载 " + d.percent + "%");
       let line = d.percent + "% · " + (d.bytes / 1048576).toFixed(1) + " / " + (d.total / 1048576).toFixed(1) + " MB";
       if (d.speed > 1024) line += " · " + (d.speed / 1048576).toFixed(2) + " MB/s";
       if (d.resuming) line += " · 断点续传";
@@ -5311,26 +5408,41 @@ function startProgressPoll() {
       armCancel();
     } else if (d.state === "verifying") {
       connectSince = 0;
-      if (bar) bar.style.width = "100%";
-      if (txt) txt.textContent = "正在校验文件（大小 + SHA-256）…";
+      setProgress(bar, 100);
+      setVerState("downloading", "校验安装包");
+      /* v2.1.54：安装前四重校验（大小 / SHA-256 / 包名与版本 / 官方签名） */
+      if (txt) txt.textContent = "正在校验安装包（大小 · SHA-256 · 包名与版本 · 官方签名）…";
       if (btn) { btn.textContent = "校验中…"; btn.disabled = true; }
     } else if (d.done || d.state === "done") {
       clearInterval(ubTimer); ubTimer = null;
       updDlActive = false; // v8.2.8：下载完成——弹窗闸解除
       updReleasePendingDl(); // v2.1.38：下载中排队的更新提醒补弹（比刚下版更新才弹）
-      if (bar) bar.style.width = "100%";
-      if (txt) txt.textContent = "下载完成（已验 SHA-256），点击安装即覆盖升级";
+      setProgress(bar, 100);
+      setVerState("available", "已下载 · 待安装");
+      if (txt) txt.textContent = "下载完成（已通过完整性与官方签名校验），点击安装即覆盖升级";
       if (btn) { btn.textContent = "立即安装"; btn.disabled = false; btn.dataset.phase = "install"; }
+      /* v2.1.54：安装闸补校验（进程重启后遗留的已下载包无校验戳）——
+       * 校验通过后自动续装，用户不必再点一次 */
+      if (pendingInstallAfterVerify) {
+        pendingInstallAfterVerify = false;
+        installDownloadedApk();
+      }
     } else if (d.state === "failed") {
       clearInterval(ubTimer); ubTimer = null;
+      pendingInstallAfterVerify = false;
       updDlActive = false; // v8.2.8：下载失败——弹窗闸解除
       updReleasePendingDl(); // v2.1.38：下载中排队的更新提醒补弹（下载未成，更应提醒）
       const canceled = String(d.err || "").indexOf("取消") >= 0;
+      setVerState(latestRelease && isNewerVersion(latestRelease) ? "available" : null, "新版本 v" + String((latestRelease && latestRelease.tag) || "").replace(/^v/, ""));
       if (txt) {
         txt.style.whiteSpace = "pre-line";
+        /* v2.1.54：fatal = 完整性/身份/签名校验未通过（安装包已删除，断点作废）
+         * ——不再提示「断点已保留」 */
         txt.textContent = canceled
           ? "已取消下载（断点已保留）——点「重新下载」从断点继续"
-          : "下载失败：" + (d.err || "未知原因") + "\n已保留断点，点「重新下载」从断点继续（不从头来）";
+          : (d.fatal
+            ? "安装包校验未通过：" + (d.err || "未知原因") + "\n不可信的安装包已删除——请点「重新下载」；反复出现请到 GitHub Releases 页手动下载"
+            : "下载失败：" + (d.err || "未知原因") + "\n已保留断点，点「重新下载」从断点继续（不从头来）");
       }
       if (btn) { btn.textContent = "重新下载"; btn.disabled = false; btn.dataset.phase = "download"; }
     } else {
@@ -5356,19 +5468,22 @@ $("#btn-check-update").addEventListener("click", async () => {
   note.style.display = "none";
   if (notesBox) { notesBox.style.display = "none"; notesBox.innerHTML = ""; }
   btn.textContent = "检查中…";
+  setVerState("checking", "检查中…");
   const d = await fetchLatest();
   btn.disabled = false;
   btn.textContent = "检查更新";
   if (!d.ok) {
+    setVerState(null);
     /* v8.1.2：诚实失败（不再误导性建议加速器）——桥层已分类（DNS/超时/重置/
      * TLS/HTTP/解析失败），全部源失败时如实告知稍后重试，绝不伪装「已是最新」。 */
     note.className = "fb-result err"; note.style.display = "";
     note.textContent = "暂时无法获取最新版本，请稍后重试" + (d.error ? "（" + d.error + "）" : "");
     return;
   }
-  if (!d.hasRelease) { note.className = "fb-result"; note.style.display = ""; note.textContent = "尚未发布版本"; return; }
+  if (!d.hasRelease) { note.className = "fb-result"; note.style.display = ""; note.textContent = "尚未发布版本"; setVerState(null); return; }
   latestRelease = d;
   const latest = String(d.tag || "").replace(/^v/, "");
+  setVerState(isNewerVersion(d) ? "available" : "idle", isNewerVersion(d) ? "新版本 v" + latest : "已是最新");
   /* v8.1.2：与原生/浏览器链同口径——versionCode 比较（latestVersionCode >
    * currentVersionCode 即提示更新；versionName 仅显示用）。桥无 versionCode
    * 字段时回退版本名语义比较（兼容旧桥返回）。 */
@@ -5421,31 +5536,44 @@ $("#page-dl-btn").addEventListener("click", () => {
     return;
   }
   if (btn.dataset.phase === "install") {
-    if (HAS_BRIDGE) {
-      try {
-        const r = JSON.parse(AndroidApp.installUpdate());
-        if (r.ok) return;
-        /* v8.2.4：授权引导闭环（#1227「无法弹出安装」）——缺「安装未知应用」
-         * 授权时直达授权页，回来再点安装即弹系统安装器；不再只报错让用户
-         * 自己猜。授权页一步返回，安装包还在、按钮还在，零重来。 */
-        if (r.reason === "needPerm") {
-          toast(r.error || "缺少安装授权，去授权后回来再点安装");
-          const note = $("#page-progress-text");
-          if (note) { note.style.whiteSpace = "pre-line"; note.textContent = "需要「安装未知应用」授权（系统安全设计）\n点「去授权」→ 允许来自本应用 → 返回再点「立即安装」"; }
-          try {
-            const p = JSON.parse(AndroidApp.openInstallPerm());
-            if (p.ok) { toast("已打开授权页：允许后返回，再点「立即安装」"); return; }
-          } catch (e2) {}
-          toast("请到 系统设置→应用→开屏卫士→安装未知应用 中允许");
-          return;
-        }
-        toast(r.error || "拉起安装失败");
-      } catch (e) { toast("拉起安装失败"); }
-    }
+    installDownloadedApk();
     return;
   }
   if (latestRelease) startPageDownload(latestRelease);
 });
+
+/* v2.1.54 安装闸：安装前原生侧核对校验戳——无戳（如进程重启后遗留的已下载包）
+ * 时原生转异步补校验，这里轮询并在校验通过后自动续装。 */
+var pendingInstallAfterVerify = false;
+function installDownloadedApk() {
+  if (!HAS_BRIDGE) return;
+  try {
+    const r = JSON.parse(AndroidApp.installUpdate());
+    if (r.ok) return;
+    if (r.reason === "verifying") {
+      pendingInstallAfterVerify = true;
+      const vbtn = $("#page-dl-btn");
+      if (vbtn) { vbtn.textContent = "校验中…"; vbtn.disabled = true; }
+      startProgressPoll();
+      return;
+    }
+    /* v8.2.4：授权引导闭环（#1227「无法弹出安装」）——缺「安装未知应用」
+     * 授权时直达授权页，回来再点安装即弹系统安装器；不再只报错让用户
+     * 自己猜。授权页一步返回，安装包还在、按钮还在，零重来。 */
+    if (r.reason === "needPerm") {
+      toast(r.error || "缺少安装授权，去授权后回来再点安装");
+      const note = $("#page-progress-text");
+      if (note) { note.style.whiteSpace = "pre-line"; note.textContent = "需要「安装未知应用」授权（系统安全设计）\n点「去授权」→ 允许来自本应用 → 返回再点「立即安装」"; }
+      try {
+        const p = JSON.parse(AndroidApp.openInstallPerm());
+        if (p.ok) { toast("已打开授权页：允许后返回，再点「立即安装」"); return; }
+      } catch (e2) {}
+      toast("请到 系统设置→应用→开屏卫士→安装未知应用 中允许");
+      return;
+    }
+    toast(r.error || "拉起安装失败");
+  } catch (e) { toast("拉起安装失败"); }
+}
 
 /* ══════════ 引擎画像（日志上传正文 · v4.2.0 更具体） ══════════ */
 function fmtTs(t) {
@@ -5932,6 +6060,12 @@ $("#link-repo").addEventListener("click", () => openUrl("https://github.com/xiao
 let toastTimer = null;
 let toastRemoveTimer = null;
 function toast(msg) {
+  /* v2.1.54 原生 Toast 桥：操作反馈优先走系统 Toast（由 system_server 进程
+   * 渲染，不占 WebView 的 JS 线程与渲染管线——列表重渲染/大段 HTML 拼接
+   * 阻塞时提示照样即时弹出）；无桥环境（浏览器预览/旧桥）回退页内实现。 */
+  if (HAS_BRIDGE && AndroidApp.showToast) {
+    try { AndroidApp.showToast(String(msg == null ? "" : msg)); return; } catch (e) {}
+  }
   /* v2.1.33 命名冲突根治（E2E 实锤）：元素 id 曾用 "toast"——与全局函数
    * toast 同名，部分 Chromium 内核的 window 命名元素绑定会顶替函数
    * （自身可写不可配置的自有属性被换值成 detached div → 此后所有
@@ -6120,6 +6254,19 @@ function updShowOrDefer(d, latest) {
  * · 下载/检测中 → 排队 updPendingDl，下载终态（完成/失败）后若排队版本
  *   比刚下载的版本更新则补弹（同版/旧版不弹——用户已在处理该版本）；
  * · 处置钉（本会话/本安装已处置同版本）→ 按既有设计静默（用户已明确动过手）。 */
+/* v2.1.54 版本行四态状态机：idle（检查更新）/ checking（检查中…）/
+ * available（检测到新版本）/ downloading（正在下载 x%）——自动检查不弹窗
+ * 的时刻，用户在版本行也能看到检查与下载的存在。kind 为空 = 回到 idle
+ * 并隐藏徽标。 */
+function setVerState(kind, text) {
+  const el = $("#ver-state");
+  if (!el) return;
+  if (!kind) { el.hidden = true; el.textContent = ""; el.removeAttribute("data-kind"); return; }
+  el.hidden = false;
+  el.setAttribute("data-kind", kind);
+  el.textContent = text || "";
+}
+
 function updNotifyFound(d, latest) {
   if (updBannerActive) return;
   if (updAutoAllowed(d)) { updShowOrDefer(d, latest); return; }
@@ -6132,6 +6279,7 @@ function updNotifyFound(d, latest) {
 function renderUpdateInVersionPage(d, latest) {
   try {
     latestRelease = d;
+    setVerState("available", "新版本 v" + latest);
     renderReleaseNotes(d);
     var dlBtn = $("#page-dl-btn");
     if (dlBtn) {
@@ -6790,8 +6938,7 @@ function fbrRenderList(items) {
     b.addEventListener("click", () => {
       const txt = b.parentElement.querySelector(".fbr-txt");
       if (!txt) return;
-      const clamped = txt.classList.toggle("fbr-clamp");
-      b.textContent = clamped ? "展开全文" : "收起";
+      CollapseGroup.toggleClamp(b, txt); // v2.1.54：统一折叠语义（含 aria-expanded）
     });
   });
 }
@@ -7062,6 +7209,8 @@ function heroNormalizeOnce() {
    * 详情/关闭的持久化钉）、下载进行中、版本页前台时不再自动弹。 */
   try {
     const cached = updCacheRead();
+    /* v2.1.54：上次会话已确认有新版（且本机仍未升级）→ 版本行即刻亮「新版本」态 */
+    if (cached && updCodeOf(cached.d) > +appCode()) setVerState("available", "新版本 v" + cached.latest);
     if (cached && updAutoAllowed(cached.d)) updShowOrDefer(cached.d, cached.latest);
   } catch (e) {}
   document.addEventListener("visibilitychange", () => {

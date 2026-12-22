@@ -37,6 +37,7 @@
     manifest: null,          // 当前应答清单（null = 沿默认）
     failUpdate: false,       // true = 全部源失败
     respondDelayMs: 0,       // 应答延迟
+    toasts: [],              // v2.1.54：showToast 调用收集
     progressOverride: null,  // v2.1.2：updateProgress 应答覆写（null = 默认 idle；localStorage 持久化跨 reload——在途接续测试用）
     cancelCalls: 0,          // v2.1.2：cancelUpdateDownload 调用计数
     startDownloadCalls: 0,   // v2.1.2：startUpdateDownload 调用计数
@@ -105,6 +106,8 @@
     openKeepAliveTarget: () => ({ ok: true }),
     openInstallPerm: () => ({ ok: true }),
     installUpdate: () => ({ ok: true, reason: "" }),
+    // v2.1.54：原生 Toast 桥（断言面：__e2e.toasts 收集文案；与原生同签名）
+    showToast: (t) => { (window.__e2e.toasts ||= []).push(String(t)); },
     tryAutoRevive: () => ({ ok: true }),
     tryAutoReviveDeep: () => ({ ok: true }),
     autoRestoreHandled: () => true,

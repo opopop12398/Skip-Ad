@@ -135,66 +135,87 @@
     <section class="page" id="page-features">
       <div class="card feat-card">
         <div class="card-title">功能</div>
+        <!-- v2.1.54 功能页模块重排：7 行平铺 → 3 组 8 行（规则与防护 / 通用与显示 / 帮助与反馈），
+             每组标题带一行副注；行的 id / data-feat / 事件绑定全部不变（JS 按 .feat-row 逐行绑定）。 -->
         <div class="feat-list" id="feat-list">
-          <!-- ① 应用白名单（自首页迁入） -->
-          <button type="button" class="feat-row" data-feat="page-feat-whitelist">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3.2 19 6v5.2c0 4.6-2.9 8-7 9.6-4.1-1.6-7-5-7-9.6V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 11.6 2.1 2.1 3.9-4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">应用白名单</span><span class="feat-desc" id="feat-wl-desc">白名单内应用不扫描、不点击、不打扰</span></span>
-            <span class="feat-arrow" aria-hidden="true">›</span>
-          </button>
-          <!-- ② 显示（v2.1.21 新增（用户指令「功能新增一个显示列表……材质风格/深色模式设置/字体样式和大小」）
-               ——下钻枢纽：材质风格（液态玻璃开关）/ 深色模式设置（跟随系统·自定义时段·直接开启——v2.1.42 日出日落按用户指令换 GKD 同款跟随系统）/
-               字体样式和大小（示例文本 + 字体样式 + 大小粗细滑杆 + 字体管理）三个子模块） -->
-          <button type="button" class="feat-row" data-feat="page-feat-display">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="4.5" width="18" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 20.5h6M12 17v3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">显示</span><span class="feat-desc">材质风格 · 深色模式 · 字体样式和大小</span></span>
-            <span class="feat-arrow" aria-hidden="true">›</span>
-          </button>
-          <!-- v2.1.42 特权服务行改直达（用户指令「要像GKD那样进行分类ROOT,ADB,
-               手动，外部…现在我们这里纯属四不像…最重要的是把功能拿过来能用，
-               UI符合我们主题就行」）：不再经 H5 中转状态页（v2.1.41 形态被点名
-               四不像）——点行直接拉起原生 PrivilegeScaffold（GKD 官方特权服务页
-               同一组件：ROOT/ADB（无线配对）/手动/外部 四通道分类 + 设备指纹
-               + 本地网络/电池优化引导，品牌绿主题）；行描述就地亮牌连接状态。 -->
-          <button type="button" class="feat-row" id="feat-priv-row" data-act="priv-open">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M13 2.5 4.5 13.5h5L9.5 21.5 18.5 9.5h-5.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">特权服务</span><span class="feat-desc" id="feat-priv-desc">未连接 · ROOT/ADB/手动/外部 四通道</span></span>
-            <span class="feat-arrow" aria-hidden="true">›</span>
-          </button>
-          <!-- v2.1.41 常驻通知模块（GKD StatusService 同源）：通知栏常驻
-               守护状态，防系统杀后台；自定义标题/文案。 -->
-          <button type="button" class="feat-row" data-feat="page-feat-notify">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3.5a5 5 0 0 1 5 5v3.2l1.6 2.8a.9.9 0 0 1-.8 1.4H6.2a.9.9 0 0 1-.8-1.4L7 11.7V8.5a5 5 0 0 1 5-5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.8 18.5a2.3 2.3 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">常驻通知</span><span class="feat-desc" id="feat-notify-desc">通知栏常驻守护状态 · 防杀后台 · 可自定义</span></span>
-            <span class="feat-arrow" aria-hidden="true">›</span>
-          </button>
-          <!-- ③ 反馈（自底栏迁入 · v2.1.20 加层级（用户指令「反馈模块新增
-               一层：反馈：关于上次反馈的回复、意见反馈」）——由直达表单
-               改为下钻枢纽：反馈回复 + 意见反馈两个子页；v2.1.21 新增未读
-               回复小红点（用户指令「用户没看过的回复，反馈模块亮红点」）） -->
-          <button type="button" class="feat-row" data-feat="page-feat-feedback">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20.6 7.3 16.7 3.4a1.2 1.2 0 0 0-1.7 0L3.9 14.5a1.2 1.2 0 0 0-.3.6l-.9 4.6a1.2 1.2 0 0 0 1.4 1.4l4.6-.9a1.2 1.2 0 0 0 .6-.3L20.6 9a1.2 1.2 0 0 0 0-1.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m14.5 5.6 3.9 3.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">反馈</span><span class="feat-desc">我们的回复 · 提交新反馈</span></span>
-            <i class="feat-unread" id="fbdot-feat" hidden aria-hidden="true">未读</i>
-            <span class="feat-arrow" aria-hidden="true">›</span>
-          </button>
-          <!-- ④ 规则（自底栏迁入，四子模块枢纽） -->
-          <button type="button" class="feat-row" data-feat="page-feat-rules">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 6.5h8.5M16.5 6.5H20M4 12h3.5M11.5 12H20M4 17.5h11.5M19.5 17.5H20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="14" cy="6.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="17.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">规则</span><span class="feat-desc">订阅规则分类 · 自定义规则 · 使用说明</span></span>
-            <span class="feat-arrow" aria-hidden="true">›</span>
-          </button>
-          <!-- ⑤ 弹窗防护——v2.1.35 按用户指令整体移除（回归按需订阅：弹窗类
-               分类开关在 规则 → 订阅规则分类，用户按需自行开启；v2.1.34 的
-               「默认开启七大分类 + 独立弹窗防护页」形态收回，不再替用户做主）。 -->
-          <!-- ⑥ 跳过广告触发提示（自首页迁入 + 自定义内容） -->
-          <button type="button" class="feat-row" data-feat="page-feat-toast">
-            <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 10h8M8 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-            <span class="feat-txt"><span class="feat-name">跳过广告触发提示</span><span class="feat-desc">跳过成功后的底部提示，可开关、可自定义</span></span>
-            <span class="feat-arrow" aria-hidden="true">›</span>
-          </button>
-          <!-- ⑦ 触摸优化（特权服务）——v2.1.30 按用户指令取消（v2.1.29 引入的
-               连接入口整体下架；引擎内建特权优先链保持原样不受影响） -->
+          <div class="feat-group">
+            <div class="feat-group-title">规则与防护<span class="feat-group-hint">规则来源 · 白名单 · 跳过提示</span></div>
+            <div class="feat-list">
+            <!-- ④ 规则（自底栏迁入，四子模块枢纽） -->
+            <button type="button" class="feat-row" data-feat="page-feat-rules">
+              <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 6.5h8.5M16.5 6.5H20M4 12h3.5M11.5 12H20M4 17.5h11.5M19.5 17.5H20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="14" cy="6.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="17.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
+              <span class="feat-txt"><span class="feat-name">规则</span><span class="feat-desc">订阅规则分类 · 自定义规则 · 使用说明</span></span>
+              <span class="feat-arrow" aria-hidden="true">›</span>
+            </button>
+            <!-- ① 应用白名单（自首页迁入） -->
+            <button type="button" class="feat-row" data-feat="page-feat-whitelist">
+              <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3.2 19 6v5.2c0 4.6-2.9 8-7 9.6-4.1-1.6-7-5-7-9.6V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 11.6 2.1 2.1 3.9-4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="feat-txt"><span class="feat-name">应用白名单</span><span class="feat-desc" id="feat-wl-desc">白名单内应用不扫描、不点击、不打扰</span></span>
+              <span class="feat-arrow" aria-hidden="true">›</span>
+            </button>
+            <!-- ⑤ 弹窗防护——v2.1.35 按用户指令整体移除（回归按需订阅：弹窗类
+                 分类开关在 规则 → 订阅规则分类，用户按需自行开启；v2.1.34 的
+                 「默认开启七大分类 + 独立弹窗防护页」形态收回，不再替用户做主）。 -->
+            <!-- ⑥ 跳过广告触发提示（自首页迁入 + 自定义内容） -->
+            <button type="button" class="feat-row" data-feat="page-feat-toast">
+              <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8.6L7.6 20.2a.7.7 0 0 1-1.1-.6v-3.1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 10h8M8 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span class="feat-txt"><span class="feat-name">跳过广告触发提示</span><span class="feat-desc">跳过成功后的底部提示，可开关、可自定义</span></span>
+              <span class="feat-arrow" aria-hidden="true">›</span>
+            </button>
+            </div>
+          </div>
+          <div class="feat-group">
+            <div class="feat-group-title">通用与显示<span class="feat-group-hint">一次性设置：外观 · 通知 · 特权</span></div>
+            <div class="feat-list">
+            <!-- ② 显示（v2.1.21 新增（用户指令「功能新增一个显示列表……材质风格/深色模式设置/字体样式和大小」）
+                 ——下钻枢纽：材质风格（液态玻璃开关）/ 深色模式设置（跟随系统·自定义时段·直接开启——v2.1.42 日出日落按用户指令换 GKD 同款跟随系统）/
+                 字体样式和大小（示例文本 + 字体样式 + 大小粗细滑杆 + 字体管理）三个子模块） -->
+            <button type="button" class="feat-row" data-feat="page-feat-display">
+              <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="4.5" width="18" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 20.5h6M12 17v3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span class="feat-txt"><span class="feat-name">显示</span><span class="feat-desc">材质风格 · 深色模式 · 字体样式和大小</span></span>
+              <span class="feat-arrow" aria-hidden="true">›</span>
+            </button>
+            <!-- v2.1.41 常驻通知模块（GKD StatusService 同源）：通知栏常驻
+                 守护状态，防系统杀后台；自定义标题/文案。 -->
+            <button type="button" class="feat-row" data-feat="page-feat-notify">
+              <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3.5a5 5 0 0 1 5 5v3.2l1.6 2.8a.9.9 0 0 1-.8 1.4H6.2a.9.9 0 0 1-.8-1.4L7 11.7V8.5a5 5 0 0 1 5-5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.8 18.5a2.3 2.3 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span class="feat-txt"><span class="feat-name">常驻通知</span><span class="feat-desc" id="feat-notify-desc">通知栏常驻守护状态 · 防杀后台 · 可自定义</span></span>
+              <span class="feat-arrow" aria-hidden="true">›</span>
+            </button>
+            <!-- v2.1.42 特权服务行改直达（用户指令「要像GKD那样进行分类ROOT,ADB,
+                 手动，外部…现在我们这里纯属四不像…最重要的是把功能拿过来能用，
+                 UI符合我们主题就行」）：不再经 H5 中转状态页（v2.1.41 形态被点名
+                 四不像）——点行直接拉起原生 PrivilegeScaffold（GKD 官方特权服务页
+                 同一组件：ROOT/ADB（无线配对）/手动/外部 四通道分类 + 设备指纹
+                 + 本地网络/电池优化引导，品牌绿主题）；行描述就地亮牌连接状态。 -->
+            <button type="button" class="feat-row" id="feat-priv-row" data-act="priv-open">
+              <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M13 2.5 4.5 13.5h5L9.5 21.5 18.5 9.5h-5.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+              <span class="feat-txt"><span class="feat-name">特权服务</span><span class="feat-desc" id="feat-priv-desc">未连接 · ROOT/ADB/手动/外部 四通道</span></span>
+              <span class="feat-arrow" aria-hidden="true">›</span>
+            </button>
+            </div>
+          </div>
+          <div class="feat-group">
+            <div class="feat-group-title">帮助与反馈<span class="feat-group-hint">问题解答 · 我们的回复 · 提交新反馈</span></div>
+            <div class="feat-list">
+            <!-- ③ 反馈（自底栏迁入 · v2.1.20 加层级（用户指令「反馈模块新增
+                 一层：反馈：关于上次反馈的回复、意见反馈」）——由直达表单
+                 改为下钻枢纽：反馈回复 + 意见反馈两个子页；v2.1.21 新增未读
+                 回复小红点（用户指令「用户没看过的回复，反馈模块亮红点」）） -->
+            <button type="button" class="feat-row" data-feat="page-feat-feedback">
+              <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20.6 7.3 16.7 3.4a1.2 1.2 0 0 0-1.7 0L3.9 14.5a1.2 1.2 0 0 0-.3.6l-.9 4.6a1.2 1.2 0 0 0 1.4 1.4l4.6-.9a1.2 1.2 0 0 0 .6-.3L20.6 9a1.2 1.2 0 0 0 0-1.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m14.5 5.6 3.9 3.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span class="feat-txt"><span class="feat-name">反馈</span><span class="feat-desc">我们的回复 · 提交新反馈</span></span>
+              <i class="feat-unread" id="fbdot-feat" hidden aria-hidden="true">未读</i>
+              <span class="feat-arrow" aria-hidden="true">›</span>
+            </button>
+              <!-- v2.1.54 常见问题（新增行）：收拢订阅指南 / 使用说明 / 无障碍帮助里重复的教学文案 -->
+              <button type="button" class="feat-row" data-feat="page-feat-faq">
+                <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.3 2.9c-.6.3-.9.8-.9 1.4v.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="16.9" r=".9" fill="currentColor"/></svg></span>
+                <span class="feat-txt"><span class="feat-name">常见问题</span><span class="feat-desc">不跳过、误点、后台被清理、更新下载等常见问题的答案</span></span>
+                <span class="feat-arrow" aria-hidden="true">›</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -205,7 +226,7 @@
 
       <div class="card">
         <div class="row-between">
-          <div class="kv" style="padding:0"><span>当前版本</span><b id="ver-cur">--</b></div>
+          <div class="kv" style="padding:0"><span>当前版本</span><span class="ver-cur-wrap"><b id="ver-cur">--</b><span class="ver-state" id="ver-state" hidden></span></span></div>
           <button class="btn btn-ghost btn-sm" id="btn-check-update">检查更新</button>
         </div>
         <!-- v2.1.2：常驻橙色加速器提示框移除（用户实锤「占用下载的地方」——
@@ -557,6 +578,8 @@
           <div class="cr-svc-warn-txt">无障碍服务未运行——所有规则（含自定义规则、订阅规则）都不会执行；开启后立即恢复自动跳过</div>
           <button type="button" class="btn btn-primary btn-sm" id="cr-svc-enable">去开启</button>
         </div>
+        <!-- v2.1.54：自定义规则搜索（SearchField 本地源：备注 / 应用 / 按钮文字） -->
+        <div class="wl-search-row"><input type="search" id="cr-search" class="wl-search" placeholder="搜索规则（备注 / 应用 / 按钮文字）" aria-label="搜索自定义规则" autocomplete="off"></div>
         <div class="cr-list" id="cr-list"><div class="empty">加载中…</div></div>
       </div>
     </section>
@@ -928,6 +951,51 @@
          上的官方答复（按上传设备号归并，回复即我们维护者评论，进页拉取
          + 手动刷新，进程内 5 分钟缓存，仅存本机）；②「意见反馈」（原有
          表单原样保留）═══ -->
+    <!-- ───────── v2.1.54 常见问题（新增页）：收拢订阅指南 / 规则使用说明 / 无障碍帮助里
+             重复出现的教学文案——一处权威，其余页面只保留与本页操作直接相关的说明。
+             静态低频内容用原生 details（零 JS、可访问语义），视觉与其他折叠段统一。 ───────── -->
+    <section class="page feat-sub" id="page-feat-faq">
+      <div class="feat-head">
+        <button type="button" class="feat-back" data-back aria-label="返回功能">‹ 功能</button>
+        <span class="feat-title">常见问题</span>
+      </div>
+
+      <div class="card guide-card faq-list">
+        <details class="faq-item" open>
+          <summary>开启了无障碍，为什么还是不跳过广告？</summary>
+          <div class="faq-a">按顺序检查四处：① 首页的防护总闸是否处于「暂停防护」；② 规则 → 订阅规则分类，对应分类（如开屏广告）是否已开启；③ 该应用是否被加进了应用白名单（白名单内应用整体让路）；④ 无障碍服务是否被系统清理（首页会显示「待恢复」，点一键恢复）。都不对时，请到「反馈」提交一份带日志的反馈。</div>
+        </details>
+        <details class="faq-item">
+          <summary>某个应用被误点了，怎么止损？</summary>
+          <div class="faq-a">两条路：把该应用加入「应用白名单」让它整体让路；或在 规则 → 订阅规则分类 顶部搜索该应用，精确关掉出问题的那个规则组（按应用开关的优先级最高）。随后请提交反馈并附上日志，规则会按样本修正。</div>
+        </details>
+        <details class="faq-item">
+          <summary>分类开关、按应用开关、白名单，谁管谁？</summary>
+          <div class="faq-a">优先级从高到低：按应用精确开关 → 分类开关 → 订阅作者的默认设定；应用白名单则让该应用整体让路，任何规则都不碰它。「恢复默认」会回到订阅作者的设定（作者默认关闭的分类恢复后不再生效）。</div>
+        </details>
+        <details class="faq-item">
+          <summary>会增加耗电吗？</summary>
+          <div class="faq-a">功耗与开启的订阅分类数量直接挂钩——按需开启，不用的分类建议关闭。卫士在页面稳定后只做低频检查，不会持续扫描屏幕。</div>
+        </details>
+        <details class="faq-item">
+          <summary>清理后台之后卫士就不工作了，怎么办？</summary>
+          <div class="faq-a">这是系统清理了无障碍服务。「一键恢复」只是治标；治本的做法是把卫士锁定在最近任务里，并在系统电池设置中把它设为「不限制」，之后就不会再被清掉。</div>
+        </details>
+        <details class="faq-item">
+          <summary>更新下载很慢或者失败，怎么办？</summary>
+          <div class="faq-a">下载会自动在多条线路之间切换，已下载的部分会保留。如果一直卡住，点「取消下载」再点「重新下载」会从断点继续；反复失败时可以到 GitHub Releases 页面手动下载安装包，签名与内置更新一致。</div>
+        </details>
+        <details class="faq-item">
+          <summary>怎么针对某一个界面自己写规则？</summary>
+          <div class="faq-a">规则 → 自定义规则 → 新增，可以在页面上「选点」标记要点击的按钮，卫士会在保存前回放校验，确认规则确实能命中你标记的位置。识别不到时会有具体原因（窗口冲突、目标不可点、页面含敏感输入框等），按提示调整后再保存。</div>
+        </details>
+        <details class="faq-item">
+          <summary>提交反馈后，在哪里看回复？</summary>
+          <div class="faq-a">功能 → 反馈 → 我们的回复。有新回复时「反馈」这一行会出现未读标记。</div>
+        </details>
+      </div>
+    </section>
+
     <section class="page feat-sub" id="page-feat-feedback">
       <div class="feat-head">
         <button type="button" class="feat-back" data-back aria-label="返回功能">‹ 功能</button>

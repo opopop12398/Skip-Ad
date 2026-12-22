@@ -14,6 +14,29 @@
   --warn-bg: #fff8ec;
   --radius: 18px;
   --shadow: 0 1px 2px rgba(12, 32, 21, .03), 0 6px 20px -8px rgba(12, 32, 21, .06);
+  /* ── v2.1.54 动效令牌表（四档，全站只允许引用令牌，禁止裸写曲线/时长）──
+   *   --ease-fluid      通用：元素迅速到位且无生硬撞击（列表位移、淡入）
+   *   --ease-emphasized 主角动效：带轻过冲（弹窗、开关、主按钮按压回弹）
+   *   --dur-press      按压反馈（点一下就响应）
+   *   --dur-expand     展开/收起形变
+   *   --dlg-anchor     弹窗底部锚定距离（手指够得到的位置）
+   * 合成器纪律：动画只允许 transform 与 opacity（WebView 合成器线程只加速
+   * 这两类；触碰 width/height/left/top 的动画每帧都要主线程重排——低端机
+   * 弹窗发黏的根因）。 */
+  --ease-fluid: cubic-bezier(.2, .9, .15, 1);
+  --ease-emphasized: cubic-bezier(.34, 1.56, .64, 1);
+  --dur-press: 140ms;
+  --dur-expand: 240ms;
+  --dlg-anchor: 56px;
+  /* 间距三档令牌（功能页分组起用；全库新增间距只允许引用令牌） */
+  --space-group: 22px;       /* 组与组之间 */
+  --space-card: 16px;        /* 组内卡片之间 */
+  --space-title-card: 8px;   /* 标题与其下卡片之间 */
+  /* 模糊预算：同屏 backdrop-filter 玻璃层上限（顶栏 + 底栏 + 弹窗卡 = 3 层）。
+   * 每多一层模糊，WebView 每帧都要为整层重算 backdrop；低端机切页黑屏、
+   * GPU 占满都来自层叠过多——新组件需要玻璃材质时先数层数，超过预算改用
+   * 半透明实底，不再加 blur。 */
+  --glass-layers-max: 3;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -588,9 +611,17 @@ html[data-theme="dark"] .switch.sky .slider {
   width: 44px; height: 44px; margin: -22px 0 0 -22px;
   border-radius: 50%; border: 3px solid rgba(52, 199, 89, .65);
   opacity: 0; pointer-events: none; z-index: 0;
-  transition: left .45s cubic-bezier(.34, 1.56, .64, 1);
+  /* 旧内核回退：仍走 left 过渡（仅绝对定位小元素，代价有限） */
+  transition: left var(--dur-expand) var(--ease-emphasized);
 }
 .switch input:checked + .slider .sw-fx { left: 34px; }
+/* v2.1.54 合成器纪律：光环跟随球钮改走独立 translate 属性（合成器线程加速，
+ * 不触碰布局；与按压涟漪的 transform 动画互不覆盖）。不支持 translate
+ * 属性的旧 WebView 自动落回上面的 left 过渡。 */
+@supports (translate: 0px) {
+  .sw-fx { transition: translate var(--dur-expand) var(--ease-emphasized); }
+  .switch input:checked + .slider .sw-fx { left: 14px; translate: 20px 0; }
+}
 .switch:active .sw-fx { animation: swRipple .42s ease-out; }
 @keyframes swRipple {
   0% { opacity: .7; transform: scale(.55); }
@@ -770,12 +801,16 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: #2c3b33; }
   border-radius: 99px;
   overflow: hidden;
 }
+/* v2.1.54 合成器纪律：进度条满宽铺底 + scaleX 形变（JS 侧 setProgress 写
+ * transform），不再逐帧改 width 触发重排。 */
 .progress-bar {
   height: 100%;
-  width: 0%;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
   background: linear-gradient(90deg, #34d399, #059669);
   border-radius: 99px;
-  transition: width .3s;
+  transition: transform var(--dur-expand) var(--ease-fluid);
 }
 .progress-text { font-size: 12px; color: var(--sub); margin-top: 6px; text-align: center; }
 
@@ -1571,12 +1606,15 @@ html[data-theme="dark"] .ud-note { color: #cfe0d6; }
      透底叠页；②底部抽屉在 edge-to-edge 键盘弹出时被整块盖住。重做：居中
      卡片 + 类选择器（两弹窗共用一套——杜绝 ID 作用域失配复发），按钮行
      固定底部永不出视野）───────── */
+/* v2.1.54 弹窗底部锚定（整卡可点、手指够得到）：卡片不再垂直居中，而是
+ * 锚定在底部 --dlg-anchor 之上——大屏单手操作时居中弹窗的按钮够不到。
+ * 键盘在场时 mask 由 JS 贴合可视区，卡片自然落在键盘正上方。 */
 .dlg-mask {
   position: fixed; top: 0; left: 0; width: 100%; height: 100%;
   z-index: 200;  /* 高于 .tabbar（底栏）与一切页面元素——v2.1.5 遮挡病灶的结构性保险 */
   background: rgba(4, 12, 8, .55);
-  display: flex; align-items: center; justify-content: center;
-  padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: flex-end; justify-content: center;
+  padding: 18px 16px calc(var(--dlg-anchor) + env(safe-area-inset-bottom, 0px));
 }
 .dlg-card {
   width: 100%; max-width: 400px;
@@ -1597,7 +1635,7 @@ html[data-theme="dark"] .ud-note { color: #cfe0d6; }
   overflow: hidden;
   /* v2.1.22 Apple 丝滑弹入：弹簧过冲曲线（cubic-bezier(.34,1.56,.64,1)）
    * + 缩放位移动画（合成器层，零布局参与——you-want/liquid-glass 同款手感） */
-  animation: dlgIn .34s cubic-bezier(.34, 1.56, .64, 1);
+  animation: dlgIn .34s var(--ease-emphasized);
 }
 @keyframes dlgIn { from { opacity: 0; transform: translateY(18px) scale(.93); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .dlg-card { animation: none; } }
@@ -1612,7 +1650,9 @@ html[data-theme="dark"] .ud-note { color: #cfe0d6; }
    混杂」底部带）。与卡面 .96 同族，仅留 4% 透叠层次。 */
   border-top: 1px solid var(--line); background: rgba(255, 255, 255, .92);
 }
-.dlg-foot .btn { flex: 1; }
+/* v2.1.54：按钮等宽、全高 48px、整颗胶囊可点（取消灰 / 确认按语义着色，
+ * 文字与按钮同一命中区——不存在「只有文字能点」的死角） */
+.dlg-foot .btn { flex: 1; min-height: 48px; border-radius: 999px; padding: 12px 18px; }
 /* 旧 .cr-sheet 底部抽屉样式退役（v2.1.6 居中化；保留 .cr-item/.cr-chip 等
    列表与控件样式——规则列表和高级项仍使用） */
 .cr-check {
@@ -1789,6 +1829,54 @@ html[data-theme="dark"] .ud-note { color: #cfe0d6; }
   -webkit-tap-highlight-color: transparent;
 }
 .feat-list .feat-row:first-child { border-top: none; }
+/* v2.1.54 功能页分组（规则与防护 / 通用与显示 / 帮助与反馈）：组标题 + 一行
+   副注；行本身的样式、热区与绑定全部不变。 */
+.feat-group + .feat-group { margin-top: var(--space-group); }
+.feat-group-title {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 0 2px;
+  margin: 6px 0 var(--space-title-card);
+  font-size: 13px; font-weight: 800; color: var(--ink);
+}
+.feat-group + .feat-group .feat-group-title { margin-top: 0; }
+.feat-group-hint { font-size: 11.5px; font-weight: 500; color: var(--sub); }
+/* v2.1.54 常见问题页：原生 details 折叠段（零 JS），箭头旋转只动 transform */
+/* v2.1.54 SearchField 统一清除按钮（追加在 .wl-search-row 行尾） */
+.sf-clear {
+  flex: none; width: 34px; height: 34px; margin-left: 8px; align-self: center;
+  border: none; border-radius: 50%; background: var(--brand-soft); color: var(--brand-deep);
+  font-size: 18px; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-press) var(--ease-fluid);
+}
+.sf-clear:active { transform: scale(.9); }
+.sf-clear[hidden] { display: none; }
+.faq-item { border-top: 1px solid var(--line); }
+.faq-item:first-child { border-top: none; }
+.faq-item > summary {
+  list-style: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 44px; padding: 12px 2px;
+  font-size: 14.5px; font-weight: 700; color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.faq-item > summary::-webkit-details-marker { display: none; }
+.faq-item > summary::after {
+  content: "›"; flex: none; color: #a9bcb0; font-size: 20px; line-height: 1;
+  transform: rotate(90deg);
+  transition: transform var(--dur-expand) var(--ease-emphasized);
+}
+.faq-item[open] > summary::after { transform: rotate(-90deg); }
+.faq-a { padding: 0 2px 14px; font-size: 13.5px; line-height: 1.75; color: var(--sub); }
+/* v2.1.54 版本行状态徽标（idle / checking / available / downloading 四态文案） */
+.ver-cur-wrap { display: inline-flex; align-items: center; gap: 8px; }
+.ver-state {
+  font-size: 11px; font-weight: 700; line-height: 1.6;
+  padding: 1px 8px; border-radius: 999px; white-space: nowrap;
+  background: var(--brand-soft); color: var(--brand-deep);
+}
+.ver-state[data-kind="checking"],
+.ver-state[data-kind="downloading"] { background: var(--warn-bg); color: var(--warn); }
+.ver-state[hidden] { display: none; }
 /* v2.1.21 未读回复小红点 → v2.1.22 升格「未读 N」徽标（用户指令「把反馈
  * 通知的小红点改为未读，这个未读你自己设计一下达到通知的效果」）：
  * 红底白字计数胶囊 + 呼吸脉冲动画（2.2s 循环——有新回复时行内自带
