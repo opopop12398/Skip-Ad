@@ -122,4 +122,53 @@ class EngineActionEffectTrackerTest {
         repeat(5) { now += 100; EngineActionEffectTracker.onObserved(r, "app.test", ".AdActivity", now) }
         assertEquals(1, logged.size)
     }
+
+    /* ───────── v2.1.48（规则不生效专项）：无效点击重试钩子 ───────── */
+
+    @Test
+    fun retryHookFiresOncePerWindowForClickActions() {
+        installSink()
+        val retried = mutableListOf<String>()
+        EngineActionEffectTracker.onRetryNeeded = { _, appId, _ -> retried.add(appId) }
+        var now = 1_000L
+        val r = rule() // 默认 click
+        EngineActionEffectTracker.onActionSuccess(r, "app.test", ".AdActivity", now = now)
+        repeat(6) { now += 100; EngineActionEffectTracker.onObserved(r, "app.test", ".AdActivity", now) }
+        assertEquals(1, retried.size, "每 (规则,Activity) 窗口至多触发一次重试")
+        assertEquals("app.test", retried.first())
+        // 日志照常落库（重试钩子不吞日志）
+        assertEquals(1, logged.size)
+    }
+
+    @Test
+    fun retryHookSkipsFunctionalActions() {
+        installSink()
+        val retried = mutableListOf<String>()
+        EngineActionEffectTracker.onRetryNeeded = { _, appId, _ -> retried.add(appId) }
+        var now = 1_000L
+        val r = rule(action = "swipe") // 功能类：目标本来就会留在屏上
+        EngineActionEffectTracker.onActionSuccess(r, "app.test", ".LiveActivity", now = now)
+        repeat(5) { now += 100; EngineActionEffectTracker.onObserved(r, "app.test", ".LiveActivity", now) }
+        assertTrue(retried.isEmpty(), "滑动等功能类动作不触发重试（重试无意义）")
+    }
+
+    @Test
+    fun retryHookFiresEvenWhenLogGated() {
+        installSink()
+        val retried = mutableListOf<String>()
+        EngineActionEffectTracker.onRetryNeeded = { _, appId, _ -> retried.add(appId) }
+        var now = 1_000L
+        val r = rule()
+        // 第一窗口：触发日志 + 重试
+        EngineActionEffectTracker.onActionSuccess(r, "app.test", ".AdActivity", now = now)
+        repeat(5) { now += 100; EngineActionEffectTracker.onObserved(r, "app.test", ".AdActivity", now) }
+        assertEquals(1, logged.size)
+        assertEquals(1, retried.size)
+        // 第二窗口（60s 节流内日志被吞）——重试仍应触发（与日志节流解耦）
+        now += 2_000
+        EngineActionEffectTracker.onActionSuccess(r, "app.test", ".AdActivity", now = now)
+        repeat(5) { now += 100; EngineActionEffectTracker.onObserved(r, "app.test", ".AdActivity", now) }
+        assertEquals(1, logged.size, "60s 节流内日志被吞")
+        assertEquals(2, retried.size, "新窗口重试机会不受日志节流影响（每窗口一次）")
+    }
 }

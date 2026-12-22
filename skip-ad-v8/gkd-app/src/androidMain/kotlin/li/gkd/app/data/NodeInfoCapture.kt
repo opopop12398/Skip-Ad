@@ -221,3 +221,58 @@ fun captureNodeInfoList(root: AccessibilityNodeInfo?): List<NodeInfo> {
         )
     }
 }
+
+/* ═══ v2.1.56 JDD（GkdBrain）快照优化移植：多窗口节点合并 ═══
+ * 病灶：旧采集只取 rootInActiveWindow 单窗口——独立悬浮窗广告
+ * （AccessibilityWindowInfo 独立窗口，非活动窗口子树）完全不在快照里
+ * （拍屏看得到、节点树里没有——「识别不到」的一类根因，JDD 增强版
+ * 快照的存在理由）；WebView 巨树吃光全局 5000 配额挤掉其它位置节点
+ * 的问题由每窗口独立预算缓解。
+ * 实现（复用 captureNodeInfoList 完整管线——qf 双通道计算原样保留）：
+ * · service.windows 枚举非活动窗口根，逐窗口独立采集（各 5000 预算）；
+ * · 跨窗口身份去重（packageName+bounds 身份键——JDD seen 同义）；
+ * · id/pid 偏移拼接（第二棵树的根 pid=-1 独立成树——快照树支持多根，
+ *   pid=-1 即根，SnapshotNodeTree 已兼容多根列表）。 */
+fun captureMultiWindowNodeInfoList(
+    activeRoot: AccessibilityNodeInfo,
+    allWindows: List<android.view.accessibility.AccessibilityWindowInfo>?,
+): List<NodeInfo>? {
+    if (allWindows.isNullOrEmpty()) return null
+    val extraRoots =
+        allWindows.mapNotNull { w ->
+            if (w.isActive) return@mapNotNull null
+            try {
+                w.root
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    if (extraRoots.isEmpty()) return null
+    val active = captureNodeInfoList(activeRoot)
+    val seen = HashSet<String>(active.size)
+    fun identity(a: li.gkd.app.model.AttrInfo): String =
+        "${a.id}:${a.name}:${a.left},${a.top},${a.right},${a.bottom}"
+    active.forEach { seen.add(identity(it.attr)) }
+    val merged = mutableListOf<NodeInfo>()
+    merged += active
+    var offset = active.size
+    for (root in extraRoots) {
+        val part = captureNodeInfoList(root)
+        val deduped = mutableListOf<NodeInfo>()
+        var localOffset = 0
+        for (n in part) {
+            if (!seen.add(identity(n.attr))) continue
+            val remapped =
+                if (n.pid == -1) {
+                    n.copy(id = offset + localOffset, pid = -1) // 各窗口根独立成树（多根快照树）
+                } else {
+                    n.copy(id = offset + localOffset, pid = offset + n.pid)
+                }
+            deduped += remapped
+            localOffset++
+        }
+        merged += deduped
+        offset += localOffset
+    }
+    return merged
+}

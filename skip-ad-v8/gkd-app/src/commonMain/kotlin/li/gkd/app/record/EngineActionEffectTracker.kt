@@ -33,6 +33,24 @@ object EngineActionEffectTracker {
             EngineEventLogWriter.log(kind, message, level, appId, null, detail)
         }
 
+    /**
+     * v2.1.48（规则不生效专项）：无效点击重试钩子。
+     *
+     * 病灶（#3084 大麦 / #3119 微信小程序 实锤族）：clickCenter/clickNode 动作
+     * 「成功返回」（手势派发完成）但广告 SDK 未响应——同规则在 8s 观察窗内
+     * 持续命中 ≥3 轮（action_no_effect 判定形态）。大麦开屏组 resetMatch:'app'
+     * + actionMaximum:1：一次无效点击烧完配额，同次开屏内不再补点——用户看到
+     * 「规则开了、点了、广告还在」。
+     *
+     * 语义（保守）：每个 (规则,Activity) 窗口最多触发一次回调（retryScheduled
+     * 标记）；由宿主（AndroidMatchHost）校验规则当前状态（Ready、点击系、
+     * 配额未超）后调度一次补点评估——不是绕过 actionMaximum 的强制点击，
+     * 是让仍处于可执行态的规则获得第二次正常执行机会。默认 no-op
+     * （jvmTest 无需宿主）。
+     */
+    @Volatile
+    internal var onRetryNeeded: (rule: ResolvedRule, appId: String, activityId: String?) -> Unit = { _, _, _ -> }
+
     private class Entry {
         var appId = ""
         var activityId: String? = null
@@ -44,6 +62,8 @@ object EngineActionEffectTracker {
         var observeCount = 0
         /** 初始化为远过去：首个判定不受节流闸影响（时钟纪元前永不命中）。 */
         var lastLoggedAt = -LOG_GATE_MS
+        /** v2.1.48：本窗口是否已请求过重试（每窗口至多一次）。 */
+        var retryScheduled = false
     }
 
     private val entries = LinkedHashMap<Any, Entry>()
@@ -72,6 +92,8 @@ object EngineActionEffectTracker {
             e.eventId = eventId
             e.successAt = now
             e.observeCount = 0
+            // v2.1.48：新成功锚点开新窗口——重试机会随窗口重置（每窗口至多一次）
+            e.retryScheduled = false
         }
     }
 
@@ -97,6 +119,15 @@ object EngineActionEffectTracker {
             }
             e.observeCount++
             if (e.observeCount < 3) return
+            // v2.1.48（规则不生效专项）：无效点击重试钩子——先于 60s 日志节流闸
+            //（重试机会每窗口一次，与日志节流解耦：被节流吞掉的窗口依然应获得
+            // 补点机会）。仅点击系动作（功能类滑动/长按目标本来就会留在屏上，
+            // 重试无意义）。宿主校验规则当前状态（Ready/配额/冷却）后调度一次
+            // 正常补点评估——非绕过 actionMaximum 的强制点击。
+            if (!e.retryScheduled && e.actionType in setOf("click", "clickNode", "clickCenter")) {
+                e.retryScheduled = true
+                runCatching { onRetryNeeded(rule, appId, activityId) }
+            }
             if (now - e.lastLoggedAt < LOG_GATE_MS) return
             e.lastLoggedAt = now
             // v2.1.11（#2153 实锤）：非点击动作（滑动/长按等功能类规则）不套
@@ -125,5 +156,6 @@ object EngineActionEffectTracker {
     /** 测试复位。 */
     fun resetForTest() {
         synchronized(this) { entries.clear() }
+        onRetryNeeded = { _, _, _ -> }
     }
 }

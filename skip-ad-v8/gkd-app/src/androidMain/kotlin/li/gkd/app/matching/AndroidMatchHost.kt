@@ -502,6 +502,33 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             synchronized(sourceLock) { pendingSource = null }
             rootNode = null
         }
+        // v2.1.48（规则不生效专项 · #3084 大麦 / #3119 微信小程序 实锤族）：
+        // 无效点击自愈补点——EngineActionEffectTracker 判定「成功点击后广告
+        // 仍在」（8s 窗内同规则持续命中 ≥3 轮）时，若规则当前仍可执行
+        // （状态 Ready + 点击系动作），调度一次 verify 通道的补点评估。
+        // 病灶形态：clickCenter/clickNode 手势「成功返回」但广告 SDK 未响应
+        //（大麦开屏组 resetMatch:'app' + actionMaximum:1——一次无效点击烧完
+        // 配额，同次开屏内不再补点 = 用户看到「规则开了、点了、广告还在」；
+        // #3119 微信小程序 5s 内二次点击即成功的形态实证补点有效）。
+        // 保守面：每 (规则,Activity) 窗口至多一次（Tracker 侧 retryScheduled
+        // 门）；补点走正常评估链（状态/配额/冷却全部照常校验，非强制点击）；
+        // ActionLimitReached/Cooldown 状态的规则在 queryRules 内自然跳过。
+        li.gkd.app.record.EngineActionEffectTracker.onRetryNeeded = retryNoEffect@{ rule, appId, _ ->
+            if (rule.status != li.gkd.app.rule.RuleStatus.Ready) return@retryNoEffect
+            val action = rule.parameters.action ?: "click"
+            if (action !in setOf("click", "clickNode", "clickCenter")) return@retryNoEffect
+            if (appId != AndroidForegroundState.currentRule.topActivity.appId) return@retryNoEffect
+            coordinator.diagnostics.entry("retry_no_effect", "scheduled")
+            runCatching {
+                coordinator.scheduleFollowUp(service, 150L) {
+                    try {
+                        queryAction(this, byChannel = "verify")
+                    } finally {
+                        checkFutureStartJob()
+                    }
+                }
+            }
+        }
     }
 
     private suspend fun consumeEvent(headEvent: A11yEvent) {
@@ -1286,6 +1313,19 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                                 result,
                                 EngineEventIds.next(),
                             )
+                            /* v2.1.56（#3402/#3396 动作失败实锤族）：click 系动作失败
+                             * （特权 IOException + 手势回退同败——华为/三星部分 ROM 拒绝
+                             * 合成手势）也获得一次补点机会（与 v2.1.47「成功但无效」
+                             * 补点同一钩子同一保守闸：每窗口一次、Ready、点击系）。
+                             * 失败常为瞬态（窗口切换中的 stale bounds/手势通道抖动），
+                             * 下一轮评估重试即成功。 */
+                            if (result.action in setOf("click", "clickNode", "clickCenter")) {
+                                li.gkd.app.record.EngineActionEffectTracker.onRetryNeeded(
+                                    rule,
+                                    activityRule.topActivity.appId,
+                                    activityRule.topActivity.activityId,
+                                )
+                            }
                         }
                         EngineMatchMissRecorder.record(
                             rule.subsItem.id,

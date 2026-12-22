@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.47"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97900"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.49"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "98100"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -980,33 +980,26 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.47",
-  versionCode: 97900,
-  date: "2026-12-18",
-  title: "订阅删除入口·孤儿订阅自救版",
-  /* v2.1.47（97900）：#2913 订阅清理异常终局 + 订阅生效链修复
-  * （fb200 专项 + 修复轮闭环）。
-  * ① 订阅删除入口（#2913 根治）：此前全 App 无任何订阅删除入口
-  *  ——老版本遗留的失效订阅（如 86/233）永久卡死（每日更新失败
-  *  + 规则照常评估耗电 + 用户零自救路径）。新增「功能 → 规则 →
-  *  订阅规则分类」卡片删除按钮：主订阅 667 与本地订阅受保护
-  *  删不掉，失效远端订阅一键删除、即刻退出评估。
-  * ② 上游误触组治理自愈（#3075 双跑实锤）：微信朋友圈/拼多多
-  *  弹窗的旧版误触规则组停用状态每启动自动核验，意外丢失即
-  *  重建（用户显式开启的组永不覆盖）。
-  * ③ 本地订阅单向门补全：日志页「禁用」的恢复入口、广告规则
-  *  一键开对本地组的盲区、同应用双订阅消歧一次修齐。
-  * ④ 开屏提示纠偏：「七大分类默认已开启」失实口径回归真实
-  *  默认态（默认只跳开屏，其余按需开启）。 */
+  version: "2.1.49",
+  versionCode: 98100,
+  date: "2026-12-22",
+  title: "液态玻璃·特权页对齐版",
+  /* v2.1.49（98100）四项体验修复（用户实锤驱动）：
+  * ① 底部导航错位根治（部分厂商 WebView 对 fixed 元素 transform
+  *  定位基准计算错误——translateX(-50%) 换 margin:0 auto 纯盒模型居中）；
+  * ② 特权服务页 UI 对齐 GKD 同款（GkPrivilegeTopBar 品牌绿顶栏 +
+  *  fillMaxSize——库默认 Material 蓝调 topBar 是"不和谐"本体）；
+  * ③ 液态玻璃升级（参照 Tiontec/android-liquid-glass-skill 的
+  *  drawLiquidRim 语义——上下不对称透镜边缘光，毛玻璃→液态玻璃）；
+  * ④ 深杀防杀引导（服务待恢复态同屏给"锁定任务+电池无限制"治本指引）。 */
   features: [
-    "新增订阅删除入口（#2913 根治）",
-    "主订阅与本地规则删除保护",
-    "误触规则组停用自动自愈",
-    "本地规则一键开盲区修复",
-    "开屏提示文案纠偏",
+    "底部导航错位根治（厂商 WebView 兼容）",
+    "特权服务页 UI 对齐 GKD 品牌绿",
+    "液态玻璃透镜边缘光（Apple 式 rim）",
+    "深杀反复被杀治本引导",
   ],
-  summary: "v2.1.47：新增订阅删除入口（#2913 根治——老版本遗留的失效订阅现在可以在「功能 → 规则 → 订阅规则分类」一键删除，主订阅与本地规则受保护不可删）+ 上游误触规则组停用自动自愈（#3075）+ 本地规则一键开盲区与恢复入口修复 + 开屏提示文案纠偏",
-  notes: "v2.1.47 实现：【订阅删除 #2913】isUserRemovableSubscription 保护裁决（现行种子 667/本地 #−2/#−1 不可删）+ removeSubscriptionJson 删除链（文件+行+级联配置+快照同步）+ subsRemoveAsync 桥 + H5 删除按钮（确认弹窗+防抖+刷新）；【治理自愈 #3075】ensureUpstreamGroupGovernance 每启动幂等核验（行缺失按组名锚定重写 off，显式开启永不覆盖）；【本地单向门】manageableSubsItems 纳入 #−2 + isAdCategoryGroup 组名兜底 + 浏览行订阅 chip；【诊断增强】漏网种子行与订阅更新失败日志带源地址；【测试】订阅域 21 类 159 用例全绿 + check-appjs + secret-scan 通过；v2.1.46 全部修复全量继承",
+  summary: "v2.1.49：底部导航错位根治（厂商 WebView transform 兼容）+ 特权服务页 UI 对齐 GKD（品牌绿顶栏）+ 液态玻璃升级（liquid-glass-skill rim 语义）+ 深杀治本引导——四项体验修复",
+  notes: "v2.1.49 实现：【底栏】.tabbar translateX(-50%)→left:0;right:0;margin:auto（华为/鸿蒙部分 WebView transform 基准错误根治）；【特权页】PrivilegeScaffold 加 modifier fillMaxSize + GkPrivilegeTopBar（GKD 同款组件）；【液态玻璃】liquid-glass-skill material-layering 的 rim 上下不对称内发光（CSS box-shadow 实现，零性能损耗）；【深杀】hero 待恢复态加防杀两步指引；v2.1.48 全部修复全量继承",
 };
 
 
@@ -1545,7 +1538,9 @@ function renderHero(running, enabledInSettings, masterOn) {
     title.textContent = "服务待恢复";
     sub.textContent = "系统仍登记，正在/可一键重拉";
     revive.style.display = "";
-    tip.textContent = "点「一键恢复」重新拉起（不碰系统设置，无需 10 秒等待）";
+    /* v2.1.49（#3394 后续·部分厂商深杀补强）：待恢复态多发生在清理后台后
+     * ——同屏给防杀两步（最近任务锁定 + 电池无限制），治本不治标。 */
+    tip.textContent = "点「一键恢复」重新拉起（不碰系统设置，无需 10 秒等待）；反复被杀请在最近任务里锁定卫士 + 电池设为无限制";
   } else {
     card.classList.remove("on", "paused");
     mascot.innerHTML = mascotImg(88, "off");
@@ -1665,6 +1660,7 @@ $("#btn-resume").addEventListener("click", () => {
  * 现在 20s 硬上限（原生最长 15s + 5s 余量）自动复位并提示重试——
  * 宁可让用户多点一次，绝不让他点不动。 */
 let reviving = false;
+let reviveFailCount = 0;
 let reviveDeadline = 0;
 function doRevive() {
   if (!HAS_BRIDGE) return;
@@ -1704,11 +1700,23 @@ window.__reviveCb = (name, r) => {
   reviving = false;
   try {
     if (r.ok) {
+      reviveFailCount = 0;
       const ms = r.reviveMs ? ("（耗时 " + Math.round(r.reviveMs / 100) / 10 + "s）") : "";
       toast((r.resumed ? "已恢复守护（暂停已自动解除）" : "已恢复守护") + ms);
     } else if (r.reason === "need_toggle") {
-      // 系统绑定较慢：引导重试，绝不自动跳系统设置看 10 秒警告
-      toast("系统绑定较慢：再点一次「一键恢复」通常即可");
+      /* v2.1.48（#3394 OPPO 实锤「自动绑定恢复没有反应」）：系统绑定慢与
+       * OEM 深杀（登记在但进程亡、系统永不重绑）同落此分支——旧文案让
+       * 用户「再点一次」，深杀设备点几次都 15s 超时 =「没有反应」。改为
+       * 失败计数：首次引导重试；连续第 2 次失败直接拉系统无障碍设置页
+       *（a11yOpenSettings 已带 still_registered 守卫——登记真在且服务
+       * 将起时不会乱跳）。 */
+      reviveFailCount = (reviveFailCount || 0) + 1;
+      if (reviveFailCount >= 2) {
+        toast("系统未能自动重绑（深度清理所致）——已打开无障碍设置，找到「开屏卫士」关掉再开即可");
+        try { AndroidApp.a11yOpenSettings(); } catch (e) {}
+      } else {
+        toast("系统绑定较慢：再点一次「一键恢复」；若多次无效将自动打开设置页");
+      }
     } else if (r.reason === "disabled") {
       toast("服务开关被系统关闭（清理后台/升级所致）：点「开启服务」直达，10 秒安全确认属正常");
     } else {

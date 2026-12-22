@@ -966,9 +966,43 @@ object SubscriptionRepository {
                 LogUtils.e(operation, e)
             }
         }
+        /* v2.1.56（#3377 实锤·订阅自动同步可靠性）：主 URL 失败按镜像链回退
+         *（EmbeddedSubscriptions.updateFallbackUrls 纯函数裁决——仅现行/历史
+         * 种子 URL 享受，用户自定义 URL 永不替换）。版本探测（checkUrl）失败
+         * 本就回退全量拉取——此处覆盖全量拉取本身的网络面。 */
         val subscription =
-            fetchRemoteSubscription(itemUpdateUrl, "Subscription update failed subsId=${item.id}") {
-                RawSubscriptionParser.parse(it)
+            try {
+                fetchRemoteSubscription(itemUpdateUrl, "Subscription update failed subsId=${item.id}") {
+                    RawSubscriptionParser.parse(it)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (primary: Exception) {
+                val mirrors = EmbeddedSubscriptions.updateFallbackUrls(itemUpdateUrl)
+                if (mirrors.isEmpty()) throw primary
+                var last: Exception = primary
+                for (mirror in mirrors) {
+                    try {
+                        val viaMirror =
+                            fetchRemoteSubscription(mirror, "Subscription update mirror subsId=${item.id}") {
+                                RawSubscriptionParser.parse(it)
+                            }
+                        LogUtils.w(
+                            "订阅更新经镜像回退成功（id=${item.id}）：主通道失败，改用 ${mirror.substringBefore("@main")}",
+                        )
+                        EngineEventLogWriter.log(
+                            kind = "subscription_update_mirror",
+                            level = 0,
+                            message = "🪞 订阅更新经镜像回退成功（id=${item.id}）——主通道不可达，已改用 jsDelivr 备用域自动同步",
+                        )
+                        return@fetchUpdate viaMirror
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (mirrorFail: Exception) {
+                        last = mirrorFail
+                    }
+                }
+                throw last
             }
         if (subscription.id != item.id) {
             throw SubscriptionException(

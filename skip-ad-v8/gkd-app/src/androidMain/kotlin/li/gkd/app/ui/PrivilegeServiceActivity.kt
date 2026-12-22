@@ -3,6 +3,8 @@ package li.gkd.app.ui
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -103,9 +105,24 @@ class PrivilegeServiceActivity : ComponentActivity() {
                         // 单一持有者，无需 ViewModelProvider 工厂注册）。
                         ShieldPrivilegeViewModel(app as android.app.Application)
                     }
+                /* v2.1.49（用户实锤「特权模式内部的 UI 和卫士不太和谐」）：
+                 * 对齐 GKD 同款 Scaffold 用法——① modifier fillMaxSize（缺省时
+                 * 库内布局尺寸受限）；② topBar 塞 GkPrivilegeTopBar（返回键 +
+                 * 信息按钮——GKD PrivilegeServicePage.android.kt 同款组件，
+                 * 品牌绿 TopBar 与卫士整体视觉一致；库默认 topBar 是 Material
+                 * 蓝调样式，即用户截图的「不和谐」本体）。 */
                 PrivilegeScaffold(
+                    modifier = Modifier.fillMaxSize(),
                     viewModel = viewModel,
                     onShowToast = { message -> ToastUtils.show(message) },
+                    topBar = {
+                        li.gkd.app.ui.page.GkPrivilegeTopBar(
+                            onBack = { finish() },
+                            onInfo = {
+                                ToastUtils.show("特权服务：以更高权限执行点击（ROOT/ADB/手动脚本）——连接后坐标类动作自动走特权通道，规则无需改动")
+                            },
+                        )
+                    },
                 )
             }
         }
