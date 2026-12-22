@@ -1313,6 +1313,19 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                                 result,
                                 EngineEventIds.next(),
                             )
+                            /* v2.1.56（#3402/#3396 动作失败实锤族）：click 系动作失败
+                             * （特权 IOException + 手势回退同败——华为/三星部分 ROM 拒绝
+                             * 合成手势）也获得一次补点机会（与 v2.1.47「成功但无效」
+                             * 补点同一钩子同一保守闸：每窗口一次、Ready、点击系）。
+                             * 失败常为瞬态（窗口切换中的 stale bounds/手势通道抖动），
+                             * 下一轮评估重试即成功。 */
+                            if (result.action in setOf("click", "clickNode", "clickCenter")) {
+                                li.gkd.app.record.EngineActionEffectTracker.onRetryNeeded(
+                                    rule,
+                                    activityRule.topActivity.appId,
+                                    activityRule.topActivity.activityId,
+                                )
+                            }
                         }
                         EngineMatchMissRecorder.record(
                             rule.subsItem.id,

@@ -45,6 +45,16 @@ object EmbeddedSubscriptions {
         val updateUrl: String,
         /** 本应用历史版本曾种入的 updateUrl 精确集合（迁移裁决用；用户自定义 URL 永不触碰） */
         val legacyUpdateUrls: Set<String> = emptySet(),
+        /**
+         * v2.1.56（#3377 实锤·订阅自动同步可靠性）：更新镜像回退链——
+         * 主 updateUrl（gcore.jsdelivr）间歇不可达时（大陆运营商 DNS 污染/
+         * 节点故障，SubscriptionUpdateUrlRequestFailed 跨设备复现）按序回退。
+         * 仅对【现行种子 URL 精确命中】的行生效（用户自定义 URL 永不替换
+         * ——与迁移/移除裁决同一纪律）；镜像与主 URL 同仓库同文件（字节
+         * 一致，jsDelivr 三域等价）。checkUpdateUrl 相对解析在镜像 URL 上
+         * 同样成立（./gkd.version.json5）。
+         */
+        val updateUrlMirrors: List<String> = emptyList(),
     )
 
     /** v8.1.8 起淘汰的种子（升级设备上自动移除；仅当 updateUrl 命中历史种子 URL）。 */
@@ -64,6 +74,12 @@ object EmbeddedSubscriptions {
                     setOf(
                         // v8.0.5 – v8.1.3 种子通道（Cloudflare Pages，大陆多数运营商不可达）
                         "https://gkd-subscription-667.pages.dev/gkd.json5",
+                    ),
+                updateUrlMirrors =
+                    listOf(
+                        // jsDelivr 三域等价（同仓库同文件——gcore 主 + cdn/testingcf 回退）
+                        "https://cdn.jsdelivr.net/gh/Lin-arm/GKD_subscription@main/dist/gkd.json5",
+                        "https://testingcf.jsdelivr.net/gh/Lin-arm/GKD_subscription@main/dist/gkd.json5",
                     ),
             ),
         )
@@ -115,6 +131,29 @@ object EmbeddedSubscriptions {
     ): String? {
         if (currentUrl == null || currentUrl == seed.updateUrl) return null
         return if (currentUrl in seed.legacyUpdateUrls) seed.updateUrl else null
+    }
+
+    /**
+     * v2.1.56：订阅更新镜像回退链（纯函数，可单测）。
+     * 主 URL 在列（现行种子或历史种子——迁移前设备也享受回退）时返回
+     * [url] 之外的全部可用地址（主 + 镜像去重，主失败按序回退）；
+     * 用户自定义 URL 返回空（永不替换）。
+     */
+    fun updateFallbackUrls(url: String?): List<String> {
+        if (url == null) return emptyList()
+        val urls = mutableSetOf(url)
+        seeds.forEach { seed ->
+            if (url == seed.updateUrl || url in seed.legacyUpdateUrls) {
+                urls += seed.updateUrl
+                urls += seed.updateUrlMirrors
+            }
+        }
+        return urls.filter { it != url }.ifEmpty {
+            // 历史通道设备：返回现行主+镜像（迁移裁决在 ensure 阶段已另行处理）
+            seeds.firstOrNull { url in it.legacyUpdateUrls }?.let { seed ->
+                (listOf(seed.updateUrl) + seed.updateUrlMirrors).filter { it != url }
+            } ?: emptyList()
+        }
     }
 
     /**

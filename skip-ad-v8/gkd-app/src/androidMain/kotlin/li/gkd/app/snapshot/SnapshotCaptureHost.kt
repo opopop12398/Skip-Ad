@@ -294,7 +294,16 @@ object SnapshotCaptureHost {
                 val screenSize = ScreenUtils.getSize()
                 val isLandscape = ScreenUtils.isLandscape()
                 coroutineScope {
-                    val nodes = async(Dispatchers.IO) { captureNodeInfoList(rootNode) }
+                    /* v2.1.56（JDD 快照优化移植·多窗口合并）：活动窗口为主，
+                     * service.windows 枚举的非活动窗口（独立悬浮窗/弹窗广告）
+                     * 合并进节点树——拍屏看得见的悬浮窗广告从此在节点树里
+                     * 可选（「识别不到」一类根因的根治）。无多窗口（null/单窗）
+                     * 时返回 null → 回落原单窗口采集，行为不变。 */
+                    val allWindows = try { service.windowInfos } catch (_: Throwable) { null }
+                    val nodes = async(Dispatchers.IO) {
+                        li.gkd.app.data.captureMultiWindowNodeInfoList(rootNode, allWindows)
+                            ?: captureNodeInfoList(rootNode)
+                    }
                     val screenshot =
                         async(Dispatchers.Default) {
                             captureScreen(

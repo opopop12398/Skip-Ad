@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.47"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "97900"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.48"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "98000"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -980,33 +980,29 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.47",
-  versionCode: 97900,
-  date: "2026-12-18",
-  title: "订阅删除入口·孤儿订阅自救版",
-  /* v2.1.47（97900）：#2913 订阅清理异常终局 + 订阅生效链修复
-  * （fb200 专项 + 修复轮闭环）。
-  * ① 订阅删除入口（#2913 根治）：此前全 App 无任何订阅删除入口
-  *  ——老版本遗留的失效订阅（如 86/233）永久卡死（每日更新失败
-  *  + 规则照常评估耗电 + 用户零自救路径）。新增「功能 → 规则 →
-  *  订阅规则分类」卡片删除按钮：主订阅 667 与本地订阅受保护
-  *  删不掉，失效远端订阅一键删除、即刻退出评估。
-  * ② 上游误触组治理自愈（#3075 双跑实锤）：微信朋友圈/拼多多
-  *  弹窗的旧版误触规则组停用状态每启动自动核验，意外丢失即
-  *  重建（用户显式开启的组永不覆盖）。
-  * ③ 本地订阅单向门补全：日志页「禁用」的恢复入口、广告规则
-  *  一键开对本地组的盲区、同应用双订阅消歧一次修齐。
-  * ④ 开屏提示纠偏：「七大分类默认已开启」失实口径回归真实
-  *  默认态（默认只跳开屏，其余按需开启）。 */
+  version: "2.1.48",
+  versionCode: 98000,
+  date: "2026-12-22",
+  title: "订阅镜像回退·多窗口快照版",
+  /* v2.1.48（98000 · 正式基线 v2.1.47 直进——测试通过后直接发布）：
+  * ① 订阅自动更新多镜像回退（#3377 实锤 4 台 SubscriptionUpdateUrl
+  *  RequestFailed——主通道 gcore.jsdelivr 间歇不可达 = 订阅停更）：
+  *  jsDelivr 三域回退链（用户自定义 URL 永不替换）+ 镜像成功日志；
+  * ② 快照多窗口合并（JDD GkdBrain 移植）：独立悬浮窗广告窗口
+  *  从此在节点树里可选（「拍屏看得到、树里没有」根因）+ 每窗口
+  *  独立 5000 预算（WebView 巨树不再挤掉其它位置节点）；
+  * ③ 动作失败补点（#3402/#3396 华为/三星 10 例实锤）：click 系
+  *  动作失败也获一次重试（与 v2.1.47 无效点击补点同一钩子）；
+  * ④ 深杀恢复出口（#3394 OPPO 实锤「自动绑定恢复没有反应」）：
+  *  一键恢复连续 2 次失败自动打开无障碍设置页。 */
   features: [
-    "新增订阅删除入口（#2913 根治）",
-    "主订阅与本地规则删除保护",
-    "误触规则组停用自动自愈",
-    "本地规则一键开盲区修复",
-    "开屏提示文案纠偏",
+    "订阅自动更新多镜像回退（停更根治）",
+    "快照多窗口合并（悬浮窗广告可见）",
+    "点击失败自动补点（华为/三星）",
+    "深杀后一键恢复自动开设置页",
   ],
-  summary: "v2.1.47：新增订阅删除入口（#2913 根治——老版本遗留的失效订阅现在可以在「功能 → 规则 → 订阅规则分类」一键删除，主订阅与本地规则受保护不可删）+ 上游误触规则组停用自动自愈（#3075）+ 本地规则一键开盲区与恢复入口修复 + 开屏提示文案纠偏",
-  notes: "v2.1.47 实现：【订阅删除 #2913】isUserRemovableSubscription 保护裁决（现行种子 667/本地 #−2/#−1 不可删）+ removeSubscriptionJson 删除链（文件+行+级联配置+快照同步）+ subsRemoveAsync 桥 + H5 删除按钮（确认弹窗+防抖+刷新）；【治理自愈 #3075】ensureUpstreamGroupGovernance 每启动幂等核验（行缺失按组名锚定重写 off，显式开启永不覆盖）；【本地单向门】manageableSubsItems 纳入 #−2 + isAdCategoryGroup 组名兜底 + 浏览行订阅 chip；【诊断增强】漏网种子行与订阅更新失败日志带源地址；【测试】订阅域 21 类 159 用例全绿 + check-appjs + secret-scan 通过；v2.1.46 全部修复全量继承",
+  summary: "v2.1.48（v2.1.47 正式基线直进）：订阅自动更新多镜像回退（#3377 停更根治——jsDelivr 三域）+ 快照多窗口合并（JDD 移植——悬浮窗广告节点可见）+ 动作失败补点（#3402）+ OPPO 深杀恢复出口（#3394）——测试版供实测",
+  notes: "v2.1.48 实现（全部在 v2.1.47 正式基线上，无测试分叉合入）：【订阅可靠性】EmbeddedSubscriptions.updateFallbackUrls 纯函数裁决（现行/历史种子 URL 享 jsDelivr 三域回退；自定义 URL 永不替换）+ fetchUpdate 失败按镜像链重试 + subscription_update_mirror 日志；【快照 JDD 移植】captureMultiWindowNodeInfoList（service.windowInfos 非活动窗口合并 + 身份去重 + 每窗口独立预算 + 多根树）；【动作失败补点】observed 失败路径（click 系）触发 onRetryNeeded；【深杀出口】H5 reviveFailCount≥2 自动 a11yOpenSettings；v2.1.47 全部修复全量继承",
 };
 
 
@@ -1665,6 +1661,7 @@ $("#btn-resume").addEventListener("click", () => {
  * 现在 20s 硬上限（原生最长 15s + 5s 余量）自动复位并提示重试——
  * 宁可让用户多点一次，绝不让他点不动。 */
 let reviving = false;
+let reviveFailCount = 0;
 let reviveDeadline = 0;
 function doRevive() {
   if (!HAS_BRIDGE) return;
@@ -1704,11 +1701,23 @@ window.__reviveCb = (name, r) => {
   reviving = false;
   try {
     if (r.ok) {
+      reviveFailCount = 0;
       const ms = r.reviveMs ? ("（耗时 " + Math.round(r.reviveMs / 100) / 10 + "s）") : "";
       toast((r.resumed ? "已恢复守护（暂停已自动解除）" : "已恢复守护") + ms);
     } else if (r.reason === "need_toggle") {
-      // 系统绑定较慢：引导重试，绝不自动跳系统设置看 10 秒警告
-      toast("系统绑定较慢：再点一次「一键恢复」通常即可");
+      /* v2.1.48（#3394 OPPO 实锤「自动绑定恢复没有反应」）：系统绑定慢与
+       * OEM 深杀（登记在但进程亡、系统永不重绑）同落此分支——旧文案让
+       * 用户「再点一次」，深杀设备点几次都 15s 超时 =「没有反应」。改为
+       * 失败计数：首次引导重试；连续第 2 次失败直接拉系统无障碍设置页
+       *（a11yOpenSettings 已带 still_registered 守卫——登记真在且服务
+       * 将起时不会乱跳）。 */
+      reviveFailCount = (reviveFailCount || 0) + 1;
+      if (reviveFailCount >= 2) {
+        toast("系统未能自动重绑（深度清理所致）——已打开无障碍设置，找到「开屏卫士」关掉再开即可");
+        try { AndroidApp.a11yOpenSettings(); } catch (e) {}
+      } else {
+        toast("系统绑定较慢：再点一次「一键恢复」；若多次无效将自动打开设置页");
+      }
     } else if (r.reason === "disabled") {
       toast("服务开关被系统关闭（清理后台/升级所致）：点「开启服务」直达，10 秒安全确认属正常");
     } else {
