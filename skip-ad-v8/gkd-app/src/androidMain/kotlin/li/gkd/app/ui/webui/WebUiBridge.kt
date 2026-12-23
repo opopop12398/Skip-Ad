@@ -28,6 +28,8 @@ import li.gkd.app.MainActivity
 import li.gkd.app.META
 import li.gkd.app.app
 import li.gkd.app.appScope
+import li.gkd.app.learning.LearningOverlay
+import li.gkd.app.learning.SnapshotLearningFactory
 import li.gkd.app.network.DownloadFailures
 import li.gkd.app.network.DownloadIntegrityException
 import li.gkd.app.network.FeedbackUploader
@@ -57,8 +59,6 @@ import li.gkd.app.storage.appStorage
 import li.gkd.app.logging.LogUtils
 import li.gkd.app.notif.UpdateDownloadNotifier
 import li.gkd.app.subscription.CustomRules
-import li.gkd.app.subscription.CustomRuleTester
-import li.gkd.app.subscription.SnapshotRulePicks
 import li.gkd.app.ui.androidState
 import li.gkd.app.util.tryStartActivity
 import li.gkd.db.Db
@@ -1189,50 +1189,7 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    /**
-     * v2.1.11 自定义规则「试一试」（#2156 实锤驱动）：对最近一张快照（或指定
-     * snapshotId——快照选点入口带入）逐规则求值，返回命中报告 + 病灶指认。
-     * payload：{scope:"app"|"global", appId, json5, snapshotId?}。
-     */
-    @JavascriptInterface
-    fun customRuleTestAsync(payloadJson: String?, cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    withContext(Dispatchers.IO) { runCustomRuleTest(payloadJson) }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "测试异常")}}"
-                }
-            netCb(cbName, json)
-        }
-    }
-
-    private suspend fun runCustomRuleTest(payloadJson: String?): String {
-        val obj =
-            try {
-                org.json.JSONObject(payloadJson ?: return "{\"ok\":false,\"error\":\"参数解析失败\"}")
-            } catch (e: Throwable) {
-                return "{\"ok\":false,\"error\":\"参数解析失败\"}"
-            }
-        val json5 = obj.optString("json5")
-        if (json5.isBlank()) return "{\"ok\":false,\"error\":\"规则内容为空——先在表单里填好再试\"}"
-        val scope = if (obj.optString("scope") == "global") "global" else "app"
-        val appId = obj.optString("appId")
-        val requested = obj.optLong("snapshotId", 0L)
-        val snapId =
-            if (requested > 0) {
-                requested
-            } else {
-                Db.snapshotDao.queryAll().firstOrNull()?.id
-                    ?: return "{\"ok\":false,\"error\":\"还没有快照——去广告页按【音量下键】拍一张（音量不会减小），回来再试\"}"
-            }
-        val snap =
-            li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(snapId)
-                ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——去广告页重新拍一张\"}"
-        return CustomRuleTester.testGroupJson5(scope, appId, json5, snap)
-    }
-
+    /** 规则定位（开关/删除共用的 target 解析）。 */
     private fun parseRuleTarget(targetJson: String?): Triple<String, String, Int>? =
         parseRuleTargetWithEnable(targetJson)?.first
 
@@ -1543,63 +1500,181 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    // ───────── v2.1.5 从屏幕快照新增规则（GKD 快照路线——用户指令「参考GKD
-    // 新增规则的功能怎么把它引入我们项目的模块」）─────────
-    // GKD 的建规则主路线 = 快照选点：广告页按音量键拍屏（captureVolumeChange，
-    // App 启动即注册）→ 快照入库（SnapshotStore）→ 本组桥方法把「快照列表 +
-    // 可点选文字清单」交给 H5 → 用户点一下目标按钮文字 → 预填规则表单
-    // （[text="…"] 与 GKD 生成形态一致）→ 既有 upsert 链路入本地订阅。
-    // 读文件/DB 一律异步 netCb（v7.15.0 桥线程纪律），开关读写走 TTL 缓存语义。
+    // ───────── v2.1.57 快照学习（自定义规则新链路）─────────
+    // 入口 = 快照学习悬浮球（LearningOverlay，左上角可拖动）：轻点冻结当前
+    // 页面并存档快照 → 拍后回流直达 H5 快照点选页 → 在定格画面上点目标
+    // 按钮 → learningDraftAsync 智能生成规则（唯一性收敛 + 页面标识 +
+    // 延迟/次数默认值）→ H5 编辑确认后走既有 customRuleUpsert 入库执行。
+    // 本组桥方法：悬浮球开关 + 点选生成 + 快照列表/截图/删除（读写文件
+    // 一律异步 netCb，桥线程纪律）。
 
-    /** 音量键拍屏开关状态（快照选点入口的前置闸——GKD 同名设置）。 */
+    /** 快照学习悬浮球是否开启（H5 开关数据源）。 */
     @JavascriptInterface
-    fun snapshotCaptureEnabled(): Boolean = settings.value.captureVolumeChange
+    fun learningState(): Boolean = LearningOverlay.active.value
 
-    /** 音量键拍屏开关（规则页快照流程一键开/关——写设置，服务监听自动生效）。 */
+    /** 开启快照学习（显示左上角「快照」悬浮球）。返回给用户的失败原因（null=成功）。 */
     @JavascriptInterface
-    fun setSnapshotCaptureEnabled(on: Boolean) {
-        appScope.launch(Dispatchers.IO) {
-            SettingsRepository.updateSettings { it.copy(captureVolumeChange = on) }
+    fun learningStart(): String? = LearningOverlay.start()
+
+    /** 关闭快照学习（移除悬浮球）。 */
+    @JavascriptInterface
+    fun learningStop() = LearningOverlay.stop("已退出快照学习")
+
+    /**
+     * 快照点选·智能生成规则草稿。payload：{snapshotId, relX, relY}
+     * （relX/relY = 截图显示坐标 0..1）。返回：
+     * {ok, appId, appLabel, label, strategy, targetSelector, evidence,
+     *  skipType, action, point:{x,y}|null, isRegion, targetText, verify}
+     * （verify=null 表示已通过唯一性校验；否则为须补选标识的原因）。
+     */
+    @JavascriptInterface
+    fun learningDraftAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) { runLearningDraft(payloadJson) }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "生成异常") + "}"
+                }
+            netCb(cbName, json)
         }
     }
 
-    /** v2.1.43 快照常开模式（#2904「最好把原来的常开加回来，默认30s关」）：
-     * true = 不自动关（长期拍屏场景），false（默认）= 30s 自动关。 */
-    @JavascriptInterface
-    fun snapshotCaptureKeepOn(): Boolean = settings.value.captureVolumeKeepOn
-
-    /** v2.1.43 常开开关（H5 快照面板切换——写设置，触发器侧自动清窗/起窗）。 */
-    @JavascriptInterface
-    fun setSnapshotCaptureKeepOn(on: Boolean) {
-        appScope.launch(Dispatchers.IO) {
-            SettingsRepository.updateSettings { it.copy(captureVolumeKeepOn = on) }
+    private suspend fun runLearningDraft(payloadJson: String?): String {
+        val obj =
+            try {
+                org.json.JSONObject(payloadJson ?: return "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            } catch (_: Throwable) {
+                return "{\"ok\":false,\"error\":\"参数解析失败\"}"
+            }
+        val id = obj.optLong("snapshotId", 0L)
+        val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
+            ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——重新拍一张\"}"
+        val x = (obj.optDouble("relX", -1.0) * snap.screenWidth).toInt()
+        val y = (obj.optDouble("relY", -1.0) * snap.screenHeight).toInt()
+        return when (val r = SnapshotLearningFactory.draft(snap, x, y)) {
+            is SnapshotLearningFactory.DraftResult.Err ->
+                "{\"ok\":false,\"error\":" + WebUiState.jsonStr(r.failure.message) + "}"
+            is SnapshotLearningFactory.DraftResult.Ok -> {
+                val d = r.draft
+                val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
+                val sb = StringBuilder("{\"ok\":true")
+                sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
+                sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
+                sb.append(",\"label\":").append(WebUiState.jsonStr(d.label))
+                sb.append(",\"strategy\":").append(WebUiState.jsonStr(d.strategy))
+                sb.append(",\"targetSelector\":").append(WebUiState.jsonStr(d.targetSelector))
+                sb.append(",\"evidence\":").append(if (d.evidence == null) "null" else WebUiState.jsonStr(d.evidence))
+                sb.append(",\"skipType\":").append(WebUiState.jsonStr(d.skipType))
+                sb.append(",\"action\":").append(WebUiState.jsonStr(d.action))
+                sb.append(",\"targetText\":").append(WebUiState.jsonStr(d.targetText))
+                sb.append(",\"isRegion\":").append(d.isRegion)
+                sb.append(",\"rect\":{").append("\"l\":").append(d.rect[0])
+                    .append(",\"t\":").append(d.rect[1])
+                    .append(",\"r\":").append(d.rect[2])
+                    .append(",\"b\":").append(d.rect[3]).append("}")
+                if (d.point == null) {
+                    sb.append(",\"point\":null")
+                } else {
+                    sb.append(",\"point\":{\"x\":").append(d.point.first).append(",\"y\":").append(d.point.second).append('}')
+                }
+                sb.append(",\"verify\":").append(
+                    if (d.evidence != null) "null" else WebUiState.jsonStr("请点「补选标识」，再选弹窗或页面独有的标题或控件"),
+                )
+                sb.append('}')
+                sb.toString()
+            }
         }
     }
 
     /**
-     * v2.1.44 拍后回流开关（#2927「截图之后马上跳转到 App 里，想连拍另一张
-     * 都不行」）：true = 拍后自动回卫士直达规则页（v2.1.30 原语义）；
-     * false（默认）= 拍后留在当前应用（连拍不被打断）。
+     * 快照点选·保存前终校验（表单微调不触碰选择器，此调用对当前草稿做
+     * 唯一命中 + 页面标识在场的最终确认）。payload = learningDraftAsync
+     * 的返回原样回传。返回 {ok:true} 或 {ok:false,"error":"…"}。
      */
     @JavascriptInterface
-    fun snapshotCaptureAutoReturn(): Boolean = settings.value.captureAutoReturn
-
-    /** v2.1.44 拍后回流开关（H5 快照面板三态钮切换——写设置即刻生效）。 */
-    @JavascriptInterface
-    fun setSnapshotCaptureAutoReturn(on: Boolean) {
-        appScope.launch(Dispatchers.IO) {
-            SettingsRepository.updateSettings { it.copy(captureAutoReturn = on) }
+    fun learningVerifyAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) { runLearningVerify(payloadJson) }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "校验异常") + "}"
+                }
+            netCb(cbName, json)
         }
     }
 
+    private suspend fun runLearningVerify(payloadJson: String?): String {
+        val obj =
+            try {
+                org.json.JSONObject(payloadJson ?: return "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            } catch (_: Throwable) {
+                return "{\"ok\":false,\"error\":\"参数解析失败\"}"
+            }
+        val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(obj.optLong("snapshotId", 0L))
+            ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——重新拍一张\"}"
+        val pt = obj.optJSONObject("point")
+        val draft =
+            SnapshotLearningFactory.Draft(
+                targetId = obj.optInt("targetId", -1),
+                label = obj.optString("label"),
+                targetSelector = obj.optString("targetSelector"),
+                evidence = obj.optString("evidence").takeIf { it.isNotBlank() },
+                strategy = obj.optString("strategy"),
+                point = if (pt == null) null else pt.optInt("x") to pt.optInt("y"),
+                isRegion = obj.optBoolean("isRegion"),
+                skipType = obj.optString("skipType"),
+                action = obj.optString("action"),
+                targetText = obj.optString("targetText"),
+                rect = IntArray(4),
+            )
+        val problem = SnapshotLearningFactory.verify(snap, draft)
+        return if (problem == null) "{\"ok\":true}" else "{\"ok\":false,\"error\":" + WebUiState.jsonStr(problem) + "}"
+    }
+
     /**
-     * v2.1.43 拍屏自动关截止时刻（epoch ms；0 = 无计时窗——未开启/常开）。
-     * H5 快照面板实时倒计时数据源（每秒一次轻量同步读，无 DB 无 IO）。
+     * 快照点选·补选页面标识（弹窗/页面内独有的标题或控件——区域规则必配，
+     * 其余规则可选加固）。payload：{snapshotId, relX, relY, targetId}。
+     * 返回 {ok, selector, label}；selector 作为规则的上下文条件。
      */
     @JavascriptInterface
-    fun snapshotCaptureAutoOffAt(): Long =
-        if (settings.value.captureVolumeKeepOn) 0L
-        else li.gkd.app.snapshot.VolumeCaptureFlow.autoOffDeadline()
+    fun learningAnchorAsync(payloadJson: String?, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) { runLearningAnchor(payloadJson) }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "补选异常") + "}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    private suspend fun runLearningAnchor(payloadJson: String?): String {
+        val obj =
+            try {
+                org.json.JSONObject(payloadJson ?: return "{\"ok\":false,\"error\":\"参数解析失败\"}")
+            } catch (_: Throwable) {
+                return "{\"ok\":false,\"error\":\"参数解析失败\"}"
+            }
+        val id = obj.optLong("snapshotId", 0L)
+        val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
+            ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——重新拍一张\"}"
+        val x = (obj.optDouble("relX", -1.0) * snap.screenWidth).toInt()
+        val y = (obj.optDouble("relY", -1.0) * snap.screenHeight).toInt()
+        val targetId = obj.optInt("targetId", -1)
+        return when (val r = SnapshotLearningFactory.anchor(snap, x, y, targetId)) {
+            is SnapshotLearningFactory.AnchorResult.Err ->
+                "{\"ok\":false,\"error\":" + WebUiState.jsonStr(r.failure.message) + "}"
+            is SnapshotLearningFactory.AnchorResult.Ok ->
+                "{\"ok\":true,\"selector\":" + WebUiState.jsonStr(r.selector) +
+                    ",\"label\":" + WebUiState.jsonStr(r.label) + "}"
+        }
+    }
 
     /** 快照列表（最近 20 条：id/appId/appLabel/at——id 为捕获时刻毫秒）。 */
     @JavascriptInterface
@@ -1630,86 +1705,6 @@ class WebUiBridge(activity: MainActivity) {
         }
         sb.append("]}")
         return sb.toString()
-    }
-
-    /** 单条快照的可点选文字清单（去重、面积升序——点一下即预填规则表单）。 */
-    @JavascriptInterface
-    fun snapshotNodesAsync(id: Long, cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
-                    if (snap == null) {
-                        "{\"ok\":false,\"error\":\"快照不存在或已清理——去广告页按音量下键重新拍一张\"}"
-                    } else {
-                        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
-                        val picks = SnapshotRulePicks.picksOf(snap.nodes)
-                        val sb = StringBuilder("{\"ok\":true")
-                        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
-                        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
-                        sb.append(",\"captureAt\":").append(if (snap.id > 1_000_000_000_000L) snap.id else 0L)
-                        sb.append(",\"nodes\":[")
-                        picks.forEachIndexed { i, p ->
-                            if (i > 0) sb.append(',')
-                            sb.append("{\"text\":").append(WebUiState.jsonStr(p.text))
-                            sb.append(",\"desc\":").append(p.fromDesc)
-                            sb.append(",\"clickable\":").append(p.clickable)
-                            sb.append(",\"w\":").append(p.width)
-                            sb.append(",\"h\":").append(p.height)
-                            /* v2.1.40 图标候选三字段：iconOnly（无文字/描述的
-                             * 可点小图标钮——快照选点列表「图标」区数据源）、
-                             * vid（有控件 id 时 H5 生成 [vid=…] 图标控件钮规则）、
-                             * name（类名末段——H5 展示 + 无 vid 源码模式兜底）。 */
-                            if (p.iconOnly) sb.append(",\"iconOnly\":true")
-                            if (p.vid != null) sb.append(",\"vid\":").append(WebUiState.jsonStr(p.vid))
-                            if (p.name != null) sb.append(",\"name\":").append(WebUiState.jsonStr(p.name))
-                            sb.append('}')
-                        }
-                        sb.append("]}")
-                        sb.toString()
-                    }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "读取节点失败")}}"
-                }
-            netCb(cbName, json)
-        }
-    }
-
-    /**
-     * v2.1.40 快照节点树浏览（GKD 快照模块引入 + 原生 UI 美化——用户指令
-     * 「可以根据 GKD 源码进行新增功能模块，但是要对其原生 UI 进行美化」）。
-     * GKD 上游快照页的核心能力是整棵节点树检查器；本项目 H5 化为「快照选点
-     * → 浏览整棵树」折叠区。输出按 NodeInfo.id/pid 重建的树（形态闸：深度
-     * ≤4 / 每层子节点≤12 / 总量≤200——防 H5 渲染超大树掉帧），每节点带
-     * vid/text/desc/name/尺寸/clickable——文字档、描述档、图标控件档三路
-     * 预填与 picks 清单同源。netCb 异步回调（与 snapshotNodesAsync 同签名
-     * 纪律：数据参数在前、回调名殿后）。
-     */
-    @JavascriptInterface
-    fun snapshotTreeAsync(id: Long, cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
-                    if (snap == null) {
-                        "{\"ok\":false,\"error\":\"快照不存在或已清理\"}"
-                    } else {
-                        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
-                        val sb = StringBuilder("{\"ok\":true")
-                        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
-                        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
-                        sb.append(",\"tree\":[")
-                        li.gkd.app.snapshot.SnapshotTreeRender.appendNodes(sb, snap.nodes)
-                        sb.append("]}")
-                        sb.toString()
-                    }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "读取节点树失败")}}"
-                }
-            netCb(cbName, json)
-        }
     }
 
     /**
@@ -1765,70 +1760,6 @@ class WebUiBridge(activity: MainActivity) {
     }
 
     /**
-     * v2.1.41 快照点选·点位查节点（GKD 快照检查器核心交互 H5 化）。H5 在
-     * 截图上点一下 → 相对坐标（0..1，除以显示尺寸——与缩放/分辨率解耦）
-     * → SnapshotPickSupport.hitPicks（SnapshotNodeTree.hit 同源命中算法：
-     * 含该点节点集合 → 剔除祖先容器 → 面积升序；落空时近邻兜底）→
-     * 候选链 JSON（每项带 mode 建规则属性面：text/desc/vid/shape——shape
-     * 为三面全无的结构选择器（类名+尺寸±24px+可锚定带 vid 祖先），
-     * 任何截图上看得见、无障碍树里摸得着的按钮都能选）。
-     */
-    @JavascriptInterface
-    fun snapshotHitAsync(
-        id: Long,
-        relX: Double,
-        relY: Double,
-        cb: String?,
-    ) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
-                    if (snap == null) {
-                        "{\"ok\":false,\"error\":\"快照不存在或已清理——去广告页按音量下键重新拍一张\"}"
-                    } else {
-                        val result = li.gkd.app.snapshot.SnapshotPickSupport.hitPicks(snap, relX, relY)
-                        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
-                        val sb = StringBuilder("{\"ok\":true")
-                        sb.append(",\"kind\":").append(WebUiState.jsonStr(result.kind))
-                        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
-                        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
-                        sb.append(",\"screenW\":").append(result.screenW)
-                        sb.append(",\"screenH\":").append(result.screenH)
-                        sb.append(",\"picks\":[")
-                        result.picks.forEachIndexed { i, p ->
-                            if (i > 0) sb.append(',')
-                            sb.append("{\"mode\":").append(WebUiState.jsonStr(p.mode))
-                            if (p.text != null) sb.append(",\"text\":").append(WebUiState.jsonStr(p.text))
-                            if (p.desc != null) sb.append(",\"desc\":").append(WebUiState.jsonStr(p.desc))
-                            if (p.vid != null) sb.append(",\"vid\":").append(WebUiState.jsonStr(p.vid))
-                            if (p.name != null) sb.append(",\"name\":").append(WebUiState.jsonStr(p.name))
-                            if (p.shapeSelector != null) sb.append(",\"shapeSelector\":").append(WebUiState.jsonStr(p.shapeSelector))
-                            if (p.anchorVid != null) sb.append(",\"anchorVid\":").append(WebUiState.jsonStr(p.anchorVid))
-                            sb.append(",\"clickable\":").append(p.clickable)
-                            sb.append(",\"visible\":").append(p.visibleToUser)
-                            sb.append(",\"left\":").append(p.left)
-                            sb.append(",\"top\":").append(p.top)
-                            sb.append(",\"right\":").append(p.right)
-                            sb.append(",\"bottom\":").append(p.bottom)
-                            sb.append(",\"w\":").append(p.width)
-                            sb.append(",\"h\":").append(p.height)
-                            sb.append(",\"childCount\":").append(p.childCount)
-                            sb.append(",\"depth\":").append(p.depth)
-                            sb.append('}')
-                        }
-                        sb.append("]}")
-                        sb.toString()
-                    }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "点选查询失败") + "}"
-                }
-            netCb(cbName, json)
-        }
-    }
-
-    /**
      * v2.1.15 删除单条快照（快照列表的删除按钮——netCb 异步回调，签名与
      * [snapshotNodesAsync] 完全镜像：数据参数在前、回调名殿后，H5 netCall
      * `AndroidApp.snapshotDeleteAsync(id, cbName)`）。列表数据从
@@ -1860,45 +1791,6 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    /**
-     * v2.1.15 删除快照的契约字面重载（cb 前 id 后）。H5 既有 netCall 约定
-     * 数据参数在前、回调名殿后（上方主签名），本重载兜底「回调名在前」的
-     * 直调形态——JavaBridge 按参数类型精确解析（回调名恒为非数字字符串，
-     * 两形态互不歧义）。
-     */
-    @JavascriptInterface
-    fun snapshotDeleteAsync(cb: String?, id: Long) {
-        snapshotDeleteAsync(id, cb)
-    }
-
-    /**
-     * v2.1.19 清空全部快照（反馈 #2254「希望能增加快照一键删除功能」——
-     * 逐张左滑删除对快照攒多的用户太累，一键清空收尾）。与
-     * [snapshotDeleteAsync] 同语义：文件 + DB 行同事务清理；正被自定义
-     * 规则引用不阻断（快照仅是建规则的原材料，规则入库时已拷贝选择器
-     * 文本）。返回 `{"ok":true,"count":N}`；失败 `{"ok":false,"error":"…"}`。
-     */
-    @JavascriptInterface
-    fun snapshotClearAsync(cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    withContext(Dispatchers.IO) {
-                        val snapshots = Db.snapshotDao.queryAll()
-                        var count = 0
-                        for (snapshot in snapshots) {
-                            li.gkd.app.snapshot.SnapshotStore.delete(snapshot)
-                            count++
-                        }
-                        "{\"ok\":true,\"count\":$count}"
-                    }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "清空快照失败")}}"
-                }
-            netCb(cbName, json)
-        }
-    }
 
     // ───────── v2.1.23 订阅手动同步（反馈 #2363「订阅更新说会自动更新，
     // 但是不知道什么时候更新，希望增加手动更新按钮」）─────────

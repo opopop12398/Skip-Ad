@@ -416,15 +416,11 @@ object SettingsRepositoryChecks {
                 repo.saveCaptureScreenshotConfig("test.alpha", "[text='ok']"),
             )
             repo.updateSettings {
-                it.copy(
-                    captureVolumeChange = true,
-                    hideSnapshotStatusBar = true,
-                )
+                it.copy(hideSnapshotStatusBar = true)
             }
             repo.awaitPersistence()
             assertEquals(17333, diskSettings().httpServerPort)
             assertEquals("test.alpha", diskSettings().screenshotTargetAppId)
-            assertTrue(diskSettings().captureVolumeChange)
             assertTrue(diskSettings().hideSnapshotStatusBar)
 
             val whitelist = AppWhitelistViewModel().also { owner.put("whitelist", it) }
