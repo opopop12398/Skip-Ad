@@ -2191,6 +2191,33 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
+    /** v2.1.55 规则 / 应用两个原生页的入口（H5 功能页「规则」「应用」两行）。 */
+    @JavascriptInterface
+    fun openRules(): String = openModuleActivity("规则") { Intent(app, li.gkd.app.ui.module.RulesActivity::class.java) }
+
+    @JavascriptInterface
+    fun openApps(): String = openModuleActivity("应用") { Intent(app, li.gkd.app.ui.module.AppsActivity::class.java) }
+
+    private fun openModuleActivity(label: String, build: () -> Intent): String {
+        return try {
+            val ok = tryStartActivitySafe(build().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (ok) "{\"ok\":true}" else "{\"ok\":false,\"error\":\"拉起${label}页失败\"}"
+        } catch (e: Throwable) {
+            LogUtils.e("open $label page failed", e)
+            "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "拉起失败") + "}"
+        }
+    }
+
+    /**
+     * v2.1.55 系统当前是否为夜间模式——H5「跟随系统」的数据源（与原生页
+     * 同一口径：Configuration.uiMode）。WebView 不支持 prefers-color-scheme
+     * 或其取值与系统不一致时，以这里为准。只读一次配置，不在桥线程做 IO。
+     */
+    @JavascriptInterface
+    fun systemNightMode(): Boolean =
+        (app.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
     /** v2.1.41 停止特权服务（priv.kit Privilege.shutdownServer——serverState
      * 转 null 后 privilegeServiceStatusFlow 即回落未连接态；恢复链随
      * desiredEnabled（UI 层管理）不再重连）。 */

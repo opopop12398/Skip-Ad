@@ -14,4 +14,6 @@
     <string name="record_activity">Activity service</string>
     <string name="record_a11y_event">Event service</string>
     <string name="privilege_service_page">Privileged service</string>
+    <string name="module_rules_page">Rules</string>
+    <string name="module_apps_page">Apps</string>
 </resources>

@@ -77,6 +77,11 @@ import org.jetbrains.compose.resources.getString
  *   白名单 memo 提前暖机（页面装载窗口内完成冷 IO，JS 首问即命中）。
  */
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** 原生页（规则 / 应用）请求 H5 直达某个功能子页的 Intent extra（页面 id）。 */
+        const val EXTRA_OPEN_PAGE = "li.gkd.app.extra.OPEN_PAGE"
+    }
+
     val mainVm by
         viewModels<MainViewModel> {
             androidx.lifecycle.viewmodel.viewModelFactory {
@@ -114,6 +119,29 @@ class MainActivity : ComponentActivity() {
     /** JS 桥入口（WebUiBridge.setH5CanBack）：H5 导航/弹窗状态变化时同步旗标 */
     fun h5BackFlag(can: Boolean) {
         h5BackCallback.isEnabled = can
+    }
+
+    /* ═══ v2.1.55 原生页 → H5 子页直达 ═══
+     * 规则 / 应用原生页里的「拍屏选点创建」「编辑自定义规则」仍由 H5 的
+     * 自定义规则页完成：原生页带 EXTRA_OPEN_PAGE 拉起本活动（singleTask →
+     * onNewIntent），这里把页面 id 推给 H5（WebUiPush → window.__openPage）。
+     * 双发（即时 + 800ms 重试）同拍屏回流：WebView 恰在重建窗口时首推可能
+     * 被旧实例吞掉，H5 侧 __openPage 幂等。页面 id 只允许字母数字与 -_。 */
+    private fun handleOpenPage(intent: Intent?) {
+        val pageId = intent?.getStringExtra(EXTRA_OPEN_PAGE) ?: return
+        try {
+            intent.removeExtra(EXTRA_OPEN_PAGE)
+        } catch (_: Throwable) {
+        }
+        val safe = pageId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+        if (safe.isEmpty()) return
+        fun push() =
+            try {
+                WebUiPush.push("window.__openPage && window.__openPage('$safe')")
+            } catch (_: Throwable) {
+            }
+        push()
+        android.os.Handler(mainLooper).postDelayed({ push() }, 800)
     }
 
     /* ═══ v2.1.30 拍屏自动回流（用户指令「音量下键拍照成功之后，自动切回
@@ -220,6 +248,7 @@ class MainActivity : ComponentActivity() {
             if (!DesktopProfileExport.handle(this@MainActivity, it))
                 mainVm.androidState.handleIntent(it)
             handleSnapToRules(it) // v2.1.30 拍屏自动回流
+            handleOpenPage(it) // v2.1.55 原生页直达 H5 子页
             MainActivityIntents.consume(this)
         }
         StatusService.autoStart()
@@ -455,6 +484,7 @@ class MainActivity : ComponentActivity() {
                     if (!DesktopProfileExport.handle(this@MainActivity, it))
                         mainVm.androidState.handleIntent(it)
                     handleSnapToRules(it) // v2.1.30 拍屏自动回流（冷启动路径）
+                    handleOpenPage(it) // v2.1.55 原生页直达 H5 子页（冷启动路径）
                     MainActivityIntents.consume(this@MainActivity)
                 }
             }

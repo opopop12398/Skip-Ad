@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.54"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "98600"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.55"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "98700"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -250,8 +250,14 @@ function dfDarkNow(now) {
     return f <= t ? (mins >= f && mins < t) : (mins >= f || mins < t);
   }
   if (p.dark === "sys") {
-    /* v2.1.42 跟随系统（GKD 同款）：matchMedia 实时读系统深浅色；
-     * WebView 不支持或被禁时（罕见）回落 false（保持浅色不误暗）。 */
+    /* v2.1.55 跟随系统的数据源 = 系统夜间模式（桥 systemNightMode，与原生
+     * 规则 / 应用页同一口径）；桥不在场（纯浏览器预览）时回落
+     * prefers-color-scheme；都不支持时保持浅色不误暗。 */
+    try {
+      if (HAS_BRIDGE && typeof AndroidApp.systemNightMode === "function") {
+        return AndroidApp.systemNightMode() === true;
+      }
+    } catch (e) {}
     try {
       return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
     } catch (e) { return false; }
@@ -345,12 +351,14 @@ function syncDisplayToggles() {
   var tuneCard = document.getElementById("lg-tune-card");
   if (tuneCard) tuneCard.style.display = p.glass ? "" : "none";
   dfSyncTuneSliders(p);
-  var s = document.getElementById("toggle-dark-sys");
   var c = document.getElementById("toggle-dark-custom");
-  var o = document.getElementById("toggle-dark-on");
-  if (s) s.checked = p.dark === "sys";
+  /* v2.1.55 外观三选一芯片：自定义时段开启时三颗都不亮（附加模式优先） */
+  $$("#dk-chips .dk-chip").forEach(function (chip) {
+    var on = p.dark !== "custom" && String(chip.getAttribute("data-dark-chip") || "") === p.dark;
+    chip.classList.toggle("active", on);
+    chip.setAttribute("aria-checked", on ? "true" : "false");
+  });
   if (c) c.checked = p.dark === "custom";
-  if (o) o.checked = p.dark === "on";
   var times = document.getElementById("dk-times");
   if (times) times.style.display = p.dark === "custom" ? "" : "none";
   /* v2.1.33：胶囊按钮就地亮牌当前时段（滚轮选择器 dkTimePick 负责改值） */
@@ -718,20 +726,28 @@ function dfResetFontPrefs() {
     el.addEventListener("change", function () {
       if (el.checked) {
         store.set("uiDark", key);
-        toast(key === "sys" ? "跟随系统已开启——自动随系统深浅色切换"
-          : key === "custom" ? "自定义时段已开启（按设定时间自动切换）"
-          : "深色模式已开启");
+        toast(key === "custom" ? "自定义时段已开启（按设定时间自动切换）" : "已开启");
       } else {
-        /* 关掉自己 = 若自己是当前模式则回到始终浅色 */
+        /* 关掉自定义时段 = 回到白天（始终浅色） */
         if (String(store.get("uiDark", "")) === key) store.set("uiDark", "");
       }
       dfApplyDark(new Date());
       syncDisplayToggles();
     });
   }
-  darkSwitch("sys", document.getElementById("toggle-dark-sys"));
+  /* v2.1.55 外观三选一：点芯片即生效（单选，无需先关别的） */
+  $$("#dk-chips .dk-chip").forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      var v = String(chip.getAttribute("data-dark-chip") || "");
+      if (String(store.get("uiDark", "")) === v) return;
+      store.set("uiDark", v);
+      toast(v === "sys" ? "已跟随系统——随系统深浅色自动切换"
+        : v === "on" ? "已切换为夜晚（始终深色）" : "已切换为白天（始终浅色）");
+      dfApplyDark(new Date());
+      syncDisplayToggles();
+    });
+  });
   darkSwitch("custom", document.getElementById("toggle-dark-custom"));
-  darkSwitch("on", document.getElementById("toggle-dark-on"));
   /* v2.1.33 自定义时间选择：弃 <input type="time">（宽度溢出 + 原生选择器
    * 丑）→ 胶囊按钮 + 液态玻璃滚轮选择器（dkTimePick）。 */
   var fromBtn = document.getElementById("dk-from-btn"), toBtn = document.getElementById("dk-to-btn");
@@ -980,28 +996,29 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.54",
-  versionCode: 98600,
-  date: "2026-12-22",
-  title: "安全校验·交互统一版",
-  /* v2.1.54（98600 · v2.1.49 正式基线直进 · 测试版不发布，用户手动实测）：
-  *  ① 更新安装前四重校验（R0 安全）：大小下限 + SHA-256 + 包名/版本号 +
-  *     内置官方签名证书信任链——H5 路径此前安装前零校验；
-  *  ② 多源并行池慢线让段（10s 窗口均值 < 16KB/s 且另有线路时整源退场）；
-  *  ③ 更新类错误文案出口统一脱敏（不携带任何地址）；装后自动清理旧安装包；
-  *  ④ 原生 Toast 桥（操作反馈不占 WebView 管线）、动效令牌表 + 合成器纪律、
-  *     弹窗底部锚定整卡可点；
-  *  ⑤ 功能页三组重排 + 常见问题页、版本行四态状态、SearchField/CollapseGroup
-  *     统一搜索与折叠交互（自定义规则页新增搜索）。 */
+  version: "2.1.55",
+  versionCode: 98700,
+  date: "2026-12-23",
+  title: "规则·应用原生模块版",
+  /* v2.1.55（98700 · v2.1.49 正式基线迭代 · 测试版不发布，用户手动实测）：
+  *  ① 规则模块改为全新原生页：订阅源（主订阅 + 辅助订阅的添加 / 修改 /
+  *     删除 / 同步，社区常用源一键填入）、规则分类开关与恢复默认、
+  *     自定义规则清单（启停 / 删除）、白名单入口；
+  *  ② 应用模块取代「应用白名单」：应用列表（搜索 / 筛选 / 排序 / 总开关）、
+  *     应用详情（加入白名单、按跳过类型展开规则组、累计命中、手动规则）、
+  *     名单与作用范围（仅名单内生效 / 无障碍也让路）；
+  *  ③ 外观三选一：跟随系统 / 白天 / 夜晚（跟随系统以系统夜间模式为准，
+  *     与原生页同一口径），自定义时段保留为附加模式；
+  *  ④ 常见问题按场景重排为五组十九条。 */
   features: [
-    "更新安装前四重校验（含官方签名）",
-    "慢线路自动让段，不再干等",
-    "操作提示走系统 Toast，响应更快",
-    "功能页三组重排 + 常见问题页",
-    "搜索折叠统一 · 弹窗底部锚定",
+    "规则模块全新原生页",
+    "应用模块取代应用白名单",
+    "外观三选一：跟随系统",
+    "常见问题扩为五组十九条",
+    "辅助订阅源一键添加同步",
   ],
-  summary: "v2.1.54（v2.1.49 正式基线直进）：更新链安全补强（安装前四重校验 + 慢线让段 + 错误脱敏 + 装后清理）与交互统一（系统 Toast、动效令牌、弹窗底部锚定、功能页分组与常见问题、搜索/折叠组件收编）。",
-  notes: "【更新安全】下载完成的安装包在交给系统安装器之前依次过四道闸：大小下限与清单一致、SHA-256 一致、包名与版本号与清单一致、签名证书属于内置官方证书集合——任何一项不符都会删除安装包并提示重新下载。清单没有提供哈希时由签名闸兜底。【下载】多条线路并行下载时，连续 10 秒平均速度低于 16KB/s 的线路会自动把剩余分段让给更快的线路；只剩一条线路时永不触发。更新相关的错误提示不再显示任何服务器地址；新版本安装完成后旧安装包自动清理。【交互】页面内的操作提示改为系统 Toast；动画统一使用动效令牌并只动 transform/opacity；确认弹窗改为底部锚定、按钮等宽整颗可点；功能页按「规则与防护 / 通用与显示 / 帮助与反馈」三组重排并新增常见问题页；版本页显示检查中 / 新版本 / 下载进度状态；搜索框与折叠交互收编为统一组件，自定义规则页新增搜索。"
+  summary: "v2.1.55（v2.1.49 正式基线迭代）：规则与应用两个模块改为全新原生页——订阅源管理、规则分类、自定义规则清单、逐应用总开关与规则组开关、白名单与作用范围；外观改为「跟随系统 / 白天 / 夜晚」三选一；常见问题按场景重排并补全。",
+  notes: "【规则】功能 → 规则：订阅源卡片（覆盖统计、检查更新、修改订阅源）、全局开屏广告与规则分类开关、自定义规则与自定义名单、使用说明。【应用】功能 → 应用：逐个应用控制启停，点进应用可加入白名单、按跳过类型展开规则组并单独开关，右下角「+」为该应用添加规则；「仅名单内生效」「无障碍也让路」在同一页。【外观】显示 → 深色模式：跟随系统 / 白天 / 夜晚三选一。",
 };
 
 
@@ -1180,7 +1197,24 @@ function showTab(pg) {
   onPageShow("page-" + pg);
 }
 $$(".tabbtn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.page)));
+/* v2.1.55 规则 / 应用两个模块改为原生页（用户指令：规则模块整体替换、应用白
+ * 名单模块换成应用模块）：这两行不再进 H5 子页栈，改为经桥拉起原生页。
+ * 桥不在场（纯浏览器预览 / 旧桥）或拉起失败时给出可行动提示。 */
+function openNativeModule(method, label) {
+  try {
+    var bridge = window.AndroidApp;
+    if (bridge && typeof bridge[method] === "function") {
+      var r = bridge[method]();
+      var ok = true;
+      if (typeof r === "string") { try { ok = JSON.parse(r).ok !== false; } catch (e) {} }
+      if (ok) return;
+    }
+  } catch (e) {}
+  toast("当前环境无法打开「" + label + "」页，请更新卫士后重试");
+}
 function navFeat(pageId) {
+  if (pageId === "page-feat-rules") return openNativeModule("openRules", "规则");
+  if (pageId === "page-feat-apps") return openNativeModule("openApps", "应用");
   featStack.push(pageId);
   showPageRaw(pageId);
   onPageShow(pageId);
@@ -1412,6 +1446,9 @@ window.__stateCb = (raw) => {
  * 浏览器演示环境（无桥）回退旧写入。 */
 function bindToggle(id, key, onMsg, offMsg) {
   const el = $("#" + id);
+  /* v2.1.55：白名单页下架后其两个开关键（toggle-wl-allow / toggle-a11y-wl）
+   * 不在 DOM——能力迁入原生应用页，这里直接跳过绑定，不得抛错中断初始化 */
+  if (!el) return;
   el.addEventListener("change", () => {
     /* v2.1.16 开关自动关闭根治（用户实锤「功能里的多个按钮开启了有时候会
      * 自动关闭」）：旧路径桥在场时只写原生设置、不更新 H5 本地 state 缓存
@@ -2038,7 +2075,7 @@ bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅
       toast(msg);
       if (note) {
         note.textContent = r.ok
-          ? (r.updated > 0 ? "同步完成：已更新 " + r.updated + " 条规则，返回「订阅规则分类」即可看到" : "同步完成：当前已是社区订阅最新版")
+          ? (r.updated > 0 ? "同步完成：已更新 " + r.updated + " 条规则，返回「规则」页即可看到" : "同步完成：当前已是社区订阅最新版")
           : "同步失败：" + (r.error || "网络异常，请稍后重试");
       }
     }).catch(function () {
@@ -2271,7 +2308,8 @@ window.__wlCb = (d) => {
     /* v2.1.15 功耗/性能：白名单页不可见时只更新缓存不渲染 DOM
      * （隐藏页整表重建纯浪费——进页时 renderWhitelist(true) 兑底） */
     const pg = document.getElementById("page-feat-whitelist");
-    if (!pg || pg.classList.contains("active")) renderWhitelist(false);
+    /* v2.1.55 白名单页已下架：页面不在 DOM 时只更新缓存，不渲染 */
+    if (pg && pg.classList.contains("active")) renderWhitelist(false);
   } catch (e) {}
 };
 
@@ -4260,6 +4298,20 @@ function snapDeepLinkCheck() {
  * 本函数：幂等导航自定义规则页（已在页/在栈顶不重入——原生 800ms 重发
  * 与连拍场景不叠加导航栈）+ 记已见 + 自动展开快照选择器（拍完的下一步
  * 永远是「选按钮」，直达省一拍）。下载中让路不打断（与开屏提示同纪律）。 */
+/* ═══ v2.1.55 原生页 → H5 子页直达 ═══
+ * 规则 / 应用原生页里的「拍屏选点创建」「添加规则」「使用说明」仍是 H5 页：
+ * 原生带页面 id 拉起 MainActivity（singleTask → onNewIntent）→ WebUiPush 推
+ * window.__openPage(id)。幂等：已在目标页不重入（原生 800ms 重发不叠加
+ * 导航栈）；下载中让路不打断（与拍屏回流同纪律）。 */
+window.__openPage = function (pageId) {
+  try {
+    if (typeof updDlActive !== "undefined" && updDlActive) return;
+    if (typeof pageId !== "string" || !pageId) return;
+    if (featStack[featStack.length - 1] === pageId) return;
+    navFeat(pageId);
+  } catch (e) {}
+};
+
 window.__snapToRules = function () {
   try {
     if (typeof updDlActive !== "undefined" && updDlActive) return; // 下载让路
@@ -4934,7 +4986,7 @@ function showSplashTip() {
      * 实际只有开屏广告分类开启，667 作者默认其余全关），用户读旧文案以为
      * 弹窗已防护、实际没有——「打开没有用」感知的预期错位源头之一。本行
      * 回归 v2.1.26 指令语义（默认只开屏，其余到订阅规则分类按需开）。 */
-    + '<div class="tip-scope">默认只自动跳过<b>开屏广告</b>——应用内弹窗/信息流/权限提示等分类规则到<b>订阅规则分类</b>按需开启；临时停用全部防护请用首页「暂停防护」</div>'
+    + '<div class="tip-scope">默认只自动跳过<b>开屏广告</b>——应用内弹窗/信息流/权限提示等分类规则到 功能 → 规则 的<b>规则分类</b>按需开启；临时停用全部防护请用首页「暂停防护」</div>'
     /* v8.2.7（用户指令）：去除「每周至少迭代一次」承诺——只强调上传的
      * 日志与反馈直接驱动下一次版本迭代与修复（节奏由真实数据决定） */
     + '<div class="tip-weekly">你上传的<b>日志和反馈</b>直接驱动下一次版本迭代与修复</div>'

@@ -1852,6 +1852,10 @@ html[data-theme="dark"] .ud-note { color: #cfe0d6; }
 .sf-clear[hidden] { display: none; }
 .faq-item { border-top: 1px solid var(--line); }
 .faq-item:first-child { border-top: none; }
+.faq-sec { padding: 16px 2px 8px; font-size: 13px; font-weight: 700; color: var(--brand-deep); }
+.faq-sec:first-child { padding-top: 2px; }
+.faq-sec + .faq-item { border-top: none; }
+html[data-theme="dark"] .faq-sec { color: #6ee7b7; }
 .faq-item > summary {
   list-style: none; cursor: pointer;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -2230,6 +2234,10 @@ html[data-theme="dark"] .sync-btn {
 }
 html[data-theme="dark"] .df-chip { background: #1a2620; border-color: #2a3a32; }
 html[data-theme="dark"] .df-chip.active { background: rgba(16, 185, 129, .16); border-color: #10b981; color: #6ee7b7; }
+
+/* v2.1.55 外观三选一（跟随系统 / 白天 / 夜晚）：复用字体芯片的外观，三颗等宽铺满一行 */
+.dk-chips { display: flex; flex-wrap: nowrap; gap: 10px; width: 100%; }
+.dk-chip { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
 
 .df-slider { margin-top: 6px; }
 .df-slider + .df-slider { margin-top: 14px; }

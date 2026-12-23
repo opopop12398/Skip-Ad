@@ -108,6 +108,11 @@
     installUpdate: () => ({ ok: true, reason: "" }),
     // v2.1.54：原生 Toast 桥（断言面：__e2e.toasts 收集文案；与原生同签名）
     showToast: (t) => { (window.__e2e.toasts ||= []).push(String(t)); },
+    // v2.1.55：规则 / 应用原生页入口（断言面：__e2e.nativeOpens 收集被拉起的页）
+    openRules: () => { (window.__e2e.nativeOpens ||= []).push("rules"); return '{"ok":true}'; },
+    openApps: () => { (window.__e2e.nativeOpens ||= []).push("apps"); return '{"ok":true}'; },
+    // v2.1.55：系统夜间模式（跟随系统的数据源；__e2e.sysNight 可改）
+    systemNightMode: () => window.__e2e.sysNight === true,
     tryAutoRevive: () => ({ ok: true }),
     tryAutoReviveDeep: () => ({ ok: true }),
     autoRestoreHandled: () => true,
