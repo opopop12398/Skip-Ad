@@ -26,10 +26,18 @@ import kotlin.test.assertTrue
  *     不得再作为现行 updateUrl
  */
 class EmbeddedSubscriptionsTest {
+    /* v2.1.59 八源契约：667 保持严格白名单（gcore/npmmirror）；辅助七源
+     * 内容离线随包（assets/subscriptions），URL 仅作后续刷新通道——网络
+     * 不可达不再致命（内容已在本地），故白名单放宽为 jsDelivr 家 +
+     * npmmirror + 777 官方 pages.dev。 */
     private val reachableHosts =
         setOf(
             "gcore.jsdelivr.net",
             "registry.npmmirror.com",
+            "fastly.jsdelivr.net",
+            "cdn.jsdelivr.net",
+            "testingcf.jsdelivr.net",
+            "gkd-rules-777.pages.dev",
         )
 
     private fun hostOf(url: String): String = url.substringAfter("https://").substringBefore('/')
@@ -102,7 +110,11 @@ class EmbeddedSubscriptionsTest {
         // 86 aoguai（快速查询兑底）；233 已移入 removedSeeds。
         // v2.1.14 单源化（用户指令「若 id667 覆盖奥怪则只保留 id667」——实测
         // 82 款中 81 款被覆盖，唯一例外智联招聘已移植官方本地补充）：仅 667。
-        assertEquals(setOf(667L), EmbeddedSubscriptions.ids, "seed ids are a public contract")
+        assertEquals(
+            setOf(667L, 557L, 777L, 1L, 233L, 825L, 666L, 5506L),
+            EmbeddedSubscriptions.ids,
+            "seed ids are a public contract（v2.1.59 八源：667 主 + 辅助七源离线内置）",
+        )
         for (seed in EmbeddedSubscriptions.seeds) {
             assertTrue(seed.id >= 0, "seed id must be remote (>=0): ${seed.id}")
             assertTrue(
@@ -122,9 +134,9 @@ class EmbeddedSubscriptionsTest {
     @Test
     fun removedSeedDecisions() {
         assertEquals(
-            listOf(233L, 86L),
+            listOf(86L),
             EmbeddedSubscriptions.removedSeeds.map { it.id },
-            "移除清单：v8.1.8 移 233；v2.1.14 单源化移 86（奥怪）",
+            "移除清单：v2.1.14 单源化移 86（奥怪）；233 已随 v2.1.59 八源指令回归内置",
         )
         // 移除清单与现行种子不得重叠（防自我打架）
         assertTrue(

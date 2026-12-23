@@ -64,6 +64,9 @@ object LearningOverlay {
     const val BALL_LABEL = "快照"
     const val START_TOAST = "目标页面或弹窗出现时点「快照」，长按退出"
 
+    /** 摘球到实际采集的窗口列表稳定等待（ms）。 */
+    private const val CAPTURE_SETTLE_MS = 80L
+
     /**
      * 开启：校验通过返回 null；否则返回给用户的失败原因。
      * 悬浮球窗口操作一律主线程执行（H5 桥线程/磁贴 binder 线程直接调
@@ -199,34 +202,74 @@ object LearningOverlay {
         }
     }
 
-    /** 轻点采集：冻结当前页面 → 存档 → 自动跳回应用打开快照点选。 */
+    /**
+     * 轻点采集：冻结当前页面 → 存档 → 自动跳回应用打开快照点选。
+     *
+     * v2.1.59 修复「快照没有图片/不能点选」链路：
+     * · 采集前先把球摘窗（80ms 后再拍）——悬浮窗既是 TYPE_ACCESSIBILITY_OVERLAY
+     *   窗口，不摘会被 takeScreenshot 拍进画面、也会混进 service.windows 的
+     *   多窗口节点合并（球本体节点污染快照树）；
+     * · 拍完恢复球（学习会话继续）；
+     * · 截图失败（应用禁止截屏/系统不回执）不再致命——节点树独立采集成功
+     *   即入档，H5 端走控件布局回退（无图也能点选）。
+     */
     private fun capture() {
         if (capturing || SnapshotCaptureHost.isCapturing) return
+        val view = ball ?: return
         capturing = true
         ToastUtils.show("正在冻结当前页面")
-        appScope.launchLogged {
-            val outcome = runCatching { SnapshotCaptureHost.capture() }
-            main.post {
-                capturing = false
-                outcome.fold(
-                    onSuccess = { result ->
-                        when (result) {
-                            is SnapshotCaptureOutcome.Captured -> {
-                                val id = result.value.id
-                                stopInternal("快照已保存，正在打开快照点选")
-                                LogUtils.i("learning_overlay::captured id=$id")
-                                bringToFront(id)
-                            }
-                            is SnapshotCaptureOutcome.Busy -> ToastUtils.show("上一次快照还在保存，稍候再点")
-                        }
-                    },
-                    onFailure = { e ->
-                        LogUtils.w("learning_overlay::capture_failed ${e.displayMessage()}")
-                        ToastUtils.show("快照失败：${e.displayMessage().ifBlank { "无法采集当前页面" }}")
-                    },
-                )
-            }
-        }
+        // ① 摘球（主线程）——出画面 + 出窗口列表
+        hideBallTemporarily(view)
+        // ② 延迟 80ms 等窗口列表刷新（参考实现同款节奏）
+        main.postDelayed(
+            {
+                appScope.launchLogged {
+                    val outcome = runCatching { SnapshotCaptureHost.capture() }
+                    main.post {
+                        capturing = false
+                        restoreBall()
+                        outcome.fold(
+                            onSuccess = { result ->
+                                when (result) {
+                                    is SnapshotCaptureOutcome.Captured -> {
+                                        val id = result.value.id
+                                        stopInternal("快照已保存，正在打开快照点选")
+                                        LogUtils.i("learning_overlay::captured id=$id")
+                                        bringToFront(id)
+                                    }
+                                    is SnapshotCaptureOutcome.Busy -> ToastUtils.show("上一次快照还在保存，稍候再点")
+                                }
+                            },
+                            onFailure = { e ->
+                                LogUtils.w("learning_overlay::capture_failed ${e.displayMessage()}")
+                                ToastUtils.show("快照失败：${e.displayMessage().ifBlank { "无法采集当前页面" }}")
+                            },
+                        )
+                    }
+                }
+            },
+            CAPTURE_SETTLE_MS,
+        )
+    }
+
+    /** 摘球但保留会话状态（采集期间球不可见；stop 会另行收口）。 */
+    private fun hideBallTemporarily(view: TextView) {
+        val service = A11yService.instance ?: return
+        val wm = service.getSystemService(WindowManager::class.java) ?: return
+        runCatching { wm.removeViewImmediate(view) }
+            .onFailure { runCatching { wm.removeView(view) } }
+    }
+
+    /** 采集结束恢复球（仍在本会话且窗口可用时）。 */
+    private fun restoreBall() {
+        val v = ball ?: return
+        val lp = params ?: return
+        if (!_active.value) return
+        val service = A11yService.instance ?: return
+        val wm = service.getSystemService(WindowManager::class.java) ?: return
+        if (v.isAttachedToWindow) return
+        runCatching { wm.addView(v, lp) }
+            .onFailure { LogUtils.w("learning_overlay::restore_failed") }
     }
 
     /**

@@ -453,7 +453,7 @@ private fun SourcesPage(repo: ModuleRepository, onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "随包内置 ${ModuleRepository.AUX_SEED_SOURCES.size} 个辅助订阅源，可按需同步、修改或删除；也可以添加自己的订阅地址。",
+                        "随包内置 7 个辅助订阅源（内容离线随包，开箱即用）；联网时自动检查更新，也可以修改或删除。",
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
                         color = c.textSecondary,

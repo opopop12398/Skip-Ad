@@ -2773,7 +2773,7 @@ function seDefaultForm(draft) {
 }
 
 function openSnapEdit(ctx) {
-  seCtx = Object.assign({ draft: null, anchorArmed: false, anchorLabel: "", imgW: 0, imgH: 0, editing: null }, ctx);
+  seCtx = Object.assign({ draft: null, anchorArmed: false, anchorLabel: "", imgW: 0, imgH: 0, editing: null, layout: null, noImage: false }, ctx);
   navFeat("page-feat-snapedit");
   const title = $("#se-title");
   if (title) title.textContent = seCtx.mode === "edit" ? "编辑规则" : "快照选点";
@@ -2796,48 +2796,58 @@ function openSnapEdit(ctx) {
   seCtx.anchorArmed = false;
   seCtx.anchorLabel = "";
   seRenderDraft();
+  /* v2.1.59 双通道：截图 + 节点布局并行取。截图缺失/空白（应用禁止
+   * 截屏、系统无回执——旧版表现为「没有图片、不能点选」）时自动切
+   * 控件布局模式（参考实现 controls-only 同款）：无图也能点选。 */
+  netCall("learningNodesAsync", seCtx.snapshotId).then(nd => {
+    if (seCtx && seCtx.mode === "snap") seCtx.layout = nd && nd.ok ? nd : null;
+    sePaintLayout();
+  }).catch(() => {});
   netCall("snapshotImageAsync", seCtx.snapshotId).then(d => {
     const img = $("#se-shot");
-    if (!img) return;
+    if (!img || !seCtx || seCtx.mode !== "snap") return;
     if (!d || !d.ok) {
-      seCtx.imgW = 0;
-      if (status) status.textContent = "截图读取失败：" + esc((d && d.error) || "未知错误") + "——可回列表重开或重拍一张";
+      /* 布局模式：灰底画布 + 节点矩形（sePaintLayout 渲染），
+       * 元数据用节点清单的屏幕尺寸——点选照常。 */
+      seCtx.imgW = seCtx.layout ? seCtx.layout.screenW : 0;
+      seCtx.imgH = seCtx.layout ? seCtx.layout.screenH : 0;
+      seCtx.noImage = true;
+      img.removeAttribute("src");
+      img.style.background = "#202824";
+      if (status) status.textContent = (d && d.fallback === "layout")
+        ? "控件已定格（该应用禁止截屏）——直接在布局上点目标按钮"
+        : "截图读取失败：" + esc((d && d.error) || "未知错误") + "——已切换为控件布局选点";
+      sePaintLayout();
       return;
     }
-    /* v2.1.58 关键修复：元数据（d.w/d.h）随桥应答即到——不等 onload。
-     * 真机大截图解码可达数秒，旧实现 imgW 恒 0 → 点击静默无响应
-     * （用户实锤「不能点击图片获取点」根因之一）。点击坐标换算用的是
-     * 显示盒（getBoundingClientRect），与解码进度无关。 */
+    seCtx.noImage = false;
+    img.style.background = "";
+    /* 元数据（d.w/d.h）随桥应答即到——不等 onload（大图解码数秒，
+     * 期间点击静默无响应的旧根因）。点击换算用显示盒，与解码无关。 */
     seCtx.imgW = d.w;
     seCtx.imgH = d.h;
-    if (status) status.textContent = "在画面上点要自动处理的按钮（先点目标，可再「补选标识」）";
-    img.onload = () => {
-      if (seCtx && seCtx.mode === "snap" && status) {
-        status.textContent = "在画面上点要自动处理的按钮（先点目标，可再「补选标识」）";
-      }
-    };
+    if (status) status.textContent = "已定格，轻点目标按钮";
+    img.onload = () => { sePaintLayout(); };
     img.onerror = () => {
       seCtx.imgW = 0;
-      if (status) status.textContent = "截图解码失败——重拍一张试试";
+      if (status) status.textContent = "截图解码失败——布局模式仍可点选";
+      seCtx.noImage = true;
+      img.removeAttribute("src");
+      sePaintLayout();
     };
     img.src = d.img;
-    /* 传输超时兜底：10s 仍未 onload（真机慢路径）给出指引而非死等 */
-    setTimeout(() => {
-      if (seCtx && seCtx.mode === "snap" && !seCtx.imgW && document.getElementById("se-shot").src) {
-        const st = document.getElementById("se-status");
-        if (st) st.textContent = "截图仍在解码……若长时间无响应，请回列表重开这张快照";
-      }
-    }, 10000);
+    sePaintLayout();
   }).catch(() => { if (status) status.textContent = "快照读取失败，稍后重试"; });
 }
 
 /* 定格画面点选 → 智能生成（learningDraftAsync / learningAnchorAsync） */
-if ($("#se-shot")) {
-  $("#se-shot").addEventListener("click", e => {
+if (document.querySelector(".se-shot-box")) {
+  /* v2.1.59 点击挂在容器上：有图点图、无图点布局（同一坐标系） */
+  document.querySelector(".se-shot-box").addEventListener("click", e => {
     if (!seCtx || seCtx.mode !== "snap") return;
     if (!seCtx.imgW) {
       const st = document.getElementById("se-status");
-      if (st) st.textContent = "截图还没就绪——等上方提示变为「在画面上点…」再点；若一直未就绪请重拍一张";
+      if (st) st.textContent = "画面还没就绪——稍候或重拍一张";
       return;
     }
     const r = e.target.getBoundingClientRect();
@@ -2954,6 +2964,41 @@ function seRenderDraft() {
   formCard.innerHTML = html;
   seBindForm();
   sePaintRect();
+}
+
+/* v2.1.59 节点布局渲染：有图时叠加节点框线（所见即所得）；无图时
+ * 纯布局回退（灰底 + 节点矩形 + 小控件标签）——点选照常进行。 */
+function sePaintLayout() {
+  const mark = document.getElementById("se-shot-mark");
+  const box = document.querySelector(".se-shot-box");
+  if (!mark || !box || !seCtx || seCtx.mode !== "snap") return;
+  if (seCtx.draft) return; // 已有目标时由 sePaintRect 画选中框
+  const nd = seCtx.layout;
+  if (!nd || !nd.nodes || !nd.nodes.length) return;
+  const img = document.getElementById("se-shot");
+  const w = seCtx.noImage ? (box.clientWidth || 320) : (img && img.getBoundingClientRect().width || box.clientWidth || 320);
+  if (w <= 0) return;
+  const scale = w / (nd.screenW || seCtx.imgW || w);
+  const frag = document.createDocumentFragment();
+  nd.nodes.forEach(n => {
+    if (!n.r || n.r[2] <= n.r[0] || n.r[3] <= n.r[1]) return;
+    const d = document.createElement("div");
+    d.className = "se-node-rect" + (seCtx.noImage ? " se-layout-rect" : "");
+    d.style.left = n.r[0] * scale + "px";
+    d.style.top = n.r[1] * scale + "px";
+    d.style.width = (n.r[2] - n.r[0]) * scale + "px";
+    d.style.height = (n.r[3] - n.r[1]) * scale + "px";
+    const label = n.t || n.d || n.v || "";
+    if (label && (n.r[2] - n.r[0]) * scale > 46 && (n.r[3] - n.r[1]) * scale > 18) {
+      const s = document.createElement("span");
+      s.className = "se-rect-label";
+      s.textContent = String(label).slice(0, 14);
+      d.appendChild(s);
+    }
+    frag.appendChild(d);
+  });
+  mark.innerHTML = "";
+  mark.appendChild(frag);
 }
 
 /* 高亮框（定格画面上的目标矩形——区域规则用虚线）*/

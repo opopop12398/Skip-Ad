@@ -3042,3 +3042,17 @@ html[data-theme="dark"] .chip-core {
 .cr-snap-meta { font-size: 11.5px; color: var(--sub); margin-top: 2px; }
 .cr-snap-del { flex: none; width: 34px; height: 34px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); color: var(--sub); font-size: 15px; padding: 0; }
 .cr-snap-del:active { color: #D64545; border-color: #D64545; }
+
+/* ═══ v2.1.59 快照布局模式（无图回退 + 节点叠加）═══ */
+.se-layout-rect {
+  border-style: solid; border-color: #8FD7FF; border-width: 1.5px;
+  background: rgba(143,215,255,.07);
+  box-shadow: none;
+}
+.se-rect-label {
+  position: absolute; left: 4px; top: 50%; transform: translateY(-50%);
+  max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10.5px; font-weight: 700; color: #BCE4FF;
+  background: rgba(12,32,21,.45); border-radius: 6px; padding: 1px 5px; pointer-events: none;
+}
+#se-shot.se-no-image { background: #202824; }

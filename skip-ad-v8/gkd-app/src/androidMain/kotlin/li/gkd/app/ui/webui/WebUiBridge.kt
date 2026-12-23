@@ -1639,6 +1639,74 @@ class WebUiBridge(activity: MainActivity) {
         return if (problem == null) "{\"ok\":true}" else "{\"ok\":false,\"error\":" + WebUiState.jsonStr(problem) + "}"
     }
 
+    /** v2.1.59 单色图判定：16px 网格采样，distinct 颜色 ≤2 即视为空白。 */
+    private fun isMostlyBlank(bmp: android.graphics.Bitmap): Boolean {
+        val step = maxOf(16, minOf(bmp.width, bmp.height) / 32)
+        val colors = HashSet<Int>(64)
+        var y = 0
+        while (y < bmp.height) {
+            var x = 0
+            while (x < bmp.width) {
+                colors.add(bmp.getPixel(x, y))
+                if (colors.size > 2) return false
+                x += step
+            }
+            y += step
+        }
+        return true
+    }
+
+    /**
+     * v2.1.59 快照节点布局（无图回退 + 画面叠加双用）：该快照的可见控件
+     * 矩形清单（visibleToUser 且有面积、非编辑框；面积降序前 240 个——
+     * 大容器在前、小按钮画在上层）。H5 用途：截图正常时叠加节点框线；
+     * 截图缺失/空白（应用禁止截屏）时渲染纯控件布局，点选照常进行。
+     */
+    @JavascriptInterface
+    fun learningNodesAsync(id: Long, cb: String?) {
+        val cbName = cb ?: return
+        appScope.launch {
+            val json =
+                try {
+                    withContext(Dispatchers.IO) { runLearningNodes(id) }
+                } catch (e: Throwable) {
+                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "读取节点失败") + "}"
+                }
+            netCb(cbName, json)
+        }
+    }
+
+    private suspend fun runLearningNodes(id: Long): String {
+        val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
+            ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——重新拍一张\"}"
+        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
+        val nodes =
+            snap.nodes
+                .asSequence()
+                .filter { it.attr.visibleToUser && it.attr.hasArea && !it.attr.editable }
+                .sortedByDescending { it.attr.width.toLong() * it.attr.height }
+                .take(240)
+                .toList()
+        val sb = StringBuilder("{\"ok\":true")
+        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
+        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
+        sb.append(",\"screenW\":").append(snap.screenWidth)
+        sb.append(",\"screenH\":").append(snap.screenHeight)
+        sb.append(",\"nodes\":[")
+        nodes.forEachIndexed { i, n ->
+            if (i > 0) sb.append(',')
+            val a = n.attr
+            sb.append("{\"r\":[").append(a.left).append(',').append(a.top).append(',').append(a.right).append(',').append(a.bottom).append(']')
+            if (!a.text.isNullOrBlank()) sb.append(",\"t\":").append(WebUiState.jsonStr(a.text.trim().take(30)))
+            if (!a.desc.isNullOrBlank()) sb.append(",\"d\":").append(WebUiState.jsonStr(a.desc.trim().take(30)))
+            if (!a.vid.isNullOrBlank()) sb.append(",\"v\":").append(WebUiState.jsonStr(a.vid))
+            if (a.clickable) sb.append(",\"c\":1")
+            sb.append('}')
+        }
+        sb.append("]}")
+        return sb.toString()
+    }
+
     /**
      * 快照点选·补选页面标识（弹窗/页面内独有的标题或控件——区域规则必配，
      * 其余规则可选加固）。payload：{snapshotId, relX, relY, targetId}。
@@ -1744,14 +1812,22 @@ class WebUiBridge(activity: MainActivity) {
                                 if (bmp == null) {
                                     "{\"ok\":false,\"error\":\"截图解码失败\"}"
                                 } else {
-                                    val bos = java.io.ByteArrayOutputStream()
-                                    bmp.compress(Bitmap.CompressFormat.JPEG, 80, bos)
-                                    bmp.recycle()
-                                    val b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
-                                    val sbImg = StringBuilder("{\"ok\":true,\"img\":\"data:image/jpeg;base64,")
-                                    sbImg.append(b64).append("\",\"w\":").append(bounds.outWidth)
-                                    sbImg.append(",\"h\":").append(bounds.outHeight).append("}")
-                                    sbImg.toString()
+                                    // v2.1.59 空图检测：单色图（截屏被拒/黑屏/占位图）对用户表现为「没有图片」——
+                                    // 改为 ok:false + fallback，H5 自动进入控件布局模式（无图也能点选）。
+                                    if (isMostlyBlank(bmp)) {
+                                        bmp.recycle()
+                                        "{\"ok\":false,\"fallback\":\"layout\"," +
+                                            "\"error\":\"该应用禁止截屏或画面为空——已切换为控件布局选点\"}"
+                                    } else {
+                                        val bos = java.io.ByteArrayOutputStream()
+                                        bmp.compress(Bitmap.CompressFormat.JPEG, 80, bos)
+                                        bmp.recycle()
+                                        val b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                                        val sbImg = StringBuilder("{\"ok\":true,\"img\":\"data:image/jpeg;base64,")
+                                        sbImg.append(b64).append("\",\"w\":").append(bounds.outWidth)
+                                        sbImg.append(",\"h\":").append(bounds.outHeight).append("}")
+                                        sbImg.toString()
+                                    }
                                 }
                             }
                         }
