@@ -1856,6 +1856,15 @@ html[data-theme="dark"] .ud-note { color: #cfe0d6; }
 .faq-sec:first-child { padding-top: 2px; }
 .faq-sec + .faq-item { border-top: none; }
 html[data-theme="dark"] .faq-sec { color: #6ee7b7; }
+/* v2.1.56 常见问题里的命令块：可长按选择复制 */
+.faq-code {
+  margin: 10px 0 2px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(0, 0, 0, .06); border: 1px solid var(--line);
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.65;
+  white-space: pre-wrap; word-break: break-all; color: var(--ink);
+  -webkit-user-select: text; user-select: text;
+}
+html[data-theme="dark"] .faq-code { background: rgba(255, 255, 255, .06); color: #dce1e8; }
 .faq-item > summary {
   list-style: none; cursor: pointer;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;

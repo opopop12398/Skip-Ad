@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.55"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "98700"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.56"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "98800"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -996,29 +996,27 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.55",
-  versionCode: 98700,
+  version: "2.1.56",
+  versionCode: 98800,
   date: "2026-12-23",
-  title: "规则·应用原生模块版",
-  /* v2.1.55（98700 · v2.1.49 正式基线迭代 · 测试版不发布，用户手动实测）：
-  *  ① 规则模块改为全新原生页：订阅源（主订阅 + 辅助订阅的添加 / 修改 /
-  *     删除 / 同步，社区常用源一键填入）、规则分类开关与恢复默认、
-  *     自定义规则清单（启停 / 删除）、白名单入口；
-  *  ② 应用模块取代「应用白名单」：应用列表（搜索 / 筛选 / 排序 / 总开关）、
-  *     应用详情（加入白名单、按跳过类型展开规则组、累计命中、手动规则）、
-  *     名单与作用范围（仅名单内生效 / 无障碍也让路）；
-  *  ③ 外观三选一：跟随系统 / 白天 / 夜晚（跟随系统以系统夜间模式为准，
-  *     与原生页同一口径），自定义时段保留为附加模式；
-  *  ④ 常见问题按场景重排为五组十九条。 */
+  title: "规则·应用模块对齐版",
+  /* v2.1.56（98800 · v2.1.49 正式基线迭代 · 测试版不发布，用户手动实测）：
+  *  ① 规则模块按参考实现收敛：去掉规则分类列表与使用说明入口；「开屏跳过文案」
+  *     成为真实功能（内置文案 + 自定义关键词，关键词生成受约束的全局规则）；
+  *     「白名单应用」改为弹窗；随包内置 6 个辅助订阅源（首次进入规则页时加入）；
+  *     「自定义名单」按应用分组，点进去逐条编辑 / 删除；
+  *  ② 应用模块：参考样式的列表（筛选菜单 / 搜索 / 状态行），新增「局部关闭」
+  *     独立名单页；详情页的自定义规则归入「自定义」类型；
+  *  ③ 常见问题重排为六部分，各品牌开启无障碍各成一条并附 ADB 命令。 */
   features: [
-    "规则模块全新原生页",
-    "应用模块取代应用白名单",
-    "外观三选一：跟随系统",
-    "常见问题扩为五组十九条",
-    "辅助订阅源一键添加同步",
+    "规则页去掉多余入口，贴近参考",
+    "开屏跳过文案支持自定义关键词",
+    "内置 6 个辅助订阅源",
+    "应用列表筛选排序与局部关闭",
+    "常见问题新增各品牌无障碍帮助",
   ],
-  summary: "v2.1.55（v2.1.49 正式基线迭代）：规则与应用两个模块改为全新原生页——订阅源管理、规则分类、自定义规则清单、逐应用总开关与规则组开关、白名单与作用范围；外观改为「跟随系统 / 白天 / 夜晚」三选一；常见问题按场景重排并补全。",
-  notes: "【规则】功能 → 规则：订阅源卡片（覆盖统计、检查更新、修改订阅源）、全局开屏广告与规则分类开关、自定义规则与自定义名单、使用说明。【应用】功能 → 应用：逐个应用控制启停，点进应用可加入白名单、按跳过类型展开规则组并单独开关，右下角「+」为该应用添加规则；「仅名单内生效」「无障碍也让路」在同一页。【外观】显示 → 深色模式：跟随系统 / 白天 / 夜晚三选一。",
+  summary: "v2.1.56（v2.1.49 正式基线迭代）：规则与应用两个模块按参考实现收敛——规则页只保留订阅源、全局开屏广告与开屏跳过文案、自定义规则、自定义名单、白名单；应用页换成筛选排序 + 搜索的列表并新增局部关闭；常见问题新增各品牌开启无障碍的完整帮助。",
+  notes: "【规则】功能 → 规则：订阅源（随包内置 6 个辅助订阅源）、全局开屏广告、开屏跳过文案（可添加广告按钮的关键词）、自定义规则、自定义名单、白名单应用。【应用】功能 → 应用：右上角筛选与排序，点进应用可加入白名单、按跳过类型开关规则组；列表顶部的「局部关闭」可让指定应用在前台时暂停无障碍服务。【常见问题】功能 → 常见问题：各品牌开启无障碍的方法与命令。",
 };
 
 
@@ -4309,6 +4307,31 @@ window.__openPage = function (pageId) {
     if (typeof pageId !== "string" || !pageId) return;
     if (featStack[featStack.length - 1] === pageId) return;
     navFeat(pageId);
+  } catch (e) {}
+};
+
+/* ═══ v2.1.56 原生页 → 某一条自定义规则的编辑器 ═══
+ * 规则 / 应用原生页的「编辑规则」「添加规则」直达：先落到自定义规则页，等列表
+ * 数据就绪后再打开对应那一条的编辑弹窗（groupKey<0 = 为该应用新建）。
+ * 原生 800ms 重发时编辑弹窗若已打开则不重入。 */
+window.__editCustomRule = function (scope, appId, groupKey) {
+  try {
+    if (typeof updDlActive !== "undefined" && updDlActive) return;
+    if (document.querySelector(".dlg-mask")) return;
+    if (featStack[featStack.length - 1] !== "page-feat-crules") navFeat("page-feat-crules");
+    var key = parseInt(groupKey, 10);
+    if (!(key >= 0)) { openCrDialog(null, { appId: appId }); return; }
+    var tries = 0;
+    (function wait() {
+      try {
+        var list = (typeof crData !== "undefined" && crData && crData.rules) ? crData.rules : [];
+        var entry = list.find(function (x) { return x.scope === scope && x.appId === appId && x.groupKey === key; });
+        if (entry) { openCrDialog(entry); return; }
+        if (++tries > 12) { toast("规则尚未载入，请在列表里点「编辑」"); return; }
+        if (tries === 1) renderCustomRules();
+        setTimeout(wait, 250);
+      } catch (e) {}
+    })();
   } catch (e) {}
 };
 

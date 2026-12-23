@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -566,6 +567,139 @@ fun LsAlertDialog(
             }
         }
     }
+}
+
+/** 圆形图标按钮（44dp 触控区，视觉 18dp 图标）。 */
+@Composable
+fun IconAction(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    tint: Color? = null,
+    onClick: () -> Unit,
+) {
+    val c = mc
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = tint ?: if (enabled) c.textSecondary else c.textTertiary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** 圆底筛选按钮（页面标题右侧）。 */
+@Composable
+fun RoundIconButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val c = mc
+    Box(
+        Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(c.card).border(1.dp, c.cardBorder, RoundedCornerShape(50))
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = c.textPrimary, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** 下拉菜单：标题 / 可选项 / 分组开关，卡片底色、18dp 圆角。 */
+@Composable
+fun LsDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = mc
+    androidx.compose.material3.DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        shape = RoundedCornerShape(18.dp),
+        containerColor = c.card,
+        tonalElevation = 0.dp,
+        shadowElevation = 10.dp,
+    ) {
+        Column(Modifier.padding(vertical = 6.dp), content = content)
+    }
+}
+
+@Composable
+fun LsMenuCaption(text: String) {
+    Text(text, fontSize = 12.sp, color = mc.textSecondary, modifier = Modifier.padding(horizontal = ModuleSpace.page, vertical = 6.dp))
+}
+
+/** 菜单里的单选项：选中项打勾并着强调色。 */
+@Composable
+fun LsMenuChoice(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val c = mc
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = ModuleSpace.page, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, fontSize = 14.sp, color = if (selected) c.accentText else c.textPrimary, modifier = Modifier.weight(1f))
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Filled.Check, contentDescription = null, tint = c.accentText, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** 菜单里的多选项（右侧方框勾选）。 */
+@Composable
+fun LsMenuCheck(
+    text: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+) {
+    val c = mc
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox, onClick = onToggle)
+            .padding(horizontal = ModuleSpace.page, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, fontSize = 14.sp, color = c.textPrimary, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        androidx.compose.material3.Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            colors =
+                androidx.compose.material3.CheckboxDefaults.colors(
+                    checkedColor = c.accent,
+                    uncheckedColor = c.textTertiary,
+                    checkmarkColor = Color.White,
+                ),
+        )
+    }
+}
+
+/** 居中的加载指示。 */
+@Composable
+fun LoadingBox(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.CircularProgressIndicator(color = mc.accent, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+    }
+}
+
+/** 页面内提示条（琥珀色，用于「全局开屏广告已关闭」这类需要用户注意的说明）。 */
+@Composable
+fun NoticeCard(text: String) {
+    val c = mc
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.warn.copy(alpha = 0.12f))
+            .border(1.dp, c.warn.copy(alpha = 0.35f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { Text(text, fontSize = 12.5.sp, lineHeight = 19.sp, color = c.warn) }
 }
 
 /**

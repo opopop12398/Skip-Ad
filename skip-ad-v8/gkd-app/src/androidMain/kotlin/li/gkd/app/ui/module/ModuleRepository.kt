@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.int
@@ -22,29 +23,32 @@ import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import li.gkd.db.Db
 import li.gkd.db.SubscriptionConfigSnapshot
-import li.gkd.db.SubscriptionIds
 import li.gkd.db.SubscriptionConfigStore
+import li.gkd.db.SubscriptionIds
 import li.gkd.app.rule.RuleGroupPolicy
 import li.gkd.app.settings.SettingsRepository
+import li.gkd.app.settings.SettingsStore
+import li.gkd.app.state.Loadable
 import li.gkd.app.subscription.CustomRules
 import li.gkd.app.subscription.EmbeddedSubscriptions
 import li.gkd.app.subscription.RawSubscription
 import li.gkd.app.subscription.SubscriptionRepository
 import li.gkd.app.subscription.SubscriptionResult
 import li.gkd.app.subscription.SubsCategoryControls
-import li.gkd.app.state.Loadable
 
 /**
  * 规则 / 应用模块的数据适配层。
  *
  * 页面只依赖这里的数据模型；所有读写都落到卫士自己的规则引擎（订阅仓库、
- * 分组配置服务、本地自定义规则、不匹配应用名单），不新造任何存储。
+ * 分组配置服务、本地自定义规则、两份应用名单），不新造任何规则存储。
  * 订阅与分组的开关语义沿用引擎既有口径：on=强制开 · off=强制关 ·
  * follow=恢复订阅作者默认。
  */
 class ModuleRepository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val refreshMutex = Mutex()
+
+    private fun prefs() = context.getSharedPreferences("module_rules", Context.MODE_PRIVATE)
 
     // ───────── 数据模型 ─────────
 
@@ -58,6 +62,10 @@ class ModuleRepository(private val context: Context) {
         val apps: Int,
         val rules: Int,
         val loaded: Boolean,
+        /** 是否为随包内置的订阅源（主订阅与内置辅助源）。 */
+        val builtin: Boolean,
+        val attribution: String,
+        val license: String,
     )
 
     class RuleStats(
@@ -69,22 +77,6 @@ class ModuleRepository(private val context: Context) {
         val localRules: Int,
     )
 
-    class CategoryInfo(
-        val subsId: Long,
-        val subsName: String,
-        val key: Int,
-        val name: String,
-        val authorDefault: Boolean?,
-        val override: Boolean?,
-        val effective: Boolean,
-        val groups: Int,
-        val apps: Int,
-    ) {
-        /** 用户可见的三态：强制开 / 强制关 / 跟随作者默认。 */
-        val action: String
-            get() = override?.let { if (it) "on" else "off" } ?: "follow"
-    }
-
     class CustomRuleInfo(
         val scope: String,
         val appId: String,
@@ -95,6 +87,8 @@ class ModuleRepository(private val context: Context) {
         val valid: Boolean,
         val rules: Int,
         val summary: String,
+        /** 第一条规则的匹配表达式（列表里给用户看的「点什么」）。 */
+        val matches: List<String>,
     )
 
     class InstalledApp(
@@ -120,6 +114,9 @@ class ModuleRepository(private val context: Context) {
         val app: InstalledApp,
         val rows: List<AppRuleRow>,
         val whitelisted: Boolean,
+        val a11yPaused: Boolean,
+        /** 这个应用有规则的「跳过类型」图标，列表行第二行用。 */
+        val typeIcons: List<String>,
     ) {
         val hasRules: Boolean get() = rows.isNotEmpty()
         val total: Int get() = rows.sumOf { it.total }
@@ -128,8 +125,11 @@ class ModuleRepository(private val context: Context) {
         /** 应用级总开关：任一订阅被整应用停用即视为「已关闭」。 */
         val forcedOff: Boolean get() = rows.any { it.appOverride == false }
 
-        /** 参与跳过：有规则、不在白名单、未被整应用停用，且至少一组生效。 */
-        val active: Boolean get() = hasRules && !whitelisted && !forcedOff && effective > 0
+        /** 有规则才可操作（没有规则的应用既没有可关的东西，也没有可开的东西）。 */
+        val interactive: Boolean get() = hasRules
+
+        /** 行尾开关 / 状态文字的「已开启」。 */
+        val checked: Boolean get() = interactive && !whitelisted && !forcedOff
     }
 
     class GroupInfo(
@@ -152,15 +152,13 @@ class ModuleRepository(private val context: Context) {
     ) {
         val action: String
             get() = override?.let { if (it) "on" else "off" } ?: "follow"
-
-        /** 累计触发过才显示命中记录（与触发统计表口径一致）。 */
-        val hasHits: Boolean get() = triggerCount > 0L
     }
 
     class AppDetail(
         val pkg: String,
         val label: String,
         val whitelisted: Boolean,
+        val a11yPaused: Boolean,
         val forcedOff: Boolean,
         /** 应用级覆写三态：null=跟随默认 / true=强制启用 / false=整应用停用。 */
         val appOverride: Boolean?,
@@ -171,6 +169,13 @@ class ModuleRepository(private val context: Context) {
         val groups: List<GroupInfo>,
         val customRules: List<CustomRuleInfo>,
         val inGeneralScope: Boolean,
+    )
+
+    class GlobalSplashInfo(
+        val effective: Boolean,
+        val override: Boolean?,
+        val ruleCount: Int,
+        val groupCount: Int,
     )
 
     // ───────── 订阅 ─────────
@@ -184,17 +189,21 @@ class ModuleRepository(private val context: Context) {
     private fun countRules(sub: RawSubscription): Int =
         sub.apps.sumOf { a -> a.groups.sumOf { it.rules.size } } + sub.globalGroups.sumOf { it.rules.size }
 
+    private fun seedOf(url: String?): SeedSource? = url?.let { u -> AUX_SEED_SOURCES.firstOrNull { it.urls.any { m -> m == u } } }
+
     suspend fun subscriptions(): List<SubscriptionInfo> =
         withContext(Dispatchers.IO) {
             val snap = snapshot().orEmpty()
             enabledItems()
                 .filter { SubscriptionIds.isRemote(it.id) || it.id == SubscriptionIds.LOCAL }
-                .sortedWith(compareByDescending<li.gkd.db.SubsItem> { it.id == MAIN_SUBS_ID }.thenByDescending { it.id == SubscriptionIds.LOCAL }.thenBy { it.id })
+                .filter { it.id != SubscriptionIds.LOCAL || snap.containsKey(it.id) }
+                .sortedWith(compareByDescending<li.gkd.db.SubsItem> { it.id == MAIN_SUBS_ID }.thenByDescending { it.id })
                 .map { item ->
                     val raw = snap[item.id]
+                    val seed = seedOf(item.updateUrl)
                     SubscriptionInfo(
                         id = item.id,
-                        name = raw?.name ?: "订阅 ${item.id}",
+                        name = raw?.name ?: seed?.name ?: "订阅 ${item.id}",
                         version = raw?.version ?: 0,
                         url = item.updateUrl,
                         enabled = item.enable,
@@ -202,6 +211,9 @@ class ModuleRepository(private val context: Context) {
                         apps = raw?.apps?.size ?: 0,
                         rules = raw?.let(::countRules) ?: 0,
                         loaded = raw != null,
+                        builtin = item.id == MAIN_SUBS_ID || seed != null,
+                        attribution = seed?.attribution ?: "",
+                        license = seed?.license ?: "",
                     )
                 }
         }
@@ -222,9 +234,7 @@ class ModuleRepository(private val context: Context) {
                 val n = countRules(raw)
                 total += n
                 appIds += raw.apps.map { it.id }
-                if (item.id == MAIN_SUBS_ID) {
-                    // 主订阅
-                } else {
+                if (item.id != MAIN_SUBS_ID) {
                     // 辅助订阅里，主订阅已覆盖的应用按「去重后新增」口径扣除
                     val dupApps = raw.apps.count { it.id in mainApps }
                     val dupShare = if (raw.apps.isNotEmpty()) dupApps.toDouble() / raw.apps.size else 0.0
@@ -241,16 +251,20 @@ class ModuleRepository(private val context: Context) {
             val mainItem = remote.firstOrNull { it.id == MAIN_SUBS_ID }
             val mainInfo =
                 mainItem?.let {
+                    val raw = snap.getValue(it.id)
                     SubscriptionInfo(
                         id = it.id,
-                        name = snap.getValue(it.id).name,
-                        version = snap.getValue(it.id).version,
+                        name = raw.name,
+                        version = raw.version,
                         url = it.updateUrl,
                         enabled = it.enable,
                         removable = false,
-                        apps = snap.getValue(it.id).apps.size,
-                        rules = countRules(snap.getValue(it.id)),
+                        apps = raw.apps.size,
+                        rules = countRules(raw),
                         loaded = true,
+                        builtin = true,
+                        attribution = "",
+                        license = "",
                     )
                 }
             RuleStats(apps = appIds.size, total = total, main = mainInfo, mainRules = main?.let(::countRules) ?: 0, auxiliaryRules = aux, localRules = local)
@@ -291,21 +305,31 @@ class ModuleRepository(private val context: Context) {
         }
 
     /**
-     * 推荐订阅源：只在「添加订阅源」弹窗里作为一键填入的候选，由用户决定是否添加。
-     * 不自动加入——多一份订阅就多一批规则（误触与耗电面随之变大），必须由用户主动选择。
+     * 随包内置的辅助订阅源：首次进入规则页时逐个加入并同步（与参考实现一致，
+     * 默认启用）。只执行一次；已在库里的地址不会重复添加；某一条下载失败
+     * 不影响其余，失败的可以在「添加订阅源」里重新添加。
+     *
+     * @return 本次是否有新增（调用方据此刷新列表）。
      */
-    fun suggestedSources(addedUrls: Set<String>): List<SeedSource> =
-        AUX_SEED_SOURCES.filter { it.url !in addedUrls }
+    suspend fun seedAuxSourcesOnce(): Boolean =
+        withContext(Dispatchers.IO) {
+            if (prefs().getBoolean(KEY_AUX_SEEDED, false)) return@withContext false
+            var added = false
+            AUX_SEED_SOURCES.forEach { seed ->
+                runCatching {
+                    val items = enabledItems()
+                    val exists = items.any { item -> seed.urls.any { u -> u == item.updateUrl } }
+                    if (!exists) {
+                        val r = SubscriptionRepository.addOrModifyRemote(seed.urls.first())
+                        if (r is SubscriptionResult.Success) added = true
+                    }
+                }
+            }
+            prefs().edit().putBoolean(KEY_AUX_SEEDED, true).apply()
+            added
+        }
 
-    // ───────── 全局开屏广告 ─────────
-
-    /** 主订阅里「开屏广告」类的全局规则组（对所有适用应用生效；全局组不随分类开关变化，需单独管理）。 */
-    class GlobalSplashInfo(
-        val effective: Boolean,
-        val override: Boolean?,
-        val ruleCount: Int,
-        val groupCount: Int,
-    )
+    // ───────── 全局开屏广告 / 开屏跳过文案 ─────────
 
     private fun globalSplashGroups(raw: RawSubscription): List<RawSubscription.RawGlobalGroup> =
         raw.globalGroups.filter { (raw.getCategory(it.name)?.name ?: it.name).startsWith("开屏广告") }
@@ -326,7 +350,10 @@ class ModuleRepository(private val context: Context) {
             GlobalSplashInfo(effective, override, groups.sumOf { it.rules.size }, groups.size)
         }
 
-    /** on=true 强制开启 / false 强制关闭 / null 恢复订阅作者默认。 */
+    /**
+     * on=true 强制开启 / false 强制关闭 / null 恢复订阅作者默认。
+     * 自定义关键词规则组随全局开屏广告一起启停——关键词只是全局开屏的补充文案。
+     */
     suspend fun setGlobalSplash(on: Boolean?): String? =
         withContext(Dispatchers.IO) {
             val raw = snapshot()?.get(MAIN_SUBS_ID) ?: return@withContext "订阅库未就绪，请稍后重试"
@@ -343,39 +370,110 @@ class ModuleRepository(private val context: Context) {
                     ).jsonObject
                 if (obj["ok"]?.jsonPrimitive?.boolean != true && error == null) error = obj["error"]?.jsonPrimitive?.content
             }
+            if (on != null) {
+                splashLabelGroupKey()?.let { key ->
+                    CustomRules.setEnabled("global", "", key, on)
+                }
+            }
             error
         }
 
-    // ───────── 分类开关 ─────────
-
-    suspend fun categories(): List<CategoryInfo> =
+    /** 自定义关键词规则组在本地订阅里的 key；还没创建时返回 null。 */
+    private suspend fun splashLabelGroupKey(): Int? =
         withContext(Dispatchers.IO) {
-            val root = json.parseToJsonElement(SubsCategoryControls.listJson()).jsonObject
-            root["subscriptions"]?.jsonArray.orEmpty().flatMap { subEl ->
-                val sub = subEl.jsonObject
-                val subsId = sub["id"]!!.jsonPrimitive.long
-                val subsName = sub["name"]?.jsonPrimitive?.content ?: ""
-                sub["categories"]?.jsonArray.orEmpty().map { catEl ->
-                    val cat = catEl.jsonObject
-                    CategoryInfo(
-                        subsId = subsId,
-                        subsName = subsName,
-                        key = cat["key"]!!.jsonPrimitive.int,
-                        name = cat["name"]?.jsonPrimitive?.content ?: "",
-                        authorDefault = cat["authorDefault"]?.jsonPrimitive?.booleanOrNull,
-                        override = cat["override"]?.jsonPrimitive?.booleanOrNull,
-                        effective = cat["effective"]?.jsonPrimitive?.boolean ?: false,
-                        groups = cat["groups"]?.jsonPrimitive?.intOrNull ?: 0,
-                        apps = cat["apps"]?.jsonPrimitive?.intOrNull ?: 0,
-                    )
+            val root = runCatching { json.parseToJsonElement(CustomRules.listJson()).jsonObject }.getOrNull() ?: return@withContext null
+            root?.get("rules")?.jsonArray.orEmpty()
+                .firstOrNull { el ->
+                    val r = el.jsonObject
+                    r["scope"]?.jsonPrimitive?.content == "global" && r["groupName"]?.jsonPrimitive?.content == SPLASH_LABEL_GROUP
                 }
-            }
+                ?.jsonObject?.get("groupKey")?.jsonPrimitive?.int
         }
 
-    suspend fun setCategory(subsId: Long, key: Int, action: String): String? =
+    /** 已保存的自定义开屏关键词（存在保留规则组里，每条规则一个关键词）。 */
+    suspend fun splashLabels(): List<String> =
         withContext(Dispatchers.IO) {
-            val obj = json.parseToJsonElement(SubsCategoryControls.setCategoryJson(subsId, key, action)).jsonObject
-            if (obj["ok"]?.jsonPrimitive?.boolean == true) null else obj["error"]?.jsonPrimitive?.content
+            val root = runCatching { json.parseToJsonElement(CustomRules.listJson()).jsonObject }.getOrNull()
+            root?.get("rules")?.jsonArray.orEmpty()
+                .firstOrNull { el ->
+                    val r = el.jsonObject
+                    r["scope"]?.jsonPrimitive?.content == "global" && r["groupName"]?.jsonPrimitive?.content == SPLASH_LABEL_GROUP
+                }
+                ?.jsonObject?.get("rules")?.jsonArray.orEmpty()
+                .mapNotNull { it.jsonObject?.get("name")?.jsonPrimitive?.content }
+                .sorted()
+        }
+
+    private fun selectorText(s: String): String = s.replace("\\", "\\\\").replace("\"", "\\\"")
+
+    /**
+     * 把关键词写进保留的全局规则组：
+     * 每个关键词一条规则，只在进入应用后的 10 秒内（matchTime）、按钮可见且尺寸
+     * 像一个按钮时才匹配，每次进入应用最多点一次（actionMaximum + resetMatch），
+     * 应用自己的开屏规则已经命中时让位（disableIfAppGroupMatch）。
+     */
+    private fun splashLabelGroupJson(labels: List<String>): String {
+        val rules =
+            JsonArray(
+                labels.mapIndexed { index, label ->
+                    JsonObject(
+                        linkedMapOf(
+                            "key" to JsonPrimitive(index),
+                            "name" to JsonPrimitive(label),
+                            "action" to JsonPrimitive("click"),
+                            "matches" to JsonArray(
+                                listOf(
+                                    JsonPrimitive("[text*=\"${selectorText(label)}\"][text.length<=$MAX_LABEL_LENGTH][width<600 && height<300][visibleToUser=true]"),
+                                ),
+                            ),
+                        ),
+                    )
+                },
+            )
+        val group =
+            JsonObject(
+                linkedMapOf(
+                    "name" to JsonPrimitive(SPLASH_LABEL_GROUP),
+                    "desc" to JsonPrimitive("开屏跳过文案：自定义关键词"),
+                    "matchTime" to JsonPrimitive(10000),
+                    "actionMaximum" to JsonPrimitive(1),
+                    "resetMatch" to JsonPrimitive("app"),
+                    "fastQuery" to JsonPrimitive(true),
+                    "disableIfAppGroupMatch" to JsonPrimitive("开屏广告"),
+                    "rules" to rules,
+                ),
+            )
+        return json.encodeToString(JsonObject.serializer(), group)
+    }
+
+    suspend fun addSplashLabel(label: String): String? {
+        val clean = label.trim()
+        if (clean.isEmpty()) return "请输入按钮关键词。"
+        if (clean.length > MAX_LABEL_LENGTH) return "文案不能超过 $MAX_LABEL_LENGTH 个字符。"
+        if (clean.any { it.isISOControl() }) return "请使用单行文案，不含换行或控制字符。"
+        val current = splashLabels()
+        if (clean in current) return "这个关键词已添加。"
+        if (current.size >= MAX_LABELS) return "最多添加 $MAX_LABELS 条自定义关键词。"
+        return saveSplashLabels(current + clean)
+    }
+
+    suspend fun removeSplashLabel(label: String): String? {
+        val current = splashLabels()
+        return saveSplashLabels(current - label)
+    }
+
+    private suspend fun saveSplashLabels(labels: List<String>): String? =
+        withContext(Dispatchers.IO) {
+            val result =
+                when (val r = CustomRules.upsert(CustomRules.UpsertInput("global", "", splashLabelGroupKey(), splashLabelGroupJson(labels.sorted())))) {
+                    is CustomRules.OpResult.Ok -> null
+                    is CustomRules.OpResult.Err -> r.reason
+                }
+            // 全局开屏广告关着时，新写入的关键词规则组同样保持不生效
+            if (result == null && globalSplash()?.effective == false) {
+                splashLabelGroupKey()?.let { key -> CustomRules.setEnabled("global", "", key, false) }
+            }
+            result
         }
 
     // ───────── 自定义规则 ─────────
@@ -383,9 +481,14 @@ class ModuleRepository(private val context: Context) {
     suspend fun customRules(): List<CustomRuleInfo> =
         withContext(Dispatchers.IO) {
             val root = json.parseToJsonElement(CustomRules.listJson()).jsonObject
-            root["rules"]?.jsonArray.orEmpty().map { el ->
+            root["rules"]?.jsonArray.orEmpty().mapNotNull { el ->
                 val r = el.jsonObject
+                // 开屏跳过文案的保留规则组由「开屏跳过文案」页管理，不进自定义名单
+                if (r["scope"]?.jsonPrimitive?.content == "global" && r["groupName"]?.jsonPrimitive?.content == SPLASH_LABEL_GROUP) {
+                    return@mapNotNull null
+                }
                 val override = r["configEnable"]?.jsonPrimitive?.booleanOrNull
+                val ruleArr = r["rules"]?.jsonArray
                 CustomRuleInfo(
                     scope = r["scope"]?.jsonPrimitive?.content ?: "app",
                     appId = r["appId"]?.jsonPrimitive?.content ?: "",
@@ -394,8 +497,9 @@ class ModuleRepository(private val context: Context) {
                     desc = r["remark"]?.jsonPrimitive?.content ?: "",
                     enabled = r["enabled"]?.jsonPrimitive?.boolean ?: (override ?: true),
                     valid = !(r["invalid"]?.jsonPrimitive?.boolean ?: false),
-                    rules = r["rules"]?.jsonArray?.size ?: 0,
-                    summary = ruleSummary(r["rules"]?.jsonArray),
+                    rules = ruleArr?.size ?: 0,
+                    summary = ruleSummary(ruleArr),
+                    matches = ruleArr?.firstOrNull()?.jsonObject?.get("matches")?.jsonArray.orEmpty().mapNotNull { it.jsonPrimitive.content },
                 )
             }
         }
@@ -408,7 +512,10 @@ class ModuleRepository(private val context: Context) {
         return if (match.isBlank()) action else "$action：$match"
     }
 
-    suspend fun setCustomEnabled(rule: CustomRuleInfo, enable: Boolean): String? =
+    suspend fun setCustomEnabled(
+        rule: CustomRuleInfo,
+        enable: Boolean,
+    ): String? =
         withContext(Dispatchers.IO) {
             when (val r = CustomRules.setEnabled(rule.scope, rule.appId, rule.groupKey, enable)) {
                 is CustomRules.OpResult.Ok -> null
@@ -424,8 +531,9 @@ class ModuleRepository(private val context: Context) {
             }
         }
 
-    // ───────── 应用 ─────────
+    // ───────── 应用名单 ─────────
 
+    /** 白名单：名单内的应用引擎完全不介入（「仅名单内生效」开启时语义反转，见 [matchAllowMode]）。 */
     val whitelist: StateFlow<Set<String>>
         get() = SettingsRepository.blockMatchAppList
 
@@ -433,19 +541,50 @@ class ModuleRepository(private val context: Context) {
         SettingsRepository.updateBlockMatchAppList { if (on) it + pkg else it - pkg }
     }
 
-    /** 引擎设置本体（仅名单内生效 / 无障碍也让路 两个开关的回读）。 */
-    val settings: StateFlow<li.gkd.app.settings.SettingsStore>
+    val settings: StateFlow<SettingsStore>
         get() = SettingsRepository.settings
 
+    /** 仅名单内生效：开启后只有名单内应用参与跳过，名单外一律忽略（同一份名单，语义反转）。 */
     suspend fun setMatchAllowMode(enabled: Boolean) {
         SettingsRepository.updateSettings { it.copy(matchAllowMode = enabled) }
     }
 
-    /** 无障碍也让路：名单内应用在前台时无障碍服务整体暂停，离开后自动恢复。 */
-    suspend fun setA11yPause(enabled: Boolean) {
+    /** 局部关闭名单：名单内的应用在前台时，无障碍服务整体暂停，离开后自动恢复。 */
+    val a11yPauseList: StateFlow<Set<String>>
+        get() = SettingsRepository.blockA11yAppList
+
+    /** 局部关闭总开关。 */
+    suspend fun setA11yPauseEnabled(enabled: Boolean) {
         SettingsRepository.setBlockA11yAppListEnabled(enabled)
+        migrateA11yPauseList()
     }
 
+    suspend fun setA11yPaused(
+        pkg: String,
+        on: Boolean,
+    ) {
+        SettingsRepository.updateBlockA11yAppList { if (on) it + pkg else it - pkg }
+        migrateA11yPauseList()
+    }
+
+    /** 进入应用模块时调用一次：把局部关闭名单切到独立名单（旧版本跟随白名单）。 */
+    suspend fun ensureA11yPauseListMigrated() = migrateA11yPauseList()
+
+    /**
+     * 局部关闭名单从「跟随白名单」切到独立名单（只切一次）：
+     * 旧版本里名单跟随白名单，这里把当时的白名单复制进来，保证升级后行为不变。
+     */
+    private suspend fun migrateA11yPauseList() {
+        val s = SettingsRepository.settings.value
+        if (!s.blockA11yAppListFollowMatch) return
+        if (s.enableBlockA11yAppList) {
+            val matchList = SettingsRepository.blockMatchAppList.value
+            if (matchList.isNotEmpty()) SettingsRepository.updateBlockA11yAppList { it + matchList }
+        }
+        SettingsRepository.updateSettings { it.copy(blockA11yAppListFollowMatch = false) }
+    }
+
+    // ───────── 已安装应用 ─────────
 
     suspend fun installedApps(): List<InstalledApp> =
         withContext(Dispatchers.IO) {
@@ -500,7 +639,39 @@ class ModuleRepository(private val context: Context) {
             out
         }
 
-    suspend fun setApp(pkg: String, rows: List<AppRuleRow>, on: Boolean): String? {
+    /** 每个已安装应用有规则的「跳过类型」图标（按分类名去重，顺序固定）。 */
+    suspend fun appTypeIcons(installed: Set<String>): Map<String, List<String>> =
+        withContext(Dispatchers.IO) {
+            val snap = snapshot().orEmpty()
+            val out = mutableMapOf<String, MutableList<String>>()
+            enabledItems().filter { it.enable }.forEach { item ->
+                val raw = snap[item.id] ?: return@forEach
+                raw.apps.forEach { app ->
+                    if (app.id !in installed) return@forEach
+                    app.groups.forEach { g ->
+                        val cat = raw.getCategory(g.name)?.name ?: return@forEach
+                        val icon = categoryIcon(cat)
+                        val list = out.getOrPut(app.id) { mutableListOf() }
+                        if (icon !in list) list += icon
+                    }
+                }
+            }
+            out
+        }
+
+    /** 每个应用最近一次规则命中的时间（「最近跳过」排序用）。 */
+    suspend fun lastSkipTimes(): Map<String, Long> =
+        withContext(Dispatchers.IO) {
+            runCatching { Db.ruleTriggerStatsDao.queryAll() }.getOrNull().orEmpty()
+                .groupBy { it.appId }
+                .mapValues { (_, list) -> list.maxOf { it.lastTriggerTime } }
+        }
+
+    suspend fun setApp(
+        pkg: String,
+        rows: List<AppRuleRow>,
+        on: Boolean,
+    ): String? {
         var error: String? = null
         rows.forEach { row ->
             val obj = json.parseToJsonElement(SubsCategoryControls.setAppJson(row.subsId, pkg, if (on) "follow" else "off")).jsonObject
@@ -564,6 +735,7 @@ class ModuleRepository(private val context: Context) {
             val configs = runCatching { SubscriptionConfigStore.capture() }.getOrNull()
             val rows = appRowsOf(pkg, snap, configs)
             val whitelisted = pkg in SettingsRepository.blockMatchAppList.value
+            val a11yPaused = pkg in SettingsRepository.blockA11yAppList.value
             val stats =
                 runCatching { Db.ruleTriggerStatsDao.queryAll() }.getOrNull().orEmpty()
                     .filter { it.appId == pkg }
@@ -577,20 +749,15 @@ class ModuleRepository(private val context: Context) {
                 val category = raw.getCategory(g.name)
                 val categoryConfig = configs?.categoryConfigs?.firstOrNull { it.subsId == item.id && it.categoryKey == category?.key }
                 val isGlobal = g is RawSubscription.RawGlobalGroup
-                val override =
-                    if (isGlobal) {
-                        configs?.globalGroupConfigs?.firstOrNull { it.subsId == item.id && it.groupKey == g.key }?.enable
-                    } else {
-                        configs?.appGroupConfigs?.firstOrNull { it.subsId == item.id && it.appId == pkg && it.groupKey == g.key }?.enable
-                    }
+                val type = if (isGlobal) li.gkd.db.RuleGroupType.Global else li.gkd.db.RuleGroupType.App
                 val subsConfig: li.gkd.db.SubsGroupConfig? =
                     if (isGlobal) {
                         configs?.globalGroupConfigs?.firstOrNull { it.subsId == item.id && it.groupKey == g.key }
                     } else {
                         configs?.appGroupConfigs?.firstOrNull { it.subsId == item.id && it.appId == pkg && it.groupKey == g.key }
                     }
+                val override = subsConfig?.enable
                 val effective = !appOff && RuleGroupPolicy.getGroupEnabled(g, subsConfig, category, categoryConfig)
-                val type = if (isGlobal) li.gkd.db.RuleGroupType.Global else li.gkd.db.RuleGroupType.App
                 val hit = stats.firstOrNull { it.subsId == item.id && it.groupType == type && it.groupKey == g.key }
                 return GroupInfo(
                     subsId = item.id,
@@ -635,6 +802,7 @@ class ModuleRepository(private val context: Context) {
                 pkg = pkg,
                 label = installed?.label ?: pkg,
                 whitelisted = whitelisted,
+                a11yPaused = a11yPaused,
                 forcedOff = rows.any { it.appOverride == false },
                 appOverride = rows.mapNotNull { it.appOverride }.distinct().singleOrNull(),
                 system = installed?.system ?: false,
@@ -646,7 +814,11 @@ class ModuleRepository(private val context: Context) {
         }
 
     /** 「跳过类型」整类启停（只影响这个应用）：开 = 分类下作者默认开启的组恢复跟随；关 = 分类下全部组停用。 */
-    suspend fun setType(pkg: String, groups: List<GroupInfo>, on: Boolean): String? {
+    suspend fun setType(
+        pkg: String,
+        groups: List<GroupInfo>,
+        on: Boolean,
+    ): String? {
         var error: String? = null
         groups.forEach { g ->
             if (on && g.authorDefault == false) return@forEach // 批量开启不替用户打开作者标注「慎用 / 默认关」的组
@@ -656,7 +828,11 @@ class ModuleRepository(private val context: Context) {
         return error
     }
 
-    suspend fun setGroup(group: GroupInfo, pkg: String, action: String): String? =
+    suspend fun setGroup(
+        group: GroupInfo,
+        pkg: String,
+        action: String,
+    ): String? =
         withContext(Dispatchers.IO) {
             val obj =
                 json.parseToJsonElement(
@@ -668,17 +844,50 @@ class ModuleRepository(private val context: Context) {
     companion object {
         const val MAIN_SUBS_ID = 667L
         private const val CUSTOM_GROUP_PREFIX = "自定义·"
+        private const val KEY_AUX_SEEDED = "aux_seeded_v2"
 
-        /** 社区常用的辅助订阅源（添加弹窗里的一键候选）。 */
+        /** 开屏跳过文案的保留规则组名。 */
+        const val SPLASH_LABEL_GROUP = "自定义·开屏跳过文案"
+        const val MAX_LABELS = 30
+        const val MAX_LABEL_LENGTH = 24
+
+        /**
+         * 随包内置的辅助订阅源：与参考实现同一批来源。地址优先选国内可达的镜像
+         * （本引擎没有逐源镜像回退，只有主订阅内置了回退链）。
+         */
         val AUX_SEED_SOURCES =
             listOf(
-                SeedSource("火山虾", "https://raw.githubusercontent.com/VolcanoSAhrimp/gkd-rule/main/dist/gkd.json5"),
-                SeedSource("少年阿鲲", "https://gkd-rules-777.pages.dev/gkd.json5"),
-                SeedSource("梦念逍遥", "https://raw.githubusercontent.com/MengNianxiaoyao/gkd-subscription/main/dist/gkd.json5"),
+                SeedSource("火山虾", 557L, "", "", listOf("https://fastly.jsdelivr.net/gh/VolcanoSAhrimp/gkd-rule@main/dist/gkd.json5")),
+                SeedSource("少年阿鲲", 777L, "", "", listOf("https://gkd-rules-777.pages.dev/gkd.json5")),
+                SeedSource("梦念逍遥", 1L, "", "MIT", listOf("https://registry.npmmirror.com/gkd-subscription/latest/files/dist/gkd.json5")),
+                SeedSource("甘霖", 233L, "", "MIT", listOf("https://cdn.jsdelivr.net/gh/ganlinte/GKD-subscription@main/dist/ganlin_gkd.json5")),
+                SeedSource("Adpro", 825L, "", "SATA-2.0", listOf("https://cdn.jsdelivr.net/gh/Adpro-Team/GKD_subscription@main/dist/Adpro_gkd.json5")),
+                SeedSource("AIsouler", 666L, "", "", listOf("https://cdn.jsdelivr.net/gh/AIsouler/GKD_subscription@main/dist/AIsouler_gkd.json5")),
             )
-
     }
 }
 
-/** 推荐订阅源条目（名称 + 地址）。 */
-class SeedSource(val name: String, val url: String)
+/** 内置订阅源条目（名称 + 地址 + 许可）。 */
+class SeedSource(
+    val name: String,
+    val id: Long,
+    val attribution: String,
+    val license: String,
+    val urls: List<String>,
+)
+
+/** 「跳过类型」→ 图标（规则模块与应用模块共用同一张表）。 */
+internal fun categoryIcon(type: String): String =
+    when {
+        type.contains("开屏") -> "🚀"
+        type.contains("全屏") -> "🔳"
+        type.contains("局部") -> "🧩"
+        type.contains("更新") -> "🔄"
+        type.contains("评价") || type.contains("评分") -> "⭐"
+        type.contains("通知") || type.contains("提醒") -> "🔔"
+        type.contains("跳转") -> "↪️"
+        type.contains("青少年") -> "🧒"
+        type.contains("功能") -> "🛠️"
+        type.contains("弹窗") -> "💬"
+        else -> "📦"
+    }

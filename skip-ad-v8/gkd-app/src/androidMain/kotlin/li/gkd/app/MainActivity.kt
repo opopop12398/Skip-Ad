@@ -80,6 +80,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** 原生页（规则 / 应用）请求 H5 直达某个功能子页的 Intent extra（页面 id）。 */
         const val EXTRA_OPEN_PAGE = "li.gkd.app.extra.OPEN_PAGE"
+
+        /** 可选：直达某一条自定义规则的编辑器（"scope\u0001appId\u0001groupKey"，groupKey<0 = 新建）。 */
+        const val EXTRA_OPEN_RULE = "li.gkd.app.extra.OPEN_RULE"
     }
 
     val mainVm by
@@ -134,14 +137,24 @@ class MainActivity : ComponentActivity() {
         } catch (_: Throwable) {
         }
         val safe = pageId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
-        if (safe.isEmpty()) return
+        val rule = intent.getStringExtra(EXTRA_OPEN_RULE)
+        try {
+            intent.removeExtra(EXTRA_OPEN_RULE)
+        } catch (_: Throwable) {
+        }
+        // 三段都只放行字母数字与 . _ -（scope / 包名 / key），其余字符一律丢弃
+        val ruleJs =
+            rule?.split('\u0001')?.takeIf { it.size == 3 }?.let { parts ->
+                val clean = parts.joinToString("','") { p -> p.filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }.take(128) }
+                "window.__editCustomRule && window.__editCustomRule('$clean');"
+            }
         fun push() =
             try {
-                WebUiPush.push("window.__openPage && window.__openPage('$safe')")
+                WebUiPush.push("window.__openPage && window.__openPage('$safe');" + (ruleJs ?: ""))
             } catch (_: Throwable) {
             }
-        push()
-        android.os.Handler(mainLooper).postDelayed({ push() }, 800)
+        if (safe.isNotEmpty()) push()
+        android.os.Handler(mainLooper).postDelayed({ if (safe.isNotEmpty()) push() }, 800)
     }
 
     /* ═══ v2.1.30 拍屏自动回流（用户指令「音量下键拍照成功之后，自动切回
