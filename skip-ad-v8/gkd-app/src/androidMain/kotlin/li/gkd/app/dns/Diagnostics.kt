@@ -77,7 +77,8 @@ object Diagnostics {
             .append(" fail=").append(Stats.tcpFail.get())
             .append(" sni=").append(Stats.sniLogSize).append('\n')
         sb.append("# totals: query=${Stats.total.get()} blocked=${Stats.blocked.get()} " +
-            "cached=${Stats.cached.get()} failed=${Stats.failed.get()}\n")
+            "cached=${Stats.cached.get()} failed=${Stats.failed.get()} " +
+            "tx_drop=${Stats.txDrop.get()}\n")
         // 这两个数分开列，是因为它们对应两条「默认静默」的链路：
         //  - cname 恒为 0 → 别名链没起作用（规则库没收录联盟域名，或上游没把链放进 answer 段）
         //  - stale 恒为 0 → 兜底没被触发过，要么上游一直健康，要么这条路径根本没跑

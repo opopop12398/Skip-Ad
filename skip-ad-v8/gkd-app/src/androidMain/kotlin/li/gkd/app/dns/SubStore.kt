@@ -74,6 +74,60 @@ class Resolver(
         private fun staggerMs(): Long =
             if (primaryRttMs <= 0L) STAGGER_MIN_MS
             else (primaryRttMs * 2).coerceIn(STAGGER_MIN_MS, STAGGER_MAX_MS)
+
+        /** 一个可复用的 UDP socket 的最长寿命，以及最多复用多少次。 */
+        private const val SOCKET_TTL_MS = 30_000L
+        private const val SOCKET_MAX_USES = 64
+    }
+
+    /**
+     * 每个调用线程复用一个 UDP socket。
+     *
+     * 原来是「每个查询 `new DatagramSocket()` + `protect()` + `close()`」：分配 fd、绑定
+     * 随机端口、一次 ioctl、再释放，四个系统调用全在每一条转发查询的热路径上。
+     * 12 条转发线程各留一个 socket，用完放回线程本地（[ThreadLocal]）下次接着用。
+     *
+     * 端口随机性保留：每个 socket 只活 [SOCKET_TTL_MS]（30 秒）或最多用 [SOCKET_MAX_USES]
+     * 次（64 次）就关掉重开，换一个新的随机源端口，不是永久固定一个端口。
+     *
+     * 迟到应答的安全边界：复用 socket 时，上一轮没被读走的应答还躺在内核缓冲里。
+     * 这里不额外做「排空」（会白等一个 1ms 超时），靠的是 receive 循环里的
+     * [DnsPackets.answersQuery] —— 事务 ID、问题和 QNAME/QTYPE/QCLASS 全对上才认，
+     * 上一轮的残留包一律 `continue` 跳过。最坏情况是同一个客户端用同一个 ID 重传同一
+     * 个问题，那本来就是同一条问题的答案，不算错配。
+     */
+    private class Pooled(val socket: DatagramSocket, val bornAt: Long, var uses: Int)
+
+    private val sockPool = ThreadLocal<Pooled>()
+
+    private fun borrowSocket(): Pooled {
+        val now = System.currentTimeMillis()
+        val cur = sockPool.get()
+        if (cur != null) {
+            if (now - cur.bornAt < SOCKET_TTL_MS && cur.uses < SOCKET_MAX_USES) {
+                cur.uses++
+                return cur
+            }
+            // 到期/用够次数：关掉换新的源端口（保住源端口随机性）
+            runCatching { cur.socket.close() }
+            sockPool.remove()
+        }
+        val s = DatagramSocket()
+        try {
+            protectUdp(s)
+        } catch (t: Throwable) {
+            runCatching { s.close() }
+            throw t
+        }
+        val fresh = Pooled(s, now, 1)
+        sockPool.set(fresh)
+        return fresh
+    }
+
+    /** 查询过程里出现意外异常时把 socket 丢掉重开，别把状态不明的半死 socket 留在池里。 */
+    private fun discardSocket(p: Pooled) {
+        runCatching { p.socket.close() }
+        sockPool.remove()
     }
 
     fun query(
@@ -83,9 +137,9 @@ class Resolver(
         port: Int = 53
     ): ByteArray? {
         if (servers.isEmpty()) return null
-        val socket = DatagramSocket()
+        val pooled = borrowSocket()
+        val socket = pooled.socket
         try {
-            protectUdp(socket)
             // 4096 而不是 1500：客户端在 EDNS 里声明的 buffer 通常已经被压到 1232，
             // 但上游不一定守规矩。缓冲太小的话超长应答会被就地截断，我们拿到的是一段
             // 残缺报文，既不能回给客户端、又会被当成正常应答缓存起来。
@@ -173,8 +227,10 @@ class Resolver(
                     return lastFailure
                 }
             }
-        } finally {
-            runCatching { socket.close() }
+        } catch (t: Throwable) {
+            // 意外异常（不是超时/不可达，那些在循环里已经吞掉了）：扔掉这个 socket 重开
+            discardSocket(pooled)
+            throw t
         }
     }
 

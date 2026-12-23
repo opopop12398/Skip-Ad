@@ -27,6 +27,12 @@ class TcpDnsProxy(
 
         /** 单段最大负载：MTU 1500 − IPv4 头 20 − TCP 头 20，留一点余量。 */
         private const val MSS = 1400
+
+        /** 清理过期连接的最小间隔：以前每个包都对全表 removeIf 一遍。 */
+        private const val CLEANUP_GAP_MS = 1_000L
+
+        /** 连接数超过这个数就不等间隔、立刻清一遍，避免表膨胀。 */
+        private const val CLEANUP_SIZE_LIMIT = 64
     }
 
     private class Conn(
@@ -232,8 +238,15 @@ class TcpDnsProxy(
         deliver(DnsPackets.wrapTcp(out))
     }
 
+    @Volatile
+    private var lastCleanupAt = 0L
+
     private fun cleanupStale() {
         val now = System.currentTimeMillis()
+        // 每个经过的包都全表 removeIf 一遍，连接一多就是 O(包数 × 连接数) 的纯浪费；
+        // 连接表通常只有个位数条目，清理也没必要比每秒一次更勤。超过阈值时例外，立刻清。
+        if (conns.size <= CLEANUP_SIZE_LIMIT && now - lastCleanupAt < CLEANUP_GAP_MS) return
+        lastCleanupAt = now
         conns.entries.removeIf { now - it.value.lastActive > STALE_MS }
     }
 

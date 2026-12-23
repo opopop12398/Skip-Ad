@@ -1,8 +1,12 @@
 package li.gkd.app.dns
 
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -52,7 +56,13 @@ class DnsPipeline(
      *
      * 做成参数只为让单测能把它压到几百毫秒去验边界；运行期不该改它。
      */
-    private val staleMs: Long = STALE_MS
+    private val staleMs: Long = STALE_MS,
+    /**
+     * 时钟。做成参数是为了让单测能把熔断的冷却「快进」，运行期就是系统时间。
+     */
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    /** 转发队列容量。默认 [FORWARD_QUEUE]，单测会压小它来触发「队列满」。 */
+    private val forwardQueue: Int = FORWARD_QUEUE
 ) {
 
     companion object {
@@ -78,6 +88,40 @@ class DnsPipeline(
          * 「网页要转好几秒才出来」。DNS 转发是轻量 IO，12 个线程的代价远小于这个。
          */
         private const val FORWARD_THREADS = 12
+
+        /**
+         * 转发队列上限。
+         *
+         * 原来是 `Executors.newFixedThreadPool` —— 它内部是一个**无界** LinkedBlockingQueue。
+         * 12 条线程全被慢上游（单次最多 4 秒）占满之后，新查询只会在队列里无限堆积：
+         * 客户端 5 秒超时后重传又添一条，队列越排越长，延迟从「等一次超时」变成
+         * 「排几秒甚至几十秒」，内存也跟着涨。
+         * 给队列封顶后，满了就走「立刻回 SERVFAIL / 有旧值回旧值」的快速失败路径，
+         * 不再把延迟和线程一起拖死。
+         */
+        private const val FORWARD_QUEUE = 256
+
+        /**
+         * 熔断：连续失败多少次后不再把查询送进转发线程。
+         *
+         * 取 4 比自愈阈值（服务层 8 次）小，是为了在「上游整体挂了」的头几秒就止血：
+         * 每次失败要占一条线程 4 秒，不熔断的话队列很快被打满。熔断期间仍然每条查询
+         * 都调 [onForwardFailed]，服务层的失败计数照常上涨，攒够 8 次照样触发重采上游。
+         */
+        private const val BREAKER_FAILS = 4
+
+        /** 熔断冷却时间；半开探针再失败时翻倍，直到 [BREAKER_MAX_COOLDOWN_MS]。 */
+        private const val BREAKER_COOLDOWN_MS = 2_000L
+
+        private const val BREAKER_MAX_COOLDOWN_MS = 10_000L
+
+        /** 一个探针最多占用多久（要盖过 UDP 4 秒 / TCP 6 秒的转发超时）。 */
+        private const val PROBE_WINDOW_MS = 7_000L
+
+        /** 熔断状态机的三个取值，见 [DnsPipeline.breakerState]。 */
+        private const val BREAKER_PASS = 0
+        private const val BREAKER_PROBE = 1
+        private const val BREAKER_BLOCK = 2
 
         /** NXDOMAIN 的负缓存时长。域名可能是刚注册的，不能像正常结果那样存一小时。 */
         private const val NEG_TTL_S = 60
@@ -136,12 +180,54 @@ class DnsPipeline(
     /** 缓存正文的总字节数，和 [cache] 同步增减（[putCache] / [drop] 是仅有的两个入口）。 */
     private val cacheBytes = AtomicLong(0L)
 
-    private val pool: ExecutorService = Executors.newFixedThreadPool(FORWARD_THREADS)
+    private val pool: ThreadPoolExecutor = ThreadPoolExecutor(
+        FORWARD_THREADS,
+        FORWARD_THREADS,
+        30L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue(forwardQueue),
+        ThreadFactory { r -> Thread(r, "dns-forward").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy()
+    ).apply { allowCoreThreadTimeOut(true) }
 
+    /** 一条在路上的查询：自己的原始查询报文与回包出口。 */
+    private class Pending(
+        val cacheKey: String,
+        val query: ByteArray,
+        val q: DnsPackets.Query,
+        val qtype: Int,
+        val viaTcp: Boolean,
+        val stale: Entry?,
+        val respond: (ByteArray) -> Unit
+    )
+
+    /** 一组等待同一上游应答的查询（同 name+qtype+qclass+DO+EDNS+协议）。 */
+    private class Flight {
+        val waiters = ArrayList<Pending>(2)
+        var done = false
+    }
+
+    private val flights = HashMap<String, Flight>()
+    private val flightLock = Any()
+
+    // ---- 熔断状态 ----
+    private val consecutiveFails = AtomicInteger(0)
+
+    @Volatile
+    private var breakerUntil = 0L
+
+    @Volatile
+    private var breakerCooldownMs = BREAKER_COOLDOWN_MS
+
+    /** 半开状态下的探针闸门：到点之前其余查询继续走快速失败。 */
+    private val probeGate = AtomicLong(0L)
 
     fun clearCache() {
         cache.clear()
         cacheBytes.set(0L)
+        // 换网、换上游、改规则都会走到这里：上一轮对上游健康状况的判断也该作废，
+        // 否则换到新网络后还可能被旧网络留下的熔断再挡几秒。
+        resetBreaker()
     }
 
     /** 单测用：当前缓存占了多大内存。 */
@@ -335,9 +421,9 @@ class DnsPipeline(
         val q = DnsPackets.parseQuery(query, 0, query.size) ?: return
         val qtype = ((query[q.questionEnd - 4].toInt() and 0xFF) shl 8) or
             (query[q.questionEnd - 3].toInt() and 0xFF)
-        // key 必须带 DO 位：带与不带 DNSSEC 的查询拿到的应答内容不同（RRSIG 有无），
-        // 混在一个 key 里会让后一种客户端拿到不合法的结果（见 Query.dnssecOk）
-        val key = "${q.name}|$qtype|${if (q.dnssecOk) 1 else 0}"
+        // key 带 DO 位与 QCLASS：带与不带 DNSSEC 的查询拿到的应答内容不同（RRSIG 有无），
+        // 不同类别（IN / CH / HS）更是两套命名空间，混在一个 key 里会互相污染。
+        val key = "${q.name}|$qtype|${q.qclass}|${if (q.dnssecOk) 1 else 0}"
 
         val layer = engine.check(q.name)
         if (layer != null) {
@@ -356,7 +442,7 @@ class DnsPipeline(
             return
         }
 
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         val hit = if (cacheEnabled()) cache[key] else null
         // EDNS 对不上的条目不参与重放，也就不能拿来兜底 —— 回放了也是不合法的应答。
         val replayable = hit != null && cacheReplayable(hit.payload, q.hasOpt)
@@ -388,11 +474,6 @@ class DnsPipeline(
         }
 
         // 过期了，但还在兜底窗口内 —— 先记着，上游不通的时候它就是最后的答案。
-        //
-        // 刻意**不**做「上游刚失败过就直接回旧值」的短路：那个优化能让上游全挂时省下
-        // 每个查询 4 秒的等待，但它同时会跳过 forward()，也就跳过了服务层「连续失败
-        // 8 次就重采一次上游」的自愈逻辑 —— 上游换了网络却没人通知的 ROM 上，
-        // 自愈被拖慢十几秒，用户面对的是所有网页全打不开。省 4 秒换这个，不划算。
         val stale = if (staleFallback() && replayable && hit != null &&
             hit.expires + staleMs > now
         ) hit else null
@@ -400,67 +481,201 @@ class DnsPipeline(
         // 记录时机推迟到「结论确定之后」：别名链要等上游回包才知道命不命中规则，
         // 先记一条「未拦截」再补一条「拦截」的话，同一次查询会在日志里出现两遍，
         // 拦截率也会被算成一半。
+        val pending = Pending(key, query, q, qtype, viaTcp, stale, respond)
+
+        // 熔断：上游连续失败后不再往转发线程里塞，直接给「旧值 / SERVFAIL」的快速路径。
+        // 这不是短路掉上游请求就完事 —— 失败计数 [onForwardFailed] 照常回调，服务层
+        // 「连续失败 8 次重采上游」的自愈链路不受影响；冷却结束后还会放一个探针出去，
+        // 探针成功一次就立刻复位。这样既不再让用户每条查询干等 4 秒，也不牺牲自愈。
+        val bstate = breakerState(now)
+        if (bstate == BREAKER_BLOCK) {
+            onForwardFailed()
+            finishFail(pending)
+            return
+        }
+        val probe = bstate == BREAKER_PROBE
+
+        // 同一个查询已经在路上（例如 A/AAAA/HTTPS 各查一遍、客户端超时重传）：
+        // 搭车等那一次的结果，而不是再占一条转发线程和一份上游流量。
+        // mergeKey 比 cacheKey 多带 EDNS 有无与协议：两者对「应答能不能直接用」有影响。
+        val mergeKey = key + "|" + (if (q.hasOpt) "opt" else "noopt") + "|" + (if (viaTcp) "tcp" else "udp")
+        var lead: Flight? = null
+        synchronized(flightLock) {
+            val cur = flights[mergeKey]
+            if (cur != null && !cur.done) {
+                cur.waiters.add(pending)
+            } else {
+                val nf = Flight()
+                nf.waiters.add(pending)
+                flights[mergeKey] = nf
+                lead = nf
+            }
+        }
+        val flight = lead ?: return
+
         // 问上游之前先按 tun 的 MTU 把 EDNS 的 buffer 声明压下来，否则上游可能回一个
         // 3KB 的应答，包成 IP 包写进 MTU=1500 的 tun 会被内核直接丢掉 —— 客户端收不到
         // 任何回应，只能干等到自己的 5 秒超时。TCP 没有这个限制，不用压。
+        // 只有组长需要准备这份报文，搭车的等待者用不到，不做多余的拷贝。
         val outgoing = if (viaTcp) query else (DnsPackets.clampEdnsSize(query, q.questionEnd) ?: query)
-        pool.execute {
-            val resp = forward(outgoing, viaTcp)
-            if (resp == null) {
+        try {
+            pool.execute { runFlight(mergeKey, flight, outgoing, viaTcp, probe) }
+        } catch (_: RejectedExecutionException) {
+            // 队列已满（上游整体变慢/挂了）：整组立刻收尾，不把等待者晾着，
+            // 也不阻塞调用方（tun 读线程）
+            drainFlight(mergeKey, flight)
+        }
+    }
+
+    /** 不走上游直接收尾一组等待者（队列满、排队期间熔断、关闭时）。 */
+    private fun drainFlight(mergeKey: String, flight: Flight) {
+        val waiters = synchronized(flightLock) {
+            flight.done = true
+            if (flights[mergeKey] === flight) flights.remove(mergeKey)
+            flight.waiters.toList()
+        }
+        for (w in waiters) {
+            onForwardFailed()
+            finishFail(w)
+        }
+    }
+
+    // ---------- 转发与熔断 ----------
+
+    /**
+     * 熔断状态：[now] 落在冷却期内，或冷却刚结束但探针已经有人拿了 → 拦截；
+     * 冷却结束后第一条查询 CAS 成功拿到探针资格 → 放行（并标记为本轮探针）。
+     *
+     * 其余查询在探针有结果之前仍走快速失败，避免刚半开就被一批查询压垮。
+     */
+    private fun breakerState(now: Long): Int {
+        val until = breakerUntil
+        if (until == 0L) return BREAKER_PASS
+        if (now < until) return BREAKER_BLOCK
+        val gate = probeGate.get()
+        if (now < gate) return BREAKER_BLOCK
+        return if (probeGate.compareAndSet(gate, now + PROBE_WINDOW_MS)) {
+            BREAKER_PROBE
+        } else {
+            BREAKER_BLOCK
+        }
+    }
+
+    private fun resetBreaker() {
+        consecutiveFails.set(0)
+        breakerUntil = 0L
+        breakerCooldownMs = BREAKER_COOLDOWN_MS
+        probeGate.set(0L)
+    }
+
+    private fun onUpstreamOk() {
+        if (consecutiveFails.get() != 0 || breakerUntil != 0L) resetBreaker()
+    }
+
+    private fun onUpstreamFail(now: Long) {
+        val n = consecutiveFails.incrementAndGet()
+        if (n < BREAKER_FAILS) return
+        // 已经是熔断后的探针又失败：冷却翻倍，最多到上限
+        if (breakerUntil != 0L) {
+            breakerCooldownMs = minOf(breakerCooldownMs * 2, BREAKER_MAX_COOLDOWN_MS)
+        }
+        breakerUntil = now + breakerCooldownMs
+    }
+
+    /** 失败收尾：有过期不久的缓存就顶上，没有就回 SERVFAIL（与原逻辑一致）。 */
+    private fun finishFail(w: Pending) {
+        if (w.stale != null) {
+            serveStale(w.query, w.q, w.qtype, w.stale, w.viaTcp, w.respond)
+            return
+        }
+        onQuery(w.q.name, false, w.viaTcp, false, null)
+        w.respond(DnsPackets.buildResponse(w.query, 0, w.q.questionEnd, 2, false))
+    }
+
+    /**
+     * 一次真实的上游转发，结果分发给这一组的所有等待者。
+     *
+     * 缓存只写一次（按 [Pending.cacheKey]），别名链也只判一次；每个等待者各自做
+     * ID / 问题段改写与 UDP 装不下时的 TC 降级 —— 它们的原始查询报文各不相同。
+     */
+    private fun runFlight(
+        mergeKey: String,
+        flight: Flight,
+        outgoing: ByteArray,
+        viaTcp: Boolean,
+        probe: Boolean
+    ) {
+        // 排队期间熔断器可能已经打开：这时别再真的去问上游（否则队列里那几百条
+        // 排队的查询会把刚恢复的线程又占满四秒一轮），直接按失败收尾。
+        // 拿探针资格的那一条照常出门，它就是用来探测上游是否恢复的。
+        if (!probe && breakerState(nowMs()) == BREAKER_BLOCK) {
+            drainFlight(mergeKey, flight)
+            return
+        }
+        val resp = try {
+            forward(outgoing, viaTcp)
+        } catch (_: Throwable) {
+            null
+        }
+        val now = nowMs()
+        val waiters = synchronized(flightLock) {
+            flight.done = true
+            if (flights[mergeKey] === flight) flights.remove(mergeKey)
+            flight.waiters.toList()
+        }
+        if (waiters.isEmpty()) return
+        val leader = waiters[0]
+
+        if (resp == null) {
+            onUpstreamFail(now)
+            for (w in waiters) {
                 onForwardFailed()
-                // 手里有过期不久的应答，就回它。SERVFAIL 会让浏览器直接显示
-                // 「无法访问此网站」，而这份应答里的 IP 十几秒前还是对的。
-                if (stale != null) {
-                    serveStale(query, q, qtype, stale, viaTcp, respond)
-                    return@execute
-                }
-                onQuery(q.name, false, viaTcp, false, null)
-                respond(DnsPackets.buildResponse(query, 0, q.questionEnd, 2, false))
-                return@execute
+                finishFail(w)
             }
-            // 上游回了 SERVFAIL / NOTIMP / REFUSED：报文层的「问不到」，和超时同等对待。
-            // 之前只认 forward() 返回 null，恰好在被限流、线路抖动这类最常见的失败形态下
-            // 漏掉了兜底 —— 客户端照样看到 SERVFAIL，手里明明有一份十几秒前的有效应答。
-            if (DnsPackets.isUpstreamFailure(resp)) {
-                // 计数必须无条件记：原来写成 `stale != null && isUpstreamFailure(resp)`，
-                // 「上游全挂 + 缓存里没东西 / 用户关了兜底」这种最常见的形态下压根不进这个
-                // 分支，概况页的「上游失败」会一直是 0，用户以为线路好得很。
+            return
+        }
+
+        // 上游回了 SERVFAIL / NOTIMP / REFUSED：和超时一并按失败计。
+        // 没有旧值可顶时照样往下走，把这条 SERVFAIL 原样交给客户端：
+        // cacheTtlSeconds 对它返回 0（rcode 2/4/5 不进缓存），不会毒化后一轮查询。
+        val failedResp = DnsPackets.isUpstreamFailure(resp)
+        if (failedResp) onUpstreamFail(now) else onUpstreamOk()
+
+        // 缓存写入：降级成 TC 的不存、上游失败的不存（ttl=0）、同一 key 只写一次
+        val leaderTruncated = !leader.viaTcp && resp.size > DnsPackets.MAX_UDP_DNS
+        val ttl = cacheTtlSeconds(resp, minTtl())
+        if (!leaderTruncated && ttl > 0 && cacheEnabled()) {
+            val writeAt = now
+            putCache(leader.cacheKey, Entry(resp, writeAt + ttl * 1000L, writeAt))
+            trimCache(writeAt)
+        }
+
+        // 别名链只判一次：同组查询的 QNAME 相同，应答也是同一份
+        val chain = chainLayer(leader.q.name, resp)
+
+        for (w in waiters) {
+            if (failedResp) {
                 onForwardFailed()
-                if (stale != null) {
-                    serveStale(query, q, qtype, stale, viaTcp, respond)
-                    return@execute
+                if (w.stale != null) {
+                    serveStale(w.query, w.q, w.qtype, w.stale, w.viaTcp, w.respond)
+                    continue
                 }
-                // 没有旧值可顶：照样往下走，把这条 SERVFAIL 原样交给客户端。
-                // 下面的 cacheTtlSeconds 对它返回 0（rcode 2/4/5 不进缓存），
-                // 别名链也是空的，所以不会留下来毒化后一轮查询。
+            }
+            if (chain != null) {
+                w.respond(
+                    DnsPackets.buildBlocked(w.query, 0, w.q.questionEnd, mode(), w.q.hasOpt, w.qtype)
+                )
+                onQuery(w.q.name, true, w.viaTcp, false, chain)
+                continue
             }
             // 万一上游无视声明还是回了大包，至少别让客户端干等：标上 TC 让它改走 TCP。
-            val out = if (!viaTcp && resp.size > DnsPackets.MAX_UDP_DNS) {
-                DnsPackets.buildTruncated(query, 0, q.questionEnd, q.hasOpt)
+            val out = if (!w.viaTcp && resp.size > DnsPackets.MAX_UDP_DNS) {
+                DnsPackets.buildTruncated(w.query, 0, w.q.questionEnd, w.q.hasOpt)
             } else {
-                resp
+                DnsPackets.adoptId(resp, w.query, 0, w.q.questionEnd)
             }
-            val ttl = cacheTtlSeconds(resp, minTtl())
-            // 降级成 TC 的那条不缓存：它本来就装不进 UDP，存下来只会让后面每一个走 UDP 的
-            // 客户端都拿到「请改用 TCP」，反而更慢。
-            if (out === resp && ttl > 0 && cacheEnabled()) {
-                val writeAt = System.currentTimeMillis()
-                putCache(key, Entry(resp, writeAt + ttl * 1000L, writeAt))
-                // 先写再裁：反过来的话这一条会让总量短暂超出预算（最多一个条目的量），
-                // 而预算本身就是给低内存机型兜底的，不该留这种例外
-                trimCache(writeAt)
-            }
-            // 别名链命中就地拦掉。放在写缓存之后是有意的：这条应答本身是有效的，
-            // 下次再问可以直接命中缓存，然后在上面的缓存分支里被同样拦掉 ——
-            // 比每次重问上游再判一次省一个来回。
-            val chain = chainLayer(q.name, resp)
-            if (chain != null) {
-                respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
-                onQuery(q.name, true, viaTcp, false, chain)
-                return@execute
-            }
-            onQuery(q.name, false, viaTcp, false, null)
-            respond(out)
+            onQuery(w.q.name, false, w.viaTcp, false, null)
+            w.respond(out)
         }
     }
 }

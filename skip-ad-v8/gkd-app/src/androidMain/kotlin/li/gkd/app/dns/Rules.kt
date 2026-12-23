@@ -110,6 +110,16 @@ class RuleEngine {
             }
         }
 
+        /** 导出本层全部通配规则，供引擎合并成单表时重新登记优先级。 */
+        fun allRules(): List<String> {
+            if (size == 0) return emptyList()
+            val out = ArrayList<String>(size)
+            for (list in bySuffix.values) out.addAll(list)
+            for ((_, r) in byTail) out.add(r)
+            out.addAll(general)
+            return out
+        }
+
         fun matches(host: String): Boolean {
             // 与 matchSuffix 同样的逐级截断：一次查询最多几次哈希
             var i = 0
@@ -158,9 +168,68 @@ class RuleEngine {
         internal val allowTotal: Int
     )
 
-    /** 从高优先级到低优先级排列。 */
+    /**
+     * 合并后的判定表。原来 [check] 每层扫一遍：4~5 层 × 每层两次逐级截断，
+     * 一次查询要做二三十次 `substring` 和哈希；现在把层序编进值里，只扫一张表。
+     *
+     * 取值编码：`(层号 << 1) | 是否例外`。层号越小优先级越高；层号相同看低 1 位，
+     * 「例外先于拦截」—— 这与原来逐层「先查 allow（含通配）再查 block（含通配）」等价：
+     * 任何一层只要有一个放行命中，本层结论就是放行；否则有拦截命中就是拦截。
+     */
     @Volatile
-    private var layers: List<Layer> = emptyList()
+    private var table: Merged? = null
+
+    /** 判定表：域名后缀表 + 通配索引，全部按层序排好。构造完不再修改。 */
+    internal class Merged(
+        val layers: List<Layer>,
+        val suffix: HashMap<String, Int>,
+        val wildSuffix: HashMap<String, Array<WildRule>>,
+        val wildTail: Array<WildRule>,
+        val wildGeneral: Array<WildRule>
+    )
+
+    /** 一条通配规则及其优先级（哪一层、是不是例外、固定尾是什么）。 */
+    internal class WildRule(
+        val layer: Int,
+        val allow: Boolean,
+        val rule: String,
+        val tail: String
+    )
+
+    /**
+     * 后缀查表的零分配视图。
+     *
+     * `HashMap<String, _>` 的 get 只要求传入对象的 hashCode/equals 与 key 等价，
+     * 不必真是 String。[hashCode] 按 `String.hashCode` 的算法现算、[equals] 逐字符比，
+     * 于是查表不需要 `host.substring(i)` 拷出子串 —— 一次查询从二三十个临时 String
+     * 降到零。只在查表瞬间使用，不存进任何集合。
+     */
+    internal class SuffixView(private val host: String) : CharSequence {
+        var start: Int = 0
+
+        override val length: Int get() = host.length - start
+
+        override fun get(index: Int): Char = host[start + index]
+
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+            host.substring(start + startIndex, start + endIndex)
+
+        override fun hashCode(): Int {
+            var h = 0
+            for (i in start until host.length) h = 31 * h + host[i].code
+            return h
+        }
+
+        override fun equals(other: Any?): Boolean {
+            if (other !is String) return false
+            val n = host.length - start
+            if (other.length != n) return false
+            for (i in 0 until n) if (other[i] != host[start + i]) return false
+            return true
+        }
+
+        override fun toString(): String = host.substring(start)
+    }
 
     /** [CriticalHosts] 解析出来的放行层，只解析一次。 */
     @Volatile
@@ -183,7 +252,7 @@ class RuleEngine {
     /**
      * 解析自定义层与订阅层，产出可被多个引擎共用的 [SharedLayers]。
      *
-     * 这一步是纯 CPU 计算、不碰 [layers]，所以可以在后台线程跑，
+     * 这一步是纯 CPU 计算、不碰 [table]，所以可以在后台线程跑，
      * 所以 DNS 引擎与 SNI 引擎可以只解析同一份订阅文本一次。
      *
      * @param sources 订阅层，顺序即优先级（第一个最高）
@@ -228,8 +297,9 @@ class RuleEngine {
         ordered.addAll(builtin)
         ordered.addAll(shared.subs)
 
-        // 整体替换引用，读线程永远看到一份完整的规则表
-        layers = ordered
+        // 先把新表完整建好，再一次性换引用：读线程永远看到一份完整的表，
+        // 不会落到「层表换了一半、索引还是旧的」这种中间态
+        table = buildTable(ordered)
         var b = shared.blockedTotal
         var a = shared.allowTotal
         builtin.forEach { b += it.blockedTotal; a += it.allowTotal }
@@ -257,14 +327,12 @@ class RuleEngine {
      */
     fun check(host: String): String? {
         if (host.isEmpty()) return null
-        val ls = layers
-        for (l in ls) {
-            if (l.allowed.isNotEmpty() && matchSuffix(l.allowed, host)) return null
-            if (l.wildAllowed.size > 0 && l.wildAllowed.matches(host)) return null
-            if (l.blocked.isNotEmpty() && matchSuffix(l.blocked, host)) return l.tag
-            if (l.wildBlocked.size > 0 && l.wildBlocked.matches(host)) return l.tag
-        }
-        return null
+        val t = table ?: return null
+        val d = decide(t, host)
+        if (d < 0) return null
+        // 结论编码：低 1 位 1=放行（返回 null），0=拦截（返回那层的 tag）
+        if (d and 1 == 1) return null
+        return t.layers[d ushr 1].tag
     }
 
     fun isBlocked(host: String): Boolean = check(host) != null
@@ -285,16 +353,10 @@ class RuleEngine {
      */
     fun isAllowed(host: String): Boolean {
         if (host.isEmpty()) return false
-        val ls = layers
-        for (l in ls) {
-            if (l.allowed.isNotEmpty() && matchSuffix(l.allowed, host)) return true
-            if (l.wildAllowed.size > 0 && l.wildAllowed.matches(host)) return true
-            if (l.blocked.isNotEmpty() && matchSuffix(l.blocked, host)) return false
-            if (l.wildBlocked.size > 0 && l.wildBlocked.matches(host)) return false
-        }
-        return false
+        val t = table ?: return false
+        val d = decide(t, host)
+        return d >= 0 && (d and 1) == 1
     }
-
 
     private fun parseLayer(tag: String, text: String): Layer {
         val bl = HashSet<String>()
@@ -305,15 +367,146 @@ class RuleEngine {
         return Layer(tag, bl, al, wb, wa)
     }
 
-    private fun matchSuffix(set: Set<String>, host: String): Boolean {
+    // ---------- 合并判定表 ----------
+
+    private fun encode(layer: Int, allow: Boolean): Int = (layer shl 1) or (if (allow) 1 else 0)
+
+    /** 两个候选结论里取优先级更高的那个；-1 表示没有命中。层号小的胜，同层放行胜。 */
+    private fun better(a: Int, b: Int): Int {
+        if (a < 0) return b
+        if (b < 0) return a
+        val la = a ushr 1
+        val lb = b ushr 1
+        if (la != lb) return if (la < lb) a else b
+        return if (a and 1 == 1) a else b
+    }
+
+    private fun lookupInt(map: HashMap<String, Int>, view: SuffixView, start: Int): Int {
+        view.start = start
+        @Suppress("UNCHECKED_CAST")
+        return (map as Map<Any, Int>)[view] ?: -1
+    }
+
+    private fun lookupWild(
+        map: HashMap<String, Array<WildRule>>,
+        view: SuffixView,
+        start: Int
+    ): Array<WildRule>? {
+        view.start = start
+        @Suppress("UNCHECKED_CAST")
+        return (map as Map<Any, Array<WildRule>>)[view]
+    }
+
+    /**
+     * 把分层规则压成一张表。
+     *
+     * 后缀：按层序 `putIfAbsent`，同一后缀只在最先提到它的那一层出现（层内先放行后拦截，
+     * 所以同层同时出现时留下放行）。查询时把所有标签后缀都查一遍取最小层号即可 ——
+     * 跨越不同后缀的「层优先」靠 [better] 合并，不需要遍历层。
+     *
+     * 通配：每条规则带上层号和是否放行，按「层号升序、同层放行在前」排好再分桶。
+     * 桶内第一条匹配上的就是该桶最优，所以命中即 break。
+     */
+    private fun buildTable(layers: List<Layer>): Merged {
+        var total = 0
+        for (l in layers) total += l.blocked.size + l.allowed.size
+        val suffix = HashMap<String, Int>((total * 4 / 3) + 16)
+        layers.forEachIndexed { idx, l ->
+            for (s in l.allowed) suffix.putIfAbsent(s, encode(idx, true))
+            for (s in l.blocked) suffix.putIfAbsent(s, encode(idx, false))
+        }
+
+        val wild = ArrayList<WildRule>(32)
+        layers.forEachIndexed { idx, l ->
+            for (r in l.wildAllowed.allRules()) {
+                wild.add(WildRule(idx, true, r, r.substringAfterLast('*')))
+            }
+            for (r in l.wildBlocked.allRules()) {
+                wild.add(WildRule(idx, false, r, r.substringAfterLast('*')))
+            }
+        }
+        wild.sortWith(compareBy<WildRule> { it.layer }.thenBy { if (it.allow) 0 else 1 })
+
+        val bySuffix = HashMap<String, MutableList<WildRule>>()
+        val byTail = ArrayList<WildRule>()
+        val general = ArrayList<WildRule>()
+        for (w in wild) {
+            when {
+                w.tail.isEmpty() || w.tail == "." -> general.add(w)
+                w.tail.startsWith(".") ->
+                    bySuffix.getOrPut(w.tail.substring(1)) { ArrayList(2) }.add(w)
+                else -> byTail.add(w)
+            }
+        }
+        val wildSuffix = HashMap<String, Array<WildRule>>(bySuffix.size * 2 + 1)
+        for ((k, v) in bySuffix) wildSuffix[k] = v.toTypedArray()
+        return Merged(
+            layers = layers,
+            suffix = suffix,
+            wildSuffix = wildSuffix,
+            wildTail = byTail.toTypedArray(),
+            wildGeneral = general.toTypedArray()
+        )
+    }
+
+    /** 统一判定：后缀命中与通配命中各给一个结论，取优先级更高的那个。 */
+    private fun decide(t: Merged, host: String): Int {
+        val suffix = suffixDecision(t, host)
+        if (t.wildSuffix.isEmpty() && t.wildTail.isEmpty() && t.wildGeneral.isEmpty()) return suffix
+        return better(suffix, wildDecision(t, host))
+    }
+
+    private fun suffixDecision(t: Merged, host: String): Int {
+        val map = t.suffix
+        if (map.isEmpty()) return -1
+        val view = SuffixView(host)
+        var best = -1
         var i = 0
         while (true) {
-            if (set.contains(host.substring(i))) return true
+            val v = lookupInt(map, view, i)
+            if (v >= 0) best = better(best, v)
             val dot = host.indexOf('.', i)
-            if (dot < 0) return false
+            if (dot < 0) break
             i = dot + 1
-            if (i >= host.length) return false
+            if (i >= host.length) break
         }
+        return best
+    }
+
+    private fun wildDecision(t: Merged, host: String): Int {
+        var best = -1
+        if (t.wildSuffix.isNotEmpty()) {
+            val view = SuffixView(host)
+            var i = 0
+            while (true) {
+                val bucket = lookupWild(t.wildSuffix, view, i)
+                if (bucket != null) {
+                    for (r in bucket) {
+                        if (wildcardMatch(r.rule, host)) {
+                            best = better(best, encode(r.layer, r.allow))
+                            break
+                        }
+                    }
+                }
+                val dot = host.indexOf('.', i)
+                if (dot < 0) break
+                i = dot + 1
+                if (i >= host.length) break
+            }
+        }
+        for (r in t.wildTail) {
+            if (host.endsWith(r.tail) && wildcardMatch(r.rule, host)) {
+                best = better(best, encode(r.layer, r.allow))
+                break
+            }
+        }
+        for (r in t.wildGeneral) {
+            if (wildcardMatch(r.rule, host)) {
+                best = better(best, encode(r.layer, r.allow))
+                break
+            }
+        }
+        return best
     }
 
     private fun parseInto(

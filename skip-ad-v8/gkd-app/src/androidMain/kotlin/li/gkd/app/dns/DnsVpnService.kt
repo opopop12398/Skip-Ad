@@ -36,9 +36,12 @@ import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.Socket
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -618,7 +621,26 @@ class DnsVpnService : VpnService() {
     @Volatile
     private var output: FileOutputStream? = null
     private var reader: Thread? = null
-    private val writeLock = Any()
+
+    /**
+     * 写出队列与单写线程。
+     *
+     * 原来所有调用点（12 条转发线程、TCP 转发、tun 读线程自己）都抢同一把
+     * `writeLock` 直接在 `output` 上阻塞写。tun 的内核队列一满，`write` 就会卡住，
+     * 于是所有转发线程 + 读线程一起停 —— 连「读下一个包」都做不了。
+     * 现在改为：写只用一条线程，调用方只往有界队列里 offer（不阻塞），队列满就丢弃，
+     * 由客户端重传（DNS 自己的超时重试本来就兜得住）。
+     */
+    private val writeQueue = ArrayBlockingQueue<ByteArray>(WRITE_QUEUE)
+
+    /**
+     * 当前写线程的身份牌。用「每次启动一个新的 token 对象」而不是布尔开关：
+     * 关掉马上又开（closeTun 紧接着 startProxy）时，旧线程如果正好落在两次判断之间，
+     * 布尔开关会被新值改回 true，于是新旧两条写线程同时活着。token 比对则旧线程必然退出。
+     */
+    @Volatile
+    private var writerToken: Any? = null
+    private val writerLock = Any()
 
     @Volatile
     private var upstreams: List<InetAddress> = emptyList()
@@ -970,6 +992,7 @@ class DnsVpnService : VpnService() {
         // 不加锁就可能让这边算出的旧结果盖掉刚生效的新配置
         synchronized(upstreamLock) {
             upstreams = collectUpstreams(nets)
+            lastNetSig = netSignature(nets)
             Stats.upstreamText = upstreamText()
             Stats.networkText = currentNetworkText(nets)
         }
@@ -995,6 +1018,7 @@ class DnsVpnService : VpnService() {
             return
         }
         alive = true
+        startWriter()
         Stats.vpnUp = true
         Stats.enhanceMode = enhanceActive
         Stats.listenText = if (enhanceActive) {
@@ -1159,6 +1183,7 @@ class DnsVpnService : VpnService() {
         unwatchScreen()
         runCatching { reader?.interrupt() }
         reader = null
+        stopWriter()
         synchronized(tunLock) {
             runCatching { tun?.close() }
             tun = null
@@ -1239,24 +1264,40 @@ class DnsVpnService : VpnService() {
     @Volatile
     private var upstreamSource = "system"
 
+    /** 上一次 [collectUpstreams] 时底层网络的指纹，用来识别「换网但 DNS 地址没变」。 */
+    @Volatile
+    private var lastNetSig = ""
+
+    /**
+     * 当前底层网络集合的指纹（按 networkHandle 排序拼接）。
+     *
+     * 用句柄而不是「DNS 地址列表」：同一个公共 DNS（114/223 那几家）换网前后地址完全一样，
+     * 只比地址就认不出换网；而换网后 CDN 的就近节点、内网域名、运营商缓存都是两套结果，
+     * 沿用上一张网的缓存轻则慢、重则连不上。
+     */
+    private fun netSignature(nets: List<Network>): String {
+        if (nets.isEmpty()) return ""
+        return nets.map { it.networkHandle.toString() }.sorted().joinToString(",")
+    }
+
     private fun refreshUpstreams(force: Boolean = false) {
         // 网络回调在 Binder 线程、手动改配置在另一条线程，两个入口会撞上，
         // 而采集和写回是「读-改-写」，不加锁就可能一次旧结果盖掉新结果
         synchronized(upstreamLock) {
             if (!Stats.running) return
-            // 回调可能被各类网络事件连着触发，500ms 内只算一次。
-            // 但 force 要穿过去：人的操作只发生一次，被前面某个网络回调挡掉
-            // 就等于「改了没生效」，正是这个毛病让用户以为必须关开一次过滤。
+            // 网络清单只扫一次：两个文案、换网指纹都要用它
+            val nets = underlayNetworks()
+            val sig = netSignature(nets)
+            // 回调可能被各类网络事件连着触发，500ms 内同一张网只算一次。
+            // 但「换了一张网」必须立刻处理 —— 否则刚切过去的这段时间上游和缓存还是旧的。
+            // force 也要穿过去：人的操作只发生一次，被前面某个回调挡掉就等于「改了没生效」。
             val now = System.currentTimeMillis()
-            if (!force && now - lastRefreshAt < 500) return
+            if (!force && sig == lastNetSig && now - lastRefreshAt < 500) return
             lastRefreshAt = now
 
-            // 网络清单只扫一次：两个文案都要用它，各扫一遍等于把 allNetworks 加每网络一次
-            // getNetworkCapabilities（都是 Binder）做两遍
-            val nets = underlayNetworks()
             val fresh = collectUpstreams(nets)
             Stats.networkText = currentNetworkText(nets)
-            if (fresh == upstreams) {
+            if (fresh == upstreams && sig == lastNetSig) {
                 Stats.upstreamText = upstreamText()
                 // 地址没变也清：手改配置时用户期待的就是「从现在起按新的来」，
                 // 缓存里躺的却是上一轮的结果，不清会让人觉得改动没起作用
@@ -1264,7 +1305,9 @@ class DnsVpnService : VpnService() {
                 return
             }
             upstreams = fresh
+            lastNetSig = sig
             Stats.upstreamText = upstreamText()
+            // 上游地址变了、或者换了网络（哪怕 DNS 地址一模一样）：缓存一律清掉
             if (::pipeline.isInitialized) pipeline.clearCache()
         }
     }
@@ -1278,8 +1321,18 @@ class DnsVpnService : VpnService() {
     private fun collectUpstreams(nets: List<Network>): List<InetAddress> {
         if (Prefs.upstreamMode == "custom") {
             val list = Upstreams.parseCustom(Prefs.customUpstream)
+                // 只认写到位的 IP 字面量。
+                //
+                // `InetAddress.getByName` 拿到不是 IP 的字符串会**真发一次 DNS 查询**：
+                // 而这个函数会在主线程上被调用（通知 ticker、亮屏补刷都走 main），
+                // VPN 已经起来时那次查询还要绕回自己再转发出去 —— 慢的时候卡几秒，
+                // 期间上游锁一直被占着，用户看到的就是「进 App 白屏一阵」。
+                // 半截输入（`223.5.5`）、被备份带进来的主机名，都会踩这一条。
+                .filter { Upstreams.isIpLiteral(it) }
                 .mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
-                .filter { it is Inet4Address && !it.isLoopbackAddress && !isOwnDns(it) }
+                // IPv6 上游也认：以前只留 Inet4Address，用户填了 IPv6 地址会被静默丢掉，
+                // 然后界面显示「已回退系统」。过滤规则与系统 DNS 一致（见 Upstreams.usableServer）
+                .filter { Upstreams.usableServer(it) }
                 // 文本层去过重了，这里再按地址去一次：'223.5.5.5' 和 '223.000.005.005'
                 // 是两条不同字符串、同一个地址，重复占位会白等一轮 stagger
                 .distinct()
@@ -1287,7 +1340,7 @@ class DnsVpnService : VpnService() {
                 upstreamSource = "custom"
                 return list
             }
-            // 填了却一个合法地址都没有（写错、IPv6、填了自己的地址）：继续往后走系统 DNS，
+            // 填了却一个合法地址都没有（写错、填了自己的地址）：继续往后走系统 DNS，
             // 但把来源记成 system，界面才能显示「已回退」而不是骗人的「自定义」
             upstreamSource = "system"
         } else {
@@ -1295,16 +1348,23 @@ class DnsVpnService : VpnService() {
         }
 
         val cm = getSystemService(ConnectivityManager::class.java)
-        val out = LinkedHashSet<InetAddress>()
-        nets.forEach { n ->
+        // 先收 IPv4、再收 IPv6：双栈网络上 v4 那条通常更快也更稳（与旧行为一致，v4 仍排前面）；
+        // 但纯 v6 网络（只有 DHCPv6 / RA 下发的 v6 DNS）以前一个都收不到，会掉到下面那份
+        // 写死的 IPv4 兜底地址，在没开 CLAT 的网络里根本不可达 —— 现在 v6 也能收进来。
+        val v4 = LinkedHashSet<InetAddress>()
+        val v6 = LinkedHashSet<InetAddress>()
+        for (n in nets) {
             runCatching {
-                cm.getLinkProperties(n)?.dnsServers?.forEach { d ->
-                    if (d is Inet4Address && !d.isLoopbackAddress &&
-                        !d.isAnyLocalAddress && !isOwnDns(d)
-                    ) out.add(d)
+                val dns = cm.getLinkProperties(n)?.dnsServers ?: return@runCatching
+                for (d in dns) {
+                    if (!Upstreams.usableServer(d)) continue
+                    if (d is Inet6Address) v6.add(d) else v4.add(d)
                 }
             }
         }
+        val out = LinkedHashSet<InetAddress>(v4.size + v6.size)
+        out.addAll(v4)
+        out.addAll(v6)
         if (out.isNotEmpty()) return out.toList()
         upstreamSource = "fallback"
         return listOf(
@@ -1544,11 +1604,50 @@ class DnsVpnService : VpnService() {
         runCatching { input.close() }
     }
 
-    private fun writeOut(packet: ByteArray) {
-        val out = output ?: return
-        synchronized(writeLock) {
-            runCatching { out.write(packet) }
+    /** 起单写线程。tun 建立成功、[output] 落定后调用；[closeTun] 里对称停掉。 */
+    private fun startWriter() {
+        synchronized(writerLock) {
+            if (writerToken != null) return
+            writeQueue.clear()
+            val token = Any()
+            writerToken = token
+            val t = Thread({
+                while (writerToken === token) {
+                    val pkt = try {
+                        writeQueue.poll(200L, TimeUnit.MILLISECONDS)
+                    } catch (_: InterruptedException) {
+                        break
+                    } ?: continue
+                    val out = output ?: continue
+                    runCatching { out.write(pkt) }
+                }
+            }, "dns-writer")
+            t.priority = Thread.NORM_PRIORITY + 1
+            t.isDaemon = true
+            t.start()
         }
+    }
+
+    private fun stopWriter() {
+        synchronized(writerLock) {
+            writerToken = null
+            writeQueue.clear()
+        }
+    }
+
+    /**
+     * 把包交给写线程。**绝不阻塞调用方**：队列满就丢弃（[Stats.txDrop] 计数），
+     * 队列还没起来（tun 刚建好的极短窗口）才退回同步写一次。
+     */
+    private fun writeOut(packet: ByteArray) {
+        if (writerToken != null) {
+            if (!writeQueue.offer(packet)) Stats.txDrop.incrementAndGet()
+            return
+        }
+        // 关掉之后还可能会有最后几个包走到这里：直接丢弃，绝不在调用方线程上阻塞写
+        if (!alive) return
+        val out = output ?: return
+        runCatching { out.write(packet) }
     }
 
     override fun onRevoke() {
@@ -1582,3 +1681,6 @@ class DnsVpnService : VpnService() {
         super.onDestroy()
     }
 }
+
+/** 写出队列长度：512 个包约 0.7MB 上限，够扛一次网页打开的突发，又不至于占内存。 */
+private const val WRITE_QUEUE = 512

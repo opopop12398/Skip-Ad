@@ -1,9 +1,13 @@
 package li.gkd.app.dns
 
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+
 /**
  * 上游 DNS 的快捷预设与展示用的纯函数。
  *
- * 顺序即优先级：列表第一个是主上游，[Resolver] 只在它不回包时
+ * 顺序即优先级：列表第一个是主上游，[li.gkd.app.dns.Resolver] 只在它不回包时
  * 才按 stagger 依次放出后备，因此「优先阿里」只需要把阿里的地址排在前面。
  */
 object Upstreams {
@@ -66,6 +70,25 @@ object Upstreams {
     fun isCompleteList(text: String): Boolean {
         val items = parseCustom(text)
         return items.isNotEmpty() && items.all { isIpLiteral(it) }
+    }
+
+    /**
+     * 这个地址能不能当上游：IPv4 / IPv6 单播都行，排除回环、本机任意地址、组播、
+     * IPv6 链路本地（fe80:: 要带 scope 才能用，系统 DNS 列表里偶尔混进来）以及
+     * 本应用自己的 tun 地址（10.111.0.1/2，拿它当上游会绕回自己）。
+     *
+     * 以前只收 IPv4：纯 IPv6 网络（DHCPv6 / RA 只下发 v6 DNS）会一个都收不到，
+     * 掉到写死的 223.5.5.5 / 8.8.8.8，在没开 CLAT 的网络里根本不可达。
+     */
+    fun usableServer(d: InetAddress): Boolean {
+        if (d !is Inet4Address && d !is Inet6Address) return false
+        if (d.isLoopbackAddress || d.isAnyLocalAddress || d.isMulticastAddress) return false
+        if (d is Inet6Address && d.isLinkLocalAddress) return false
+        val b = d.address
+        if (b.size == 4 && b[0] == 10.toByte() && b[1] == 111.toByte() &&
+            b[2] == 0.toByte() && (b[3] == 1.toByte() || b[3] == 2.toByte())
+        ) return false
+        return true
     }
 
     /** IPv4 四段十进制（每段 0..255），或含 `:` 的 IPv6 形状。 */

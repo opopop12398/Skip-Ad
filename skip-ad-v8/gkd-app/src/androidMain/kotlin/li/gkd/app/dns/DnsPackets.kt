@@ -7,6 +7,7 @@ import java.net.InetAddress
  * 只处理标准查询（QDCOUNT=1、无 EDNS 特殊处理），这覆盖了手机系统解析器与绝大多数 App。
  */
 object DnsPackets {
+
     /**
      * 启动自检用的探测域名后缀。
      *
@@ -43,12 +44,12 @@ object DnsPackets {
         return out
     }
 
-
     /**
      * 命中规则时怎么答复客户端。
      *
      * 三种都对广告域名「不给可用 IP」，区别只在客户端怎么理解这个空结果：
-     *  - [NXDOMAIN]：域名不存在（终态）。最省事，但有些 SDK 会当成网络故障去重试/降级；
+     *  - [NXDOMAIN]：域名不存在（终态）。最省事，但有些 SDK 会当成网络故障去重试/降级。
+     *    回复带一条 SOA 到 authority 段（RFC 2308 §5），客户端据此做 15 秒负缓存；
      *  - [ZERO]：域名存在，A 记录是 0.0.0.0。客户端会去连 0.0.0.0，立刻被拒；
      *  - [NODATA]：NOERROR + 空 ANSWER + SOA（RFC 2308）。域名存在、只是没有这条记录，
      *    最温和，也最像「这个域名本来就没配」。SOA 里的 TTL/MINIMUM 顺便让客户端做负缓存，
@@ -90,7 +91,13 @@ object DnsPackets {
          * 会拿到一份没有 RRSIG 的应答，自己做 DNSSEC 校验的 App 会判成 bogus；
          * 反过来则白白多塞一堆 RRSIG。
          */
-        val dnssecOk: Boolean = false
+        val dnssecOk: Boolean = false,
+        /**
+         * 查询类别（QCLASS）。缓存 key 必须带上它：同名的 CH/HS 查询（`dig CH TXT
+         * version.bind` 一类）与 IN 查询是两套命名空间，混在一个 key 里会互相污染。
+         * 绝大多数查询都是 IN(1)，但丢掉这一位等于把类别当成常量，属于硬编码假设。
+         */
+        val qclass: Int = 1
     )
 
     /** 解析 DNS 查询的 QNAME；失败返回 null。 */
@@ -126,8 +133,14 @@ object DnsPackets {
         val questionEnd = cur + 4
         if (questionEnd > end) return null
         val id = ((data[offset].toInt() and 0xFF) shl 8) or (data[offset + 1].toInt() and 0xFF)
+        // QCLASS 紧跟在 QTYPE 后面（questionEnd 已含这 4 个字节，越界检查在上面）
+        val qclass = ((data[questionEnd - 2].toInt() and 0xFF) shl 8) or
+            (data[questionEnd - 1].toInt() and 0xFF)
         val opt = scanOpt(data, offset, questionEnd, end)
-        return Query(id, sb.toString().lowercase(), questionEnd, opt.first, opt.second, opt.third)
+        return Query(
+            id, sb.toString().lowercase(), questionEnd,
+            opt.first, opt.second, opt.third, qclass
+        )
     }
 
     /**
@@ -379,17 +392,34 @@ object DnsPackets {
     /** OPT 记录总长：name(1) + type(2) + class(2) + ttl(4) + rdlen(2)，不带选项。 */
     private const val OPT_LEN = 11
 
-    /** 负缓存时长（秒）。SOA 的 TTL 与 MINIMUM 都设它，客户端取两者的较小值。 */
+    /** NODATA 的负缓存时长（秒）。SOA 的 TTL 与 MINIMUM 都设它，客户端取两者的较小值。 */
     private const val NEG_TTL = 60
+
+    /**
+     * NXDOMAIN 的负缓存时长（秒）。
+     *
+     * 以前 NXDOMAIN 回复里只有问题段：没有 SOA，解析器就无从判断「这个不存在能信多久」
+     * （RFC 2308 §5：负应答的缓存时长 = min(SOA.TTL, SOA.MINIMUM)），于是干脆不缓存。
+     * 后果是一个被拦的域名在页面加载期间每查一次就来问一次，一路问进 VPN 再原样回一遍；
+     * 有些 SDK 还有重试循环，几秒钟能刷几十次。带一条 15 秒的 SOA 之后，同一个域名
+     * 在这 15 秒里由客户端自己回答，不再进管线。
+     *
+     * 取 15 秒而不是 NODATA 的 60：NXDOMAIN 是硬结论（域名不存在），万一规则误伤，
+     * 用户要等的时间应该尽量短 —— 15 秒足够盖住一屏广告的加载窗口，又不至于让误拦
+     * 久久不放。
+     */
+    private const val NEG_TTL_NXDOMAIN = 15
 
     /**
      * 按 [mode] 构造「这个域名不给地址」的应答。[buildResponse] 是它的简化版
      * （只支持 NXDOMAIN / 0.0.0.0 / SERVFAIL，转发失败等场景还在用）。
      *
-     * 与旧实现的两点差别：
-     *  1. [BlockMode.NODATA] 会带一条 SOA 到 authority 段，客户端据此做负缓存；
+     * 与旧实现的三点差别：
+     *  1. [BlockMode.NODATA] 和 [BlockMode.NXDOMAIN] 都会带一条 SOA 到 authority 段，
+     *     客户端据此做负缓存（时长见 [NEG_TTL] / [NEG_TTL_NXDOMAIN]）；
      *  2. 查询带 OPT（EDNS0）时回一条空 OPT —— 按 RFC 6891，带了 EDNS 的查询
-     *     期望应答里也有 OPT，缺了有些严格解析器会直接丢掉这个应答。
+     *     期望应答里也有 OPT，缺了有些严格解析器会直接丢掉这个应答；
+     *  3. [BlockMode.ZERO] 的 A/AAAA 记录跟着查询的 QTYPE 走，不再固定回 A。
      *
      * owner name 用压缩指针指回查询里的 QNAME，偏移按 [queryOffset] 算。
      */
@@ -405,7 +435,10 @@ object DnsPackets {
         // ZERO 模式得回与查询同类型的空地址：AAAA 查询拿到一条 A 记录，客户端会当没答
         val aaaa = qtype == 28
         val answerLen = if (mode == BlockMode.ZERO) (if (aaaa) 28 else 16) else 0
-        val authLen = if (mode == BlockMode.NODATA) SOA_LEN else 0
+        // NXDOMAIN 也要带 SOA：没有它解析器不会缓存负应答（RFC 2308 §5），
+        // 同一个被拦的域名每次加载都要重问一遍
+        val authLen = if (mode == BlockMode.ZERO) 0 else SOA_LEN
+        val negTtl = if (mode == BlockMode.NXDOMAIN) NEG_TTL_NXDOMAIN else NEG_TTL
         val optLen = if (hasOpt) OPT_LEN else 0
         val out = ByteArray(questionLen + answerLen + authLen + optLen)
 
@@ -456,16 +489,16 @@ object DnsPackets {
             out[p++] = 0
             out[p++] = 0
             out[p++] = 0
-            out[p++] = NEG_TTL.toByte()
+            out[p++] = negTtl.toByte()
             out[p++] = 0
             out[p++] = 22 // RDLENGTH
             out[p++] = 0 // MNAME = 根，1 字节，最省
             out[p++] = 0 // RNAME = 根
             p = putInt(out, p, 1) // SERIAL
-            p = putInt(out, p, NEG_TTL) // REFRESH
-            p = putInt(out, p, NEG_TTL) // RETRY
-            p = putInt(out, p, NEG_TTL) // EXPIRE
-            p = putInt(out, p, NEG_TTL) // MINIMUM
+            p = putInt(out, p, negTtl) // REFRESH
+            p = putInt(out, p, negTtl) // RETRY
+            p = putInt(out, p, negTtl) // EXPIRE
+            p = putInt(out, p, negTtl) // MINIMUM
         }
 
         if (optLen > 0) putOpt(out, p)

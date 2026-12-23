@@ -51,6 +51,9 @@ object Stats {
     val cached = AtomicLong(0)
     val failed = AtomicLong(0)
 
+    /** tun 写出队列满时丢掉的包数（正常应为 0；持续涨说明写不出去/系统卡）。 */
+    val txDrop = AtomicLong(0)
+
     /** 增强模式下的 TCP 建连结果，用来区分「连不上」和「连上但数据不对」。 */
     val tcpOk = AtomicLong(0)
     val tcpFail = AtomicLong(0)
@@ -186,7 +189,12 @@ object Stats {
     private const val MAX_SNI = 1500
     private const val MAX_BLOCK_HOSTS = 60
 
-    private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+    /**
+     * 时间格式器。`SimpleDateFormat` 不是线程安全的：以前是共享单例，虽然只有 UI 在调，
+     * 但任何一处将来从后台线程调一次就会串数据。改成每线程一份。
+     */
+    private val timeFmt =
+        ThreadLocal.withInitial { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
 
     /**
      * 清空查询明细。
@@ -226,6 +234,7 @@ object Stats {
         // 的判据：不归零的话，清完统计还挂着一串旧数字，看起来像统计没生效。
         cnameBlocked.set(0)
         staleServed.set(0)
+        txDrop.set(0)
         lastError = ""
         notice = ""
     }
@@ -361,7 +370,7 @@ object Stats {
     /** [slice] 的结果：前 N 条 + 筛选后的总数。 */
     class LogSlice(val items: List<LogEntry>, val total: Int)
 
-    fun formatTime(t: Long): String = timeFmt.format(Date(t))
+    fun formatTime(t: Long): String = timeFmt.get()!!.format(Date(t))
 
     /**
      * 概览页指标格用的紧凑写法（"1时23分"）。
