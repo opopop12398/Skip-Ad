@@ -68,8 +68,9 @@ object SnapshotLearningFactory {
         val label: String,
         /** 目标选择器（GKD 语法，含限定后缀）。 */
         val targetSelector: String,
-        /** 页面标识（上下文选择器；区域规则必填，其余可为 null）。 */
-        val evidence: String?,
+        /** 页面标识（上下文选择器；区域规则必填，其余可为 null）。
+         * var：定格层补选/清除标识就地改写（v2.1.61）。 */
+        var evidence: String?,
         /** 生成策略：vid / auto / region。 */
         val strategy: String,
         /** 区域规则：选点偏移（相对坐标万分比 1..99999；null = 点节点中心）。 */

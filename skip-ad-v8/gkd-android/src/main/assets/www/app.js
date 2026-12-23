@@ -2617,7 +2617,7 @@ function syncLearningStateLine() {
   const line = $("#cr-learning-state");
   if (!line) return;
   line.style.display = learnActive ? "" : "none";
-  line.textContent = "悬浮球已开启——去目标应用，在广告页或弹窗上点「快照」，长按悬浮球退出";
+  line.textContent = "悬浮球已开启——去目标应用，在广告页或弹窗上点「快照」，画面原地定格；长按悬浮球退出";
 }
 
 /* 自定义规则页渲染（onPageShow 入口） */

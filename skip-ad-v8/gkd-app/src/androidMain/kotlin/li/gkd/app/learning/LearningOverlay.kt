@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.TextView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -233,13 +234,39 @@ object LearningOverlay {
                             onSuccess = { result ->
                                 when (result) {
                                     is SnapshotCaptureOutcome.Captured -> {
-                                        val id = result.value.id
-                                        /* v2.1.60 采集状态入日志（真机无图排查数据源：
-                                         * Captured=有真图 / LikelyProtected=疑似禁截屏 /
-                                         * Unavailable=系统未回执）。 */
-                                        LogUtils.i("learning_overlay::captured id=$id nodes=${result.value.nodes.size}")
-                                        stopInternal("快照已保存，正在打开快照点选")
-                                        bringToFront(id)
+                                        /* v2.1.61 架构对齐参考实现：采集成功后不再跳
+                                         * Activity/走 H5 读图——定格层直接接管当前页面
+                                         * （内存位图 Canvas 直绘）。位图从刚落盘的
+                                         * webp 解码一次，再经 isRealImage 分类（单色
+                                         * 黑占位/白底蓝字占位 → 假图走控件布局，
+                                         * 杜绝「假图」当真图显示）。 */
+                                        val snap = result.value
+                                        LogUtils.i(
+                                            "learning_overlay::captured id=${snap.id} nodes=${snap.nodes.size}",
+                                        )
+                                        stopInternal(null)
+                                        appScope.launchLogged(Dispatchers.IO) {
+                                            val decoded =
+                                                runCatching {
+                                                    android.graphics.BitmapFactory.decodeFile(
+                                                        li.gkd.app.snapshot.SnapshotStore.screenshotFile(snap.id).absolutePath,
+                                                    )
+                                                }.getOrNull()
+                                            val bmp =
+                                                if (decoded != null && LearningMarkOverlay.isRealImage(decoded)) decoded
+                                                else {
+                                                    decoded?.recycle()
+                                                    null
+                                                }
+                                            main.post {
+                                                LearningMarkOverlay.show(
+                                                    LearningMarkOverlay.MarkFrame(snap, bmp),
+                                                )
+                                                if (bmp == null) {
+                                                    ToastUtils.show("无有效截图（应用限制或系统未回执）——已显示控件布局，点选照常")
+                                                }
+                                            }
+                                        }
                                     }
                                     is SnapshotCaptureOutcome.Busy -> ToastUtils.show("上一次快照还在保存，稍候再点")
                                 }
@@ -314,7 +341,7 @@ object LearningOverlay {
     fun stop(reason: String) {
         if (!_active.value) return
         stopInternal(reason)
-        ToastUtils.show(reason)
+        if (reason != null) ToastUtils.show(reason)
     }
 
     /**
@@ -338,7 +365,7 @@ object LearningOverlay {
     }
 
     /** 主线程摘窗（跨线程 removeView 会抛异常——v2.1.57「关不掉」根因）。 */
-    private fun stopInternal(reason: String) {
+    private fun stopInternal(reason: String?) {
         watcher?.cancel()
         watcher = null
         val view = ball
