@@ -108,13 +108,33 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     }
 
     override val matchHost by lazy { AndroidMatchHost(this) }
+
+    /** 快照学习会话与悬浮球（服务持有的短生命周期对象，与 matchHost 同生命周期）。 */
+    internal val learning by lazy { li.gkd.app.learning.LearningSession(this) }
+    internal val learningOverlay by lazy { li.gkd.app.learning.LearningOverlay(this) }
+
+    /** 快照学习只读取事件元数据；快照采集要求服务已连接。 */
+    val isConnectedForLearning: Boolean
+        get() = connected
+
+    /** 快照学习开启前置：无障碍模式在场、当前无进行中的学习会话。 */
+    fun settingsReadyForLearning(): Boolean =
+        connected && SettingsRepository.settings.value.useA11y && !learningOverlay.state.value.active
+
     override val subscribedEventTypes: Int?
         get() = serviceInfo?.eventTypes
 
     override fun onInterrupt() {}
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (connected) matchHost.onA11yEvent(event)
+        if (!connected) return
+        if (event != null) {
+            // 快照学习会话只消费事件元数据（窗口/页面代际），绝不在此读控件；
+            // 学习期间只把窗口切换交给引擎（保持前台归属），内容事件不再触发扫描。
+            learning.onEvent(event)
+            if (learning.active && event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        }
+        matchHost.onA11yEvent(event)
     }
 
     private var tempShutdownFlag = false
@@ -177,6 +197,9 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
                 isRunning.value = false
             }
             CompanionServiceController.update()
+            // 服务断开：悬浮窗已被系统摘除，这里同步复位快照学习状态与采集通道
+            li.gkd.app.learning.LearningModule.onServiceLost()
+            learning.shutdown()
             KeepAliveOverlayCoordinator.releaseAccessibilityAfterHandoff(
                 KeepAliveOverlayCoordinator.Source.Accessibility,
                 this,

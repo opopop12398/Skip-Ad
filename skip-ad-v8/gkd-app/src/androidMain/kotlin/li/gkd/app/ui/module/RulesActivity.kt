@@ -68,24 +68,51 @@ import li.gkd.db.SubscriptionIds
  * 不包含备份与恢复（导出 / 导入）。数据全部来自 [ModuleRepository]。
  */
 class RulesActivity : ComponentActivity() {
+    /** 快照拍后回流：悬浮球采集完成 → 拉起本页并直达「快照选点」。 */
+    private val openSnapshot = mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        consumeSnapshot(intent)
         val repo = ModuleRepository(this)
         setContent {
             ModuleTheme(dark = resolveModuleDark(this)) {
-                ModuleBackground { RulesScreen(repo) }
+                ModuleBackground { RulesScreen(repo, openSnapshot.value) { openSnapshot.value = null } }
             }
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeSnapshot(intent)
+    }
+
+    private fun consumeSnapshot(intent: Intent?) {
+        val savedAt = intent?.getLongExtra(EXTRA_OPEN_LEARNING_SNAPSHOT, 0L) ?: 0L
+        if (savedAt > 0L) {
+            openSnapshot.value = savedAt
+            intent?.removeExtra(EXTRA_OPEN_LEARNING_SNAPSHOT)
+        }
+    }
+
     companion object {
+        /** 打开指定快照的选点页（快照 = 拍摄时刻毫秒）。 */
+        const val EXTRA_OPEN_LEARNING_SNAPSHOT = "li.gkd.app.extra.OPEN_LEARNING_SNAPSHOT"
+
         fun intent(context: Context): Intent = Intent(context, RulesActivity::class.java)
     }
 }
 
 private sealed interface RulesPage {
     data object Main : RulesPage
+
+    /** 自定义规则（快照学习开关 + 本机快照 + 已学习规则）。 */
+    data object Learning : RulesPage
+
+    /** 快照选点（拍后自动回到这里）。 */
+    data class Snapshot(val savedAt: Long) : RulesPage
 
     data object Sources : RulesPage
 
@@ -95,9 +122,16 @@ private sealed interface RulesPage {
 }
 
 @Composable
-private fun RulesScreen(repo: ModuleRepository) {
+private fun RulesScreen(repo: ModuleRepository, openSavedAt: Long?, consumeSnapshot: () -> Unit) {
     var page by remember { mutableStateOf<RulesPage>(RulesPage.Main) }
     val context = LocalContext.current
+    // 快照拍后回流：直达该快照的选点页（参考实现 open_learning_snapshot 同语义）
+    LaunchedEffect(openSavedAt) {
+        if (openSavedAt != null) {
+            page = RulesPage.Snapshot(openSavedAt)
+            consumeSnapshot()
+        }
+    }
     // 从子页返回时刷新首页数据（开关 / 名单 / 文案可能已在子页改动）
     var resumeCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(page) {
@@ -110,16 +144,30 @@ private fun RulesScreen(repo: ModuleRepository) {
         if (added) seededCount++
     }
     LaunchedEffect(Unit) { resumeCount = 1 }
-    BackHandler(enabled = page != RulesPage.Main) { page = RulesPage.Main }
-    when (page) {
+    BackHandler(enabled = page != RulesPage.Main) {
+        page = if (page is RulesPage.Snapshot) RulesPage.Learning else RulesPage.Main
+    }
+    when (val current = page) {
         RulesPage.Main ->
             RulesMainPage(
                 repo,
                 reloadKey = resumeCount * 1000 + seededCount,
                 onOpenSources = { page = RulesPage.Sources },
-                onOpenRecord = { openH5Page(context, "page-feat-crules") },
+                onOpenRecord = { page = RulesPage.Learning },
                 onOpenList = { page = RulesPage.Custom },
                 onOpenLabels = { page = RulesPage.Labels },
+            )
+        RulesPage.Learning ->
+            LearningPage(
+                repo,
+                onBack = { page = RulesPage.Main },
+                onOpenSnapshot = { page = RulesPage.Snapshot(it) },
+            )
+        is RulesPage.Snapshot ->
+            SnapshotLearningPage(
+                savedAt = current.savedAt,
+                onBack = { page = RulesPage.Learning },
+                onSaved = { page = RulesPage.Learning },
             )
         RulesPage.Sources -> SourcesPage(repo, onBack = { page = RulesPage.Main })
         RulesPage.Custom -> CustomListPage(repo, onBack = { page = RulesPage.Main })
@@ -269,7 +317,7 @@ private fun RulesMainPage(
             LSCard {
                 SettingRow(
                     title = "自定义规则",
-                    subtitle = "通过快照选点创建规则，管理已有草稿",
+                    subtitle = "通过快照学习创建规则，拍后自动回到快照选点",
                     onClick = onOpenRecord,
                     trailing = { Text("去创建  ›", color = c.accentText, fontSize = 12.sp) },
                 )

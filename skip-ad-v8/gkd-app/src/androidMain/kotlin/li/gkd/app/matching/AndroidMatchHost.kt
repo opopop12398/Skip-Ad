@@ -201,6 +201,16 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         startQueryJob(byChannel = "screen")
     }
 
+    /** 快照学习开始：作废在途扫描（在途动作不得在用户抓拍期间派发）。 */
+    fun onLearningStarted() {
+        a11yContext.queryJob?.cancel(kotlinx.coroutines.CancellationException("learning_started"))
+    }
+
+    /** 快照学习结束：恢复引擎（强制补一次扫描，不依赖下一条事件）。 */
+    fun onLearningEnded() {
+        startQueryJob(byForced = true, byChannel = "learning")
+    }
+
     fun readActiveWindow(
         onUnavailable: ((RuntimeException?) -> Unit)? = null,
     ): AccessibilityNodeInfo? =
@@ -1081,6 +1091,9 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 !effective -> "service_not_effective"
                 !isInteractive -> "screen_not_interactive"
                 !SettingsRepository.settings.value.enableMatch -> "matching_disabled"
+                // 快照学习期间引擎休眠（与参考实现 pauseForSnapshot 同语义）：
+                // 用户正在查看广告页准备抓拍，引擎不得抢先点击或派发动作。
+                li.gkd.app.learning.LearningModule.active.value -> "learning_active"
                 else -> return false
             }
         coordinator.diagnostics.entry(source, reason, runId)

@@ -82,9 +82,6 @@ class MainActivity : ComponentActivity() {
 
         /** 可选：直达某一条自定义规则的编辑器（"scope\u0001appId\u0001groupKey"，groupKey<0 = 新建）。 */
         const val EXTRA_OPEN_RULE = "li.gkd.app.extra.OPEN_RULE"
-
-        /** v2.1.57 快照学习拍后回流：快照 id（LearningOverlay 采集成功 → 直达快照点选页）。 */
-        const val EXTRA_OPEN_LEARNING_SNAPSHOT = "li.gkd.app.extra.OPEN_LEARNING_SNAPSHOT"
     }
 
     val mainVm by
@@ -159,35 +156,6 @@ class MainActivity : ComponentActivity() {
         android.os.Handler(mainLooper).postDelayed({ if (safe.isNotEmpty()) push() }, 800)
     }
 
-    /* ═══ v2.1.57 快照学习拍后回流 ═══
-     * LearningOverlay（快照学习悬浮球）采集成功后拉起本活动（singleTask →
-     * onNewIntent）带 EXTRA_OPEN_LEARNING_SNAPSHOT（快照 id）→ 本方法把
-     * 「打开快照点选」指令推给 H5（WebUiPush → window.__openSnapshot，幂等
-     * 导航 + 自动展开该快照的点选）。双发（即时 + 800ms 重试）——WebView
-     * 恰在重建窗口时首推可能被旧实例吞掉；H5 侧幂等闸防重发叠加导航。 */
-    private fun handleOpenLearningSnapshot(intent: Intent?) {
-        val snapshotId = intent?.getLongExtra(EXTRA_OPEN_LEARNING_SNAPSHOT, 0L) ?: 0L
-        if (snapshotId <= 0L) return
-        try {
-            intent?.removeExtra(EXTRA_OPEN_LEARNING_SNAPSHOT)
-        } catch (_: Throwable) {
-        }
-        pendingLearningSnapshot = snapshotId
-        pushLearningSnapshot(snapshotId)
-        android.os.Handler(mainLooper).postDelayed({ pushLearningSnapshot(snapshotId) }, 800)
-        android.os.Handler(mainLooper).postDelayed({ pushLearningSnapshot(snapshotId) }, 2500)
-    }
-
-    /** v2.1.58 回流三发兜底：即时 + 800ms + 2500ms（WebView 冷启动装载窗口
-     * 可达 1~2s——v2.1.57 双发在冷启动时可能全部落在装载完成前被丢弃，
-     * 真机实锤「拍完不跳快照点选」）。WebView 装载完成时 onPageFinished
-     * 再 flush 一次 pending。 */
-    private fun pushLearningSnapshot(snapshotId: Long) {
-        try {
-            WebUiPush.push("window.__openSnapshot && window.__openSnapshot($snapshotId)")
-        } catch (_: Throwable) {
-        }
-    }
 
     init {
         useMainActivityLifecycle()
@@ -240,9 +208,6 @@ class MainActivity : ComponentActivity() {
         return PlatformResult.Success(true)
     }
 
-    /** v2.1.58 快照学习拍后回流待推快照 id（WebView 就绪即 flush）。 */
-    @Volatile private var pendingLearningSnapshot: Long = 0L
-
     override fun onCreate(savedInstanceState: Bundle?) {
         installThemedSplashScreen()
         enableEdgeToEdge()
@@ -259,7 +224,6 @@ class MainActivity : ComponentActivity() {
         addOnNewIntentListener {
             if (!DesktopProfileExport.handle(this@MainActivity, it))
                 mainVm.androidState.handleIntent(it)
-            handleOpenLearningSnapshot(it) // v2.1.57 快照学习拍后回流
             handleOpenPage(it) // v2.1.55 原生页直达 H5 子页
             MainActivityIntents.consume(this)
         }
@@ -410,13 +374,6 @@ class MainActivity : ComponentActivity() {
                                     if (view.visibility != View.VISIBLE) {
                                         view.visibility = View.VISIBLE
                                     }
-                                    // v2.1.58 快照学习回流 flush：装载完成时
-                                    // pending 快照直达（冷启动双发赶不上时兜底）。
-                                    val pending = pendingLearningSnapshot
-                                    if (pending > 0) {
-                                        pendingLearningSnapshot = 0
-                                        pushLearningSnapshot(pending)
-                                    }
                                 }
 
                                 // v2.1.21 字体服务（显示模块 · 字体管理）：
@@ -502,7 +459,6 @@ class MainActivity : ComponentActivity() {
                 MainActivityIntents.pending(intent)?.let {
                     if (!DesktopProfileExport.handle(this@MainActivity, it))
                         mainVm.androidState.handleIntent(it)
-                    handleOpenLearningSnapshot(it) // v2.1.57 快照学习拍后回流（冷启动路径）
                     handleOpenPage(it) // v2.1.55 原生页直达 H5 子页（冷启动路径）
                     MainActivityIntents.consume(this@MainActivity)
                 }

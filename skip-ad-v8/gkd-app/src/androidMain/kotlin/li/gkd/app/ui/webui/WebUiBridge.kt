@@ -28,8 +28,7 @@ import li.gkd.app.MainActivity
 import li.gkd.app.META
 import li.gkd.app.app
 import li.gkd.app.appScope
-import li.gkd.app.learning.LearningOverlay
-import li.gkd.app.learning.SnapshotLearningFactory
+import li.gkd.app.learning.LearningModule
 import li.gkd.app.network.DownloadFailures
 import li.gkd.app.network.DownloadIntegrityException
 import li.gkd.app.network.FeedbackUploader
@@ -1500,144 +1499,43 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    // ───────── v2.1.57 快照学习（自定义规则新链路）─────────
-    // 入口 = 快照学习悬浮球（LearningOverlay，左上角可拖动）：轻点冻结当前
-    // 页面并存档快照 → 拍后回流直达 H5 快照点选页 → 在定格画面上点目标
-    // 按钮 → learningDraftAsync 智能生成规则（唯一性收敛 + 页面标识 +
-    // 延迟/次数默认值）→ H5 编辑确认后走既有 customRuleUpsert 入库执行。
-    // 本组桥方法：悬浮球开关 + 点选生成 + 快照列表/截图/删除（读写文件
-    // 一律异步 netCb，桥线程纪律）。
+    // ───────── 快照学习（自定义规则）─────────
+    // 入口 = 「快照」悬浮球（LearningOverlay，可拖动）：轻点冻结当前页面并落盘
+    // 快照（节点 + 截图并行）→ 自动回到卫士原生「快照选点」页（RulesActivity）→
+    // 在保存的画面上点目标 → 原生规则生成与全字段表单 → 确认保存即生效。
+    // 本组桥方法只保留开关三件套（H5 教程页与磁贴共用同一入口）。
 
-    /** 快照学习悬浮球是否开启（H5 开关数据源）。 */
+    /** 快照学习悬浮球是否开启。 */
     @JavascriptInterface
-    fun learningState(): Boolean = LearningOverlay.active.value
+    fun learningState(): Boolean = LearningModule.active.value
 
-    /** 开启快照学习（显示左上角「快照」悬浮球）。返回给用户的失败原因（null=成功）。 */
+    /** 开启快照学习（显示「快照」悬浮球）。返回给用户的失败原因（null=成功）。 */
     @JavascriptInterface
-    fun learningStart(): String? = LearningOverlay.start()
+    fun learningStart(): String? = LearningModule.start()
 
-    /** 关闭快照学习（移除悬浮球；v2.1.58 起幂等强制清理——异常态也能关掉）。 */
+    /** 关闭快照学习（移除悬浮球；幂等强制清理——异常态也能关掉）。 */
     @JavascriptInterface
     fun learningStop() {
-        LearningOverlay.stop("已退出快照学习")
-        // 状态标志与视图可能脱节（v2.1.57 跨线程残留）：强制再清一次
-        LearningOverlay.forceClear()
+        LearningModule.stop("已退出快照学习")
     }
 
-    /**
-     * 快照点选·智能生成规则草稿。payload：{snapshotId, relX, relY}
-     * （relX/relY = 截图显示坐标 0..1）。返回：
-     * {ok, appId, appLabel, label, strategy, targetSelector, evidence,
-     *  skipType, action, point:{x,y}|null, isRegion, targetText, verify}
-     * （verify=null 表示已通过唯一性校验；否则为须补选标识的原因）。
-     */
-    @JavascriptInterface
-    fun learningDraftAsync(payloadJson: String?, cb: String?) {
+    /** 已迁移到原生快照选点页的旧 H5 点选接口：如实回错，不静默挂起。 */
+    private fun learningMovedAsync(cb: String?) {
         val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    withContext(Dispatchers.IO) { runLearningDraft(payloadJson) }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "生成异常") + "}"
-                }
-            netCb(cbName, json)
-        }
+        netCb(cbName, "{\"ok\":false,\"error\":\"请在卫士「规则 → 自定义规则」中使用快照学习\"}")
     }
 
-    private suspend fun runLearningDraft(payloadJson: String?): String {
-        val obj =
-            try {
-                org.json.JSONObject(payloadJson ?: return "{\"ok\":false,\"error\":\"参数解析失败\"}")
-            } catch (_: Throwable) {
-                return "{\"ok\":false,\"error\":\"参数解析失败\"}"
-            }
-        val id = obj.optLong("snapshotId", 0L)
-        val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
-            ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——重新拍一张\"}"
-        val x = (obj.optDouble("relX", -1.0) * snap.screenWidth).toInt()
-        val y = (obj.optDouble("relY", -1.0) * snap.screenHeight).toInt()
-        return when (val r = SnapshotLearningFactory.draft(snap, x, y)) {
-            is SnapshotLearningFactory.DraftResult.Err ->
-                "{\"ok\":false,\"error\":" + WebUiState.jsonStr(r.failure.message) + "}"
-            is SnapshotLearningFactory.DraftResult.Ok -> {
-                val d = r.draft
-                val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
-                val sb = StringBuilder("{\"ok\":true")
-                sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
-                sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
-                sb.append(",\"label\":").append(WebUiState.jsonStr(d.label))
-                sb.append(",\"strategy\":").append(WebUiState.jsonStr(d.strategy))
-                sb.append(",\"targetSelector\":").append(WebUiState.jsonStr(d.targetSelector))
-                sb.append(",\"evidence\":").append(if (d.evidence == null) "null" else WebUiState.jsonStr(d.evidence))
-                sb.append(",\"skipType\":").append(WebUiState.jsonStr(d.skipType))
-                sb.append(",\"action\":").append(WebUiState.jsonStr(d.action))
-                sb.append(",\"targetText\":").append(WebUiState.jsonStr(d.targetText))
-                sb.append(",\"isRegion\":").append(d.isRegion)
-                sb.append(",\"rect\":{").append("\"l\":").append(d.rect[0])
-                    .append(",\"t\":").append(d.rect[1])
-                    .append(",\"r\":").append(d.rect[2])
-                    .append(",\"b\":").append(d.rect[3]).append("}")
-                if (d.point == null) {
-                    sb.append(",\"point\":null")
-                } else {
-                    sb.append(",\"point\":{\"x\":").append(d.point.first).append(",\"y\":").append(d.point.second).append('}')
-                }
-                sb.append(",\"verify\":").append(
-                    if (d.evidence != null) "null" else WebUiState.jsonStr("请点「补选标识」，再选弹窗或页面独有的标题或控件"),
-                )
-                sb.append('}')
-                sb.toString()
-            }
-        }
-    }
-
-    /**
-     * 快照点选·保存前终校验（表单微调不触碰选择器，此调用对当前草稿做
-     * 唯一命中 + 页面标识在场的最终确认）。payload = learningDraftAsync
-     * 的返回原样回传。返回 {ok:true} 或 {ok:false,"error":"…"}。
-     */
     @JavascriptInterface
-    fun learningVerifyAsync(payloadJson: String?, cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    withContext(Dispatchers.IO) { runLearningVerify(payloadJson) }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "校验异常") + "}"
-                }
-            netCb(cbName, json)
-        }
-    }
+    fun learningDraftAsync(payloadJson: String?, cb: String?) = learningMovedAsync(cb)
 
-    private suspend fun runLearningVerify(payloadJson: String?): String {
-        val obj =
-            try {
-                org.json.JSONObject(payloadJson ?: return "{\"ok\":false,\"error\":\"参数解析失败\"}")
-            } catch (_: Throwable) {
-                return "{\"ok\":false,\"error\":\"参数解析失败\"}"
-            }
-        val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(obj.optLong("snapshotId", 0L))
-            ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——重新拍一张\"}"
-        val pt = obj.optJSONObject("point")
-        val draft =
-            SnapshotLearningFactory.Draft(
-                targetId = obj.optInt("targetId", -1),
-                label = obj.optString("label"),
-                targetSelector = obj.optString("targetSelector"),
-                evidence = obj.optString("evidence").takeIf { it.isNotBlank() },
-                strategy = obj.optString("strategy"),
-                point = if (pt == null) null else pt.optInt("x") to pt.optInt("y"),
-                isRegion = obj.optBoolean("isRegion"),
-                skipType = obj.optString("skipType"),
-                action = obj.optString("action"),
-                targetText = obj.optString("targetText"),
-                rect = IntArray(4),
-            )
-        val problem = SnapshotLearningFactory.verify(snap, draft)
-        return if (problem == null) "{\"ok\":true}" else "{\"ok\":false,\"error\":" + WebUiState.jsonStr(problem) + "}"
-    }
+    @JavascriptInterface
+    fun learningVerifyAsync(payloadJson: String?, cb: String?) = learningMovedAsync(cb)
+
+    @JavascriptInterface
+    fun learningNodesAsync(id: Long, cb: String?) = learningMovedAsync(cb)
+
+    @JavascriptInterface
+    fun learningAnchorAsync(payloadJson: String?, cb: String?) = learningMovedAsync(cb)
 
     /** v2.1.59 单色图判定：16px 网格采样，distinct 颜色 ≤2 即视为空白。 */
     private fun isMostlyBlank(bmp: android.graphics.Bitmap): Boolean {
@@ -1654,98 +1552,6 @@ class WebUiBridge(activity: MainActivity) {
             y += step
         }
         return true
-    }
-
-    /**
-     * v2.1.59 快照节点布局（无图回退 + 画面叠加双用）：该快照的可见控件
-     * 矩形清单（visibleToUser 且有面积、非编辑框；面积降序前 240 个——
-     * 大容器在前、小按钮画在上层）。H5 用途：截图正常时叠加节点框线；
-     * 截图缺失/空白（应用禁止截屏）时渲染纯控件布局，点选照常进行。
-     */
-    @JavascriptInterface
-    fun learningNodesAsync(id: Long, cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    withContext(Dispatchers.IO) { runLearningNodes(id) }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "读取节点失败") + "}"
-                }
-            netCb(cbName, json)
-        }
-    }
-
-    private suspend fun runLearningNodes(id: Long): String {
-        val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
-            ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——重新拍一张\"}"
-        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
-        val nodes =
-            snap.nodes
-                .asSequence()
-                .filter { it.attr.visibleToUser && it.attr.hasArea && !it.attr.editable }
-                .sortedByDescending { it.attr.width.toLong() * it.attr.height }
-                .take(240)
-                .toList()
-        val sb = StringBuilder("{\"ok\":true")
-        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
-        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
-        sb.append(",\"screenW\":").append(snap.screenWidth)
-        sb.append(",\"screenH\":").append(snap.screenHeight)
-        sb.append(",\"nodes\":[")
-        nodes.forEachIndexed { i, n ->
-            if (i > 0) sb.append(',')
-            val a = n.attr
-            sb.append("{\"r\":[").append(a.left).append(',').append(a.top).append(',').append(a.right).append(',').append(a.bottom).append(']')
-            if (!a.text.isNullOrBlank()) sb.append(",\"t\":").append(WebUiState.jsonStr(a.text.trim().take(30)))
-            if (!a.desc.isNullOrBlank()) sb.append(",\"d\":").append(WebUiState.jsonStr(a.desc.trim().take(30)))
-            if (!a.vid.isNullOrBlank()) sb.append(",\"v\":").append(WebUiState.jsonStr(a.vid))
-            if (a.clickable) sb.append(",\"c\":1")
-            sb.append('}')
-        }
-        sb.append("]}")
-        return sb.toString()
-    }
-
-    /**
-     * 快照点选·补选页面标识（弹窗/页面内独有的标题或控件——区域规则必配，
-     * 其余规则可选加固）。payload：{snapshotId, relX, relY, targetId}。
-     * 返回 {ok, selector, label}；selector 作为规则的上下文条件。
-     */
-    @JavascriptInterface
-    fun learningAnchorAsync(payloadJson: String?, cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    withContext(Dispatchers.IO) { runLearningAnchor(payloadJson) }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "补选异常") + "}"
-                }
-            netCb(cbName, json)
-        }
-    }
-
-    private suspend fun runLearningAnchor(payloadJson: String?): String {
-        val obj =
-            try {
-                org.json.JSONObject(payloadJson ?: return "{\"ok\":false,\"error\":\"参数解析失败\"}")
-            } catch (_: Throwable) {
-                return "{\"ok\":false,\"error\":\"参数解析失败\"}"
-            }
-        val id = obj.optLong("snapshotId", 0L)
-        val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
-            ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——重新拍一张\"}"
-        val x = (obj.optDouble("relX", -1.0) * snap.screenWidth).toInt()
-        val y = (obj.optDouble("relY", -1.0) * snap.screenHeight).toInt()
-        val targetId = obj.optInt("targetId", -1)
-        return when (val r = SnapshotLearningFactory.anchor(snap, x, y, targetId)) {
-            is SnapshotLearningFactory.AnchorResult.Err ->
-                "{\"ok\":false,\"error\":" + WebUiState.jsonStr(r.failure.message) + "}"
-            is SnapshotLearningFactory.AnchorResult.Ok ->
-                "{\"ok\":true,\"selector\":" + WebUiState.jsonStr(r.selector) +
-                    ",\"label\":" + WebUiState.jsonStr(r.label) + "}"
-        }
     }
 
     /** 快照列表（最近 20 条：id/appId/appLabel/at——id 为捕获时刻毫秒）。 */
