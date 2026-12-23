@@ -259,16 +259,17 @@ fun captureMultiWindowNodeInfoList(
     for (root in extraRoots) {
         val part = captureNodeInfoList(root)
         val deduped = mutableListOf<NodeInfo>()
+        // 原下标 → 新 id 映射：去重会跳节点，pid 必须按映射换算，
+        // 不能直接用去重前下标加偏移（否则父子链错位/孤儿）。
+        val idMap = HashMap<Int, Int>(part.size)
         var localOffset = 0
-        for (n in part) {
+        for ((index, n) in part.withIndex()) {
             if (!seen.add(identity(n.attr))) continue
-            val remapped =
-                if (n.pid == -1) {
-                    n.copy(id = offset + localOffset, pid = -1) // 各窗口根独立成树（多根快照树）
-                } else {
-                    n.copy(id = offset + localOffset, pid = offset + n.pid)
-                }
-            deduped += remapped
+            val newId = offset + localOffset
+            idMap[index] = newId
+            // 各窗口根独立成树（多根快照树）；父节点被去重时子节点独立成根。
+            val newPid = if (n.pid == -1) -1 else (idMap[n.pid] ?: -1)
+            deduped += n.copy(id = newId, pid = newPid)
             localOffset++
         }
         merged += deduped

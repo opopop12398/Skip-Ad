@@ -55,6 +55,9 @@ object SnapshotCaptureHost {
         val screenSize = ScreenUtils.getSize()
         val bitmap = createBitmap(screenSize.width, screenSize.height)
         try {
+            // 白底不透明：WEBP 有损编码不保留 alpha，透明底会落成黑底，
+            // 占位提示在任何查看端都不可读。
+            bitmap.eraseColor(Color.WHITE)
             val paint =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     textSize = 32.sp.px
@@ -264,7 +267,16 @@ object SnapshotCaptureHost {
 
     suspend fun capture(
         forcedCropStatusBar: Boolean = false,
-    ): SnapshotCaptureOutcome<ComplexSnapshot> {
+    ): SnapshotCaptureOutcome<ComplexSnapshot> =
+        when (val result = captureDetailed(forcedCropStatusBar)) {
+            SnapshotCaptureOutcome.Busy -> SnapshotCaptureOutcome.Busy
+            is SnapshotCaptureOutcome.Captured -> SnapshotCaptureOutcome.Captured(result.value.snapshot)
+        }
+
+    /** 与 [capture] 同一通道，但保留截图状态——定格层据此直判真图/控件布局，不做图像猜测。 */
+    suspend fun captureDetailed(
+        forcedCropStatusBar: Boolean = false,
+    ): SnapshotCaptureOutcome<SnapshotCaptureResult> {
         val service =
             AndroidAutomationSessions.service
                 ?: throw InspectionException(InspectionFailure.AccessibilityAuthorizationRequired)
@@ -384,6 +396,6 @@ object SnapshotCaptureHost {
         } catch (e: Exception) {
             LogUtils.e("快照已保存，发送提示失败", e)
         }
-        return SnapshotCaptureOutcome.Captured(snapshot)
+        return SnapshotCaptureOutcome.Captured(captured)
     }
 }

@@ -2,7 +2,6 @@ package li.gkd.app.learning
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -17,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import li.gkd.app.MainActivity
 import li.gkd.app.app
 import li.gkd.app.appScope
 import li.gkd.app.error.displayMessage
@@ -25,6 +23,7 @@ import li.gkd.app.logging.LogUtils
 import li.gkd.app.service.A11yService
 import li.gkd.app.snapshot.SnapshotCaptureHost
 import li.gkd.app.snapshot.SnapshotCaptureOutcome
+import li.gkd.app.snapshot.SnapshotScreenshotStatus
 import li.gkd.app.util.ToastUtils
 import li.gkd.app.util.launchLogged
 import kotlin.math.abs
@@ -226,7 +225,7 @@ object LearningOverlay {
         main.postDelayed(
             {
                 appScope.launchLogged {
-                    val outcome = runCatching { SnapshotCaptureHost.capture() }
+                    val outcome = runCatching { SnapshotCaptureHost.captureDetailed() }
                     main.post {
                         capturing = false
                         restoreBall()
@@ -234,28 +233,26 @@ object LearningOverlay {
                             onSuccess = { result ->
                                 when (result) {
                                     is SnapshotCaptureOutcome.Captured -> {
-                                        /* v2.1.61 架构对齐参考实现：采集成功后不再跳
-                                         * Activity/走 H5 读图——定格层直接接管当前页面
-                                         * （内存位图 Canvas 直绘）。位图从刚落盘的
-                                         * webp 解码一次，再经 isRealImage 分类（单色
-                                         * 黑占位/白底蓝字占位 → 假图走控件布局，
-                                         * 杜绝「假图」当真图显示）。 */
-                                        val snap = result.value
+                                        /* 采集成功后定格层直接接管当前页面（内存位图
+                                         * Canvas 直绘）。真图/控件布局由采集返回的
+                                         * 截图状态直判（与参考实现同语义）：Captured
+                                         * 才解码位图，Unavailable/LikelyProtected 一律
+                                         * 控件布局——不做图像分类猜测。 */
+                                        val snap = result.value.snapshot
+                                        val shotStatus = result.value.screenshotStatus
                                         LogUtils.i(
-                                            "learning_overlay::captured id=${snap.id} nodes=${snap.nodes.size}",
+                                            "learning_overlay::captured id=${snap.id} nodes=${snap.nodes.size} shot=$shotStatus",
                                         )
                                         stopInternal(null)
                                         appScope.launchLogged(Dispatchers.IO) {
-                                            val decoded =
-                                                runCatching {
-                                                    android.graphics.BitmapFactory.decodeFile(
-                                                        li.gkd.app.snapshot.SnapshotStore.screenshotFile(snap.id).absolutePath,
-                                                    )
-                                                }.getOrNull()
                                             val bmp =
-                                                if (decoded != null && LearningMarkOverlay.isRealImage(decoded)) decoded
-                                                else {
-                                                    decoded?.recycle()
+                                                if (shotStatus == SnapshotScreenshotStatus.Captured) {
+                                                    runCatching {
+                                                        android.graphics.BitmapFactory.decodeFile(
+                                                            li.gkd.app.snapshot.SnapshotStore.screenshotFile(snap.id).absolutePath,
+                                                        )
+                                                    }.getOrNull()
+                                                } else {
                                                     null
                                                 }
                                             main.post {
@@ -301,28 +298,6 @@ object LearningOverlay {
         if (v.isAttachedToWindow) return
         runCatching { wm.addView(v, lp) }
             .onFailure { LogUtils.w("learning_overlay::restore_failed") }
-    }
-
-    /**
-     * 拍后回流：直达卫士快照点选页（拍完即点）。
-     * v2.1.58 加 REORDER_TO_FRONT：卫士几乎总在任务栈（悬浮球从规则页开启），
-     * 直接把现有实例提到前台比重建快，也绕开部分 ROM 的后台启动限制。
-     */
-    private fun bringToFront(snapshotId: Long) {
-        runCatching {
-            app.startActivity(
-                Intent(app, MainActivity::class.java)
-                    .putExtra(MainActivity.EXTRA_OPEN_LEARNING_SNAPSHOT, snapshotId)
-                    .addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
-                    ),
-            )
-        }.onFailure {
-            LogUtils.w("learning_overlay::bring_front_failed")
-            ToastUtils.show("快照已保存，请回卫士打开「本机快照」")
-        }
     }
 
     /** 服务断开时同步复位（窗口已被系统摘除，这里只清状态与回调）。 */

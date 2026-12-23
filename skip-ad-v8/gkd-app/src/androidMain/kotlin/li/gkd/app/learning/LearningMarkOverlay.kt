@@ -60,6 +60,7 @@ object LearningMarkOverlay {
 
     private fun status(msg: String) {
         statusText?.text = msg
+        if (marker?.barVisible == false) marker?.invalidate()
         LogUtils.i("mark_overlay::status $msg")
     }
 
@@ -84,7 +85,14 @@ object LearningMarkOverlay {
                 PixelFormat.TRANSLUCENT,
             )
         markerView.onTap = { x, y -> handleTap(x, y) }
-        wm()?.addView(markerView, params)
+        val w = wm()
+        val markerAdded = w != null && runCatching { w.addView(markerView, params) }.isSuccess
+        if (!markerAdded) {
+            LogUtils.w("mark_overlay::marker_add_failed")
+            frame = null
+            ToastUtils.show("无法显示定格层，请重试")
+            return
+        }
         marker = markerView
 
         val barView = buildBar(context)
@@ -98,16 +106,17 @@ object LearningMarkOverlay {
             ).apply {
                 gravity = Gravity.BOTTOM or Gravity.START
             }
-        runCatching { wm()?.addView(barView, barParams) }
-            .onFailure {
-                LogUtils.w("mark_overlay::bar_add_failed")
-                // 栏挂不上时把操作收进标记层顶部状态（点选仍可用；确认走长按）
-                markerView.fallbackConfirm = { confirmSave() }
-                markerView.fallbackAnchor = { toggleAnchor() }
-                markerView.fallbackExit = { dismiss(null) }
-            }
-        bar = barView
-        markerView.barVisible = bar != null
+        val barAdded = runCatching { w.addView(barView, barParams) }.isSuccess
+        if (barAdded) {
+            bar = barView
+        } else {
+            LogUtils.w("mark_overlay::bar_add_failed")
+            // 栏挂不上时把操作内嵌进标记层顶部按钮（点选/标识/确认/退出全可用）
+            markerView.fallbackConfirm = { confirmSave() }
+            markerView.fallbackAnchor = { toggleAnchor() }
+            markerView.fallbackExit = { dismiss(null) }
+        }
+        markerView.barVisible = barAdded
         status(
             if (input.bitmap != null) "画面已定格，轻点目标按钮；也可「补选标识」再点独有标题"
             else "控件已定格（无截图），直接在布局上点目标按钮",
@@ -299,42 +308,6 @@ object LearningMarkOverlay {
             else -> "click"
         }
 
-    /**
-     * v2.1.61 截图真伪分类（LearningOverlay 采集后判定）：
-     * · 全图单色（纯黑占位 = 采集层 LikelyProtected）→ 假图；
-     * · 白底 ≥85% 且含 ≥2 个纯蓝（#0000FF）采样点（采集层「无截图」
-     *   文本占位 = Unavailable）→ 假图——真实 UI 不可能出现纯蓝文本色；
-     * · 其余 → 真图。
-     */
-    fun isRealImage(bmp: android.graphics.Bitmap): Boolean {
-        val step = maxOf(1, minOf(bmp.width, bmp.height) / 48)
-        var samples = 0
-        var white = 0
-        var pureBlue = 0
-        val colors = HashSet<Int>(32)
-        var y = 0
-        while (y < bmp.height) {
-            var x = 0
-            while (x < bmp.width) {
-                val c = bmp.getPixel(x, y)
-                samples++
-                colors.add(c)
-                when (c) {
-                    0xFFFFFFFF.toInt(), 0xFFFFFFFE.toInt() -> white++
-                    0xFF0000FF.toInt() -> pureBlue++
-                }
-                if (colors.size > 24) break
-                x += step
-            }
-            if (colors.size > 24) break
-            y += step
-        }
-        if (samples == 0) return false
-        if (colors.size <= 2) return false // 单色图（黑占位/异色纯底）
-        if (pureBlue >= 2 && white * 100 >= samples * 85) return false // 白底蓝字占位
-        return true
-    }
-
     fun dismiss(message: String?) {
         frame = null
         draft = null
@@ -354,6 +327,17 @@ object LearningMarkOverlay {
         var fallbackAnchor: (() -> Unit)? = null
         var fallbackExit: (() -> Unit)? = null
         var barVisible: Boolean = false
+
+        private val fallbackButtons = ArrayList<Pair<Rect, () -> Unit>>()
+        private val fallbackBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE61F2937.toInt() }
+        private val fallbackTextPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 26f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+        private val fallbackStatusPaint =
+            android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 24f }
 
         private val frameRef: MarkFrame?
             get() = LearningMarkOverlay.frame
@@ -432,6 +416,32 @@ object LearningMarkOverlay {
                     selPaint.style = Paint.Style.STROKE
                 }
             }
+            // ④ 操作条挂窗失败时的内嵌兜底：顶部状态行 + 标识/确认/退出按钮
+            fallbackButtons.clear()
+            if (!barVisible) {
+                val msg = LearningMarkOverlay.statusText?.text?.toString().orEmpty()
+                val shown =
+                    android.text.TextUtils.ellipsize(
+                        msg,
+                        fallbackStatusPaint,
+                        (width - 48f).coerceAtLeast(0f),
+                        android.text.TextUtils.TruncateAt.END,
+                    )
+                canvas.drawText(shown.toString(), 24f, 44f, fallbackStatusPaint)
+                var bx = 24f
+                val top = 64f
+                val buttons = listOf("标识" to fallbackAnchor, "确认" to fallbackConfirm, "退出" to fallbackExit)
+                for ((label, action) in buttons) {
+                    if (action == null) continue
+                    val tw = fallbackTextPaint.measureText(label)
+                    val right = bx + tw + 48f
+                    val bottom = top + 64f
+                    canvas.drawRoundRect(bx, top, right, bottom, 16f, 16f, fallbackBgPaint)
+                    canvas.drawText(label, bx + 24f, top + 42f, fallbackTextPaint)
+                    fallbackButtons.add(Rect(bx.toInt(), top.toInt(), right.toInt(), bottom.toInt()) to action)
+                    bx = right + 24f
+                }
+            }
         }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -439,6 +449,16 @@ object LearningMarkOverlay {
             // 画面已冻结：所有触摸在本层消费，绝不转发底层应用
             // （参考实现同款语义——标记不会误点真实界面）。
             if (event.actionMasked == MotionEvent.ACTION_UP) {
+                if (!barVisible) {
+                    val x = event.rawX.toInt()
+                    val y = event.rawY.toInt()
+                    for ((r, action) in fallbackButtons) {
+                        if (r.contains(x, y)) {
+                            action()
+                            return true
+                        }
+                    }
+                }
                 onTap?.invoke(event.rawX, event.rawY)
             }
             return true
