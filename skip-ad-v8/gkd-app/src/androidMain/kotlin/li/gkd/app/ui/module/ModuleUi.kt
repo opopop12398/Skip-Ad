@@ -104,29 +104,35 @@ data class ModuleColors(
     val warn: Color,
 )
 
+/* v2.1.60 视觉令牌对齐 H5（:root）：规则/应用模块原为灰白系
+ * 与 H5 首页/功能页（绿白系）割裂——用户实锤「模块间不一致」。
+ * 此处为令牌层统一：两模块所有层级（列表/详情/弹层/磁贴行）一处改全局生效。
+ * 对照 H5 style.css :root：bg #f7fbf8 / card #ffffff / line #eaf2ec /
+ * ink #0c2015 / sub #66796e / brand #059669 / brand-deep #047857 /
+ * brand-soft #e2f5ea / radius 18px；开关滑轨取 .slider 渐变中值。 */
 private val LightColors =
     ModuleColors(
-        background = Color(0xFFF2F3F5),
-        card = Color(0xFFF8F9FA),
-        cardBorder = Color(0xFFECEEF1),
-        sectionTitle = Color(0xFF17664F),
-        textHeading = Color(0xFF183C31),
-        textPrimary = Color(0xFF15171A),
-        textMetric = Color(0xFF38404A),
-        textSecondary = Color(0xFF45685C),
-        textTertiary = Color(0xFF587769),
+        background = Color(0xFFF7FBF8),
+        card = Color(0xFFFFFFFF),
+        cardBorder = Color(0xFFEAF2EC),
+        sectionTitle = Color(0xFF047857),
+        textHeading = Color(0xFF0C2015),
+        textPrimary = Color(0xFF0C2015),
+        textMetric = Color(0xFF183C31),
+        textSecondary = Color(0xFF66796E),
+        textTertiary = Color(0xFF7A8C82),
         accent = Color(0xFF059669),
         accentSoft = Color(0xFFE2F5EA),
         accentText = Color(0xFF047857),
         switchOnTrack = Color(0xFF059669),
         switchOnThumb = Color(0xFFFFFFFF),
-        switchOffTrack = Color(0xFFE3E5E8),
+        switchOffTrack = Color(0xFFDEE2E9),
         switchOffThumb = Color(0xFFFFFFFF),
-        divider = Color(0xFFC6E3D5),
-        badgeBg = Color(0xFFD3F0E5),
+        divider = Color(0xFFEAF2EC),
+        badgeBg = Color(0xFFE2F5EA),
         badgeText = Color(0xFF047857),
-        neutralPillBg = Color(0xFFE4EAE8),
-        neutralPillText = Color(0xFF465951),
+        neutralPillBg = Color(0xFFEAF2EC),
+        neutralPillText = Color(0xFF45685C),
         actionPillBg = Color(0x24059669),
         actionPillBorder = Color.Transparent,
         choicePillBg = Color(0xFFEBEEF1),
@@ -137,28 +143,29 @@ private val LightColors =
         warn = Color(0xFFB45309),
     )
 
+/* v2.1.60 暗色对齐 H5 html[data-theme=dark] 底面（#141d18 面 / #22302a 边）。 */
 private val DarkColors =
     ModuleColors(
-        background = Color(0xFF0D1C17),
-        card = Color(0xFF19332C),
-        cardBorder = Color(0xFF305548),
+        background = Color(0xFF141D18),
+        card = Color(0xFF1A2620),
+        cardBorder = Color(0xFF22302A),
         sectionTitle = Color(0xFF92D9BA),
-        textHeading = Color(0xFFE0F1E8),
-        textPrimary = Color(0xFFF2F4F7),
-        textMetric = Color(0xFFDCE1E8),
-        textSecondary = Color(0xFFB9CFC3),
-        textTertiary = Color(0xFF9CB8A9),
+        textHeading = Color(0xFFE4EDE8),
+        textPrimary = Color(0xFFE4EDE8),
+        textMetric = Color(0xFFDCE5E0),
+        textSecondary = Color(0xFF9DB3A5),
+        textTertiary = Color(0xFF7F958A),
         accent = Color(0xFF34D399),
         accentSoft = Color(0xFF122E26),
         accentText = Color(0xFF3EDCAE),
-        switchOnTrack = Color(0xFFFFFFFF),
-        switchOnThumb = Color(0xFF12B483),
-        switchOffTrack = Color(0xFF2A2E34),
-        switchOffThumb = Color(0xFF6C737C),
-        divider = Color(0xFF304D40),
+        switchOnTrack = Color(0xFF0E9F6E),
+        switchOnThumb = Color(0xFFFFFFFF),
+        switchOffTrack = Color(0xFF22302A),
+        switchOffThumb = Color(0xFF5F7268),
+        divider = Color(0xFF22302A),
         badgeBg = Color(0xFF122E26),
         badgeText = Color(0xFF3EDCAE),
-        neutralPillBg = Color(0xFF303D39),
+        neutralPillBg = Color(0xFF1A2620),
         neutralPillText = Color(0xFFD9E7E1),
         actionPillBg = Color(0xFF24443B),
         actionPillBorder = Color(0xFF3B6658),
@@ -287,7 +294,7 @@ fun ModuleBackground(modifier: Modifier = Modifier, content: @Composable () -> U
 fun LSCard(
     modifier: Modifier = Modifier,
     padding: Dp = 16.dp,
-    radius: Dp = 22.dp,
+    radius: Dp = 18.dp, /* v2.1.60 对齐 H5 --radius 18px（原 22dp 偏大） */
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = mc

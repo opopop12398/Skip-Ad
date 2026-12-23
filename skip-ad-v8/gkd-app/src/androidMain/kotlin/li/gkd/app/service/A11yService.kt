@@ -60,13 +60,29 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
         get() = windows
 
     override suspend fun screenshot(): Bitmap? = suspendCancellableCoroutine { cont ->
-        if (AndroidTarget.R) {
+        if (!AndroidTarget.R) {
+            cont.resume(null)
+            return@suspendCancellableCoroutine
+        }
+        /* v2.1.60 无障碍截图失败重试（快照学习真机无图主根因）：
+         * 部分 ROM 首次 takeScreenshot 回 INTERNAL_ERROR（瞬态资源未就绪），
+         * 第二次即成功（已知 Android a11y 行为模式）。失败 → 160ms 后重试
+         * 一次 → 再失败才判null（走下游占位图→读取端布局回退）。错误码
+         * 入日志（EngineEventLog 自动上传可回收）。 */
+        var attempts = 0
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        fun attempt() {
+            if (!cont.isActive) return
+            attempts++
             takeScreenshot(
                 Display.DEFAULT_DISPLAY,
                 application.mainExecutor,
                 object : TakeScreenshotCallback {
                     override fun onFailure(errorCode: Int) {
-                        if (cont.isActive) {
+                        LogUtils.w("a11y_screenshot_failed code=$errorCode attempt=$attempts")
+                        if (cont.isActive && attempts == 1) {
+                            handler.postDelayed({ attempt() }, 160L)
+                        } else if (cont.isActive) {
                             cont.resume(null)
                         }
                     }
@@ -87,9 +103,8 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
                     }
                 },
             )
-        } else {
-            cont.resume(null)
         }
+        attempt()
     }
 
     override val matchHost by lazy { AndroidMatchHost(this) }

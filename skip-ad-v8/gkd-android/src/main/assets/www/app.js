@@ -2773,7 +2773,7 @@ function seDefaultForm(draft) {
 }
 
 function openSnapEdit(ctx) {
-  seCtx = Object.assign({ draft: null, anchorArmed: false, anchorLabel: "", imgW: 0, imgH: 0, editing: null, layout: null, noImage: false }, ctx);
+  seCtx = Object.assign({ draft: null, anchorArmed: false, anchorLabel: "", imgW: 0, imgH: 0, editing: null, layout: null, noImage: false, blankShot: false }, ctx);
   navFeat("page-feat-snapedit");
   const title = $("#se-title");
   if (title) title.textContent = seCtx.mode === "edit" ? "编辑规则" : "快照选点";
@@ -2821,12 +2821,15 @@ function openSnapEdit(ctx) {
       return;
     }
     seCtx.noImage = false;
+    seCtx.blankShot = d.blank === true;
     img.style.background = "";
     /* 元数据（d.w/d.h）随桥应答即到——不等 onload（大图解码数秒，
      * 期间点击静默无响应的旧根因）。点击换算用显示盒，与解码无关。 */
     seCtx.imgW = d.w;
     seCtx.imgH = d.h;
-    if (status) status.textContent = "已定格，轻点目标按钮";
+    if (status) status.textContent = seCtx.blankShot
+      ? "截图疑似空白（应用限制或瞬间未合成）——可按框线直接点选，或重拍一张"
+      : "已定格，轻点目标按钮";
     img.onload = () => { sePaintLayout(); };
     img.onerror = () => {
       seCtx.imgW = 0;

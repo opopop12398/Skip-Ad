@@ -1812,12 +1812,18 @@ class WebUiBridge(activity: MainActivity) {
                                 if (bmp == null) {
                                     "{\"ok\":false,\"error\":\"截图解码失败\"}"
                                 } else {
-                                    // v2.1.59 空图检测：单色图（截屏被拒/黑屏/占位图）对用户表现为「没有图片」——
-                                    // 改为 ok:false + fallback，H5 自动进入控件布局模式（无图也能点选）。
+                                    // v2.1.60 有图必显：单色图不再整体降级布局——返回
+                                    // 真图 + blank:true（上游 takeScreenshot 被
+                                    // looksLikeBlank 误判的正常截图也能显示；真黑图
+                                    // 用户一眼可辨）。仅文件缺失/解码失败才 layout 回退。
                                     if (isMostlyBlank(bmp)) {
+                                        val bos = java.io.ByteArrayOutputStream()
+                                        bmp.compress(Bitmap.CompressFormat.JPEG, 80, bos)
                                         bmp.recycle()
-                                        "{\"ok\":false,\"fallback\":\"layout\"," +
-                                            "\"error\":\"该应用禁止截屏或画面为空——已切换为控件布局选点\"}"
+                                        val b64b = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                                        "{\"ok\":true,\"blank\":true," +
+                                            "\"img\":\"data:image/jpeg;base64," + b64b + "\"," +
+                                            "\"w\":" + bounds.outWidth + ",\"h\":" + bounds.outHeight + "}"
                                     } else {
                                         val bos = java.io.ByteArrayOutputStream()
                                         bmp.compress(Bitmap.CompressFormat.JPEG, 80, bos)

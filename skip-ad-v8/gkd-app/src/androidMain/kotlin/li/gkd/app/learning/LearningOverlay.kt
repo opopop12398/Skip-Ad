@@ -64,8 +64,9 @@ object LearningOverlay {
     const val BALL_LABEL = "快照"
     const val START_TOAST = "目标页面或弹窗出现时点「快照」，长按退出"
 
-    /** 摘球到实际采集的窗口列表稳定等待（ms）。 */
-    private const val CAPTURE_SETTLE_MS = 80L
+    /** 摘球到实际采集的窗口列表稳定等待（ms）。v2.1.60 80→160：窗口列表
+     * 与显示合成双周期（vsync×2）+ 保守余量——截图/节点都更稳。 */
+    private const val CAPTURE_SETTLE_MS = 160L
 
     /**
      * 开启：校验通过返回 null；否则返回给用户的失败原因。
@@ -233,8 +234,11 @@ object LearningOverlay {
                                 when (result) {
                                     is SnapshotCaptureOutcome.Captured -> {
                                         val id = result.value.id
+                                        /* v2.1.60 采集状态入日志（真机无图排查数据源：
+                                         * Captured=有真图 / LikelyProtected=疑似禁截屏 /
+                                         * Unavailable=系统未回执）。 */
+                                        LogUtils.i("learning_overlay::captured id=$id nodes=${result.value.nodes.size}")
                                         stopInternal("快照已保存，正在打开快照点选")
-                                        LogUtils.i("learning_overlay::captured id=$id")
                                         bringToFront(id)
                                     }
                                     is SnapshotCaptureOutcome.Busy -> ToastUtils.show("上一次快照还在保存，稍候再点")
