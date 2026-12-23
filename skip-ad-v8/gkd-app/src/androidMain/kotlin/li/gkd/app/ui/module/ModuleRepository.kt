@@ -97,6 +97,10 @@ class ModuleRepository(private val context: Context) {
         val system: Boolean,
         val enabled: Boolean,
         val firstInstallTime: Long,
+        /* v2.1.58 应用信息卡（详情扩展）：版本与最近命中。 */
+        val versionName: String = "",
+        val versionCode: Long = 0L,
+        val lastSkipAt: Long = 0L,
     )
 
     class AppRuleRow(
@@ -169,6 +173,8 @@ class ModuleRepository(private val context: Context) {
         val groups: List<GroupInfo>,
         val customRules: List<CustomRuleInfo>,
         val inGeneralScope: Boolean,
+        /* v2.1.58 应用信息卡数据源（版本/安装时间/最近命中/系统标记）。 */
+        val installed: InstalledApp? = null,
     )
 
     class GlobalSplashInfo(
@@ -586,19 +592,43 @@ class ModuleRepository(private val context: Context) {
 
     // ───────── 已安装应用 ─────────
 
+    /**
+     * v2.1.58 全量应用并集（启动器声明 ∪ 全量安装包）：
+     * queryIntentActivities(LAUNCHER) ∪ getInstalledApplications —— 无启动器
+     * 的系统工具包（设置类/引擎类/厂商组件）也显示（v2.1.57 前按
+     * launchIntent 过滤会漏掉一大部分设备内容——用户实锤「没有完整显示
+     * 设备上的内容」）。dedup by 包名；最近命中时间供详情信息卡。
+     */
     suspend fun installedApps(): List<InstalledApp> =
         withContext(Dispatchers.IO) {
             val pm = context.packageManager
             runCatching {
-                pm.getInstalledApplications(0)
-                    .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
+                val byPkg = LinkedHashMap<String, ApplicationInfo>()
+                for (ai in pm.getInstalledApplications(0)) byPkg[ai.packageName] = ai
+                runCatching {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                    for (ri in pm.queryIntentActivities(intent, 0)) {
+                        byPkg.putIfAbsent(ri.activityInfo.packageName, ri.activityInfo.applicationInfo)
+                    }
+                }
+                val skipTimes = runCatching { Db.ruleTriggerStatsDao.queryAll().orEmpty() }
+                    .getOrDefault(emptyList())
+                    .filter { it.lastTriggerTime > 0 }
+                    .groupBy({ it.appId }, { it.lastTriggerTime })
+                    .mapValues { (_, ts) -> ts.max() }
+                byPkg.values
+                    .filter { it.packageName != context.packageName }
                     .map { ai ->
+                        val pi = runCatching { pm.getPackageInfo(ai.packageName, 0) }.getOrNull()
                         InstalledApp(
                             pkg = ai.packageName,
                             label = labelOf(pm, ai),
                             system = isSystem(ai),
                             enabled = ai.enabled,
-                            firstInstallTime = runCatching { pm.getPackageInfo(ai.packageName, 0).firstInstallTime }.getOrDefault(0L),
+                            firstInstallTime = pi?.firstInstallTime ?: 0L,
+                            versionName = pi?.versionName ?: "",
+                            versionCode = pi?.let { it.versionCode.toLong() } ?: 0L,
+                            lastSkipAt = skipTimes[ai.packageName] ?: 0L,
                         )
                     }.sortedBy { it.label }
             }.getOrDefault(emptyList())
@@ -723,12 +753,21 @@ class ModuleRepository(private val context: Context) {
             val pm = context.packageManager
             val installed =
                 runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()?.let { ai ->
+                    val pi = runCatching { pm.getPackageInfo(pkg, 0) }.getOrNull()
+                    val lastSkipAt = runCatching {
+                        Db.ruleTriggerStatsDao.queryAll().orEmpty()
+                            .filter { it.appId == pkg && it.lastTriggerTime > 0 }
+                            .maxOfOrNull { it.lastTriggerTime } ?: 0L
+                    }.getOrDefault(0L)
                     InstalledApp(
                         pkg = pkg,
                         label = runCatching { pm.getApplicationLabel(ai).toString() }.getOrDefault(pkg),
                         system = isSystem(ai),
                         enabled = ai.enabled,
-                        firstInstallTime = runCatching { pm.getPackageInfo(pkg, 0).firstInstallTime }.getOrDefault(0L),
+                        firstInstallTime = pi?.firstInstallTime ?: 0L,
+                        versionName = pi?.versionName ?: "",
+                        versionCode = pi?.let { it.versionCode.toLong() } ?: 0L,
+                        lastSkipAt = lastSkipAt,
                     )
                 }
             val snap = snapshot().orEmpty()
@@ -810,6 +849,7 @@ class ModuleRepository(private val context: Context) {
                 groups = groups.sortedWith(compareBy({ it.categoryName ?: "" }, { it.name })),
                 customRules = customRules().filter { it.scope == "app" && it.appId == pkg },
                 inGeneralScope = globalGroups.isNotEmpty(),
+                installed = installed,
             )
         }
 

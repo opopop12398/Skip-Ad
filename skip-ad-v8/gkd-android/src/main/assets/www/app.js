@@ -2662,8 +2662,10 @@ function learningToggle(on) {
     toast("目标页面或弹窗出现时点「快照」，长按退出");
   } else {
     try { AndroidApp.learningStop(); } catch (e) {}
-    learnActive = false;
+    /* 回读实际状态（v2.1.58 幂等强制清理后回读，开关与悬浮球严格一致） */
+    learnActive = learningReadState();
     syncLearningStateLine();
+    toast("快照学习已退出，悬浮球已移除");
   }
 }
 
@@ -2798,22 +2800,46 @@ function openSnapEdit(ctx) {
     const img = $("#se-shot");
     if (!img) return;
     if (!d || !d.ok) {
-      if (status) status.textContent = esc((d && d.error) || "快照读取失败");
+      seCtx.imgW = 0;
+      if (status) status.textContent = "截图读取失败：" + esc((d && d.error) || "未知错误") + "——可回列表重开或重拍一张";
       return;
     }
+    /* v2.1.58 关键修复：元数据（d.w/d.h）随桥应答即到——不等 onload。
+     * 真机大截图解码可达数秒，旧实现 imgW 恒 0 → 点击静默无响应
+     * （用户实锤「不能点击图片获取点」根因之一）。点击坐标换算用的是
+     * 显示盒（getBoundingClientRect），与解码进度无关。 */
+    seCtx.imgW = d.w;
+    seCtx.imgH = d.h;
+    if (status) status.textContent = "在画面上点要自动处理的按钮（先点目标，可再「补选标识」）";
     img.onload = () => {
-      seCtx.imgW = d.w;
-      seCtx.imgH = d.h;
-      if (status) status.textContent = "在画面上点要自动处理的按钮";
+      if (seCtx && seCtx.mode === "snap" && status) {
+        status.textContent = "在画面上点要自动处理的按钮（先点目标，可再「补选标识」）";
+      }
+    };
+    img.onerror = () => {
+      seCtx.imgW = 0;
+      if (status) status.textContent = "截图解码失败——重拍一张试试";
     };
     img.src = d.img;
+    /* 传输超时兜底：10s 仍未 onload（真机慢路径）给出指引而非死等 */
+    setTimeout(() => {
+      if (seCtx && seCtx.mode === "snap" && !seCtx.imgW && document.getElementById("se-shot").src) {
+        const st = document.getElementById("se-status");
+        if (st) st.textContent = "截图仍在解码……若长时间无响应，请回列表重开这张快照";
+      }
+    }, 10000);
   }).catch(() => { if (status) status.textContent = "快照读取失败，稍后重试"; });
 }
 
 /* 定格画面点选 → 智能生成（learningDraftAsync / learningAnchorAsync） */
 if ($("#se-shot")) {
   $("#se-shot").addEventListener("click", e => {
-    if (!seCtx || seCtx.mode !== "snap" || !seCtx.imgW) return;
+    if (!seCtx || seCtx.mode !== "snap") return;
+    if (!seCtx.imgW) {
+      const st = document.getElementById("se-status");
+      if (st) st.textContent = "截图还没就绪——等上方提示变为「在画面上点…」再点；若一直未就绪请重拍一张";
+      return;
+    }
     const r = e.target.getBoundingClientRect();
     const relX = (e.clientX - r.left) / r.width;
     const relY = (e.clientY - r.top) / r.height;

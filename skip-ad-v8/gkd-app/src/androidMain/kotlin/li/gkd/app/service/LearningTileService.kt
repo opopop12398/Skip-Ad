@@ -1,7 +1,6 @@
 package li.gkd.app.service
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import li.gkd.app.learning.LearningOverlay
 import li.gkd.app.util.ToastUtils
 
@@ -11,14 +10,12 @@ import li.gkd.app.util.ToastUtils
  * （GKD 快照模块：拍屏存档供检查/分享）互不影响，本磁贴只服务于建规则。
  */
 class LearningTileService : BaseTileService() {
-    override val activeFlow: Flow<Boolean> =
-        flow {
-            emit(LearningOverlay.active.value)
-        }
+    override val activeFlow: Flow<Boolean> = LearningOverlay.active
 
     override fun onTileClick() {
         if (LearningOverlay.active.value) {
             LearningOverlay.stop("已退出快照学习")
+            LearningOverlay.forceClear()
         } else {
             LearningOverlay.start()?.let { ToastUtils.show(it) }
         }

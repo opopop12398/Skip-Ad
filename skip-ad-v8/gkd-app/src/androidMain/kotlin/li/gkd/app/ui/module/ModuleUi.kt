@@ -184,6 +184,8 @@ object ModuleSpace {
     val card = 16.dp
     val groupBefore = 22.dp
     val groupAfter = 8.dp
+    /** v2.1.58 信息卡行内距（InfoRow）。 */
+    val item = 14.dp
 }
 
 /** 动效令牌：通用曲线 + 带过冲的主角曲线；时长短、无固定拖尾。 */

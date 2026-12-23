@@ -64,21 +64,37 @@ object LearningOverlay {
     const val BALL_LABEL = "快照"
     const val START_TOAST = "目标页面或弹窗出现时点「快照」，长按退出"
 
-    /** 开启：校验通过返回 null；否则返回给用户的失败原因。 */
+    /**
+     * 开启：校验通过返回 null；否则返回给用户的失败原因。
+     * 悬浮球窗口操作一律主线程执行（H5 桥线程/磁贴 binder 线程直接调
+     * WindowManager 会抛 CalledFromWrongThreadException——v2.1.57 真机
+     * 实锤「关闭后球还在」根因：removeView 跨线程异常被吞、视图残留）。
+     */
     fun start(): String? {
         if (_active.value) return null
         val service = A11yService.instance
             ?: return "无障碍服务未开启，请先开启无障碍服务"
         val wm = service.getSystemService(WindowManager::class.java) ?: return "无障碍服务未就绪，请稍后重试"
-        return try {
-            show(service, wm)
-            LogUtils.i("learning_overlay::started")
+        // 桥线程先同步试显；失败再回主线程重试一次（双通道，谁成功算谁）。
+        val sync = runCatching { show(service, wm) }.isSuccess
+        if (sync) {
+            LogUtils.i("learning_overlay::started(sync)")
             watchService()
             ToastUtils.show(START_TOAST)
-            null
-        } catch (_: Exception) {
-            "无法显示快照按钮，请检查无障碍服务"
+            return null
         }
+        main.post {
+            if (_active.value) return@post
+            runCatching { show(service, wm) }.fold(
+                onSuccess = {
+                    LogUtils.i("learning_overlay::started(main)")
+                    watchService()
+                    ToastUtils.show(START_TOAST)
+                },
+                onFailure = { ToastUtils.show("无法显示快照按钮，请检查无障碍服务") },
+            )
+        }
+        return null
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -213,15 +229,24 @@ object LearningOverlay {
         }
     }
 
-    /** 拍后回流：直达卫士快照点选页（对齐 v2.1.28 拍屏回流的直达语义）。 */
+    /**
+     * 拍后回流：直达卫士快照点选页（拍完即点）。
+     * v2.1.58 加 REORDER_TO_FRONT：卫士几乎总在任务栈（悬浮球从规则页开启），
+     * 直接把现有实例提到前台比重建快，也绕开部分 ROM 的后台启动限制。
+     */
     private fun bringToFront(snapshotId: Long) {
         runCatching {
             app.startActivity(
                 Intent(app, MainActivity::class.java)
                     .putExtra(MainActivity.EXTRA_OPEN_LEARNING_SNAPSHOT, snapshotId)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
+                    ),
             )
         }.onFailure {
+            LogUtils.w("learning_overlay::bring_front_failed")
             ToastUtils.show("快照已保存，请回卫士打开「本机快照」")
         }
     }
@@ -245,6 +270,27 @@ object LearningOverlay {
         ToastUtils.show(reason)
     }
 
+    /**
+     * 强制清理（v2.1.58）：状态标志与视图脱节的兜底——无论 _active 为何值，
+     * 把窗口引用全部收走并主线程摘除。幂等：无视图时静默返回。
+     */
+    fun forceClear() {
+        val view = ball
+        ball = null
+        params = null
+        _active.value = false
+        watcher?.cancel()
+        watcher = null
+        if (view != null) {
+            val wm = A11yService.instance?.getSystemService(WindowManager::class.java)
+            main.post {
+                runCatching { wm?.removeViewImmediate(view) }
+                    .onFailure { runCatching { wm?.removeView(view) } }
+            }
+        }
+    }
+
+    /** 主线程摘窗（跨线程 removeView 会抛异常——v2.1.57「关不掉」根因）。 */
     private fun stopInternal(reason: String) {
         watcher?.cancel()
         watcher = null
@@ -254,11 +300,16 @@ object LearningOverlay {
         _active.value = false
         if (view != null) {
             val service = A11yService.instance
-            if (service != null) {
-                runCatching {
-                    service.getSystemService(WindowManager::class.java)?.removeViewImmediate(view)
-                }
+            val wm = service?.getSystemService(WindowManager::class.java)
+            fun remove() {
+                runCatching { wm?.removeViewImmediate(view) }
+                    .onFailure {
+                        LogUtils.w("learning_overlay::remove_failed ${it.javaClass.simpleName}")
+                        // 兜底：removeViewImmediate 失败再试 removeView
+                        runCatching { wm?.removeView(view) }
+                    }
             }
+            if (Looper.myLooper() == Looper.getMainLooper()) remove() else main.post { remove() }
         }
         LogUtils.i("learning_overlay::stopped reason=$reason")
     }

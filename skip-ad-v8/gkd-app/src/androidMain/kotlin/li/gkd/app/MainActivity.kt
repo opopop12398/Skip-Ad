@@ -172,13 +172,21 @@ class MainActivity : ComponentActivity() {
             intent?.removeExtra(EXTRA_OPEN_LEARNING_SNAPSHOT)
         } catch (_: Throwable) {
         }
-        fun push() =
-            try {
-                WebUiPush.push("window.__openSnapshot && window.__openSnapshot($snapshotId)")
-            } catch (_: Throwable) {
-            }
-        push()
-        android.os.Handler(mainLooper).postDelayed({ push() }, 800)
+        pendingLearningSnapshot = snapshotId
+        pushLearningSnapshot(snapshotId)
+        android.os.Handler(mainLooper).postDelayed({ pushLearningSnapshot(snapshotId) }, 800)
+        android.os.Handler(mainLooper).postDelayed({ pushLearningSnapshot(snapshotId) }, 2500)
+    }
+
+    /** v2.1.58 回流三发兜底：即时 + 800ms + 2500ms（WebView 冷启动装载窗口
+     * 可达 1~2s——v2.1.57 双发在冷启动时可能全部落在装载完成前被丢弃，
+     * 真机实锤「拍完不跳快照点选」）。WebView 装载完成时 onPageFinished
+     * 再 flush 一次 pending。 */
+    private fun pushLearningSnapshot(snapshotId: Long) {
+        try {
+            WebUiPush.push("window.__openSnapshot && window.__openSnapshot($snapshotId)")
+        } catch (_: Throwable) {
+        }
     }
 
     init {
@@ -231,6 +239,9 @@ class MainActivity : ComponentActivity() {
         ToastUtils.show(getString(Res.string.file_saved_to_downloads, savedName))
         return PlatformResult.Success(true)
     }
+
+    /** v2.1.58 快照学习拍后回流待推快照 id（WebView 就绪即 flush）。 */
+    @Volatile private var pendingLearningSnapshot: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installThemedSplashScreen()
@@ -398,6 +409,13 @@ class MainActivity : ComponentActivity() {
                                 override fun onPageFinished(view: WebView, url: String?) {
                                     if (view.visibility != View.VISIBLE) {
                                         view.visibility = View.VISIBLE
+                                    }
+                                    // v2.1.58 快照学习回流 flush：装载完成时
+                                    // pending 快照直达（冷启动双发赶不上时兜底）。
+                                    val pending = pendingLearningSnapshot
+                                    if (pending > 0) {
+                                        pendingLearningSnapshot = 0
+                                        pushLearningSnapshot(pending)
                                     }
                                 }
 

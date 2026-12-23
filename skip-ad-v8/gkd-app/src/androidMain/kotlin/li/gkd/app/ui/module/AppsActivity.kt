@@ -543,6 +543,30 @@ private fun AppDetailPage(
                         ) { Text("恢复应用默认状态", color = c.accentText, fontSize = 12.sp) }
                     }
                 }
+
+                // v2.1.58 应用信息卡（详情信息扩展）：版本/安装时间/最近命中/系统标记
+                item {
+                    LSCard {
+                        val inst = d?.installed
+                        val lastSkipAt = inst?.lastSkipAt ?: 0L
+                        InfoRow("版本", inst?.versionName?.takeIf { it.isNotBlank() }?.let { "$it (${inst.versionCode})" } ?: "未知")
+                        InfoRow("安装时间", fmtDate(inst?.firstInstallTime ?: 0L))
+                        InfoRow(
+                            "最近命中",
+                            if (lastSkipAt > 0L) fmtDate(lastSkipAt) else "还没有自动处理记录",
+                        )
+                        InfoRow("类型", if (inst?.system == true) "系统应用" else "用户应用")
+                        InfoRow(
+                            "应用状态",
+                            if (inst?.enabled == false) "已被系统禁用（停用）" else "正常",
+                        )
+                        InfoRow(
+                            "规则覆盖",
+                            "专属组 ${d?.groups?.size ?: 0} · 自定义 ${d?.customRules?.size ?: 0}" +
+                                (if ((d?.globalGroups?.size ?: 0) > 0) " · 全局开屏组生效中" else ""),
+                        )
+                    }
+                }
                 if (d == null) {
                     item { LoadingBox() }
                     return@LazyColumn
@@ -880,3 +904,24 @@ private fun openRuleEditor(
         )
     }
 }
+
+
+// ───────── v2.1.58 应用信息卡辅助 ─────────
+@Composable
+private fun InfoRow(label: String, value: String) {
+    val c = mc
+    Row(Modifier.fillMaxWidth().padding(horizontal = ModuleSpace.item, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 13.sp, color = c.textSecondary, modifier = Modifier.width(76.dp))
+        Text(
+            value,
+            fontSize = 13.sp,
+            color = c.textPrimary,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun fmtDate(millis: Long): String =
+    if (millis <= 0L) "未知" else java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis))

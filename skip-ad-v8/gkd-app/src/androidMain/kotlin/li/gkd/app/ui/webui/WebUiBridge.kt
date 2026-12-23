@@ -1516,9 +1516,13 @@ class WebUiBridge(activity: MainActivity) {
     @JavascriptInterface
     fun learningStart(): String? = LearningOverlay.start()
 
-    /** 关闭快照学习（移除悬浮球）。 */
+    /** 关闭快照学习（移除悬浮球；v2.1.58 起幂等强制清理——异常态也能关掉）。 */
     @JavascriptInterface
-    fun learningStop() = LearningOverlay.stop("已退出快照学习")
+    fun learningStop() {
+        LearningOverlay.stop("已退出快照学习")
+        // 状态标志与视图可能脱节（v2.1.57 跨线程残留）：强制再清一次
+        LearningOverlay.forceClear()
+    }
 
     /**
      * 快照点选·智能生成规则草稿。payload：{snapshotId, relX, relY}
