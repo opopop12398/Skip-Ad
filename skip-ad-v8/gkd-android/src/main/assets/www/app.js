@@ -1650,10 +1650,11 @@ function openA11yHelpDialog() {
   const w = document.getElementById("a11y-help-dialog");
   if (w) {
     w.addEventListener("click", ev => {
-      /* 点遮罩空白处同等于关闭（与快照弹窗同交互） */
+      /* 点遮罩空白处同等于关闭（与快照弹窗同交互）；v2.1.73 关闭走对称收起动画 */
       const a = ev.target.closest ? ev.target.closest("[data-act]") : null;
-      if (a && a.getAttribute("data-act") === "close") { w.remove(); if (dlgGuardVV && dlgGuardVV.wrap === w) dlgClose(); return; }
-      if (ev.target === w) { w.remove(); if (dlgGuardVV && dlgGuardVV.wrap === w) dlgClose(); }
+      if ((a && a.getAttribute("data-act") === "close") || ev.target === w) {
+        if (dlgGuardVV && dlgGuardVV.wrap === w) dlgClose(); else dismissDlgEl(w);
+      }
     });
   }
 }
@@ -3314,7 +3315,10 @@ function kbInstallGlobalWatch() {
 }
 kbInstallGlobalWatch();
 function dlgOpen(id, cardHtml) {
-  dlgClose();
+  dlgClose(true);
+  // 收起中的旧弹窗立即清掉，避免新弹窗打开期间 querySelector(".dlg-mask") 命中旧节点
+  const stale = document.querySelectorAll(".dlg-mask.dlg-closing");
+  for (let i = 0; i < stale.length; i++) stale[i].remove();
   const wrap = document.createElement("div");
   wrap.id = id;
   wrap.className = "dlg-mask";
@@ -3339,7 +3343,15 @@ function dlgOpen(id, cardHtml) {
   });
   return wrap;
 }
-function dlgClose() {
+/* v2.1.73（ui-motion 弹窗与菜单）：关闭走与打开对称的 170ms 淡出+缩回，结束后再移除节点；
+ * 减少动态效果时 20ms 内直接移除。immediate=true 用于 dlgOpen 顶替旧弹窗（不重叠动画）。 */
+function dismissDlgEl(el) {
+  if (!el || el.classList.contains("dlg-closing")) return;
+  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  el.classList.add("dlg-closing");
+  setTimeout(function () { el.remove(); }, reduce ? 20 : 170);
+}
+function dlgClose(immediate) {
   if (dlgGuardVV) {
     try {
       if (window.visualViewport) {
@@ -3350,8 +3362,11 @@ function dlgClose() {
     } catch (e) {}
     dlgGuardVV = null;
   }
-  const d = document.querySelector(".dlg-mask");
-  if (d) d.remove();
+  const list = document.querySelectorAll(".dlg-mask:not(.dlg-closing)");
+  for (let i = 0; i < list.length; i++) {
+    if (immediate) list[i].remove();
+    else dismissDlgEl(list[i]);
+  }
 }
 
 /* v2.1.8 页内确认弹窗（删除按钮修复的根

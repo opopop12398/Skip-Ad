@@ -457,9 +457,25 @@ plugins {
 // ⑧ 切换流畅：原生四 Activity 窗口进出统一短淡入淡出；H5 切页动效改纯 opacity 160ms
 //   （去掉位移），重渲染页（日志/反馈/快照/字体）延后到首帧绘制后填充，避免白帧滞留。
 // 不涉及匹配引擎 / 服务 / 轮询 / Bridge / Manifest / 签名。
-extra["gkdVersionName"] = "2.1.72" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.73（100500）：三阶段后续优化——特权服务 UI 深度优化 + 移除首页手动同步模块 +
+// ui-motion 动效体系适配（业务/引擎/Bridge/Manifest/签名零改动）——
+// ① 特权服务页：顶栏 SubpageBar + 真实状态胶囊（运行中/恢复中/未启动，AnimatedContent）
+//   + 说明钮；ModuleTheme 补齐 Material surfaceContainer* / *Container 角色与四档 Shapes，
+//   priv-kit 状态卡/面板/Tab/弹窗统一为半透玻璃面 + 品牌绿；onShowToast 收进页内反馈条
+//   （失败警示色/成功品牌浅绿，220ms 展开、4.2s 自动收起、可点按收起）；信息钮展开
+//   「授权说明」手风琴折叠卡（五组：为什么需要/用途/你需要做什么/如何判断成功/失败处理）；
+//   授权、启动、停止、状态检测、从系统设置返回刷新仍全部由 priv-kit 原链路承担；
+// ② 首页手动同步模块移除：删除「手动同步」行、「立即同步」按钮、结果提示条及其页面
+//   事件绑定与死样式；自动同步开关、Bridge subscriptionRefreshAsync、
+//   SubscriptionRepository.refresh、后台调度与规则更新链路全部保留未改；
+// ③ ui-motion 动效适配（见 MOTION_AUDIT.md）：H5 弹窗关闭对称收起 170ms（取消/遮罩/
+//   返回/顶替）、遮罩 200ms 淡入；功能列表行按压缩放+透明度可逆过渡；Compose LSSwitch
+//   按压球钮拉伸（对齐 H5）；LsAlertDialog 取消/遮罩/返回 150ms 缩回淡出后回调（确认键
+//   立即执行不延迟）且底部按钮加按压缩放；全部尊重减少动态效果。
+// 不涉及匹配引擎 / 服务 / 轮询 / Bridge / Manifest / 签名。
+extra["gkdVersionName"] = "2.1.73" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 100400
+extra["gkdVersionCode"] = 100500
 
 object Cfg {
     val compileSdk

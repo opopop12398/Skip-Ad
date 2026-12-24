@@ -112,7 +112,8 @@ spacing:
 - **Switch**：轨道 48×28、球钮 22px；关=灰三段，开=品牌翠绿三段；球钮位移走 `transform`，松手用阻尼 0.75 的弹簧（约 140ms 收敛）。原生模块页 `LSSwitch` 与 H5 `.switch` 同参数。
 - **ListItem**：`min-height` ≥ 46px；标题 + 一行辅助说明；右侧为开关或箭头；按下只改背景/文字色，不动布局。原生分组列表用 `GlassRowFrame`（连续玻璃面板分行，首尾圆角、行间内缩细线）而不是「整卡内滚」。
 - **Dialog / BottomSheet**：`.dlg-mask` + `.dlg-card`（max-width 400px，圆角 `xl`，底部锚定 `--dlg-anchor: 56px`），弹入 340ms `--ease-emphasized`（transform/opacity）；危险操作必须二次确认（`uiConfirm`，禁用 `window.confirm`）。原生 `LsAlertDialog` 同结构：22dp 玻璃卡、四停高光描边环、弹簧弹入（scale 0.94→1 + 淡入）、底部双等宽 48dp 胶囊。
-- **TopBar**：H5 `.topbar` = 玻璃条（`--lg-top`）+ 品牌盾牌标识 + 版本胶囊；原生 `ModuleTopBar` 与其逐项对应（同一底色/rim 内发光/品牌标识/版本胶囊），子页用玻璃 `SubpageBar`（品牌浅底圆形返回键 + 17sp 标题）。
+- **TopBar**：H5 `.topbar` = 玻璃条（`--lg-top`）+ 品牌盾牌标识 + 版本胶囊；原生 `ModuleTopBar` 与其逐项对应（同一底色/rim 内发光/品牌标识/版本胶囊），子页用玻璃 `SubpageBar`（品牌浅底圆形返回键 + 17sp 标题 + 可选状态副标题）。特权服务页顶栏即 `SubpageBar` + 真实服务状态胶囊（运行中 / 恢复中 / 未启动，圆点+文字双编码）与说明按钮。
+- **Privilege Page（特权服务）**：业务仍由 priv-kit `PrivilegeScaffold` 承载（ROOT / ADB / 手动 / 外部 四通道授权、启动/停止/状态检测/日志）；视觉通过 `ModuleTheme` 的完整 Material 角色统一——`surfaceContainerLow` 半透玻璃面板压在液态光斑上、`tertiaryContainer` 品牌浅绿（运行中）、`errorContainer` 危险浅底（停止/受限）、`secondaryContainer` 警示浅底（自动恢复提示）、圆角四档映射 DESIGN.md。页内反馈条与「授权说明」手风琴折叠卡位于顶栏下方，不遮挡授权面板与系统跳转。
 - **SearchField**：半透玻璃渐变面 + 白色描边环 + 圆角 14px；清除键为品牌浅底圆形。
 - **Toast / Badge**：徽标 11.5px/700 胶囊；未读点仅红点 `#E5484D`，不常驻脉冲（`prefers-reduced-motion` 下停止）。原生 `TinyBadge` 为胶囊形 11sp/700。
 - **Skeleton / EmptyState**：首读用与真实行同构的骨架；空态必须给一个明确的下一步动作（如「添加应用」）。原生统一用 `EmptyState`（品牌浅底图标块 + 15sp 标题 + 12.5sp 说明 + 唯一主按钮）。
@@ -145,7 +146,8 @@ spacing:
 - 切页统一轻量：H5 `.page` 淡入改纯 `opacity` 160ms（去掉 `translateY`，避免切页位移感）；卡片 stagger 仅 `opacity/transform`。重渲染型页面（日志 / 反馈回复 / 快照学习 / 字体）在 `onPageShow` 中延后到首帧绘制后填充（双 `requestAnimationFrame`），不让主线程重排阻塞新页上屏。
 - 原生页内切换：`ModulePager` 260ms 进场 / 170ms 退场（位移 ≤ 屏宽 14% + 淡入淡出，纯合成层属性，方向跟随页深）。
 - 原生 Activity 互跳（规则 / 应用 / 白名单 / 特权服务 ↔ H5）：窗口进出统一短淡入淡出（`enableModuleWindowTransition` / `finish()` 覆写），避免默认转场的一帧黑白闪。
-- 交互反馈：按压弹簧阻尼 0.75（约 140ms 收敛）；弹窗弹入 scale 0.94→1；开关弹簧同参数；全部动画短促、无常驻循环（循环动效仅在可见页面运行并受 `prefers-reduced-motion` 约束）。
+- 交互反馈：按压弹簧阻尼 0.75（约 140ms 收敛）；弹窗弹入 scale 0.94→1，取消/遮罩/返回先 150–170ms 缩回淡出再落状态（确认键不延迟业务）；开关弹簧同参数，按下时球钮 `scaleX 1.12 / scaleY .96`（H5 与 `LSSwitch` 同款）；全部动画短促、无常驻循环（循环动效仅在可见页面运行并受 `prefers-reduced-motion` 约束）。
+- 状态与折叠：特权服务状态胶囊 `AnimatedContent` 180ms 淡入缩放；页内反馈条展开 220ms ease-out / 收起 180ms ease-in、4.2s 自动收起；授权说明手风琴展开 300ms ease-out / 收起 220ms ease-in（高度裁剪 + 透明度 + 箭头旋转 90°）。动效审查全表见 [MOTION_AUDIT.md](MOTION_AUDIT.md)。
 
 ## Do's and Don'ts
 

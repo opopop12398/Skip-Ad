@@ -68,6 +68,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +99,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -1101,20 +1104,39 @@ fun LsAlertDialog(
     destructive: Boolean = false,
 ) {
     val c = mc
-    // v2.1.72 弹入动效：220ms 内 0.94 → 1 + 淡入，只动合成层属性（reduced-motion 下仍极短）
+    /* v2.1.72 弹入：0.94 → 1 带轻微回弹 + 淡入（只动合成层属性）。
+     * v2.1.73 补退场（ui-motion 弹窗与菜单）：取消/点遮罩/返回键先 150ms 缩回 0.96
+     * 并淡出，再通知调用方关窗——打开与关闭路径对称，不再硬消失；
+     * 确认键不延迟业务动作（立即执行 onConfirm），避免为动效拖慢真实操作。 */
     var entered by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    val dismissScope = rememberCoroutineScope()
+    fun dismissWithAnimation(action: () -> Unit) {
+        if (leaving) return
+        leaving = true
+        dismissScope.launch {
+            delay(160)
+            action()
+        }
+    }
     LaunchedEffect(Unit) { entered = true }
+    val settled = entered && !leaving
     val pop by animateFloatAsState(
-        targetValue = if (entered) 1f else 0.94f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
+        targetValue = if (settled) 1f else (if (leaving) 0.96f else 0.94f),
+        animationSpec =
+            if (leaving) {
+                tween(150, easing = ModuleMotion.emphasized)
+            } else {
+                spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium)
+            },
         label = "dlgPop",
     )
-    val fade by animateFloatAsState(targetValue = if (entered) 1f else 0f, animationSpec = tween(150), label = "dlgFade")
+    val fade by animateFloatAsState(targetValue = if (settled) 1f else 0f, animationSpec = tween(150), label = "dlgFade")
     val shape = RoundedCornerShape(22.dp)
     val dlgFill = Brush.linearGradient(0f to c.dialogFill.copy(alpha = 0.96f), 1f to c.dialogFill.copy(alpha = 0.9f))
     val ring = Brush.linearGradient(0f to c.glassRing1, 0.5f to c.glassRing4.copy(alpha = 0.35f), 1f to c.glassRing4)
     Dialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { dismissWithAnimation(onDismissRequest) },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Box(
@@ -1156,7 +1178,7 @@ fun LsAlertDialog(
                     if (dismissButton != null) {
                         Box(
                             Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(c.choicePillBg)
-                                .bouncyClickable(pressedScale = 0.97f, role = Role.Button) { (onDismissClick ?: onDismissRequest)() }
+                                .bouncyClickable(pressedScale = 0.97f, role = Role.Button) { dismissWithAnimation(onDismissClick ?: onDismissRequest) }
                                 .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) { dismissButton() }
