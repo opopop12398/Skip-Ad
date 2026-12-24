@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.outlined.Delete
@@ -81,6 +82,7 @@ import li.gkd.app.MainActivity
 class AppsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableModuleWindowTransition()
         val dark = resolveModuleDark(this)
         enableModuleEdgeToEdge(dark)
         val repo = ModuleRepository(this)
@@ -90,6 +92,12 @@ class AppsActivity : ComponentActivity() {
                 ModuleBackground { AppsScreen(repo, openApp) }
             }
         }
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
 
     companion object {
@@ -320,94 +328,114 @@ private fun AppListPage(
     val enabledCount = shown.count { it.checked }
     val visible = remember(entries, showSystem, showUser) { entries.count { if (it.app.system) showSystem else showUser } }
 
+    /* v2.1.72 应用页重构（对齐 H5 功能页结构）：
+     * 玻璃顶栏（品牌标识 + 标题 + 计数副注 + 筛选钮 + 版本胶囊）→ 玻璃搜索框 →
+     * 「局部关闭」独立玻璃卡 → 「全部应用」分组标题 → 连续玻璃面板分组行（首尾圆角、
+     * 行间内缩细线）。列表不再套一整张巨型卡片内滚，每行独立布局、滚动更轻更顺。
+     * 数据、排序、筛选、开关回调全部沿用原链路（onCheckedChange → repo.setApp）。 */
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-        Spacer(Modifier.statusBarsPadding())
-        Row(Modifier.padding(start = ModuleSpace.page + 4.dp, end = ModuleSpace.page, top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("应用", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (nq.isNotEmpty()) "找到 ${shown.size} 个 · 已开启 $enabledCount 个" else "共 $visible 个应用 · 已开启 $enabledCount 个",
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    color = c.textSecondary,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Box {
-                RoundIconButton(Icons.Filled.FilterList, "筛选与排序") { menuOpen = true }
-                LsDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    LsMenuCaption("排序")
-                    AppSort.entries.forEach { order ->
-                        LsMenuChoice(text = order.label, selected = sort == order, onClick = { onSort(order); menuOpen = false })
+        ModuleTopBar(
+            title = "应用",
+            subtitle = if (nq.isNotEmpty()) "找到 ${shown.size} 个 · 已开启 $enabledCount 个" else "共 $visible 个应用 · 已开启 $enabledCount 个",
+            trailing = {
+                Box {
+                    RoundIconButton(Icons.Filled.FilterList, "筛选与排序") { menuOpen = true }
+                    LsDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        LsMenuCaption("排序")
+                        AppSort.entries.forEach { order ->
+                            LsMenuChoice(text = order.label, selected = sort == order, onClick = { onSort(order); menuOpen = false })
+                        }
+                        LSHorizontalDivider()
+                        LsMenuCaption("分组")
+                        LsMenuCheck("系统应用", checked = showSystem) { onShowSystem(!showSystem) }
+                        LsMenuCheck("用户应用", checked = showUser) { onShowUser(!showUser) }
                     }
-                    LSHorizontalDivider()
-                    LsMenuCaption("分组")
-                    LsMenuCheck("系统应用", checked = showSystem) { onShowSystem(!showSystem) }
-                    LsMenuCheck("用户应用", checked = showUser) { onShowUser(!showUser) }
                 }
-            }
-        }
+            },
+        )
         // 搜索框固定在列表上方，滚动时始终可见
-        SearchField(query, onQueryChange, Modifier.padding(horizontal = ModuleSpace.page))
-        Spacer(Modifier.height(10.dp))
-        // 「局部关闭」和全部应用行合并进同一张卡，在卡内滚动；应用多时卡片撑满剩余高度
-        LSCard(Modifier.fillMaxWidth().weight(1f, fill = false), padding = 0.dp) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                contentPadding = PaddingValues(bottom = 4.dp),
-            ) {
-                item(key = "local-disable") {
+        SearchField(query, onQueryChange, Modifier.padding(start = ModuleSpace.page, end = ModuleSpace.page, top = 14.dp))
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha },
+            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = 14.dp, bottom = ModuleSpace.card + 8.dp),
+        ) {
+            item(key = "local-disable") {
+                LSCard(padding = 0.dp) {
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .bouncyClickable(role = Role.Button, onClick = onOpenLocalDisable)
-                            .padding(horizontal = ModuleSpace.rowH, vertical = ModuleSpace.rowV),
+                            .padding(horizontal = ModuleSpace.rowH, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconTile(Icons.Outlined.Block, label = null, size = 40.dp)
+                        IconTile(Icons.Outlined.Block, label = null)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("局部关闭", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
+                            Text("局部关闭", fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = c.textHeading)
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 if (a11yPauseEnabled) "已启用 · 已选择 $a11yPauseCount 个应用" else "未启用 · 进入所选应用时暂停无障碍服务",
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
+                                fontSize = 11.5.sp,
+                                lineHeight = 17.sp,
                                 color = c.textSecondary,
                             )
                         }
                         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
                     }
                 }
-                if (loading) {
-                    item(key = "loading") {
-                        LSHorizontalDivider(ModuleSpace.rowH)
-                        SkeletonRows(count = 6)
-                    }
-                } else if (shown.isEmpty()) {
-                    item(key = "empty") {
-                        LSHorizontalDivider(ModuleSpace.rowH)
-                        Text(
-                            if (nq.isEmpty()) "没有符合筛选条件的应用" else "没有找到「$query」",
-                            modifier = Modifier.padding(horizontal = ModuleSpace.rowH, vertical = 28.dp),
-                            fontSize = 13.sp,
-                            color = c.textSecondary,
-                        )
+            }
+            item(key = "sec-all") {
+                Box(Modifier.padding(top = 14.dp)) {
+                    SectionHeader("全部应用", if (nq.isNotEmpty()) "找到 ${shown.size} 个" else "共 $visible 个 · 已开启 $enabledCount 个")
+                }
+            }
+            if (loading) {
+                item(key = "loading") {
+                    Box(Modifier.padding(top = 8.dp)) {
+                        GlassRowFrame(first = true, last = true) { SkeletonRows(count = 6) }
                     }
                 }
-                itemsIndexed(shown, key = { _, entry -> entry.app.pkg }) { _, entry ->
-                    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = contentAlpha }) {
-                        LSHorizontalDivider(ModuleSpace.rowH)
+            } else if (shown.isEmpty()) {
+                item(key = "empty") {
+                    Box(Modifier.padding(top = 8.dp)) {
+                        GlassRowFrame(first = true, last = true) {
+                            if (nq.isNotEmpty()) {
+                                EmptyState(
+                                    icon = Icons.Filled.Search,
+                                    title = "没有找到「$query」",
+                                    text = "试试换一个应用名或包名，或到右上角筛选里调整分组。",
+                                    actionText = "清除搜索",
+                                    onAction = { onQueryChange("") },
+                                )
+                            } else {
+                                EmptyState(
+                                    icon = Icons.Filled.FilterList,
+                                    title = "没有符合筛选条件的应用",
+                                    text = "到右上角筛选里打开「系统应用」或「用户应用」。",
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "rows-top") { Spacer(Modifier.height(8.dp)) }
+            itemsIndexed(shown, key = { _, entry -> entry.app.pkg }) { index, entry ->
+                Column(Modifier.fillMaxWidth()) {
+                    GlassRowFrame(
+                        first = index == 0,
+                        last = index == shown.lastIndex,
+                    ) {
                         AppRow(entry, onClick = { onOpen(entry.app.pkg) }, onCheckedChange = { on -> onCheckedChange(entry, on) })
                     }
+                    if (index < shown.lastIndex) GlassRowDivider()
                 }
             }
         }
     }
 }
 
-/** 列表行：图标 + 名称 + 一行摘要；有规则且不在白名单时行尾是开关，否则是状态文字。 */
+/** 列表行：图标 + 名称 + 一行摘要；有规则且不在白名单时行尾是开关，否则是状态徽标。 */
 @Composable
 private fun AppRow(
     entry: ModuleRepository.AppEntry,
@@ -422,40 +450,39 @@ private fun AppRow(
             entry.typeLabels.isNotEmpty() -> entry.typeLabels.joinToString(" · ")
             else -> app.pkg
         }
-    val status =
-        when {
-            entry.whitelisted -> "已白名单"
-            !entry.interactive -> "未参与"
-            entry.checked -> "已开启"
-            else -> "未开启"
-        }
-    val statusColor = if (entry.checked && entry.interactive && !entry.whitelisted) c.accent else c.textTertiary
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 62.dp)
-            .bouncyClickable(pressedScale = 0.985f, onClick = onClick)
-            .padding(horizontal = ModuleSpace.rowH, vertical = 9.dp),
+            .heightIn(min = 64.dp)
+            .bouncyClickable(pressedScale = 0.99f, onClick = onClick)
+            .padding(horizontal = ModuleSpace.rowH, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(app.pkg, size = 40.dp, radius = 11.dp)
+        AppIcon(app.pkg, size = 42.dp, radius = 12.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 app.label,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold,
                 color = c.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(summary, fontSize = 12.sp, lineHeight = 17.sp, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            Text(summary, fontSize = 11.5.sp, lineHeight = 16.sp, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         if (onCheckedChange != null && entry.interactive && !entry.whitelisted) {
             LSSwitch(checked = entry.checked, onCheckedChange = onCheckedChange)
         } else {
-            Text(status, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = statusColor)
+            when {
+                entry.whitelisted -> TinyBadge("已白名单", color = c.choicePillBg, textColor = c.textSecondary)
+                !entry.interactive -> TinyBadge("未参与", color = c.choicePillBg, textColor = c.textSecondary)
+                entry.checked -> TinyBadge("已开启")
+                else -> TinyBadge("未开启", color = c.choicePillBg, textColor = c.textSecondary)
+            }
         }
     }
 }
@@ -482,90 +509,109 @@ private fun LocalDisablePage(
                 .sortedWith { a, b -> nameCollator.compare(a.label, b.label) }
         }
 
+    /* v2.1.72 局部关闭页版式统一：玻璃子页顶栏 + 玻璃说明卡 + 分组行面板（与白名单页同构）。 */
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         SubpageBar("局部关闭", onBack = onBack)
-        Column(Modifier.padding(horizontal = ModuleSpace.page)) {
-            SubpageIntro("进入所选应用后，临时关闭卫士的无障碍服务，离开后恢复服务和规则运行。名单与白名单相互独立。")
-            Spacer(Modifier.height(ModuleSpace.rulesGap))
-            LSCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("启用局部关闭", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = 14.dp, bottom = ModuleSpace.card + 8.dp),
+        ) {
+            item(key = "intro") { SubpageIntro("进入所选应用后，临时关闭卫士的无障碍服务，离开后恢复服务和规则运行。名单与白名单相互独立。") }
+            item(key = "switch") {
+                Box(Modifier.padding(top = 12.dp)) {
+                    LSCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("启用局部关闭", fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = c.textHeading)
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    if (settings.enableBlockA11yAppList) "已启用：下方名单里的应用在前台时暂停" else "未启用：名单只是保存，不会生效",
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 17.sp,
+                                    color = c.textSecondary,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text("改善游戏掉帧、界面异常，以及银行类应用的无障碍检测；不需要额外权限。", fontSize = 11.5.sp, lineHeight = 17.sp, color = c.textTertiary)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            LSSwitch(checked = settings.enableBlockA11yAppList) { on ->
+                                scope.launch { repo.setA11yPauseEnabled(on) }
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "search") {
+                Column(Modifier.padding(top = 18.dp)) {
+                    SectionHeader("应用范围", "${rows.size} 个应用 · 已选择 ${rows.count { it.pkg in paused }} 个")
+                    Spacer(Modifier.height(8.dp))
+                    SearchField(query, { query = it })
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            if (settings.enableBlockA11yAppList) "已启用：下方名单里的应用在前台时暂停" else "未启用：名单只是保存，不会生效",
+                            if (showSystem) "包含系统应用" else "仅显示用户应用",
                             fontSize = 12.sp,
-                            lineHeight = 18.sp,
                             color = c.textSecondary,
+                            modifier = Modifier.weight(1f),
                         )
-                        Text("改善游戏掉帧、界面异常，以及银行类应用的无障碍检测；不需要额外权限。", fontSize = 12.sp, lineHeight = 18.sp, color = c.textTertiary)
+                        ChoiceChip(if (showSystem) "含系统应用" else "仅用户应用", selected = showSystem) { showSystem = !showSystem }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    LSSwitch(checked = settings.enableBlockA11yAppList) { on ->
-                        scope.launch { repo.setA11yPauseEnabled(on) }
-                    }
+                    Spacer(Modifier.height(10.dp))
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            SectionHeader("应用范围")
-            Spacer(Modifier.height(8.dp))
-            SearchField(query, { query = it })
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${rows.size} 个应用 · 已选择 ${rows.count { it.pkg in paused }} 个",
-                    fontSize = 12.sp,
-                    color = c.textSecondary,
-                    modifier = Modifier.weight(1f),
-                )
-                ChoiceChip(if (showSystem) "含系统应用" else "仅用户应用", selected = showSystem) { showSystem = !showSystem }
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-        LSCard(Modifier.padding(horizontal = ModuleSpace.page).weight(1f, fill = false), padding = 0.dp) {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 4.dp)) {
-                if (rows.isEmpty()) {
-                    item(key = "empty") {
+            if (rows.isEmpty()) {
+                item(key = "empty") {
+                    GlassRowFrame(first = true, last = true) {
                         if (nq.isEmpty() && apps.isEmpty()) {
-                            // v2.1.70 首次读取用与真实行同构的骨架占位，不再是孤零零一行文字
                             SkeletonRows(count = 6)
+                        } else if (nq.isEmpty()) {
+                            EmptyState(icon = Icons.Outlined.Block, title = "还没有读取到应用", text = "请稍候返回重试，或检查系统应用权限。")
                         } else {
-                            Text(
-                                if (nq.isEmpty()) "还没有读取到应用" else "没有找到「$query」",
-                                modifier = Modifier.padding(horizontal = ModuleSpace.rowH, vertical = 28.dp),
-                                fontSize = 13.sp,
-                                color = c.textSecondary,
+                            EmptyState(
+                                icon = Icons.Filled.Search,
+                                title = "没有找到「$query」",
+                                text = "试试换一个应用名或包名。",
+                                actionText = "清除搜索",
+                                onAction = { query = "" },
                             )
                         }
                     }
                 }
+            } else {
                 itemsIndexed(rows, key = { _, app -> app.pkg }) { index, app ->
-                    if (index > 0) LSHorizontalDivider(ModuleSpace.rowH)
                     val on = app.pkg in paused
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 62.dp)
-                            .bouncyClickable(role = Role.Checkbox) { scope.launch { repo.setA11yPaused(app.pkg, !on) } }
-                            .padding(horizontal = ModuleSpace.rowH, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppIcon(app.pkg, size = 40.dp, radius = 11.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(app.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                if (on) "进入后暂停无障碍服务" else app.pkg,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                                color = if (on) c.accentText else c.textTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    Column(Modifier.fillMaxWidth()) {
+                        GlassRowFrame(
+                            first = index == 0,
+                            last = index == rows.lastIndex,
+                            role = Role.Checkbox,
+                            onClick = { scope.launch { repo.setA11yPaused(app.pkg, !on) } },
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = ModuleSpace.rowH, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppIcon(app.pkg, size = 42.dp, radius = 12.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(app.label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        if (on) "进入后暂停无障碍服务" else app.pkg,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.sp,
+                                        color = if (on) c.accentText else c.textTertiary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                LSSwitch(checked = on) { v ->
+                                    scope.launch { repo.setA11yPaused(app.pkg, v) }
+                                }
+                            }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        LSSwitch(checked = on) { v ->
-                            scope.launch { repo.setA11yPaused(app.pkg, v) }
-                        }
+                        if (index < rows.lastIndex) GlassRowDivider()
                     }
                 }
             }
