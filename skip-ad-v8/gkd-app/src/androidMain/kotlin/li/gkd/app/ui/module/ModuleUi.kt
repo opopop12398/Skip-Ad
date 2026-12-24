@@ -444,18 +444,35 @@ fun ModuleTheme(dark: Boolean, content: @Composable () -> Unit) {
 }
 
 /**
- * 原生规则 / 应用 / 白名单页的深浅色：与 H5「深色模式」共用同一份设置
+ * 读取 H5 `store.set` 写入 `webui_kv` 的字符串值。
+ *
+ * v2.1.74 修复（测试缺陷 D1）：H5 `store.set` 对所有值做 `JSON.stringify` 再
+ * `kvSet`，所以 SharedPreferences 里实际存的是带引号的 `"on"` / `"\"19:00\""`；
+ * 旧实现直接 `getString` 后按裸值比较，`"on"` 永远不等于 `on` → 原生页面恒为浅色，
+ * 自定义时段的 `uiDarkFrom/uiDarkTo` 也因引号导致 `split(":")` 解析失败。
+ * 这里统一按 JSON 字符串解码；同时兼容历史裸值（不带引号时原样返回）。
+ */
+private fun readKvString(raw: String?): String {
+    val s = raw?.trim().orEmpty()
+    if (s.length >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
+        return runCatching { org.json.JSONTokener(s).nextValue() as? String ?: s }.getOrDefault(s)
+    }
+    return s
+}
+
+/**
+ * 原生规则 / 应用 / 白名单 / 特权服务页的深浅色：与 H5「深色模式」共用同一份设置
  * （webui_kv.uiDark：on=始终深色 / custom=自定义时段 / sys=跟随系统 / 空=始终浅色），
  * 保证从功能页进入原生页时明暗不跳变。
  */
 fun resolveModuleDark(context: android.content.Context): Boolean {
     val kv = runCatching { context.getSharedPreferences("webui_kv", android.content.Context.MODE_PRIVATE) }.getOrNull()
-    val mode = kv?.getString("uiDark", "") ?: ""
+    val mode = readKvString(kv?.getString("uiDark", ""))
     return when (mode) {
         "on" -> true
         "custom" -> {
-            val from = kv?.getString("uiDarkFrom", "19:00") ?: "19:00"
-            val to = kv?.getString("uiDarkTo", "07:00") ?: "07:00"
+            val from = readKvString(kv?.getString("uiDarkFrom", "19:00")).ifBlank { "19:00" }
+            val to = readKvString(kv?.getString("uiDarkTo", "07:00")).ifBlank { "07:00" }
             fun minutes(hm: String): Int? =
                 runCatching {
                     val (h, m) = hm.split(":")

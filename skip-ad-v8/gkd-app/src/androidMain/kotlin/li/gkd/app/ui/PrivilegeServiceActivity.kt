@@ -77,7 +77,9 @@ import li.gkd.app.ui.module.enableModuleWindowTransition
 import li.gkd.app.ui.module.mc
 import li.gkd.app.ui.module.resolveModuleDark
 import priv.kit.ui.PrivilegeScaffold
+import priv.kit.ui.PrivilegeUi
 import priv.kit.ui.PrivilegeUiViewModel
+import java.util.Locale
 
 /**
  * v2.1.29 特权服务（触摸优化通道）连接页——#2434 大麦开屏实锤驱动。
@@ -109,6 +111,11 @@ import priv.kit.ui.PrivilegeUiViewModel
 class PrivilegeServiceActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        /* v2.1.74 修复（测试缺陷 D2）：priv-kit 文案默认跟随系统 Locale，英文系统下
+         * 状态卡/Tab/面板/日志全英文、而我们顶栏与说明卡是中文 → 中英混排。
+         * 本产品 H5 与原生文案固定简体中文，这里在组合前把 priv-kit 语言钉到
+         * 简体中文；不改任何授权/启动/状态检测逻辑。 */
+        runCatching { PrivilegeUi.setLocale(Locale.SIMPLIFIED_CHINESE) }
         enableModuleWindowTransition()
         val dark = resolveModuleDark(this)
         enableModuleEdgeToEdge(dark)
@@ -257,12 +264,26 @@ private fun PrivilegeStatusChip(status: PrivilegeServiceStatus) {
     }
 }
 
+/** 失败消息判定（v2.1.74 修复测试缺陷 D3：补齐英文关键词——priv-kit 在非中文环境下
+ * 会给出 `Root is not available` / `Startup failed` 等英文错误，旧实现只匹配中文，
+ * 导致授权失败被误标成「品牌浅绿 + 对勾」的成功样式）。 */
+private fun isPrivilegeFailureMessage(text: String): Boolean {
+    val lower = text.lowercase()
+    val zh = listOf("失败", "错误", "无法", "异常", "受限", "不足", "超时", "拒绝", "取消", "不可用", "不支持", "未授权", "无权限", "未找到")
+    if (zh.any { text.contains(it) }) return true
+    val en = listOf(
+        "failed", "failure", "error", "exception", "not available", "unavailable",
+        "denied", "timeout", "timed out", "cannot", "can't", "unable", "refused",
+        "unsupported", "invalid", "not found", "no permission", "cancel",
+    )
+    return en.any { lower.contains(it) }
+}
+
 /** 页内反馈提示条：成功类品牌浅绿 + 对勾，失败类警示浅底 + 警示图标；点一下收起。 */
 @Composable
 private fun PrivilegeFeedbackBanner(text: String, modifier: Modifier = Modifier, onDismiss: () -> Unit) {
     val c = mc
-    val warn =
-        listOf("失败", "错误", "无法", "异常", "受限", "不足", "超时", "拒绝", "取消").any { text.contains(it) }
+    val warn = isPrivilegeFailureMessage(text)
     val fg = if (warn) c.warn else c.accentText
     val bg = if (warn) (if (c.dark) Color(0x33F5A623) else Color(0xFFFFF8EC)) else c.accentSoft
     Row(

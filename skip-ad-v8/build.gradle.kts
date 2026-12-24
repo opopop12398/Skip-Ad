@@ -473,9 +473,19 @@ plugins {
 //   按压球钮拉伸（对齐 H5）；LsAlertDialog 取消/遮罩/返回 150ms 缩回淡出后回调（确认键
 //   立即执行不延迟）且底部按钮加按压缩放；全部尊重减少动态效果。
 // 不涉及匹配引擎 / 服务 / 轮询 / Bridge / Manifest / 签名。
-extra["gkdVersionName"] = "2.1.73" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.74（100600）：v2.1.73 全量测试缺陷修复（仅 UI/主题/反馈层，不涉及引擎/Bridge/Manifest/签名）——
+// ① D1（P1）H5 深色模式同步到原生页面：H5 store.set 以 JSON.stringify 写入 webui_kv，实际值为
+//   带引号的 "on"/"sys"/"\"19:00\""；新增 readKvString 统一按 JSON 字符串解码（兼容历史裸值），
+//   resolveModuleDark 的 uiDark 与自定义时段起止时间均改走该解码——修复「夜晚 / 自定义时段」
+//   下规则/应用/白名单/特权服务页仍为浅色的问题；
+// ② D2（P1/P2）特权服务页中英混排：priv-kit 文案默认跟随系统 Locale，进入页面前调用
+//   PrivilegeUi.setLocale(Locale.SIMPLIFIED_CHINESE) 与全站中文文案统一；
+// ③ D3（P2）特权页失败反馈误标成功：isPrivilegeFailureMessage 补齐英文失败关键词
+//   （failed/error/not available/exception/denied/timeout/cannot/unavailable 等），
+//   Root is not available / Startup failed 等错误改显警示色+警示图标。
+extra["gkdVersionName"] = "2.1.74" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 100500
+extra["gkdVersionCode"] = 100600
 
 object Cfg {
     val compileSdk
