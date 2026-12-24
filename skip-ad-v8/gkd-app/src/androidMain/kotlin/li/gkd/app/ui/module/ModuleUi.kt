@@ -55,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -325,30 +326,51 @@ fun ModuleTheme(dark: Boolean, content: @Composable () -> Unit) {
     val c = if (dark) DarkColors else LightColors
     /* v2.1.72 双端 Token 映射（DESIGN.md）：Compose ColorScheme 与 H5 :root 一一对应。
      * 特权重置页等依赖 MaterialTheme 的组件（Chip / Fab / Surface / TopAppBar）因此
-     * 与原生模块页、H5 页得到同一组品牌绿、底面色与描边色，不再各自一套参数。 */
+     * 与原生模块页、H5 页得到同一组品牌绿、底面色与描边色，不再各自一套参数。
+     * v2.1.73：补齐全部 surfaceContainer* / *Container 角色与 Shapes——
+     * 特权服务页由 priv-kit 的 Material 组件承载，其状态卡、面板、Tab、弹窗全部读
+     * 这些角色：surfaceContainerLow 配半透白/深色玻璃面（底下的液态光斑透出），
+     * tertiaryContainer 映射品牌浅绿（运行中），errorContainer 映射危险浅底（停止/受限），
+     * secondaryContainer 映射警示浅底（自动恢复提示），shape 走 DESIGN.md 四档圆角。 */
     val scheme: ColorScheme =
         if (dark) {
             darkColorScheme(
                 primary = c.accent,
                 onPrimary = Color(0xFF06231B),
-                primaryContainer = c.accentSoft,
+                primaryContainer = Color(0x3310B981),
                 onPrimaryContainer = c.accentText,
                 secondary = c.accentText,
                 onSecondary = Color(0xFF06231B),
-                secondaryContainer = c.accentSoft,
-                onSecondaryContainer = c.accentText,
+                secondaryContainer = Color(0x33F5A623),
+                onSecondaryContainer = Color(0xFFF5A623),
                 tertiary = c.accent,
                 onTertiary = Color(0xFF06231B),
+                tertiaryContainer = Color(0x4010B981),
+                onTertiaryContainer = c.accentText,
                 background = c.background,
                 onBackground = c.textPrimary,
                 surface = c.card,
                 onSurface = c.textPrimary,
                 surfaceVariant = Color(0xFF1A2620),
                 onSurfaceVariant = c.textSecondary,
+                surfaceTint = c.accent,
+                surfaceDim = Color(0xFF0C120F),
+                surfaceBright = Color(0xFF1E2A24),
+                surfaceContainerLowest = Color(0xFF0C120F),
+                surfaceContainerLow = Color(0xCC18231D),
+                surfaceContainer = Color(0xD91A2620),
+                surfaceContainerHigh = Color(0xFA1F2B25),
+                surfaceContainerHighest = Color(0xFF1A2620),
                 outline = c.cardBorder,
                 outlineVariant = c.divider,
                 error = Color(0xFFF2555A),
                 onError = Color.White,
+                errorContainer = Color(0xFF3A2022),
+                onErrorContainer = Color(0xFFFFB4B6),
+                inverseSurface = Color(0xFFE6EFE9),
+                inverseOnSurface = Color(0xFF17211C),
+                inversePrimary = Color(0xFF059669),
+                scrim = Color(0x99000000),
             )
         } else {
             lightColorScheme(
@@ -358,20 +380,36 @@ fun ModuleTheme(dark: Boolean, content: @Composable () -> Unit) {
                 onPrimaryContainer = c.accentText,
                 secondary = c.accentText,
                 onSecondary = Color.White,
-                secondaryContainer = c.accentSoft,
-                onSecondaryContainer = c.accentText,
+                secondaryContainer = Color(0xFFFFF8EC),
+                onSecondaryContainer = c.warn,
                 tertiary = c.accent,
                 onTertiary = Color.White,
+                tertiaryContainer = Color(0xFFDDF5E8),
+                onTertiaryContainer = c.accentText,
                 background = c.background,
                 onBackground = c.textPrimary,
                 surface = c.card,
                 onSurface = c.textPrimary,
                 surfaceVariant = Color(0xFFF2F7F3),
                 onSurfaceVariant = c.textSecondary,
+                surfaceTint = c.accent,
+                surfaceDim = Color(0xFFE8EFEA),
+                surfaceBright = Color(0xFFFFFFFF),
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xCCFFFFFF),
+                surfaceContainer = Color(0xD9FFFFFF),
+                surfaceContainerHigh = Color(0xF2FFFFFF),
+                surfaceContainerHighest = Color(0xFFF2F7F3),
                 outline = c.cardBorder,
                 outlineVariant = c.divider,
                 error = c.danger,
                 onError = Color.White,
+                errorContainer = Color(0xFFFDF3F2),
+                onErrorContainer = Color(0xFFB91C1C),
+                inverseSurface = c.textHeading,
+                inverseOnSurface = Color.White,
+                inversePrimary = Color(0xFF6EE7B7),
+                scrim = Color(0x8C040C08),
             )
         }
     CompositionLocalProvider(LocalModuleColors provides c) {
@@ -382,9 +420,20 @@ fun ModuleTheme(dark: Boolean, content: @Composable () -> Unit) {
                     headlineLarge = androidx.compose.ui.text.TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp),
                     titleLarge = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp),
                     titleMedium = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 21.sp),
+                    titleSmall = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp),
                     bodyLarge = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, lineHeight = 22.5.sp),
                     bodyMedium = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 20.sp),
                     bodySmall = androidx.compose.ui.text.TextStyle(fontSize = 11.5.sp, lineHeight = 16.sp),
+                    labelLarge = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp),
+                    labelMedium = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp),
+                ),
+            shapes =
+                Shapes(
+                    extraSmall = RoundedCornerShape(10.dp), // --radius-sm
+                    small = RoundedCornerShape(14.dp), // --radius-md
+                    medium = RoundedCornerShape(18.dp), // --radius-lg 卡片
+                    large = RoundedCornerShape(22.dp), // --radius-xl 主卡/弹窗
+                    extraLarge = RoundedCornerShape(22.dp),
                 ),
             content = content,
         )
@@ -716,6 +765,12 @@ fun LSSwitch(
             animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
             label = "switchThumb",
         )
+    /* v2.1.73 按压微拉伸（对齐 H5 `.switch:active .slider::before { scaleX(1.12) }`）：
+     * 按下时球钮横向鼓一点、纵向略压，松手 120ms 回弹——给「即将被拖动」的预期感。
+     * 只动 scale（合成层），不改布局；一次点击仍只触发一次 onCheckedChange。 */
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressStretch by animateFloatAsState(targetValue = if (pressed) 1f else 0f, animationSpec = tween(120), label = "switchPress")
     val c = mc
     val off =
         if (c.dark) {
@@ -736,7 +791,7 @@ fun LSSwitch(
             .clip(CircleShape)
             .background(track)
             .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape)
-            .toggleable(value = local, enabled = enabled, role = Role.Switch) { v ->
+            .toggleable(value = local, interactionSource = interaction, indication = null, enabled = enabled, role = Role.Switch) { v ->
                 local = v
                 onCheckedChange(v)
             },
@@ -763,7 +818,11 @@ fun LSSwitch(
                 .align(Alignment.CenterStart)
                 .padding(start = 3.dp)
                 .size(22.dp)
-                .graphicsLayer { translationX = 20.dp.toPx() * progress }
+                .graphicsLayer {
+                    translationX = 20.dp.toPx() * progress
+                    scaleX = 1f + 0.12f * pressStretch
+                    scaleY = 1f - 0.04f * pressStretch
+                }
                 .shadow(3.dp, CircleShape)
                 .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF7F8FA), Color(0xFFE6E9F0))), CircleShape),
         )
@@ -944,7 +1003,12 @@ fun ModuleTopBar(
  * 自带状态栏内边距；固定在页面最上方，与主页面 ModuleTopBar 同一材质。
  */
 @Composable
-fun SubpageBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
+fun SubpageBar(
+    title: String,
+    onBack: () -> Unit,
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     val c = mc
     val fill = if (c.dark) Color(0xE00C120F) else Color(0xDBF2F7F3)
     val rim = if (c.dark) Color(0x3AFFFFFF) else Color(0x8CFFFFFF)
@@ -960,7 +1024,7 @@ fun SubpageBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> U
         ) {
             Spacer(Modifier.statusBarsPadding())
             Row(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = ModuleSpace.page, top = 8.dp, bottom = 8.dp).height(44.dp),
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = ModuleSpace.page, top = 8.dp, bottom = 8.dp).heightIn(min = 44.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -970,7 +1034,12 @@ fun SubpageBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> U
                     Icon(Icons.Outlined.ArrowBack, contentDescription = "返回", tint = c.accentText, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(10.dp))
-                Text(title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(subtitle, fontSize = 11.5.sp, lineHeight = 15.sp, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 trailing?.invoke()
             }
         }
@@ -1087,7 +1156,7 @@ fun LsAlertDialog(
                     if (dismissButton != null) {
                         Box(
                             Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(c.choicePillBg)
-                                .clickable { (onDismissClick ?: onDismissRequest)() }
+                                .bouncyClickable(pressedScale = 0.97f, role = Role.Button) { (onDismissClick ?: onDismissRequest)() }
                                 .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) { dismissButton() }
@@ -1105,7 +1174,7 @@ fun LsAlertDialog(
                                 val rim = Brush.verticalGradient(0f to Color(0x33FFFFFF), 0.46f to Color(0x00FFFFFF))
                                 onDrawBehind { drawRect(rim) }
                             }
-                            .clickable(enabled = onConfirm != null) { onConfirm?.invoke() }
+                            .bouncyClickable(enabled = onConfirm != null, pressedScale = 0.97f, role = Role.Button) { onConfirm?.invoke() }
                             .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) { confirmButton() }
