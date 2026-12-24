@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +69,7 @@ import kotlinx.coroutines.launch
 class WhitelistActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableModuleWindowTransition()
         val dark = resolveModuleDark(this)
         enableModuleEdgeToEdge(dark)
         val repo = ModuleRepository(this)
@@ -75,6 +78,12 @@ class WhitelistActivity : ComponentActivity() {
                 ModuleBackground { WhitelistScreen(repo) }
             }
         }
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
 
     companion object {
@@ -110,6 +119,7 @@ private fun WhitelistMainPage(
     // 名单里的包名 → 应用名（卸载后的包名原样显示）
     val names = remember(installed) { installed.associate { it.pkg to it.label } }
     val sorted = remember(whitelist, names) { whitelist.sortedWith(compareBy(whitelistCollator) { names[it] ?: it }) }
+    var removing by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         if (ModuleRepository.cache.installedExpired()) {
@@ -125,27 +135,30 @@ private fun WhitelistMainPage(
         }
     }
 
+    /* v2.1.72 白名单页重构（与规则 / 应用页同一套液态玻璃语言）：
+     * 玻璃顶栏 → 模式玻璃卡 + 开关 → 分组标题 → 连续玻璃面板行（应用图标 + 名称 + 包名 +
+     * 移出文字操作）→ 空态玻璃卡（图标块 + 说明 + 唯一下一步按钮）。
+     * 移出前加确认弹窗（破坏性操作二次确认），确认后仍走 repo.setWhitelisted/setApp 原链路。 */
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-        Spacer(Modifier.statusBarsPadding())
-        PageHeader(
+        ModuleTopBar(
             title = "白名单应用",
             subtitle = if (mode) "仅名单内的应用参与跳过，其余全部忽略" else "名单内的应用不扫描、不执行规则",
             trailing = { RoundIconButton(Icons.Filled.Add, "添加应用到白名单") { onAdd() } },
         )
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, bottom = ModuleSpace.card),
-            verticalArrangement = Arrangement.spacedBy(ModuleSpace.rulesGap),
+            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = 14.dp, bottom = ModuleSpace.card + 8.dp),
         ) {
             item(key = "mode") {
                 LSCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("仅名单内生效", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
+                            Text("仅名单内生效", fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = c.textHeading)
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 "开启后只有名单里的应用参与跳过，名单外一律忽略；有广告的应用较少时更省电",
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
+                                fontSize = 11.5.sp,
+                                lineHeight = 17.sp,
                                 color = c.textSecondary,
                             )
                         }
@@ -153,79 +166,96 @@ private fun WhitelistMainPage(
                         key(mode) { LSSwitch(checked = mode) { on -> scope.launch { repo.setMatchAllowMode(on) } } }
                     }
                     if (mode && whitelist.isEmpty()) {
+                        Spacer(Modifier.height(8.dp))
                         NoticeCard("名单是空的——现在所有应用都不会被跳过。点右上角「+」把有广告的应用加进来。")
                     }
                 }
             }
             item(key = "section") {
-                SectionHeader(if (mode) "生效名单" else "已加入白名单", hint = "${whitelist.size} 个应用")
+                Box(Modifier.padding(top = 16.dp)) {
+                    SectionHeader(if (mode) "生效名单" else "已加入白名单", "${whitelist.size} 个应用 · 点一行查看应用详情")
+                }
             }
             if (sorted.isEmpty()) {
                 item(key = "empty") {
-                    LSCard {
-                        Column(
-                            Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(Modifier.size(56.dp).clip(CircleShape).background(c.accentSoft), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = c.accentText, modifier = Modifier.size(26.dp))
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Text(if (mode) "名单是空的" else "还没有应用加入白名单", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.textPrimary)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                if (mode) "点右上角「+」把有广告的应用加进来，它们才会被跳过。" else "点右上角「+」添加，或在「应用」里打开某个应用的「加入白名单」。",
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                color = c.textSecondary,
-                                textAlign = TextAlign.Center,
+                    Box(Modifier.padding(top = 8.dp)) {
+                        LSCard {
+                            EmptyState(
+                                icon = Icons.Outlined.CheckCircle,
+                                title = if (mode) "名单是空的" else "还没有应用加入白名单",
+                                text = if (mode) "点下方按钮把有广告的应用加进来，它们才会被跳过。" else "添加后卫士不再扫描这些应用的界面；也可以在「应用」里逐个打开白名单。",
+                                actionText = "添加应用",
+                                onAction = onAdd,
                             )
-                            // 空状态给出唯一的下一步，而不是只让用户自己去找右上角的「+」
-                            Spacer(Modifier.height(14.dp))
-                            ModuleButton("添加应用", primary = true, modifier = Modifier.width(180.dp)) { onAdd() }
                         }
                     }
                 }
             } else {
-                item(key = "list") {
-                    LSCard(padding = 0.dp) {
-                        Column {
-                            sorted.forEachIndexed { index, pkg ->
-                                if (index > 0) LSHorizontalDivider(ModuleSpace.rowH)
-                                val name = names[pkg] ?: pkg
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 60.dp)
-                                        .bouncyClickable(pressedScale = 0.985f) {
-                                            runCatching {
-                                                context.startActivity(
-                                                    AppsActivity.intent(context)
-                                                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                                        .putExtra(AppsActivity.EXTRA_APP, pkg),
-                                                )
-                                            }
-                                        }
-                                        .padding(start = ModuleSpace.rowH, end = ModuleSpace.rowH - 8.dp, top = 9.dp, bottom = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AppIcon(pkg, size = 40.dp, radius = 11.dp)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (name != pkg) {
-                                            Text(pkg, fontSize = 11.5.sp, lineHeight = 16.sp, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    TextAction("移出") { remove(pkg) }
+                item(key = "list-top") { Spacer(Modifier.height(8.dp)) }
+                itemsIndexed(sorted, key = { _, pkg -> pkg }) { index, pkg ->
+                    val name = names[pkg] ?: pkg
+                    Column(Modifier.fillMaxWidth()) {
+                        GlassRowFrame(
+                            first = index == 0,
+                            last = index == sorted.lastIndex,
+                            role = Role.Button,
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        AppsActivity.intent(context)
+                                            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                            .putExtra(AppsActivity.EXTRA_APP, pkg),
+                                    )
                                 }
+                            },
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                                    .padding(start = ModuleSpace.rowH, end = ModuleSpace.rowH - 6.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppIcon(pkg, size = 42.dp, radius = 12.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (name != pkg) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(pkg, fontSize = 11.5.sp, lineHeight = 16.sp, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                TextAction("移出", danger = true) { removing = pkg }
                             }
                         }
+                        if (index < sorted.lastIndex) GlassRowDivider()
                     }
                 }
             }
         }
+    }
+
+    removing?.let { pkg ->
+        val name = names[pkg] ?: pkg
+        LsAlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("移出白名单？", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.textHeading) },
+            text = {
+                Text(
+                    if (mode) "「$name」移出后将不再参与跳过；可随时重新加入。"
+                    else "「$name」移出后，卫士会重新扫描并处理它的开屏广告；可随时重新加入。",
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    color = c.textSecondary,
+                )
+            },
+            onConfirm = {
+                remove(pkg)
+                removing = null
+            },
+            confirmButton = { Text("移出", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) },
+            dismissButton = { Text("取消", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.choicePillText) },
+            destructive = true,
+        )
     }
 }
 
@@ -256,67 +286,78 @@ private fun WhitelistAddPage(
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         SubpageBar("添加应用", onBack = onBack)
-        Column(Modifier.padding(horizontal = ModuleSpace.page)) {
+        Column(Modifier.padding(horizontal = ModuleSpace.page).padding(top = 14.dp)) {
             SearchField(query, { query = it })
             Spacer(Modifier.height(8.dp))
-            Text(
-                "点一下加入，已在名单的再点一下移出 · 名单内 ${whitelist.size} 个",
-                modifier = Modifier.padding(start = 4.dp),
-                fontSize = 12.sp,
-                color = c.textSecondary,
-            )
-            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "点一下加入，已在名单的再点一下移出",
+                    modifier = Modifier.weight(1f).padding(start = 2.dp),
+                    fontSize = 12.sp,
+                    color = c.textSecondary,
+                )
+                TinyBadge("已加入 ${whitelist.size} 个")
+            }
+            Spacer(Modifier.height(12.dp))
         }
-        LSCard(Modifier.padding(horizontal = ModuleSpace.page).weight(1f, fill = false), padding = 0.dp) {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 4.dp)) {
-                if (rows.isEmpty()) {
-                    item(key = "empty") {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, bottom = ModuleSpace.card + 8.dp),
+        ) {
+            if (rows.isEmpty()) {
+                item(key = "empty") {
+                    GlassRowFrame(first = true, last = true) {
                         if (installed.isEmpty()) {
-                            // v2.1.70 首次读取用与真实行同构的骨架占位
+                            // 首次读取用与真实行同构的骨架占位
                             SkeletonRows(count = 6)
                         } else {
-                            Text(
-                                "没有找到「$query」",
-                                modifier = Modifier.padding(horizontal = ModuleSpace.rowH, vertical = 28.dp),
-                                fontSize = 13.sp,
-                                color = c.textSecondary,
+                            EmptyState(
+                                icon = Icons.Filled.Search,
+                                title = "没有找到「$query」",
+                                text = "试试换一个应用名或包名。",
+                                actionText = "清除搜索",
+                                onAction = { query = "" },
                             )
                         }
                     }
                 }
+            } else {
                 itemsIndexed(rows, key = { _, app -> app.pkg }) { index, app ->
-                    if (index > 0) LSHorizontalDivider(ModuleSpace.rowH)
                     val on = app.pkg in whitelist
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 60.dp)
-                            .bouncyClickable(role = Role.Checkbox) {
-                                scope.launch { repo.setWhitelisted(app.pkg, !on) }
+                    Column(Modifier.fillMaxWidth()) {
+                        GlassRowFrame(
+                            first = index == 0,
+                            last = index == rows.lastIndex,
+                            role = Role.Checkbox,
+                            onClick = { scope.launch { repo.setWhitelisted(app.pkg, !on) } },
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = ModuleSpace.rowH, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppIcon(app.pkg, size = 42.dp, radius = 12.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(app.label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        if (on) "已在名单内 · 点一下移出" else app.pkg,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.sp,
+                                        color = if (on) c.accentText else c.textTertiary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                if (on) {
+                                    Icon(Icons.Filled.CheckCircle, contentDescription = "已加入，点一下移出", tint = c.accent, modifier = Modifier.size(24.dp))
+                                } else {
+                                    Icon(Icons.Outlined.CheckCircle, contentDescription = "点一下加入", tint = c.textTertiary, modifier = Modifier.size(24.dp))
+                                }
                             }
-                            .padding(horizontal = ModuleSpace.rowH, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppIcon(app.pkg, size = 40.dp, radius = 11.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(app.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                if (on) "已在名单内" else app.pkg,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                                color = if (on) c.accentText else c.textTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            if (on) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                            contentDescription = if (on) "已加入，点一下移出" else "点一下加入",
-                            tint = if (on) c.accent else c.textTertiary,
-                            modifier = Modifier.size(22.dp),
-                        )
+                        if (index < rows.lastIndex) GlassRowDivider()
                     }
                 }
             }
