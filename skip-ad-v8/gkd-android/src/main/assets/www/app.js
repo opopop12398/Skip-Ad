@@ -2022,66 +2022,10 @@ bindToggle("toggle-a11y-wl", "a11yWhitelist",
   "已开启无障碍也让路：名单内应用前台时服务自动暂停，离开后自动恢复",
   "已关闭无障碍也让路：服务恢复全程在场");
 bindToggle("toggle-learning", "learning", "订阅自动同步已开启", "订阅自动同步已暂停");
-/* ── v2.1.23 订阅手动同步（反馈 #2363「订阅更新说会自动更新，但是不知道
- * 什么时候更新，希望增加手动更新按钮」）：自动同步按日节拍后台进行——
- * 新规则上线后用户最长要等一个节拍才拿到。本按钮立即拉起一次原生
- * SubscriptionRepository.refresh()（异步桥 subscriptionRefreshAsync），
- * 结果就地反馈（同步中/已最新/已更新 N 条规则/失败原因）；与自动同步
- * 互不干扰（原生侧 Busy 语义——自动同步在途时按钮如实提示稍候）。
- * v2.1.25 按钮重设计（用户指令「首页立即同步那个按钮有点丑」）：
- * 整宽品牌色动作钮——图标随 .syncing 旋转（transform 合成器动画）、
- * 文案只改 .sync-btn-label（textContent 整覆会杀掉 SVG 图标）、
- * 成功态 .ok 短暂亮绿 1.6s 后回落（状态可感知、不常驻）。 ── */
-(function () {
-  var btn = document.getElementById("subs-sync-btn");
-  var note = document.getElementById("subs-sync-note");
-  if (!btn) return;
-  var label = btn.querySelector(".sync-btn-label") || btn;
-  var okTimer = 0;
-  function setLabel(t) { label.textContent = t; }
-  function finish(ok) {
-    busy = false;
-    btn.disabled = false;
-    btn.classList.remove("syncing");
-    if (ok) {
-      btn.classList.add("ok");
-      clearTimeout(okTimer);
-      okTimer = setTimeout(function () { btn.classList.remove("ok"); }, 1600);
-    }
-    setLabel("立即同步");
-  }
-  var busy = false;
-  btn.addEventListener("click", function () {
-    if (busy) return;
-    if (!HAS_BRIDGE || !AndroidApp.subscriptionRefreshAsync) {
-      toast("仅 APK 内可手动同步——当前为浏览器预览");
-      return;
-    }
-    busy = true;
-    btn.disabled = true;
-    btn.classList.add("syncing");
-    btn.classList.remove("ok");
-    setLabel("同步中…");
-    if (note) { note.style.display = ""; note.textContent = "正在同步社区订阅规则（通常几秒完成）…"; }
-    netCall("subscriptionRefreshAsync").then(function (r) {
-      r = r || {};
-      finish(!!r.ok);
-      var msg = r.ok
-        ? (r.updated > 0 ? "订阅已更新（" + r.updated + " 条规则）" : "已是最新——社区订阅无新版本")
-        : (r.error || "同步失败，请稍后重试");
-      toast(msg);
-      if (note) {
-        note.textContent = r.ok
-          ? (r.updated > 0 ? "同步完成：已更新 " + r.updated + " 条规则，返回「规则」页即可看到" : "同步完成：当前已是社区订阅最新版")
-          : "同步失败：" + (r.error || "网络异常，请稍后重试");
-      }
-    }).catch(function () {
-      finish(false);
-      if (note) note.textContent = "同步失败：桥调用异常，请稍后重试";
-      toast("同步失败，请稍后重试");
-    });
-  });
-})();
+/* v2.1.73 首页手动同步模块移除（用户指令）：只删除首页的「手动同步」行 + 立即同步按钮 +
+ * 结果提示条及其页面事件绑定；自动同步（toggle-learning）、原生订阅刷新能力
+ * （Bridge subscriptionRefreshAsync / SubscriptionRepository.refresh）、后台调度与
+ * 规则更新链路全部保留，未改任何同步策略。 */
 /* v8.2.7 后台隐藏（excludeFromRecents——GKD 原生能力接线到 H5 开关）：
  * 12h 反馈 #1346/#1329/#1256 三位用户同名请求「像李跳跳/GKD 一样
  * 后台隐藏」——最近任务不再显示卫士卡片，防手滑清后台；服务照常
