@@ -81,6 +81,7 @@ class RulesActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableModuleWindowTransition()
         val dark = resolveModuleDark(this)
         enableModuleEdgeToEdge(dark)
         consumeSnapshot(intent)
@@ -90,6 +91,12 @@ class RulesActivity : ComponentActivity() {
                 ModuleBackground { RulesScreen(repo, openSnapshot.value) { openSnapshot.value = null } }
             }
         }
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -232,143 +239,154 @@ private fun RulesMainPage(
     val main = stats?.main
     val learned = learning.first
 
-    LazyColumn(
-        Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
-        contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = 0.dp, bottom = ModuleSpace.card),
-        verticalArrangement = Arrangement.spacedBy(ModuleSpace.rulesGap),
-    ) {
-        item(key = "header") {
-            Spacer(Modifier.statusBarsPadding())
-            PageHeader("规则", "默认走规则匹配，再全局兜底")
-        }
-        item(key = "sec-sub") { SectionHeader("订阅源") }
-        item(key = "sub") {
-            LSCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Filled.CloudDownload, label = "订阅源")
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("GKD 订阅源", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
-                        Text(
-                            main?.let { "主订阅 id${it.id} · v${it.version}" } ?: "订阅源尚未载入",
-                            fontSize = 12.sp,
-                            color = c.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+    /* v2.1.72 规则页重构（对齐 H5 首页结构）：
+     * 玻璃顶栏（品牌标识 + 标题 + 版本胶囊）→ 22dp 液态玻璃主卡（订阅摘要 + 三格战绩 +
+     * 梯度主按钮 + 浅绿次按钮）→ 「防护」分组玻璃卡（图标底块 + 通栏细线 + 行尾开关/箭头）。
+     * 数据来源与操作链路不变（stats / globalSplash / learning / refreshAll / setGlobalSplash）。 */
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+        ModuleTopBar("规则", subtitle = "默认走规则匹配，再全局兜底")
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = 14.dp, bottom = ModuleSpace.card + 8.dp),
+            verticalArrangement = Arrangement.spacedBy(ModuleSpace.rulesGap),
+        ) {
+            item(key = "hero") {
+                ModuleHero {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconTile(Icons.Filled.CloudDownload, label = "订阅源", size = 42.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("GKD 订阅源", fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, color = c.textHeading)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                main?.let { "主订阅 id${it.id} · v${it.version}" } ?: "订阅源尚未载入",
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = c.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        TinyBadge("仅供学习测试")
                     }
-                    Spacer(Modifier.width(8.dp))
-                    TinyBadge("仅供学习测试")
-                }
-                // 统计数字直接排在卡面上，不再各套一块白色磁贴
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    StatNumber(if (stats == null) "—" else "${stats?.apps ?: 0}", "覆盖应用")
-                    StatNumber(if (stats == null) "—" else "${stats?.total ?: 0}", "规则总数")
-                    StatNumber(if (stats == null) "—" else "${stats?.localRules ?: 0}", "本机规则")
-                }
-                Text(
-                    "主订阅及内置 ${stats?.mainRules ?: 0} 条 · 辅助订阅源去重新增 ${stats?.auxiliaryRules ?: 0} 条",
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    color = c.textSecondary,
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // 战绩三格（H5 .stats-card 口径：等分 + 细竖线分隔 + 24sp 粗体品牌深绿数字）
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HeroStat(if (stats == null) "—" else "${stats?.apps ?: 0}", "覆盖应用", Modifier.weight(1f))
+                        StatDivider()
+                        HeroStat(if (stats == null) "—" else "${stats?.total ?: 0}", "规则总数", Modifier.weight(1f))
+                        StatDivider()
+                        HeroStat(if (stats == null) "—" else "${stats?.localRules ?: 0}", "本机规则", Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "主订阅及内置 ${stats?.mainRules ?: 0} 条 · 辅助订阅源去重新增 ${stats?.auxiliaryRules ?: 0} 条",
+                        fontSize = 11.5.sp,
+                        lineHeight = 17.sp,
+                        color = c.textSecondary,
+                    )
+                    Spacer(Modifier.height(16.dp))
                     ModuleButton(
                         text = "检查更新",
                         primary = true,
                         enabled = !busy,
                         busy = busy,
                         done = done,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = ::check,
                     )
-                    ModuleButton("修改订阅源", enabled = !busy, modifier = Modifier.weight(1f), onClick = onOpenSources)
-                }
-                message?.let {
-                    Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(
-                            if (messageOk) Icons.Filled.TaskAlt else Icons.Filled.ErrorOutline,
-                            contentDescription = null,
-                            tint = if (messageOk) c.accentText else c.warn,
-                            modifier = Modifier.padding(top = 1.dp).size(15.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(it, fontSize = 12.sp, lineHeight = 18.sp, color = if (messageOk) c.textSecondary else c.warn)
+                    Spacer(Modifier.height(8.dp))
+                    ModuleButton("修改订阅源", enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = onOpenSources)
+                    message?.let {
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(
+                                if (messageOk) Icons.Filled.TaskAlt else Icons.Filled.ErrorOutline,
+                                contentDescription = null,
+                                tint = if (messageOk) c.accentText else c.warn,
+                                modifier = Modifier.padding(top = 1.dp).size(15.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(it, fontSize = 12.sp, lineHeight = 18.sp, color = if (messageOk) c.textSecondary else c.warn)
+                        }
                     }
                 }
             }
-        }
-        item(key = "sec-guard") { SectionHeader("防护") }
-        item(key = "guard") {
-            // 「防护」两条合成一张卡：全局开屏广告 + 自定义规则
-            LSCard(padding = 0.dp) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = ModuleSpace.rowH, vertical = ModuleSpace.rowV),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconTile(Icons.Filled.Shield, label = "全局开屏广告")
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("全局开屏广告", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
-                        Text(
-                            "按文案与控件特征识别开屏广告，也支持有结构特征的无文字按钮 · 共 ${globalSplash?.ruleCount ?: 0} 条",
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            color = c.textSecondary,
-                        )
-                        globalSplash?.override?.let {
-                            Spacer(Modifier.height(4.dp))
+            item(key = "sec-guard") { SectionHeader("防护", "全局开屏兜底与自定义规则 · 全部来自上面的订阅源") }
+            item(key = "guard") {
+                // 「防护」两条合成一张玻璃卡：全局开屏广告 + 自定义规则
+                LSCard(padding = 0.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = ModuleSpace.rowH, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconTile(Icons.Filled.Shield, label = "全局开屏广告")
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("全局开屏广告", fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = c.textHeading)
+                            Spacer(Modifier.height(2.dp))
                             Text(
-                                "已手动修改 · 恢复默认",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = c.accentText,
-                                modifier = Modifier.bouncyClickable(role = androidx.compose.ui.semantics.Role.Button) {
-                                    scope.launch {
-                                        repo.setGlobalSplash(null)
-                                        load()
-                                    }
+                                "按文案与控件特征识别开屏广告，也支持有结构特征的无文字按钮 · 共 ${globalSplash?.ruleCount ?: 0} 条",
+                                fontSize = 11.5.sp,
+                                lineHeight = 17.sp,
+                                color = c.textSecondary,
+                            )
+                            globalSplash?.override?.let {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "已手动修改 · 恢复默认",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.accentText,
+                                    modifier = Modifier.bouncyClickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                        scope.launch {
+                                            repo.setGlobalSplash(null)
+                                            load()
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        LSSwitch(checked = globalSplash?.effective ?: true, enabled = globalSplash != null) { on ->
+                            scope.launch {
+                                repo.setGlobalSplash(on)
+                                load()
+                            }
+                        }
+                    }
+                    LSHorizontalDivider()
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .bouncyClickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenRecord)
+                            .padding(horizontal = ModuleSpace.rowH, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconTile(Icons.Filled.PhotoCamera, label = "自定义规则")
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("自定义规则", fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = c.textHeading)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                if (learned > 0) {
+                                    val snapshots = learning.second
+                                    "已学习 $learned 条规则" + (if (snapshots > 0) " · $snapshots 个快照" else "") + " · 可随时编辑或删除"
+                                } else {
+                                    "通过快照学习创建规则，拍后自动回到快照选点"
                                 },
+                                fontSize = 11.5.sp,
+                                lineHeight = 17.sp,
+                                color = c.textSecondary,
                             )
                         }
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (learned > 0) "管理" else "去创建", color = c.accentText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(17.dp))
                     }
-                    Spacer(Modifier.width(8.dp))
-                    LSSwitch(checked = globalSplash?.effective ?: true, enabled = globalSplash != null) { on ->
-                        scope.launch {
-                            repo.setGlobalSplash(on)
-                            load()
-                        }
-                    }
-                }
-                LSHorizontalDivider()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .bouncyClickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenRecord)
-                        .padding(horizontal = ModuleSpace.rowH, vertical = ModuleSpace.rowV),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconTile(Icons.Filled.PhotoCamera, label = "自定义规则")
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("自定义规则", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
-                        Text(
-                            if (learned > 0) {
-                                val snapshots = learning.second
-                                "已学习 $learned 条规则" + (if (snapshots > 0) " · $snapshots 个快照" else "") + " · 可随时编辑或删除"
-                            } else {
-                                "通过快照学习创建规则，拍后自动回到快照选点"
-                            },
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            color = c.textSecondary,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (learned > 0) "管理" else "去创建", color = c.accentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
                 }
             }
         }
