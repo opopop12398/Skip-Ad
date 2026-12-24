@@ -1,6 +1,9 @@
 package li.gkd.app.ui
 
 import android.app.Application
+import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
@@ -40,6 +43,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -109,19 +114,48 @@ import java.util.Locale
  *    尊重系统动画缩放）；不触碰系统授权跳转、Activity 生命周期与状态刷新时机。
  */
 class PrivilegeServiceActivity : ComponentActivity() {
+    /**
+     * v2.1.74 修复（测试缺陷 D2）：priv-kit 的文案跟随系统 Locale（Compose Resources 取
+     * `Locale.current` / Android 资源取 Activity resources 配置）；英文系统下状态卡/Tab/
+     * 面板/日志全英文，而顶栏与说明卡是中文 → 中英混排。
+     * 本 Activity 单独固定为简体中文，不影响应用其它 Activity：
+     * ① attachBaseContext 使用 zh-CN 资源配置，并覆写 getResources() 让 Activity 资源、
+     *   Compose Resources 的 Android 侧查找都命中中文；
+     * ② 组合期提供 zh-CN 的 LocalConfiguration（不替换 LocalContext，避免破坏 LocalActivity）；
+     * ③ 进程默认 Locale 设为简体中文 + priv-kit setLocale 负责其后台配对通知文案。
+     */
+    private var localizedResources: Resources? = null
+    private var localizedConfiguration: Configuration? = null
+
+    override fun attachBaseContext(newBase: Context) {
+        val config = Configuration(newBase.resources.configuration).apply { setLocale(Locale.SIMPLIFIED_CHINESE) }
+        val localized = newBase.createConfigurationContext(config)
+        localizedResources = localized.resources
+        localizedConfiguration = localized.resources.configuration
+        super.attachBaseContext(localized)
+    }
+
+    override fun getResources(): Resources = localizedResources ?: super.getResources()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        /* v2.1.74 修复（测试缺陷 D2）：priv-kit 文案默认跟随系统 Locale，英文系统下
-         * 状态卡/Tab/面板/日志全英文、而我们顶栏与说明卡是中文 → 中英混排。
-         * 本产品 H5 与原生文案固定简体中文，这里在组合前把 priv-kit 语言钉到
-         * 简体中文；不改任何授权/启动/状态检测逻辑。 */
+        runCatching { Locale.setDefault(Locale.SIMPLIFIED_CHINESE) }
         runCatching { PrivilegeUi.setLocale(Locale.SIMPLIFIED_CHINESE) }
         enableModuleWindowTransition()
         val dark = resolveModuleDark(this)
         enableModuleEdgeToEdge(dark)
+        val zhConfig = localizedConfiguration
         setContent {
-            ModuleTheme(dark = dark) {
-                ModuleBackground { PrivilegeHost() }
+            if (zhConfig != null) {
+                CompositionLocalProvider(LocalConfiguration provides zhConfig) {
+                    ModuleTheme(dark = dark) {
+                        ModuleBackground { PrivilegeHost(activity = this@PrivilegeServiceActivity) }
+                    }
+                }
+            } else {
+                ModuleTheme(dark = dark) {
+                    ModuleBackground { PrivilegeHost(activity = this@PrivilegeServiceActivity) }
+                }
             }
         }
     }
@@ -137,9 +171,8 @@ class PrivilegeServiceActivity : ComponentActivity() {
 private data class PrivilegeFeedback(val id: Long, val text: String)
 
 @Composable
-private fun PrivilegeHost() {
+private fun PrivilegeHost(activity: ComponentActivity) {
     val c = mc
-    val activity = LocalActivity.current
     val context = LocalContext.current
     val viewModel =
         remember {
@@ -177,9 +210,7 @@ private fun PrivilegeHost() {
                             PrivilegeServiceStatus.DisconnectedDesired -> "以更高权限执行点击 · 正在恢复连接"
                             PrivilegeServiceStatus.Disconnected -> "以更高权限执行点击 · 尚未启动"
                         },
-                    onBack = {
-                        (activity as? ComponentActivity)?.finish()
-                    },
+                    onBack = { activity.finish() },
                     trailing = {
                         PrivilegeStatusChip(status)
                         Spacer(Modifier.width(6.dp))
