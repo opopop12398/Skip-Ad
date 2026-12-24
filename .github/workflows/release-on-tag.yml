@@ -1,0 +1,73 @@
+# tag 推送自动创建 GitHub Release（release-on-tag）
+# ═══════════════════════════════════════════════════════════════════
+# 发布流程固化（v2.1.49 Release API tag 竞态事故档案）：
+#   先推 main + tag（tag 指向已包含 dist APK 与发布说明的发布提交），
+#   再由本工作流用 Actions 自带 GITHUB_TOKEN 创建正式 Release。
+#   避免先建 Release、后推代码导致 Release API 在旧 HEAD 上打 tag 的竞态。
+#
+# 规则：
+#   · 仅响应 v* tag 推送；要求 tag 树内存在：
+#       dist/adshield-<tag>.apk（正式签名构建产物）
+#       docs/release-notes-<tag>.md（正文含行首 versionCode: N 元数据行）
+#   · 幂等：Release 已存在时不重复创建、不覆盖资产（重跑安全）。
+#   · 创建后由 release.published 触发 update-manifest 工作流做清单核验。
+name: release-on-tag
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-on-tag-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出 tag 树
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 校验发布产物与说明
+        id: pre
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          APK="dist/adshield-${TAG}.apk"
+          NOTES="docs/release-notes-${TAG}.md"
+          test -f "$APK" || { echo "✗ 缺少发布产物：$APK"; exit 1; }
+          test -f "$NOTES" || { echo "✗ 缺少发布说明：$NOTES"; exit 1; }
+          grep -qE '^versionCode: [0-9]+' "$NOTES" || { echo "✗ 发布说明缺少行首 versionCode 元数据行"; exit 1; }
+          TITLE="$(head -1 "$NOTES" | sed 's/^# //')"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          echo "✓ 产物：$APK · 说明：$NOTES · 标题：$TITLE"
+
+      - name: 创建正式 Release（已存在则幂等跳过）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          APK: ${{ steps.pre.outputs.apk }}
+          NOTES: ${{ steps.pre.outputs.notes }}
+          TITLE: ${{ steps.pre.outputs.title }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "ℹ Release $TAG 已存在——不重复创建、不覆盖资产（幂等）"
+            gh release view "$TAG" --json url,tagName,isDraft,isPrerelease,assets
+            exit 0
+          fi
+          gh release create "$TAG" "$APK" \
+            --title "$TITLE" \
+            --notes-file "$NOTES" \
+            --latest \
+            --verify-tag
+          echo "✓ 已创建 Release $TAG"
+          gh release view "$TAG" --json url,tagName,isDraft,isPrerelease,assets
