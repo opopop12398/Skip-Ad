@@ -21,7 +21,9 @@ internal data class SnapshotWindowLayer(val windowId: Int, val z: Int, val activ
 internal data class LearningSnapshot(val tree: AiSnapshot, val width: Int, val height: Int, val savedAt: Long,
     val screenshotPng: String? = null, val underlay: AiSnapshot? = null,
     val windows: List<SnapshotWindowLayer> = emptyList(), val selectedWindow: Int? = null,
-    val windowRequiresAnchor: Boolean = false) {
+    val windowRequiresAnchor: Boolean = false,
+    /** 未保存图片的原因（仅图片失败时写入；选点页据此说明并提供诊断）。 */
+    val imageReason: String? = null) {
     // Never replay a rule against a synthetic tree spanning Android windows.
     fun layer(background: Boolean) = if (!background) this else
         copy(tree = checkNotNull(underlay), screenshotPng = null, underlay = null, windows = emptyList(),
@@ -136,7 +138,8 @@ internal data class LearningSnapshot(val tree: AiSnapshot, val width: Int, val h
 /** Independent local snapshots. */
 internal class LearningSnapshotStore(private val dir: File) {
     private val staging = File(dir,"learning-snapshots.new")
-    data class Entry(val savedAt: Long, val appId: String, val nodeCount: Int, val complete: Boolean)
+    data class Entry(val savedAt: Long, val appId: String, val nodeCount: Int, val complete: Boolean,
+        val imageReason: String? = null)
     private fun file(savedAt: Long) = File(dir,"learning-snapshots-$savedAt.json")
     private fun files() = dir.listFiles().orEmpty().filter {
         it.isFile && it.name.matches(Regex("learning-snapshots-[0-9]+\\.json"))
@@ -149,7 +152,8 @@ internal class LearningSnapshotStore(private val dir: File) {
         files().map { read(it).let { frame -> Entry(frame.savedAt, frame.tree.appId,
             if (frame.windows.isEmpty()) frame.tree.nodes.size + (frame.underlay?.nodes?.size ?: 0)
             else frame.windows.sumOf { it.tree?.nodes?.size ?: 0 },
-            frame.tree.complete && frame.windows.all { it.tree?.complete == true }) } }
+            frame.tree.complete && frame.windows.all { it.tree?.complete == true },
+            if (frame.screenshotPng == null) frame.imageReason ?: "未保存" else null) } }
             .distinctBy { it.savedAt }.sortedByDescending { it.savedAt }
     }
 
@@ -208,5 +212,23 @@ internal class LearningSnapshotStore(private val dir: File) {
         val revision = MutableStateFlow(0L)
         val notice = MutableStateFlow("")
         private const val MAX_BYTES = 25 * 1024 * 1024
+
+        /** 供用户回传的诊断文本（只含版本、机型、尺寸与失败原因，不含页面内容）。 */
+        fun diagnostic(frame: LearningSnapshot): String = buildString {
+            append("【快照诊断】\n")
+            append("版本：").append(li.gkd.app.META.versionName).append('(').append(li.gkd.app.META.versionCode).append(")\n")
+            append("设备：").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL)
+                .append(" · Android ").append(android.os.Build.VERSION.RELEASE)
+                .append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")\n")
+            append("快照：节点 ").append(frame.tree.nodes.size)
+                .append(if (frame.tree.complete) " · 控件树完整" else " · 控件树不完整")
+                .append(" · 画布 ").append(frame.width).append('x').append(frame.height)
+                .append(if (frame.windows.isEmpty()) "" else " · 同应用窗口 ${frame.windows.size} 个").append('\n')
+            append("图片：").append(when {
+                frame.screenshotPng != null -> "已保存"
+                frame.imageReason != null -> "未保存 · ${frame.imageReason}"
+                else -> "未保存 · 此快照未记录原因（旧版快照）"
+            })
+        }
     }
 }

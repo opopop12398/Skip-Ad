@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -258,6 +259,23 @@ class SnapshotLearningTest {
         assertTrue(hits.single().selected && !hits.single().incomplete)
         // 选错目标：规则命中的不是所选控件。
         assertFailsWith<IllegalArgumentException> { reviewAiCandidate(snap, setOf(2), document.toString(), requireUniqueLearningTarget = true) }
+    }
+
+    @Test
+    fun foreignRefreshKeepsPairingDuringRead() {
+        // 读取期间：目标窗口与同应用窗口沿用原语义；其他应用 / 系统窗口（状态栏等）的内容刷新不作废配对。
+        val session = SnapshotWindow(includeImage = true, now = { 0L })
+        assertFalse(session.foreignRefresh(9, "com.android.systemui"))
+        assertFalse(session.allowsTextRefresh(7, "com.demo.adapp"))
+        session.reading(7, "com.demo.adapp")
+        assertTrue(session.allowsTextRefresh(7, "com.demo.adapp"))
+        assertFalse(session.foreignRefresh(7, "com.demo.adapp"))
+        assertFalse(session.foreignRefresh(8, "com.demo.adapp"))
+        assertTrue(session.foreignRefresh(9, "com.android.systemui"))
+        assertTrue(session.foreignRefresh(9, null))
+        assertTrue(session.foreignRefresh(-1, "com.android.inputmethod.latin"))
+        session.endRead()
+        assertFalse(session.foreignRefresh(9, "com.android.systemui"))
     }
 
     @Test

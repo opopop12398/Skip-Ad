@@ -137,7 +137,10 @@ internal class LearningSession(val service: A11yService) {
                 // 手动冻结不把同窗轮播、倒计时、布局刷新当切页；真实窗口切换仍使配对失效。
                 val textRefresh = t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
                     session.allowsTextRefresh(event.windowId, evPkg)
-                if (!textRefresh && !backingRefresh) readPageGeneration++
+                // 状态栏时钟 / 网速 / 输入法等其他窗口的内容刷新不改变目标页面，不作废配对。
+                val foreignRefresh = t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+                    session.foreignRefresh(event.windowId, evPkg)
+                if (!textRefresh && !backingRefresh && !foreignRefresh) readPageGeneration++
             }
         }
         if (!primary || t != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -373,8 +376,8 @@ internal class LearningSession(val service: A11yService) {
 
     /**
      * GKD captures nodes and pixels in parallel; neither branch controls the source application.
-     * （参考实现 captureLearningFrame 逐句移植：节点先落盘，截图并行请求，2 秒看门狗，
-     * 仅完整树才附加图片，图片失败只降级为控件布局。）
+     * （参考实现 captureLearningFrame 同构：节点先落盘，截图并行请求，仅完整树才附加图片，
+     * 图片失败只降级为控件布局。本库加固：总时限内对瞬态失败重试，失败原因写回快照供选点页说明。）
      */
     @androidx.annotation.RequiresApi(30)
     internal fun captureLearningFrame(appId: String, session: SnapshotWindow,
@@ -391,6 +394,10 @@ internal class LearningSession(val service: A11yService) {
         var imageReady = !session.includeImage
         var finished = false
         var imageReason = "unavailable"
+        // 诊断明细：随原因写回快照，选点页据此说明「为什么没有图片」。
+        var imageDetail = ""
+        var attempts = 0
+        var firstRequestAt = 0L
         lateinit var watchdog: Runnable
         fun complete() {
             val (tree, _) = page ?: return
@@ -409,7 +416,7 @@ internal class LearningSession(val service: A11yService) {
                         "快照已被替换，请重新打开"
                     }
                     var imageSaved = false
-                    if (owned != null && !tree.complete) imageReason = "incomplete_nodes"
+                    if (owned != null && !tree.complete) { imageReason = "incomplete_nodes"; imageDetail = "" }
                     if (owned != null && tree.complete) {
                         runCatching {
                             val bytes = java.io.ByteArrayOutputStream().use { out ->
@@ -419,7 +426,8 @@ internal class LearningSession(val service: A11yService) {
                             archive.attachScreenshot(saved, bytes)
                         }.onSuccess { imageSaved = true }.onFailure {
                             imageReason = "save_failed"
-                            LogUtils.w("snapshot.image_failure reason=$imageReason")
+                            imageDetail = "图片=${owned.width}x${owned.height} · ${it.javaClass.simpleName}"
+                            LogUtils.w("snapshot.image_failure reason=save_failed ${it.javaClass.simpleName}")
                             // A failed PNG must not turn a successfully committed node copy into a failed capture.
                             check(archive.load(savedAt) == saved) { "快照已被替换，请重新打开" }
                         }
@@ -427,19 +435,27 @@ internal class LearningSession(val service: A11yService) {
                     val explanation = when (imageReason) {
                         "unknown_page" -> "未确认页面名，仅保留安全控件"
                         "page_changed" -> "取图时页面已变化"
-                        "timeout" -> "截屏超时"
-                        "invalid_dimensions" -> "截屏尺寸与节点不一致"
+                        "timeout" -> "等待系统截图超时"
+                        "invalid_dimensions" -> "截图尺寸与控件坐标不一致"
                         "incomplete_nodes" -> "节点不完整，未保存图片"
-                        "capture_failed" -> "截屏数据无法读取"
+                        "capture_failed" -> "截图数据无法读取"
                         "save_failed" -> "图片保存失败"
                         "system_${AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW}" -> "该画面禁止截取"
-                        "system_${AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS}" -> "截屏连接不可用"
-                        "system_${AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT}" -> "截屏间隔过短"
+                        "system_${AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS}" -> "系统未授权无障碍截屏"
+                        "system_${AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT}" -> "系统限制截屏间隔过短"
+                        "system_${AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR}" -> "系统截图返回内部错误"
                         else -> "未能取得截图"
+                    }
+                    // 先把原因写回快照再发通知（写入快照会清空通知）。
+                    if (!imageSaved && session.includeImage) runCatching {
+                        archive.load(savedAt)?.takeIf { it.imageReason == null }?.let { current ->
+                            val detail = imageDetail.trim().takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
+                            archive.save(current.copy(imageReason = "$explanation（原因=$imageReason$detail）"))
+                        }
                     }
                     LearningSnapshotStore.notice.value =
                         if (!imageSaved && session.includeImage) "节点已保存；$explanation，显示静态控件布局" else ""
-                    LogUtils.i("snapshot.complete pkg=${tree.appId} route=${if (imageSaved) "image" else "controls"} reason=${if (imageSaved) "paired" else imageReason}")
+                    LogUtils.i("snapshot.complete pkg=${tree.appId} route=${if (imageSaved) "image" else "controls"} reason=${if (imageSaved) "paired" else "$imageReason$imageDetail"}")
                     LearningFrame(tree, savedAt, metrics.widthPixels, metrics.heightPixels)
                 }
                 owned?.recycle()
@@ -450,11 +466,11 @@ internal class LearningSession(val service: A11yService) {
             if (!finished && !imageReady) {
                 imageReady = true
                 imageReason = "timeout"
+                imageDetail = "等待 ${SystemClock.uptimeMillis() - firstRequestAt}ms 无回执 · 尝试=$attempts"
                 complete()
             }
         }
-        LogUtils.i("snapshot.request route=${if (session.includeImage) "image" else "controls"}")
-        var attempts = 0
+        LogUtils.i("snapshot.request route=${if (session.includeImage) "image" else "controls"} metrics=${metrics.widthPixels}x${metrics.heightPixels} android=${Build.VERSION.SDK_INT}")
         fun requestScreenshot() {
             if (!session.includeImage || finished) return
             if (window !== session || readPageGeneration != generation) {
@@ -463,13 +479,19 @@ internal class LearningSession(val service: A11yService) {
                 complete()
                 return
             }
-            mainHandler.postDelayed(watchdog, 2000)
+            if (attempts == 0) firstRequestAt = SystemClock.uptimeMillis()
+            val remaining = IMAGE_DEADLINE_MS - (SystemClock.uptimeMillis() - firstRequestAt)
+            mainHandler.removeCallbacks(watchdog)
+            mainHandler.postDelayed(watchdog, minOf(2000L, remaining.coerceAtLeast(200L)))
+            attempts++
             try {
-                LogUtils.i("snapshot.image_request route=display")
+                LogUtils.i("snapshot.image_request route=display attempt=$attempts")
+                var seen = ""
                 val callback = object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                         val copyResult = runCatching {
                             result.hardwareBuffer.use { buffer ->
+                                seen = "${buffer.width}x${buffer.height}"
                                 check(!finished && !imageReady) { "capture_finished" }
                                 check(window === session && readPageGeneration == generation) { "page_changed" }
                                 require(buffer.width.toLong() * buffer.height <= 12_000_000L) { "invalid_dimensions" }
@@ -483,28 +505,40 @@ internal class LearningSession(val service: A11yService) {
                         val copy = copyResult.getOrNull()
                         if (finished || imageReady) { copy?.recycle(); return }
                         bitmap = copy
-                        if (copy == null) imageReason = when (copyResult.exceptionOrNull()?.message) {
-                            "page_changed" -> "page_changed"
-                            "invalid_dimensions" -> "invalid_dimensions"
-                            else -> "capture_failed"
+                        if (copy == null) {
+                            imageReason = when (copyResult.exceptionOrNull()?.message) {
+                                "page_changed" -> "page_changed"
+                                "invalid_dimensions" -> "invalid_dimensions"
+                                else -> "capture_failed"
+                            }
+                            val failure = copyResult.exceptionOrNull()
+                            imageDetail = when (imageReason) {
+                                "invalid_dimensions" -> "截图=${seen.ifBlank { "未返回" }} · 控件=${metrics.widthPixels}x${metrics.heightPixels}"
+                                else -> "截图=${seen.ifBlank { "未返回" }} · 耗时=${SystemClock.uptimeMillis() - firstRequestAt}ms" +
+                                    (failure?.let { " · ${it.javaClass.simpleName}" } ?: "")
+                            }
                         }
                         imageReady = true
                         complete()
                     }
                     override fun onFailure(errorCode: Int) {
                         if (finished || imageReady) return
-                        // 瞬态失败（内部错误 / 截屏间隔过短）在同一页面代际内重试一次；
-                        // 其余错误码（安全窗口 / 无连接）重试无意义，直接降级为控件布局。
-                        attempts++
-                        if (attempts == 1 && window === session && readPageGeneration == generation &&
-                            (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR ||
-                                errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT)) {
-                            LogUtils.i("snapshot.image_retry code=$errorCode")
-                            mainHandler.postDelayed({ requestScreenshot() }, 200L)
+                        LogUtils.w("snapshot.image_failure reason=system_$errorCode attempt=$attempts")
+                        // 安全窗口 / 未授权 / 无效显示器：重试没有意义；
+                        // 内部错误、截屏间隔过短等瞬态失败在总时限内重试（部分 ROM 首次请求会瞬态失败）。
+                        val permanent = errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW ||
+                            errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS ||
+                            errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INVALID_DISPLAY
+                        val elapsed = SystemClock.uptimeMillis() - firstRequestAt
+                        if (!permanent && attempts < IMAGE_MAX_ATTEMPTS && window === session &&
+                            readPageGeneration == generation && elapsed + IMAGE_RETRY_MS < IMAGE_DEADLINE_MS) {
+                            LogUtils.i("snapshot.image_retry code=$errorCode in=${IMAGE_RETRY_MS}ms")
+                            mainHandler.removeCallbacks(watchdog)
+                            mainHandler.postDelayed({ requestScreenshot() }, IMAGE_RETRY_MS)
                             return
                         }
                         imageReason = "system_$errorCode"
-                        LogUtils.w("snapshot.image_failure reason=$imageReason")
+                        imageDetail = "尝试=$attempts · 耗时=${elapsed}ms"
                         imageReady = true
                         complete()
                     }
@@ -512,8 +546,10 @@ internal class LearningSession(val service: A11yService) {
                 service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, callback)
             } catch (error: Exception) {
                 imageReason = error.javaClass.simpleName
+                imageDetail = "调用截图接口异常 · ${error.message}"
                 imageReady = true
                 LogUtils.w("snapshot.image_failure reason=$imageReason")
+                complete()
             }
         }
         captureMarkedPage(appId, metrics.widthPixels, metrics.heightPixels, savedAt, ::requestScreenshot) { result ->
@@ -549,4 +585,12 @@ internal class LearningSession(val service: A11yService) {
     }
 
     private fun store() = LearningSnapshotStore(app.noBackupFilesDir)
+
+    companion object {
+        /** 取图总时限（自首次请求起算，短于悬浮球 5 秒总看门狗）。 */
+        private const val IMAGE_DEADLINE_MS = 3500L
+        /** 瞬态失败（内部错误 / 截屏间隔过短）最多尝试次数。 */
+        private const val IMAGE_MAX_ATTEMPTS = 3
+        private const val IMAGE_RETRY_MS = 300L
+    }
 }

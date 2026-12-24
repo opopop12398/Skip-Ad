@@ -3,12 +3,14 @@ package li.gkd.app.ui.module
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
+import android.graphics.RectF
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,11 +57,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,7 +103,8 @@ internal fun LearningSnapshotStore.Entry.status(rules: List<LearnedRule>, enable
     return if (active) LearningStatus.ACTIVE else LearningStatus.SAVED
 }
 
-internal fun LearningSnapshotStore.Entry.detail() = "$nodeCount 个节点" + if (complete) "" else "（不完整）"
+internal fun LearningSnapshotStore.Entry.detail() = "$nodeCount 个节点" + if (complete) "" else "（不完整）" +
+    (imageReason?.let { " · $it" } ?: "")
 
 @Composable
 private fun LearningCard(
@@ -574,6 +584,16 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
                             Spacer(Modifier.height(4.dp))
                             Text("保存的快照可以点击对应按钮，确认下面智能生成的规则内容、自定义延时、执行动作等操作是否正确。",
                                 color = c.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+                            if (frame.screenshotPng == null) {
+                                Spacer(Modifier.height(ModuleSpace.item))
+                                // 没有图片时把原因常驻显示（不再只是一闪而过的提示），并提供可回传的诊断信息。
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(ModuleSpace.item)) {
+                                    Text("未保存图片：${frame.imageReason ?: "此快照未记录原因，重新拍一次即可看到"}",
+                                        modifier = Modifier.weight(1f), color = c.accentText, fontSize = 12.sp, lineHeight = 17.sp)
+                                    OutlinePill("复制诊断", small = true) { copyDiagnostic(context, LearningSnapshotStore.diagnostic(frame)) }
+                                }
+                            }
                         }
                         Spacer(Modifier.height(ModuleSpace.groupAfter))
                         // 由宽度决定高度，整张图随列表滚动；绘制和点击共享同一个画布坐标系。
@@ -687,6 +707,25 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
     }
 }
 
+private fun copyDiagnostic(context: android.content.Context, text: String) {
+    runCatching {
+        context.getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("快照诊断", text))
+        android.widget.Toast.makeText(context, "诊断信息已复制，可粘贴发送", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** 视口内平移范围：缩放锚点在左上，内容须始终盖住整个视口。 */
+private fun clampOffset(x: Float, y: Float, scale: Float, w: Float, h: Float): Offset {
+    if (scale <= 1f) return Offset.Zero
+    return Offset(x.coerceIn(w * (1f - scale), 0f), y.coerceIn(h * (1f - scale), 0f))
+}
+
+/**
+ * 点选画布：保存的画面（或静态控件布局）+ 控件框线。
+ * 支持双指缩放 / 拖动与放大、缩小、还原按钮——小按钮在原图上也能精确点选；
+ * 无图片时按面积从小到大放置标签、重叠即跳过，不再堆叠在一起。
+ */
 @Composable
 private fun ControlsCanvas(frame: LearningSnapshot, selected: Int?, screenshot: Bitmap?, onPoint: (Int, Int) -> Unit) {
     val c = mc
@@ -696,42 +735,118 @@ private fun ControlsCanvas(frame: LearningSnapshot, selected: Int?, screenshot: 
             it.attr["editable"].toString() != "true" }
             .sortedByDescending { it.attr.int("width").toLong() * it.attr.int("height") }
     }
-    Canvas(Modifier.aspectRatio(frame.width.toFloat() / frame.height).background(c.card).pointerInput(frame) {
-        detectTapGestures { p ->
-            if (p.x >= 0 && p.y >= 0 && p.x < size.width && p.y < size.height) {
-                val (x, y) = frame.sourcePoint(p.x, p.y, size.width, size.height)
-                latest(x, y)
+    var scale by remember(frame) { mutableFloatStateOf(1f) }
+    var offset by remember(frame) { mutableStateOf(Offset.Zero) }
+    var viewport by remember(frame) { mutableStateOf(IntSize.Zero) }
+    val minSide = 8.dp
+    val labelSp = 11.sp
+    Box(Modifier.fillMaxWidth()) {
+        Canvas(
+            Modifier.aspectRatio(frame.width.toFloat() / frame.height).clipToBounds()
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = scale; scaleY = scale
+                    translationX = offset.x; translationY = offset.y
+                }
+                .background(c.card)
+                .onSizeChanged { viewport = it }
+                .pointerInput(frame) {
+                    detectTapGestures { p ->
+                        if (p.x >= 0 && p.y >= 0 && p.x < size.width && p.y < size.height) {
+                            val (x, y) = frame.sourcePoint(p.x, p.y, size.width, size.height)
+                            latest(x, y)
+                        }
+                    }
+                }
+                // 手势位置与点选同处画布内容坐标系（缩放、平移在绘制层内生效）
+                .pointerInput(frame) {
+                    detectTransformGestures { centroid, pan, zoom, _ ->
+                        val before = scale
+                        val next = (before * zoom).coerceIn(1f, 6f)
+                        if (before == 1f && next == 1f) return@detectTransformGestures
+                        offset = clampOffset(offset.x + pan.x * before + centroid.x * (before - next),
+                            offset.y + pan.y * before + centroid.y * (before - next),
+                            next, size.width.toFloat(), size.height.toFloat())
+                        scale = next
+                    }
+                },
+        ) {
+            val sx = size.width / frame.width
+            val sy = size.height / frame.height
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+            val canvas = drawContext.canvas.nativeCanvas
+            canvas.save()
+            canvas.clipRect(0f, 0f, size.width, size.height)
+            if (screenshot != null) canvas.drawBitmap(screenshot, null, android.graphics.RectF(0f, 0f, size.width, size.height),
+                Paint(Paint.FILTER_BITMAP_FLAG))
+            // 无图布局模式：按面积从小到大放标签，重叠即跳过；选中节点优先且必显示。
+            val labels = HashMap<Int, String>()
+            if (screenshot == null) {
+                val placed = ArrayList<RectF>()
+                val ordered = visible.sortedBy { node -> node.attr.int("width").toLong() * node.attr.int("height") }.toMutableList()
+                visible.firstOrNull { it.id == selected }?.let { ordered.remove(it); ordered.add(0, it) }
+                for (node in ordered) {
+                    val a = node.attr
+                    val l = a.int("left") * sx; val t = a.int("top") * sy
+                    val r = a.int("right") * sx; val b = a.int("bottom") * sy
+                    if (r <= l || b <= t || b - t < minSide.toPx() || r - l < minSide.toPx() ||
+                        b - t > size.height * .22f) continue
+                    paint.textSize = minOf(labelSp.toPx(), (b - t) * .7f)
+                    val label = li.gkd.app.learning.directMarkLabel(node).substringAfterLast('.').take(28)
+                    val count = paint.breakText(label, true, r - l, null)
+                    if (count <= 0) continue
+                    val text = label.take(count)
+                    val half = paint.measureText(text) / 2f
+                    val halfH = paint.textSize * .75f
+                    val cx = (l + r) / 2f; val cy = (t + b) / 2f
+                    val rect = RectF(cx - half - 2f, cy - halfH, cx + half + 2f, cy + halfH)
+                    val chosen = node.id == selected
+                    if (!chosen && placed.any { RectF.intersects(it, rect) }) continue
+                    placed += rect
+                    labels[node.id] = text
+                }
             }
+            for (node in visible.sortedBy { it.id == selected }) {
+                val a = node.attr
+                val l = a.int("left") * sx; val t = a.int("top") * sy
+                val r = a.int("right") * sx; val b = a.int("bottom") * sy
+                if (r <= l || b <= t) continue
+                val chosen = selected == node.id
+                if (screenshot == null) {
+                    // 无图时用层级深浅着色表示结构，选中节点高亮底色。
+                    paint.style = Paint.Style.FILL
+                    paint.color = (if (chosen) c.accentText else c.textPrimary).copy(alpha = if (chosen) .16f else .02f + .015f * a.int("depth"))
+                        .toArgb()
+                    canvas.drawRect(l, t, r, b, paint)
+                }
+                paint.style = Paint.Style.STROKE
+                paint.color = c.accentText.copy(alpha = if (chosen) 1f else .48f).toArgb()
+                paint.strokeWidth = if (chosen) 2.5.dp.toPx() else .7.dp.toPx()
+                canvas.drawRect(l, t, r, b, paint)
+                val label = labels[node.id] ?: continue
+                paint.style = Paint.Style.FILL
+                paint.color = c.textPrimary.toArgb()
+                paint.textSize = minOf(labelSp.toPx(), (b - t) * .7f)
+                canvas.drawText(label, (l + r) / 2f, (t + b - paint.ascent() - paint.descent()) / 2f, paint)
+            }
+            canvas.restore()
         }
-    }) {
-        val sx = size.width / frame.width
-        val sy = size.height / frame.height
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-        val canvas = drawContext.canvas.nativeCanvas
-        canvas.save()
-        canvas.clipRect(0f, 0f, size.width, size.height)
-        if (screenshot != null) canvas.drawBitmap(screenshot, null, android.graphics.RectF(0f, 0f, size.width, size.height),
-            Paint(Paint.FILTER_BITMAP_FLAG))
-        for (node in visible.sortedBy { it.id == selected }) {
-            val a = node.attr
-            val l = a.int("left") * sx
-            val t = a.int("top") * sy
-            val r = a.int("right") * sx
-            val b = a.int("bottom") * sy
-            if (r <= l || b <= t) continue
-            val chosen = selected == node.id
-            paint.style = Paint.Style.STROKE
-            paint.color = c.accentText.copy(alpha = if (chosen) 1f else .48f).toArgb()
-            paint.strokeWidth = if (chosen) 2.5.dp.toPx() else .7.dp.toPx()
-            canvas.drawRect(l, t, r, b, paint)
-            if (screenshot != null || b - t < 8.dp.toPx() || r - l < 8.dp.toPx() || b - t > size.height * .22f) continue
-            paint.style = Paint.Style.FILL
-            paint.color = c.textPrimary.toArgb()
-            paint.textSize = minOf(11.sp.toPx(), (b - t) * .7f)
-            val label = li.gkd.app.learning.directMarkLabel(node).substringAfterLast('.').take(28)
-            val count = paint.breakText(label, true, r - l, null)
-            canvas.drawText(label.take(count), (l + r) / 2, (t + b - paint.ascent() - paint.descent()) / 2, paint)
+        Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            fun zoomTo(target: Float) {
+                val before = scale
+                val next = target.coerceIn(1f, 6f)
+                if (before == next || viewport.width == 0) return
+                // 以视口中心为锚点缩放，再看得到的位置不跳走。
+                val cx = (viewport.width / 2f - offset.x) / before
+                val cy = (viewport.height / 2f - offset.y) / before
+                offset = clampOffset(viewport.width / 2f - cx * next, viewport.height / 2f - cy * next, next,
+                    viewport.width.toFloat(), viewport.height.toFloat())
+                scale = next
+            }
+            val enabled = scale > 1f
+            OutlinePill("放大", enabled = scale < 6f, small = true) { zoomTo(scale * 2f) }
+            OutlinePill("缩小", enabled = enabled, small = true) { zoomTo(scale / 2f) }
+            if (enabled) OutlinePill("还原", small = true) { zoomTo(1f) }
         }
-        canvas.restore()
     }
 }

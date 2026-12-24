@@ -178,6 +178,15 @@ internal class SnapshotWindow(val includeImage: Boolean = false,
         return id >= 0 && source.id == id && source.pkg == pkg
     }
 
+    /**
+     * 读取期间，目标应用以外的窗口内容刷新（状态栏时钟 / 网速 / 输入法等）不改变目标页面，
+     * 不应使「节点树 ↔ 截图」的配对失效；真实切页仍由窗口切换事件判定。
+     */
+    fun foreignRefresh(id: Int, pkg: String?): Boolean {
+        val source = readingWindow ?: return false
+        return pkg != source.pkg && id != source.backing && id !in readingWindows
+    }
+
     fun attach(root: SnapshotRoot?, declared: SnapshotRoot? = null) {
         previous = root
         host = declared?.takeIf { it.pkg == root?.pkg && it.activity == root.activity &&
