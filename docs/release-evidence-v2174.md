@@ -3,7 +3,7 @@
 > 发布日期：2026-12-24（UTC）· 发布完成态
 > 基线：`origin/main` = `9cbcf725`（v2.1.49 / 98100）· 合并方式：fast-forward（领先 53 个提交，含 51 个迭代提交 + 2 个发布提交）
 > 代码提交：`29e3814c`（版本三件套 + 差异档 + 发布说明 + `release-on-tag` 工作流）→ `f1d48ceb`（dist 正式产物 + 双清单 + README）
-> 远端状态：`main` = `f1d48ceb` · `tag v2.1.74` = `f1d48ceb` · `cdn` = `4e1c66b1`（孤儿提交，树内仅 `adshield-v2.1.74.apk`）
+> 远端状态：发布提交 `main` = `f1d48ceb`（随后本证据档提交推进 main）· `tag v2.1.74` = `f1d48ceb` · `cdn` = `4e1c66b1`（孤儿提交，树内仅 `adshield-v2.1.74.apk`）
 
 ---
 
