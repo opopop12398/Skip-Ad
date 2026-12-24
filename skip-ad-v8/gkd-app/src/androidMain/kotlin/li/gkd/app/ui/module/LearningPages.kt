@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -35,15 +34,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -62,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -113,31 +105,38 @@ internal fun LearningSnapshotStore.Entry.detail() = "$nodeCount 个节点" + if 
     (imageReason?.let { " · $it" } ?: "")
 
 @Composable
-private fun LearningCard(
+private fun SnapshotRow(
     pkg: String, name: String, status: LearningStatus, detail: String, time: Long,
-    editLabel: String, deleteLabel: String, enabled: Boolean, blocked: Boolean,
+    enabled: Boolean, blocked: Boolean,
     onEdit: () -> Unit, onDelete: () -> Unit, issue: String? = null,
 ) {
     val c = mc
     val stamp = remember(time) { SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(Date(time)) }
-    LSCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(pkg)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(name.ifBlank { pkg }, modifier = Modifier.weight(1f, fill = false),
-                        color = c.textHeading, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (status == LearningStatus.ACTIVE) TinyBadge(status.label)
-                    else TinyBadge(status.label, color = c.textSecondary.copy(alpha = .10f), textColor = c.textSecondary)
-                }
-                Text("$detail · $stamp", color = c.textSecondary, fontSize = 12.sp)
-                val note = if (blocked) "该应用已加入白名单，仅可删除" else issue
-                if (note != null) Text(note, color = c.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Row(
+        Modifier.fillMaxWidth().padding(start = ModuleSpace.rowH, end = ModuleSpace.rowH - 8.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(pkg, size = 40.dp, radius = 11.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    name.ifBlank { pkg },
+                    modifier = Modifier.weight(1f, fill = false),
+                    color = c.textHeading, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(6.dp))
+                if (status == LearningStatus.ACTIVE) TinyBadge(status.label)
+                else TinyBadge(status.label, color = c.choicePillBg, textColor = c.textSecondary)
             }
-            if (!blocked && enabled) IconAction(Icons.Filled.Edit, editLabel, tint = c.accentText, onClick = onEdit)
-            IconAction(Icons.Outlined.Delete, deleteLabel, enabled = enabled, onClick = onDelete)
+            Text("$detail · $stamp", color = c.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+            val note = if (blocked) "该应用已加入白名单，仅可删除" else issue
+            if (note != null) Text(note, color = c.textSecondary, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        Spacer(Modifier.width(8.dp))
+        // 文字操作代替圆形图标钮：动作含义一眼可读
+        if (!blocked && enabled) TextAction("编辑", accent = true, onClick = onEdit)
+        TextAction("删除", enabled = enabled, danger = true, onClick = onDelete)
     }
 }
 
@@ -158,7 +157,7 @@ internal class SnapshotListState {
     }
 }
 
-/** 本机快照卡片列表（抓取后的快照显示在这里，可分别打开和删除）。 */
+/** 本机快照（「本机快照」分组卡里的一行行，抓取后的快照显示在这里，可分别打开和删除）。 */
 private fun LazyListScope.savedLearning(
     idle: Boolean,
     rows: List<LearningSnapshotStore.Entry>?,
@@ -174,27 +173,32 @@ private fun LazyListScope.savedLearning(
     labelOf: suspend (String) -> Unit,
 ) {
     val frames = rows.orEmpty()
-    if (ready && frames.isEmpty()) item(key = "snapshot:empty") {
-        LSCard {
-            Text("抓取后的快照会显示在这里，可分别打开和删除。", color = mc.textSecondary, fontSize = 12.sp)
+    item(key = "snapshot:group") {
+        GroupCard("本机快照", if (ready) "${frames.size} 个" else "正在读取…") {
+            if (frames.isEmpty()) {
+                Text(
+                    if (ready) "抓取后的快照会显示在这里，可分别打开和删除。" else "正在读取本机快照…",
+                    modifier = Modifier.padding(horizontal = ModuleSpace.rowH, vertical = ModuleSpace.rowV),
+                    color = mc.textSecondary, fontSize = 12.sp,
+                )
+            }
+            frames.forEachIndexed { index, saved ->
+                if (index > 0) LSHorizontalDivider(ModuleSpace.rowH)
+                // 同一应用可以有多份快照：按拍摄时刻区分，读取应用名的副作用各归各的
+                key(saved.savedAt) {
+                    val label = labels[saved.appId]
+                    if (label == null && ready) LaunchedEffect(saved.appId, revision) { labelOf(saved.appId) }
+                    SnapshotRow(
+                        pkg = saved.appId, name = label ?: saved.appId,
+                        status = saved.status(learned.filter { it.pkg == saved.appId }, enabled),
+                        detail = saved.detail(), time = saved.savedAt,
+                        enabled = idle && ready, blocked = blocked(saved.appId),
+                        onEdit = { onOpen(saved.savedAt) },
+                        onDelete = { onDelete(saved.savedAt) },
+                    )
+                }
+            }
         }
-    }
-    if (!ready && frames.isEmpty()) item(key = "snapshot:loading") {
-        Text("正在读取本机快照…", color = mc.textSecondary, fontSize = 12.sp)
-    }
-    items(frames.size, key = { "snapshot:${frames[it].savedAt}" }) { index ->
-        val saved = frames[index]
-        val label = labels[saved.appId]
-        if (label == null && ready) LaunchedEffect(saved.appId, revision) { labelOf(saved.appId) }
-        LearningCard(
-            pkg = saved.appId, name = label ?: saved.appId,
-            status = saved.status(learned.filter { it.pkg == saved.appId }, enabled),
-            detail = saved.detail(), time = saved.savedAt,
-            editLabel = "编辑快照", deleteLabel = "删除快照",
-            enabled = idle && ready, blocked = blocked(saved.appId),
-            onEdit = { onOpen(saved.savedAt) },
-            onDelete = { onDelete(saved.savedAt) },
-        )
     }
 }
 
@@ -241,11 +245,7 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         SubpageBar("自定义规则", onBack = onBack, trailing = {
-            Box(
-                Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(c.card)
-                    .clickable { showTutorial = true }.padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.Info, "自定义规则教程", tint = c.textPrimary, modifier = Modifier.height(20.dp)) }
+            RoundIconButton(Icons.Outlined.Info, "自定义规则教程") { showTutorial = true }
         })
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -291,24 +291,32 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
                     }
                 },
             )
-            if (learned.isNotEmpty()) item(key = "rules:header") { SectionHeader("已学习的规则", hint = "${learned.size} 条") }
-            items(learned.size, key = { "rule:${learned[it].pkg}:${learned[it].id}" }) { index ->
-                val rule = learned[index]
-                LSCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppIcon(rule.pkg, size = 36.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(customRuleTitle(rule.note.ifBlank { rule.groupName.ifBlank { "自定义规则" } }),
-                                color = c.textHeading, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "${rule.appName.ifBlank { rule.pkg }} · " + (rule.creationTime?.let { "创建于 ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date(it))}" } ?: "创建时间未知"),
-                                color = c.textTertiary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
+            if (learned.isNotEmpty()) item(key = "rules:group") {
+                GroupCard("已学习的规则", "${learned.size} 条") {
+                    learned.forEachIndexed { index, rule ->
+                        if (index > 0) LSHorizontalDivider(ModuleSpace.rowH)
+                        key(rule.pkg, rule.id) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = ModuleSpace.rowH, end = ModuleSpace.rowH - 8.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppIcon(rule.pkg, size = 40.dp, radius = 11.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        customRuleTitle(rule.note.ifBlank { rule.groupName.ifBlank { "自定义规则" } }),
+                                        color = c.textHeading, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "${rule.appName.ifBlank { rule.pkg }} · " + (rule.creationTime?.let { "创建于 ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date(it))}" } ?: "创建时间未知"),
+                                        color = c.textTertiary, fontSize = 11.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                TextAction("编辑", accent = true) { editingRule = rule }
+                                TextAction("删除", danger = true) { deletingRule = rule }
+                            }
                         }
-                        IconAction(Icons.Filled.Edit, "编辑规则", tint = c.accentText) { editingRule = rule }
-                        IconAction(Icons.Outlined.Delete, "删除规则") { deletingRule = rule }
                     }
                 }
             }
@@ -320,7 +328,8 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
             onDismissRequest = { deleting = null },
             title = { Text("删除本机快照？", color = c.textPrimary) },
             text = { Text("删除后无法恢复，已确认的自定义规则不受影响。", color = c.textSecondary) },
-            confirmButton = { Text("删除", color = c.accentText) },
+            confirmButton = { Text("删除", color = Color.White, fontWeight = FontWeight.Bold) },
+            destructive = true,
             onConfirm = {
                 deleting = null
                 scope.launch {
@@ -353,7 +362,8 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
                     issue?.let { Text(it, color = Color(0xFFD9534F), fontSize = 13.sp) }
                 }
             },
-            confirmButton = { Text(if (saving) "处理中…" else if (deletingMode) "删除" else "保存") },
+            confirmButton = { Text(if (saving) "处理中…" else if (deletingMode) "删除" else "保存", color = Color.White, fontWeight = FontWeight.Bold) },
+            destructive = deletingMode,
             onConfirm = {
                 if (saving || (initial == null && !deletingMode)) return@LsAlertDialog
                 saving = true
@@ -389,7 +399,7 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
                     fontSize = 13.sp, lineHeight = 19.sp, color = c.textSecondary,
                 )
             },
-            confirmButton = { Text("我知道了") },
+            confirmButton = { Text("我知道了", color = Color.White, fontWeight = FontWeight.Bold) },
             onConfirm = close,
         )
     }
@@ -399,7 +409,7 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
             onDismissRequest = { gateMessage = null },
             title = { Text("无障碍服务未开启") },
             text = { Text(message) },
-            confirmButton = { Text("去开启") },
+            confirmButton = { Text("去开启", color = Color.White, fontWeight = FontWeight.Bold) },
             onConfirm = {
                 gateMessage = null
                 runCatching {
@@ -674,43 +684,46 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
             }
         }
         // 固定在滚动内容之外，短屏和键盘出现时仍可操作。
-        LSCard(Modifier.fillMaxWidth().padding(horizontal = ModuleSpace.page, vertical = ModuleSpace.item), padding = ModuleSpace.item) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ModuleSpace.item),
-                verticalAlignment = Alignment.CenterVertically) {
-                Button(enabled = picked != null && !saving && !selecting, onClick = {
-                    anchor = !anchor
-                    message = if (anchor) "点选同一弹窗或页面的独有标题或控件，不能与目标相同" else "已返回目标选择"
-                    scope.launch { scroll.animateScrollToItem(0) }
-                }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.choicePillBg, contentColor = c.choicePillText)) {
-                    Text(if (anchor) "取消标识" else "补选标识", fontSize = 15.sp)
-                }
-                Button(enabled = picked != null && original != null && edit != null && !anchor && !saving &&
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = ModuleSpace.page, vertical = ModuleSpace.item),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ModuleButton(
+                text = if (anchor) "取消标识" else "补选标识",
+                enabled = picked != null && !saving && !selecting,
+                modifier = Modifier.weight(1f),
+            ) {
+                anchor = !anchor
+                message = if (anchor) "点选同一弹窗或页面的独有标题或控件，不能与目标相同" else "已返回目标选择"
+                scope.launch { scroll.animateScrollToItem(0) }
+            }
+            ModuleButton(
+                text = if (saving) "正在保存…" else "确认保存",
+                primary = true,
+                enabled = picked != null && original != null && edit != null && !anchor && !saving &&
                     validation?.isSuccess == true,
-                    onClick = {
-                        val target = picked ?: return@Button
-                        val base = original ?: return@Button
-                        val requested = edit ?: return@Button
-                        saving = true
-                        scope.launch {
-                            try {
-                                val changed = withContext(Dispatchers.Default) {
-                                    val root = GkdRuleDocument.fromModels(listOf(base))
-                                    GkdRuleDocument.load(GkdRuleDocument.changeCustom(root, base, requested)).models.single()
-                                }
-                                onSave(target.first, target.second, changed)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (e: Exception) {
-                                message = e.message ?: "保存失败，请检查规则"
-                                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
-                            } finally {
-                                saving = false
-                            }
+                modifier = Modifier.weight(1f),
+            ) {
+                val target = picked ?: return@ModuleButton
+                val base = original ?: return@ModuleButton
+                val requested = edit ?: return@ModuleButton
+                saving = true
+                scope.launch {
+                    try {
+                        val changed = withContext(Dispatchers.Default) {
+                            val root = GkdRuleDocument.fromModels(listOf(base))
+                            GkdRuleDocument.load(GkdRuleDocument.changeCustom(root, base, requested)).models.single()
                         }
-                    }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.actionPillBg, contentColor = c.accentText)) {
-                    Text(if (saving) "正在保存…" else "确认保存", fontSize = 15.sp)
+                        onSave(target.first, target.second, changed)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
+                        message = e.message ?: "保存失败，请检查规则"
+                        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                    } finally {
+                        saving = false
+                    }
                 }
             }
         }

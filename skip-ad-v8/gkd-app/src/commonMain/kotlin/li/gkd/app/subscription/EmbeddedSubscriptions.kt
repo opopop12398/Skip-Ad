@@ -124,7 +124,14 @@ object EmbeddedSubscriptions {
             ),
             Seed(
                 id = 5506L,
-                updateUrl = "https://cdn.jsdelivr.net/gh/CKylinMC/gkd-rule-extras@main/dist/gkd.json5",
+                // v2.1.68：上游把发布文件从 dist/gkd.json5 改名为 dist/cky-gkd-rules.json
+                // （旧地址 404，订阅源同步恒失败；内容与随包内置的 v26 相同）。旧地址进
+                // legacyUpdateUrls，存量行由迁移裁决自动换到新地址。
+                updateUrl = "https://cdn.jsdelivr.net/gh/CKylinMC/gkd-rule-extras@main/dist/cky-gkd-rules.json",
+                legacyUpdateUrls =
+                    setOf(
+                        "https://cdn.jsdelivr.net/gh/CKylinMC/gkd-rule-extras@main/dist/gkd.json5",
+                    ),
             ),
         )
 

@@ -7,8 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,22 +26,19 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,10 +53,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,9 +67,13 @@ import li.gkd.app.MainActivity
  *
  * 列表：已安装应用 + 每个应用的参与状态与总开关（筛选排序、搜索）。
  * 详情：应用总开关、白名单、手动添加的规则、按「跳过类型」归组的规则组开关
- * （点类型行在正下方展开该类型的分组）、每组的累计命中、悬浮「添加规则」。
+ * （点类型行在正下方展开该类型的分组）、每组的累计命中、「添加规则」。
  * 局部关闭：独立的一份应用名单——名单内应用在前台时无障碍服务整体暂停，
  * 离开后自动恢复。「白名单」= 这个应用完全不被处理，与「关掉开关」不是一回事。
+ *
+ * v2.1.68 版式重排（用户反馈「层次堆叠、界面割裂」）：应用列表与局部关闭名单各合并成
+ * 一张通栏细线分隔的卡（在卡内滚动），不再一条一张小卡；详情页的悬浮「+」改到顶栏，
+ * 不再遮挡行尾开关；规则组的「恢复默认」由小胶囊改为文字操作。
  */
 class AppsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -116,8 +113,6 @@ private enum class AppSort(val key: String, val label: String) {
     ENABLED_FIRST("enabled", "已开启优先"),
 }
 
-private val RowShape = RoundedCornerShape(16.dp)
-private val IconShape = RoundedCornerShape(8.dp)
 private val nameCollator by lazy { java.text.Collator.getInstance(java.util.Locale.CHINA) }
 private val nameComparator = Comparator<ModuleRepository.AppEntry> { a, b -> nameCollator.compare(a.app.label, b.app.label) }
 
@@ -302,7 +297,7 @@ private fun AppListPage(
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         Spacer(Modifier.statusBarsPadding())
-        Row(Modifier.padding(start = ModuleSpace.page + 4.dp, end = ModuleSpace.page, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = ModuleSpace.page + 4.dp, end = ModuleSpace.page, top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("应用", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = c.textHeading, letterSpacing = (-0.4).sp)
                 Spacer(Modifier.height(4.dp))
@@ -329,54 +324,57 @@ private fun AppListPage(
             }
         }
         // 搜索框固定在列表上方，滚动时始终可见
-        Row(
-            Modifier.padding(horizontal = ModuleSpace.page).fillMaxWidth().height(46.dp)
-                .glassSurface(RoundedCornerShape(50), c.card, c.cardBorder)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Search, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("搜索应用名或包名", fontSize = 14.sp, color = c.textTertiary)
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = 14.sp, color = c.textPrimary),
-                    cursorBrush = SolidColor(c.accent),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (query.isNotEmpty()) {
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.Filled.Clear, contentDescription = "清除", tint = c.textTertiary, modifier = Modifier.size(18.dp).clickable { onQueryChange("") })
-            }
-        }
+        SearchField(query, onQueryChange, Modifier.padding(horizontal = ModuleSpace.page))
         Spacer(Modifier.height(10.dp))
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = 0.dp, bottom = ModuleSpace.card),
-            verticalArrangement = Arrangement.spacedBy(ModuleSpace.rulesGap),
-        ) {
-            item(key = "local-disable") {
-                LSCard(padding = 14.dp) {
-                    SettingRow(
-                        title = "局部关闭",
-                        subtitle = if (a11yPauseEnabled) "已启用 · 已选择 $a11yPauseCount 个应用" else "未启用 · 进入所选应用时暂停无障碍服务",
-                        onClick = onOpenLocalDisable,
-                        trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp)) },
-                    )
+        // 「局部关闭」和全部应用行合并进同一张卡，在卡内滚动；应用多时卡片撑满剩余高度
+        LSCard(Modifier.fillMaxWidth().weight(1f, fill = false), padding = 0.dp) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                contentPadding = PaddingValues(bottom = 4.dp),
+            ) {
+                item(key = "local-disable") {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .bouncyClickable(role = Role.Button, onClick = onOpenLocalDisable)
+                            .padding(horizontal = ModuleSpace.rowH, vertical = ModuleSpace.rowV),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconTile(Icons.Outlined.Block, label = null, size = 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("局部关闭", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
+                            Text(
+                                if (a11yPauseEnabled) "已启用 · 已选择 $a11yPauseCount 个应用" else "未启用 · 进入所选应用时暂停无障碍服务",
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                color = c.textSecondary,
+                            )
+                        }
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
+                    }
                 }
-            }
-            if (loading) {
-                item { LoadingBox() }
-            } else if (shown.isEmpty()) {
-                item { LSCard { Text("没有符合条件的应用", fontSize = 13.sp, color = c.textSecondary) } }
-            }
-            items(shown, key = { it.app.pkg }) { entry ->
-                AppRow(entry, onClick = { onOpen(entry.app.pkg) }, onCheckedChange = { on -> onCheckedChange(entry, on) })
+                if (loading) {
+                    item(key = "loading") {
+                        LSHorizontalDivider(ModuleSpace.rowH)
+                        LoadingBox()
+                    }
+                } else if (shown.isEmpty()) {
+                    item(key = "empty") {
+                        LSHorizontalDivider(ModuleSpace.rowH)
+                        Text(
+                            if (nq.isEmpty()) "没有符合筛选条件的应用" else "没有找到「$query」",
+                            modifier = Modifier.padding(horizontal = ModuleSpace.rowH, vertical = 28.dp),
+                            fontSize = 13.sp,
+                            color = c.textSecondary,
+                        )
+                    }
+                }
+                itemsIndexed(shown, key = { _, entry -> entry.app.pkg }) { _, entry ->
+                    LSHorizontalDivider(ModuleSpace.rowH)
+                    AppRow(entry, onClick = { onOpen(entry.app.pkg) }, onCheckedChange = { on -> onCheckedChange(entry, on) })
+                }
             }
         }
     }
@@ -394,7 +392,7 @@ private fun AppRow(
     val summary =
         when {
             entry.whitelisted -> "引擎不介入这个应用"
-            entry.typeIcons.isNotEmpty() -> entry.typeIcons.joinToString("   ")
+            entry.typeIcons.isNotEmpty() -> entry.typeIcons.joinToString("  ")
             else -> app.pkg
         }
     val status =
@@ -408,23 +406,29 @@ private fun AppRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .glassClickable(RowShape, c.card, c.cardBorder, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .heightIn(min = 62.dp)
+            .bouncyClickable(pressedScale = 0.985f, onClick = onClick)
+            .padding(horizontal = ModuleSpace.rowH, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(app.pkg, size = 38.dp, radius = 10.dp)
+        AppIcon(app.pkg, size = 40.dp, radius = 11.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(app.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
-            Text(summary, fontSize = 11.sp, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                app.label,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(summary, fontSize = 12.sp, lineHeight = 17.sp, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         if (onCheckedChange != null && entry.interactive && !entry.whitelisted) {
             LSSwitch(checked = entry.checked, onCheckedChange = onCheckedChange)
         } else {
-            Text(status, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = statusColor)
+            Text(status, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = statusColor)
         }
     }
 }
@@ -453,90 +457,83 @@ private fun LocalDisablePage(
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         SubpageBar("局部关闭", onBack = onBack)
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = ModuleSpace.card, bottom = ModuleSpace.card),
-            verticalArrangement = Arrangement.spacedBy(ModuleSpace.rulesGap),
-        ) {
-            item {
-                Column {
-                    SubpageIntro("进入所选应用后，临时关闭卫士的无障碍服务，离开后恢复服务和规则运行。名单与白名单相互独立。")
-                    LSCard {
-                        SettingRow(
-                            title = "启用局部关闭",
-                            subtitle = if (settings.enableBlockA11yAppList) "已启用：下方名单里的应用在前台时暂停" else "未启用：名单只是保存，不会生效",
-                            trailing = {
-                                LSSwitch(checked = settings.enableBlockA11yAppList) { on ->
-                                    scope.launch { repo.setA11yPauseEnabled(on) }
-                                }
-                            },
-                        )
-                        Text("改善游戏掉帧、界面异常，以及银行类应用的无障碍检测；不需要额外权限。", fontSize = 12.sp, lineHeight = 18.sp, color = c.textSecondary)
-                    }
-                    Spacer(Modifier.height(ModuleSpace.groupBefore))
-                    SectionHeader("应用范围")
-                }
-            }
-            item {
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth().height(46.dp).glassSurface(RoundedCornerShape(50), c.card, c.cardBorder)
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Box(Modifier.weight(1f)) {
-                            if (query.isEmpty()) Text("搜索应用名或包名", fontSize = 14.sp, color = c.textTertiary)
-                            BasicTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                singleLine = true,
-                                textStyle = TextStyle(fontSize = 14.sp, color = c.textPrimary),
-                                cursorBrush = SolidColor(c.accent),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        if (query.isNotEmpty()) {
-                            Spacer(Modifier.width(6.dp))
-                            Icon(Icons.Filled.Clear, contentDescription = "清除", tint = c.textTertiary, modifier = Modifier.size(18.dp).clickable { query = "" })
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${rows.size} 个应用 · 已选择 ${rows.count { it.pkg in paused }} 个 · 点击切换",
-                            fontSize = 12.sp,
-                            color = c.textSecondary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ChoiceChip(if (showSystem) "含系统应用" else "仅用户应用", selected = showSystem) { showSystem = !showSystem }
-                    }
-                }
-            }
-            if (rows.isEmpty()) {
-                item { LSCard { Text("没有符合条件的应用", fontSize = 13.sp, color = c.textSecondary) } }
-            }
-            items(rows, key = { it.pkg }) { app ->
-                val on = app.pkg in paused
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .glassClickable(RowShape, c.card, c.cardBorder, role = Role.Checkbox) { scope.launch { repo.setA11yPaused(app.pkg, !on) } }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppIcon(app.pkg, size = 38.dp, radius = 10.dp)
-                    Spacer(Modifier.width(12.dp))
+        Column(Modifier.padding(horizontal = ModuleSpace.page)) {
+            SubpageIntro("进入所选应用后，临时关闭卫士的无障碍服务，离开后恢复服务和规则运行。名单与白名单相互独立。")
+            Spacer(Modifier.height(ModuleSpace.rulesGap))
+            LSCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(app.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(2.dp))
-                        Text(if (on) "进入后暂停无障碍服务" else "不限制", fontSize = 11.sp, color = if (on) c.accent else c.textTertiary, maxLines = 1)
+                        Text("启用局部关闭", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
+                        Text(
+                            if (settings.enableBlockA11yAppList) "已启用：下方名单里的应用在前台时暂停" else "未启用：名单只是保存，不会生效",
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = c.textSecondary,
+                        )
+                        Text("改善游戏掉帧、界面异常，以及银行类应用的无障碍检测；不需要额外权限。", fontSize = 12.sp, lineHeight = 18.sp, color = c.textTertiary)
                     }
                     Spacer(Modifier.width(8.dp))
-                    LSSwitch(checked = on) { v ->
-                        scope.launch { repo.setA11yPaused(app.pkg, v) }
+                    LSSwitch(checked = settings.enableBlockA11yAppList) { on ->
+                        scope.launch { repo.setA11yPauseEnabled(on) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            SectionHeader("应用范围")
+            Spacer(Modifier.height(8.dp))
+            SearchField(query, { query = it })
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${rows.size} 个应用 · 已选择 ${rows.count { it.pkg in paused }} 个",
+                    fontSize = 12.sp,
+                    color = c.textSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                ChoiceChip(if (showSystem) "含系统应用" else "仅用户应用", selected = showSystem) { showSystem = !showSystem }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        LSCard(Modifier.padding(horizontal = ModuleSpace.page).weight(1f, fill = false), padding = 0.dp) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 4.dp)) {
+                if (rows.isEmpty()) {
+                    item(key = "empty") {
+                        Text(
+                            if (nq.isEmpty()) "还没有读取到应用" else "没有找到「$query」",
+                            modifier = Modifier.padding(horizontal = ModuleSpace.rowH, vertical = 28.dp),
+                            fontSize = 13.sp,
+                            color = c.textSecondary,
+                        )
+                    }
+                }
+                itemsIndexed(rows, key = { _, app -> app.pkg }) { index, app ->
+                    if (index > 0) LSHorizontalDivider(ModuleSpace.rowH)
+                    val on = app.pkg in paused
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 62.dp)
+                            .bouncyClickable(role = Role.Checkbox) { scope.launch { repo.setA11yPaused(app.pkg, !on) } }
+                            .padding(horizontal = ModuleSpace.rowH, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIcon(app.pkg, size = 40.dp, radius = 11.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(app.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (on) "进入后暂停无障碍服务" else app.pkg,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = if (on) c.accentText else c.textTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        LSSwitch(checked = on) { v ->
+                            scope.launch { repo.setA11yPaused(app.pkg, v) }
+                        }
                     }
                 }
             }
@@ -564,27 +561,30 @@ private fun AppDetailPage(
         detail = runCatching { repo.detail(pkg) }.getOrElse { null }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-            SubpageBar("应用详情", onBack = onBack)
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = ModuleSpace.card, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(ModuleSpace.card),
-            ) {
-                val d = detail
-                item {
-                    // 应用图标 + 总开关
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+        SubpageBar("应用详情", onBack = onBack, trailing = {
+            // 「添加规则」从右下角悬浮钮移到顶栏：悬浮钮会盖住最后一行的开关
+            RoundIconButton(Icons.Filled.Add, "添加规则") { openRuleEditor(context, "app", pkg, -1) }
+        })
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = 4.dp, bottom = ModuleSpace.card),
+            verticalArrangement = Arrangement.spacedBy(ModuleSpace.rulesGap),
+        ) {
+            val d = detail
+            item(key = "hero") {
+                // 应用图标 + 名称 + 总开关：直接排在页面底色上，不套卡片
+                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        AppIcon(pkg, size = 64.dp, radius = 16.dp)
-                        Spacer(Modifier.width(16.dp))
+                        AppIcon(pkg, size = 60.dp, radius = 15.dp)
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(d?.label ?: pkg, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
                             Text(pkg, fontSize = 12.5.sp, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         // 白名单优先于一切：总开关不可操作
                         val participating = d != null && participates(d.whitelisted, allowMode)
+                        Spacer(Modifier.width(10.dp))
                         LSSwitch(checked = participating && d.forcedOff.not(), enabled = participating && d.groups.isNotEmpty()) { on ->
                             scope.launch {
                                 error = repo.setApp(pkg, repo.appRows(pkg), on)
@@ -593,192 +593,161 @@ private fun AppDetailPage(
                         }
                     }
                     if (d?.appOverride != null) {
-                        TextButton(
-                            contentPadding = PaddingValues(0.dp),
-                            onClick = {
-                                scope.launch {
-                                    error = repo.resetApp(pkg)
-                                    onChanged()
-                                }
-                            },
-                        ) { Text("恢复应用默认状态", color = c.accentText, fontSize = 12.sp) }
-                    }
-                }
-
-                // v2.1.58 应用信息卡（详情信息扩展）：版本/安装时间/最近命中/系统标记
-                item {
-                    LSCard {
-                        val inst = d?.installed
-                        val lastSkipAt = inst?.lastSkipAt ?: 0L
-                        InfoRow("版本", inst?.versionName?.takeIf { it.isNotBlank() }?.let { "$it (${inst.versionCode})" } ?: "未知")
-                        InfoRow("安装时间", fmtDate(inst?.firstInstallTime ?: 0L))
-                        InfoRow(
-                            "最近命中",
-                            if (lastSkipAt > 0L) fmtDate(lastSkipAt) else "还没有自动处理记录",
-                        )
-                        InfoRow("类型", if (inst?.system == true) "系统应用" else "用户应用")
-                        InfoRow(
-                            "应用状态",
-                            if (inst?.enabled == false) "已被系统禁用（停用）" else "正常",
-                        )
-                        InfoRow(
-                            "规则覆盖",
-                            "专属组 ${d?.groups?.size ?: 0} · 自定义 ${d?.customRules?.size ?: 0}" +
-                                (if ((d?.globalGroups?.size ?: 0) > 0) " · 全局开屏组生效中" else ""),
-                        )
-                    }
-                }
-                if (d == null) {
-                    item { LoadingBox() }
-                    return@LazyColumn
-                }
-
-                item {
-                    LSCard {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(if (allowMode) "加入生效名单" else "加入白名单", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textPrimary)
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    if (allowMode) {
-                                        if (d.whitelisted) "「仅名单内生效」已开启：名单内的应用才参与跳过，此应用在名单内。关闭开关即移出名单、不再跳过。"
-                                        else "「仅名单内生效」已开启：只有名单内的应用参与跳过，此应用当前不在名单内。打开开关即可加入。"
-                                    } else if (d.whitelisted) {
-                                        "已加入白名单：不扫描界面、不执行规则。关闭此开关即可移出白名单。"
-                                    } else {
-                                        "加入后不扫描界面、不执行规则，可随时移出。"
-                                    },
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 18.sp,
-                                    color = c.textSecondary,
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            LSSwitch(checked = d.whitelisted) { on ->
-                                scope.launch {
-                                    repo.setWhitelisted(pkg, on)
-                                    onChanged()
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (d.customRules.isNotEmpty()) {
-                    item {
-                        Column {
-                            Text(
-                                "手动添加的规则 · ${d.customRules.size} 条",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = c.textPrimary,
-                                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-                            )
-                            LSCard(padding = 14.dp, radius = 18.dp) {
-                                d.customRules.forEachIndexed { index, rule ->
-                                    if (index > 0) LSHorizontalDivider()
-                                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                rule.matches.firstOrNull() ?: rule.name,
-                                                fontSize = 14.sp,
-                                                color = c.textPrimary,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                "自定义 · ${rule.name} · ${rule.rules} 条",
-                                                fontSize = 11.sp,
-                                                color = c.textSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        IconAction(Icons.Outlined.Delete, "删除规则：${rule.name}") { deleting = rule }
+                        Text(
+                            "已手动修改 · 恢复应用默认状态",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.accentText,
+                            modifier =
+                                Modifier.padding(top = 8.dp).bouncyClickable(role = Role.Button) {
+                                    scope.launch {
+                                        error = repo.resetApp(pkg)
+                                        onChanged()
                                     }
-                                }
-                            }
-                        }
+                                },
+                        )
                     }
-                }
-
-                item {
-                    Column {
-                        Text("跳过类型", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
-                        // 先把结论说在卡片上面，免得逐行去数「暂无」
-                        val participating = participates(d.whitelisted, allowMode)
-                        val note =
-                            when {
-                                !participating ->
-                                    if (allowMode) "此应用不在生效名单内，下面的类型开关暂时不参与运算。把上面的「加入生效名单」打开，就能按类型跳过。"
-                                    else "已加入白名单，下面的类型开关暂时不参与运算。把上面的「加入白名单」关掉，就能恢复按类型跳过。"
-                                d.forcedOff -> "已手动暂停此应用，专属规则和全局兜底均不执行。"
-                                d.groups.isEmpty() && d.customRules.isEmpty() -> "此应用暂无可用规则，可通过右下角「+」自己添加。"
-                                d.groups.isEmpty() -> "暂无专属规则，由全局开屏规则进行通用匹配。开启仅表示允许匹配，不代表已检测出广告。"
-                                else -> "点类型行可在正下方展开该类型的规则组；开关只影响这个应用。"
-                            }
-                        Text(note, fontSize = 12.sp, lineHeight = 18.sp, color = c.textTertiary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-                        LSCard(padding = 14.dp, radius = 18.dp) {
-                            d.globalGroups.forEachIndexed { index, g ->
-                                if (index > 0) LSHorizontalDivider()
-                                GroupRow(g, usable = participating, showCategory = false, repo = repo, scope = scope, pkg = pkg) { err ->
-                                    error = err
-                                    onChanged()
-                                }
-                            }
-                            val byType = d.groups.groupBy { it.categoryName ?: "其他" }
-                            byType.entries.forEachIndexed { index, (type, list) ->
-                                LSHorizontalDivider()
-                                TypeRow(
-                                    type = type,
-                                    groups = list,
-                                    custom = emptyList(),
-                                    expanded = expandedType == type,
-                                    usable = participating,
-                                    onTap = { expandedType = if (expandedType == type) null else type },
-                                    repo = repo,
-                                    scope = scope,
-                                    pkg = pkg,
-                                ) { err ->
-                                    error = err
-                                    onChanged()
-                                }
-                            }
-                            if (d.customRules.isNotEmpty()) {
-                                LSHorizontalDivider()
-                                TypeRow(
-                                    type = "自定义",
-                                    groups = emptyList(),
-                                    custom = d.customRules,
-                                    expanded = expandedType == "自定义",
-                                    usable = participating,
-                                    onTap = { expandedType = if (expandedType == "自定义") null else "自定义" },
-                                    repo = repo,
-                                    scope = scope,
-                                    pkg = pkg,
-                                ) { err ->
-                                    error = err
-                                    onChanged()
-                                }
-                            }
-                        }
-                    }
-                }
-
-                error?.let { msg ->
-                    item { Text(msg, fontSize = 12.sp, color = c.warn) }
                 }
             }
+
+            // v2.1.58 应用信息（详情信息扩展）：版本 / 安装时间 / 最近命中 / 系统标记
+            item(key = "info") {
+                val inst = d?.installed
+                val lastSkipAt = inst?.lastSkipAt ?: 0L
+                LSCard {
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                    KeyValueRow("版本", inst?.versionName?.takeIf { it.isNotBlank() }?.let { "$it (${inst.versionCode})" } ?: "未知")
+                    KeyValueRow("安装时间", fmtDate(inst?.firstInstallTime ?: 0L))
+                    KeyValueRow("最近命中", if (lastSkipAt > 0L) fmtDate(lastSkipAt) else "还没有自动处理记录")
+                    KeyValueRow("类型", if (inst?.system == true) "系统应用" else "用户应用")
+                    KeyValueRow("应用状态", if (inst?.enabled == false) "已被系统禁用（停用）" else "正常")
+                    KeyValueRow(
+                        "规则",
+                        "专属组 ${d?.groups?.size ?: 0} · 自定义 ${d?.customRules?.size ?: 0}" +
+                            (if ((d?.globalGroups?.size ?: 0) > 0) " · 全局开屏组生效中" else ""),
+                    )
+                    }
+                }
+            }
+            if (d == null) {
+                item(key = "loading") { LoadingBox() }
+                return@LazyColumn
+            }
+
+            item(key = "whitelist") {
+                LSCard {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (allowMode) "加入生效名单" else "加入白名单", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                if (allowMode) {
+                                    if (d.whitelisted) "「仅名单内生效」已开启：名单内的应用才参与跳过，此应用在名单内。关闭开关即移出名单、不再跳过。"
+                                    else "「仅名单内生效」已开启：只有名单内的应用参与跳过，此应用当前不在名单内。打开开关即可加入。"
+                                } else if (d.whitelisted) {
+                                    "已加入白名单：不扫描界面、不执行规则。关闭此开关即可移出白名单。"
+                                } else {
+                                    "加入后不扫描界面、不执行规则，可随时移出。"
+                                },
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                color = c.textSecondary,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        LSSwitch(checked = d.whitelisted) { on ->
+                            scope.launch {
+                                repo.setWhitelisted(pkg, on)
+                                onChanged()
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (d.customRules.isNotEmpty()) {
+                item(key = "custom") {
+                    GroupCard("手动添加的规则", "${d.customRules.size} 条") {
+                        d.customRules.forEachIndexed { index, rule ->
+                            if (index > 0) LSHorizontalDivider(ModuleSpace.rowH)
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = ModuleSpace.rowH, end = ModuleSpace.rowH - 8.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(rule.matches.firstOrNull() ?: rule.name, fontSize = 14.sp, color = c.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text("自定义 · ${rule.name} · ${rule.rules} 条", fontSize = 11.5.sp, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextAction("删除", icon = Icons.Outlined.Delete, enabled = true, danger = true) { deleting = rule }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "types") {
+                // 先把结论说在分组标题下面，免得逐行去数「暂无」
+                val participating = participates(d.whitelisted, allowMode)
+                val note =
+                    when {
+                        !participating ->
+                            if (allowMode) "此应用不在生效名单内，下面的类型开关暂时不参与运算。把上面的「加入生效名单」打开，就能按类型跳过。"
+                            else "已加入白名单，下面的类型开关暂时不参与运算。把上面的「加入白名单」关掉，就能恢复按类型跳过。"
+                        d.forcedOff -> "已手动暂停此应用，专属规则和全局兜底均不执行。"
+                        d.groups.isEmpty() && d.customRules.isEmpty() -> "此应用暂无可用规则，可点右上角「+」自己添加。"
+                        d.groups.isEmpty() -> "暂无专属规则，由全局开屏规则进行通用匹配。开启仅表示允许匹配，不代表已检测出广告。"
+                        else -> "点类型行可在正下方展开该类型的规则组；开关只影响这个应用。"
+                    }
+                GroupCard("跳过类型", note) {
+                    d.globalGroups.forEachIndexed { index, g ->
+                        if (index > 0) LSHorizontalDivider(ModuleSpace.rowH)
+                        GroupRow(g, usable = participating, showCategory = false, repo = repo, scope = scope, pkg = pkg) { err ->
+                            error = err
+                            onChanged()
+                        }
+                    }
+                    val byType = d.groups.groupBy { it.categoryName ?: "其他" }
+                    byType.entries.forEach { (type, list) ->
+                        LSHorizontalDivider(ModuleSpace.rowH)
+                        TypeRow(
+                            type = type,
+                            groups = list,
+                            custom = emptyList(),
+                            expanded = expandedType == type,
+                            usable = participating,
+                            onTap = { expandedType = if (expandedType == type) null else type },
+                            repo = repo,
+                            scope = scope,
+                            pkg = pkg,
+                        ) { err ->
+                            error = err
+                            onChanged()
+                        }
+                    }
+                    if (d.customRules.isNotEmpty()) {
+                        LSHorizontalDivider(ModuleSpace.rowH)
+                        TypeRow(
+                            type = "自定义",
+                            groups = emptyList(),
+                            custom = d.customRules,
+                            expanded = expandedType == "自定义",
+                            usable = participating,
+                            onTap = { expandedType = if (expandedType == "自定义") null else "自定义" },
+                            repo = repo,
+                            scope = scope,
+                            pkg = pkg,
+                        ) { err ->
+                            error = err
+                            onChanged()
+                        }
+                    }
+                }
+            }
+
+            error?.let { msg ->
+                item(key = "error") { Text(msg, Modifier.padding(horizontal = 4.dp), fontSize = 12.sp, color = c.warn) }
+            }
         }
-        // 悬浮「添加规则」
-        Box(
-            Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp).clip(RoundedCornerShape(18.dp)).background(c.accent)
-                .clickable(role = Role.Button) {
-                    // 为这个应用新建一条自定义规则（编辑已有规则走各条规则自己的「编辑」入口）
-                    openRuleEditor(context, "app", pkg, -1)
-                },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.Add, contentDescription = "添加规则", tint = Color.White, modifier = Modifier.size(26.dp)) }
     }
 
     deleting?.let { rule ->
@@ -802,8 +771,9 @@ private fun AppDetailPage(
                     onChanged()
                 }
             },
-            confirmButton = { Text("删除", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.warn) },
-            dismissButton = { Text("取消", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.choicePillText) },
+            confirmButton = { Text("删除", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) },
+            dismissButton = { Text("取消", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.choicePillText) },
+            destructive = true,
         )
     }
 }
@@ -822,7 +792,7 @@ private fun GroupRow(
     onDone: (String?) -> Unit,
 ) {
     val c = mc
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = ModuleSpace.rowH, end = ModuleSpace.rowH, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 组名是「类型-描述」，拆开显示更像一条条人话
@@ -830,27 +800,31 @@ private fun GroupRow(
                 val head = if (dash > 0) g.name.substring(0, dash) else g.name
                 val tail = if (dash > 0) g.name.substring(dash + 1) else ""
                 if (showCategory || tail.isEmpty()) {
-                    Text(if (tail.isEmpty()) g.name else head, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = if (g.effective) c.textPrimary else c.textTertiary)
+                    Text(if (tail.isEmpty()) g.name else head, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (g.effective) c.textPrimary else c.textTertiary)
                 }
                 if (tail.isNotEmpty()) {
                     if (showCategory) Spacer(Modifier.width(6.dp))
-                    Text(tail, fontSize = if (showCategory) 13.sp else 13.5.sp, color = if (g.effective) c.textPrimary else c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(tail, fontSize = if (showCategory) 13.sp else 14.sp, lineHeight = 20.sp, color = if (g.effective) c.textPrimary else c.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Spacer(Modifier.width(6.dp))
-                Text("${g.ruleCount}", fontSize = 10.5.sp, color = c.textTertiary)
             }
-            if (g.subsId != ModuleRepository.MAIN_SUBS_ID) Text("辅助源 · ${g.subsName}", fontSize = 11.sp, color = c.textSecondary)
+            if (g.subsId != ModuleRepository.MAIN_SUBS_ID) Text("辅助源 · ${g.subsName}", fontSize = 11.5.sp, color = c.textSecondary)
             HitHistory(g.triggerCount, g.lastTriggerTime)
-            if (!g.desc.isNullOrBlank()) Text(g.desc, fontSize = 12.sp, lineHeight = 17.sp, color = c.textSecondary, modifier = Modifier.padding(top = 3.dp))
-            if (!g.valid) Text("规则无法编译，已跳过", fontSize = 11.sp, color = c.warn, modifier = Modifier.padding(top = 3.dp))
+            if (!g.desc.isNullOrBlank()) Text(g.desc, fontSize = 12.sp, lineHeight = 17.sp, color = c.textSecondary)
+            if (!g.valid) Text("规则无法编译，已跳过", fontSize = 11.5.sp, color = c.warn)
+            if (g.override != null && usable) {
+                // 手动改过的组：文字操作代替小胶囊，和开关不再挤在一行
+                Text(
+                    "恢复默认",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.accentText,
+                    modifier = Modifier.padding(top = 2.dp).bouncyClickable(role = Role.Button) {
+                        scope.launch { onDone(repo.setGroup(g, pkg, "follow")) }
+                    },
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
-        if (g.override != null && usable) {
-            OutlinePill("恢复默认", small = true) {
-                scope.launch { onDone(repo.setGroup(g, pkg, "follow")) }
-            }
-            Spacer(Modifier.width(6.dp))
-        }
         LSSwitch(checked = g.effective, enabled = usable && g.valid) { on ->
             scope.launch { onDone(repo.setGroup(g, pkg, if (on) "on" else "off")) }
         }
@@ -874,13 +848,20 @@ private fun TypeRow(
     val c = mc
     val count = groups.sumOf { it.ruleCount } + custom.sumOf { it.rules }
     val anyOn = groups.any { it.effective } || custom.any { it.enabled }
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // 展开点击只挂在左侧文字区，右侧开关独立
-        Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onTap).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (type == "自定义") "✏️" else categoryIcon(type), fontSize = 18.sp)
+        Row(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onTap)
+                .padding(start = ModuleSpace.rowH, top = ModuleSpace.rowV, bottom = ModuleSpace.rowV, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (type == "自定义") "✏️" else categoryIcon(type), fontSize = 20.sp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(type, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (usable || type == "自定义") c.textPrimary else c.textTertiary)
+                Text(type, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (usable || type == "自定义") c.textPrimary else c.textTertiary)
                 Text(
                     when {
                         count > 0 && !usable -> "白名单中，不参与跳过"
@@ -888,6 +869,7 @@ private fun TypeRow(
                         else -> "暂无"
                     },
                     fontSize = 12.sp,
+                    lineHeight = 17.sp,
                     color = c.textSecondary,
                 )
                 HitHistory(groups.sumOf { it.triggerCount }, groups.maxOfOrNull { it.lastTriggerTime } ?: 0L)
@@ -895,27 +877,29 @@ private fun TypeRow(
             Icon(
                 if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                 contentDescription = if (expanded) "收起" else "展开",
-                tint = c.textSecondary,
+                tint = c.textTertiary,
                 modifier = Modifier.padding(horizontal = 4.dp).size(20.dp),
             )
         }
-        Spacer(Modifier.width(10.dp))
         if (type == "自定义") {
             // 自定义规则逐条开关在展开区里；这一行不放总开关
+            Spacer(Modifier.width(ModuleSpace.rowH))
         } else {
+            Spacer(Modifier.width(8.dp))
             LSSwitch(checked = anyOn, enabled = usable && groups.isNotEmpty()) { on ->
                 scope.launch { onDone(repo.setType(pkg, groups, on)) }
             }
+            Spacer(Modifier.width(ModuleSpace.rowH))
         }
     }
     AnimatedVisibility(visible = expanded) {
         Column(Modifier.padding(start = 4.dp)) {
             custom.forEach { rule ->
-                LSHorizontalDivider()
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                LSHorizontalDivider(ModuleSpace.rowH)
+                Row(Modifier.fillMaxWidth().padding(start = ModuleSpace.rowH, end = ModuleSpace.rowH, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(rule.desc.ifBlank { rule.name }, fontSize = 13.sp, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("自定义 · ${rule.rules} 条规则", fontSize = 11.sp, color = c.textSecondary)
+                        Text(rule.desc.ifBlank { rule.name }, fontSize = 14.sp, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("自定义 · ${rule.rules} 条规则", fontSize = 11.5.sp, color = c.textSecondary)
                     }
                     Spacer(Modifier.width(10.dp))
                     LSSwitch(checked = rule.enabled, enabled = usable) { on ->
@@ -926,7 +910,7 @@ private fun TypeRow(
                 }
             }
             groups.forEach { g ->
-                LSHorizontalDivider()
+                LSHorizontalDivider(ModuleSpace.rowH)
                 GroupRow(g, usable = usable, showCategory = true, repo = repo, scope = scope, pkg = pkg, onDone = onDone)
             }
         }
@@ -942,10 +926,9 @@ private fun HitHistory(count: Long, lastTime: Long) {
         }
     Text(
         if (date == null) "未命中 · 累计 0 次" else "最近命中 $date · 累计 $count 次",
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
+        fontSize = 11.5.sp,
+        lineHeight = 17.sp,
         color = if (date == null) c.textTertiary else c.accentText,
-        modifier = Modifier.padding(top = 3.dp),
     )
 }
 
@@ -962,24 +945,6 @@ private fun openRuleEditor(
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MainActivity.EXTRA_OPEN_PAGE, "page-feat-crules")
                 .putExtra(MainActivity.EXTRA_OPEN_RULE, "$scope\u0001$appId\u0001$groupKey"),
-        )
-    }
-}
-
-
-// ───────── v2.1.58 应用信息卡辅助 ─────────
-@Composable
-private fun InfoRow(label: String, value: String) {
-    val c = mc
-    Row(Modifier.fillMaxWidth().padding(horizontal = ModuleSpace.item, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp, color = c.textSecondary, modifier = Modifier.width(76.dp))
-        Text(
-            value,
-            fontSize = 13.sp,
-            color = c.textPrimary,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

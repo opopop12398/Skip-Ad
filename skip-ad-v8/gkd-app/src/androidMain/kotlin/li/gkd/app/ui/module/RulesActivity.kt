@@ -6,11 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,11 +37,9 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TaskAlt
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,11 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -73,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import li.gkd.app.MainActivity
 import li.gkd.db.SubscriptionIds
 
 /**
@@ -82,8 +70,10 @@ import li.gkd.db.SubscriptionIds
  * v2.1.67 结构精简（用户指令）：「开屏跳过文案」「自定义名单」「应用白名单」三块
  * 从本页移除——白名单独立成 [WhitelistActivity]，入口在功能页「应用」行下方；
  * 已保存的自定义开屏关键词仍留在本地订阅里照常生效，只是不再提供编辑入口。
- * 现在的层级：订阅源卡片（统计 / 检查更新 / 修改订阅源）→ 全局开屏广告 →
- * 自定义规则；子页有「修改订阅源」「自定义规则」「快照选点」。数据全部来自 [ModuleRepository]。
+ *
+ * v2.1.68 版式重排（用户反馈「层次堆叠、界面割裂」）：一个分组只有一张玻璃卡，
+ * 卡内只放文字、实色图标底块、实色按钮、开关和通栏细线；统计数字不再套白色磁贴，
+ * 辅助订阅源合并进同一张卡逐行分隔，行尾操作由小胶囊改为文字操作。数据全部来自 [ModuleRepository]。
  */
 class RulesActivity : ComponentActivity() {
     /** 快照拍后回流：悬浮球采集完成 → 拉起本页并直达「快照选点」。 */
@@ -240,16 +230,7 @@ private fun RulesMainPage(
     LaunchedEffect(reloadKey) { load() }
 
     val main = stats?.main
-    val meta =
-        if (stats == null) {
-            "正在读取订阅信息…"
-        } else {
-            listOfNotNull(
-                main?.let { "主订阅源 id${it.id} · v${it.version}" },
-                "主订阅及内置 ${stats?.mainRules ?: 0} 条",
-                "辅助订阅源去重新增 ${stats?.auxiliaryRules ?: 0} 条",
-            ).joinToString("\n")
-        }
+    val learned = learning.first
 
     LazyColumn(
         Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
@@ -260,26 +241,40 @@ private fun RulesMainPage(
             Spacer(Modifier.statusBarsPadding())
             PageHeader("规则", "默认走规则匹配，再全局兜底")
         }
-        item(key = "sec-sub") { SectionHeader("订阅源", hint = "联网时自动同步，可更换或添加") }
+        item(key = "sec-sub") { SectionHeader("订阅源") }
         item(key = "sub") {
             LSCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LeadingIcon(Icons.Filled.CloudDownload, "订阅源")
-                    Spacer(Modifier.width(10.dp))
-                    Text("GKD 订阅源", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading, modifier = Modifier.weight(1f))
+                    IconTile(Icons.Filled.CloudDownload, label = "订阅源")
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("GKD 订阅源", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.textHeading)
+                        Text(
+                            main?.let { "主订阅 id${it.id} · v${it.version}" } ?: "订阅源尚未载入",
+                            fontSize = 12.sp,
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
                     TinyBadge("仅供学习测试")
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricTile(if (stats == null) "—" else "${stats?.apps ?: 0}", "覆盖应用", Modifier.weight(1f))
-                    MetricTile(if (stats == null) "—" else "${stats?.total ?: 0}", "规则总数", Modifier.weight(1f))
-                    MetricTile(if (stats == null) "—" else "${stats?.localRules ?: 0}", "本机规则", Modifier.weight(1f))
+                // 统计数字直接排在卡面上，不再各套一块白色磁贴
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    StatNumber(if (stats == null) "—" else "${stats?.apps ?: 0}", "覆盖应用")
+                    StatNumber(if (stats == null) "—" else "${stats?.total ?: 0}", "规则总数")
+                    StatNumber(if (stats == null) "—" else "${stats?.localRules ?: 0}", "本机规则")
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(meta, fontSize = 12.sp, lineHeight = 18.sp, color = c.textSecondary)
+                Text(
+                    "主订阅及内置 ${stats?.mainRules ?: 0} 条 · 辅助订阅源去重新增 ${stats?.auxiliaryRules ?: 0} 条",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = c.textSecondary,
+                )
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    WidePill(
+                    ModuleButton(
                         text = "检查更新",
                         primary = true,
                         enabled = !busy,
@@ -288,39 +283,58 @@ private fun RulesMainPage(
                         modifier = Modifier.weight(1f),
                         onClick = ::check,
                     )
-                    WidePill("修改订阅源", primary = false, enabled = !busy, modifier = Modifier.weight(1f), onClick = onOpenSources)
+                    ModuleButton("修改订阅源", enabled = !busy, modifier = Modifier.weight(1f), onClick = onOpenSources)
                 }
                 message?.let {
                     Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.Top) {
                         Icon(
                             if (messageOk) Icons.Filled.TaskAlt else Icons.Filled.ErrorOutline,
                             contentDescription = null,
                             tint = if (messageOk) c.accentText else c.warn,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.padding(top = 1.dp).size(15.dp),
                         )
-                        Spacer(Modifier.width(5.dp))
-                        Text(it, fontSize = 12.sp, lineHeight = 17.sp, color = if (messageOk) c.textSecondary else c.warn)
+                        Spacer(Modifier.width(6.dp))
+                        Text(it, fontSize = 12.sp, lineHeight = 18.sp, color = if (messageOk) c.textSecondary else c.warn)
                     }
                 }
             }
         }
-        item(key = "sec-guard") { SectionHeader("防护", hint = "对所有应用生效") }
-        item(key = "splash") {
-            LSCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LeadingIcon(Icons.Filled.Shield, "全局开屏广告")
-                    Spacer(Modifier.width(10.dp))
-                    Text("全局开屏广告", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading, modifier = Modifier.weight(1f))
-                    globalSplash?.override?.let {
-                        OutlinePill("恢复默认", small = true) {
-                            scope.launch {
-                                repo.setGlobalSplash(null)
-                                load()
-                            }
+        item(key = "sec-guard") { SectionHeader("防护") }
+        item(key = "guard") {
+            // 「防护」两条合成一张卡：全局开屏广告 + 自定义规则
+            LSCard(padding = 0.dp) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = ModuleSpace.rowH, vertical = ModuleSpace.rowV),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconTile(Icons.Filled.Shield, label = "全局开屏广告")
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("全局开屏广告", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
+                        Text(
+                            "按文案与控件结构特征识别开屏广告，也支持有结构特征的无文字按钮（共 ${globalSplash?.ruleCount ?: 0} 条规则）。",
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = c.textSecondary,
+                        )
+                        globalSplash?.override?.let {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "已手动修改 · 恢复默认",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.accentText,
+                                modifier = Modifier.bouncyClickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                    scope.launch {
+                                        repo.setGlobalSplash(null)
+                                        load()
+                                    }
+                                },
+                            )
                         }
-                        Spacer(Modifier.width(6.dp))
                     }
+                    Spacer(Modifier.width(8.dp))
                     LSSwitch(checked = globalSplash?.effective ?: true, enabled = globalSplash != null) { on ->
                         scope.launch {
                             repo.setGlobalSplash(on)
@@ -328,36 +342,34 @@ private fun RulesMainPage(
                         }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "按文案与控件结构特征识别开屏广告，也支持有结构特征的无文字按钮；对所有应用通用匹配（共 ${globalSplash?.ruleCount ?: 0} 条规则）。",
-                    fontSize = 12.5.sp,
-                    lineHeight = 19.sp,
-                    color = c.textSecondary,
-                )
-            }
-        }
-        item(key = "custom") {
-            LSCard(padding = 14.dp) {
-                val learned = learning.first
-                SettingRow(
-                    title = "自定义规则",
-                    subtitle =
-                        if (learned > 0) {
-                            val snapshots = learning.second
-                            "已学习 $learned 条规则" + (if (snapshots > 0) " · $snapshots 个快照" else "") + " · 可随时编辑或删除"
-                        } else {
-                            "通过快照学习创建规则，拍后自动回到快照选点"
-                        },
-                    leading = { LeadingIcon(Icons.Filled.PhotoCamera, "自定义规则") },
-                    trailing = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (learned > 0) "管理" else "去创建", color = c.accentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = c.accentText, modifier = Modifier.size(16.dp))
-                        }
-                    },
-                    onClick = onOpenRecord,
-                )
+                LSHorizontalDivider()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .bouncyClickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenRecord)
+                        .padding(horizontal = ModuleSpace.rowH, vertical = ModuleSpace.rowV),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconTile(Icons.Filled.PhotoCamera, label = "自定义规则")
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("自定义规则", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
+                        Text(
+                            if (learned > 0) {
+                                val snapshots = learning.second
+                                "已学习 $learned 条规则" + (if (snapshots > 0) " · $snapshots 个快照" else "") + " · 可随时编辑或删除"
+                            } else {
+                                "通过快照学习创建规则，拍后自动回到快照选点"
+                            },
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = c.textSecondary,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (learned > 0) "管理" else "去创建", color = c.accentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
+                }
             }
         }
     }
@@ -365,86 +377,6 @@ private fun RulesMainPage(
 
 /** 已学习规则 / 本机快照条数的空值。 */
 private val LEARNING_EMPTY: Pair<Int, Int> = 0 to 0
-
-/** 卡片标题左侧的玻璃方图标。 */
-@Composable
-private fun LeadingIcon(icon: ImageVector, label: String) {
-    val c = mc
-    Box(
-        Modifier.size(36.dp).glassSurface(RoundedCornerShape(11.dp), c.neutralPillBg, Color.Transparent),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = label, tint = c.accentText, modifier = Modifier.size(18.dp))
-    }
-}
-
-/** 统计磁贴：大数字 + 小标签。 */
-@Composable
-private fun MetricTile(value: String, label: String, modifier: Modifier = Modifier) {
-    val c = mc
-    Column(
-        modifier.glassSurface(RoundedCornerShape(14.dp), c.card, c.cardBorder).padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(value, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = c.textMetric, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 11.sp, color = c.textTertiary, maxLines = 1)
-    }
-}
-
-/** 整宽胶囊按钮（46dp 高，整颗可点）：primary = 品牌绿实底，否则绿色浅底。 */
-@Composable
-private fun WidePill(
-    text: String,
-    primary: Boolean,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    busy: Boolean = false,
-    done: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val c = mc
-    val shape = RoundedCornerShape(50)
-    val fill =
-        when {
-            done -> c.actionPillBg
-            primary -> c.accent
-            else -> c.actionPillBg
-        }
-    val content =
-        when {
-            done || !primary -> c.accentText
-            else -> Color.White
-        }
-    val dim = if (busy || enabled) 1f else 0.45f
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        modifier
-            .graphicsLayer { alpha = dim }
-            .pressedScaleLayer(interaction, 0.98f)
-            .height(46.dp)
-            .clip(shape)
-            .background(fill, shape)
-            .clickable(interactionSource = interaction, indication = ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when {
-            busy -> {
-                CircularProgressIndicator(color = content, strokeWidth = 2.dp, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(7.dp))
-                Text("检查中…", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = content)
-            }
-            done -> {
-                Icon(Icons.Filled.TaskAlt, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("已更新", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = content)
-            }
-            else -> Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = content, maxLines = 1)
-        }
-    }
-}
 
 @Composable
 private fun SourcesPage(repo: ModuleRepository, onBack: () -> Unit) {
@@ -501,19 +433,20 @@ private fun SourcesPage(repo: ModuleRepository, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(ModuleSpace.rulesGap),
         ) {
             item(key = "intro") {
-                SubpageIntro("主订阅提供开屏广告等基础规则，辅助订阅补充更多应用。返回规则页点「检查更新」会同步全部已启用的订阅。")
+                SubpageIntro("主订阅提供开屏广告等基础规则，辅助订阅补充更多应用。回到规则页点「检查更新」会同步全部已启用的订阅。")
             }
             item(key = "sec-main") { SectionHeader("主订阅源", hint = "不可删除") }
             item(key = "main") {
                 LSCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LeadingIcon(Icons.Filled.CloudDownload, "主订阅源")
-                        Spacer(Modifier.width(10.dp))
+                        IconTile(Icons.Filled.CloudDownload, label = "主订阅源")
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(main?.name ?: "GKD 订阅源", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(main?.name ?: "GKD 订阅源", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 main?.let { "id ${it.id} · v${it.version} · ${it.apps} 个应用 · ${it.rules} 条规则" } ?: "订阅源尚未载入",
                                 fontSize = 12.sp,
+                                lineHeight = 17.sp,
                                 color = c.textSecondary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -525,9 +458,9 @@ private fun SourcesPage(repo: ModuleRepository, onBack: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     UrlText(main?.url)
                     Spacer(Modifier.height(14.dp))
-                    WidePill("修改地址", primary = false, enabled = idle && main != null, modifier = Modifier.fillMaxWidth()) { showEditMain = true }
+                    ModuleButton("修改地址", enabled = idle && main != null, modifier = Modifier.fillMaxWidth()) { showEditMain = true }
                     message?.let {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(it, fontSize = 12.sp, lineHeight = 17.sp, color = if (messageOk) c.textSecondary else c.warn)
                     }
                     Spacer(Modifier.height(8.dp))
@@ -542,33 +475,42 @@ private fun SourcesPage(repo: ModuleRepository, onBack: () -> Unit) {
             item(key = "sec-aux") {
                 SectionHeader(
                     "辅助订阅源",
-                    hint = if (loaded) "${aux.size} 个 · 随包内置，可修改或删除" else "正在读取…",
-                )
-            }
-            items(aux, key = { "aux:${it.id}" }) { source ->
-                SourceCard(
-                    source = source,
-                    syncing = busyId == source.id,
-                    idle = idle,
-                    note = status[source.id],
-                    resetKey = refreshKey,
-                    onToggle = { on -> toggle(source, on) },
-                    onSync = {
-                        scope.launch {
-                            busyId = source.id
-                            val r = runCatching { repo.sync(source.id) }.getOrElse { "更新失败：${it.message}" }
-                            status = status + (source.id to r)
-                            busyId = null
-                            refreshKey++
-                        }
-                    },
-                    onEdit = { editing = source },
-                    onDelete = { deleting = source },
+                    hint = if (loaded) "${aux.size} 个 · 可修改或删除" else "正在读取…",
                 )
             }
             if (loaded && aux.isEmpty()) {
                 item(key = "aux-empty") {
                     LSCard { Text("暂无辅助订阅源。点右上角「+」可添加。", fontSize = 13.sp, color = c.textSecondary) }
+                }
+            } else {
+                // 所有辅助订阅源合并进一张卡，逐行用通栏细线分隔
+                item(key = "aux-list") {
+                    LSCard(padding = 0.dp) {
+                        Column {
+                            aux.forEachIndexed { index, source ->
+                                if (index > 0) LSHorizontalDivider()
+                                SourceRow(
+                                    source = source,
+                                    syncing = busyId == source.id,
+                                    idle = idle,
+                                    note = status[source.id],
+                                    resetKey = refreshKey,
+                                    onToggle = { on -> toggle(source, on) },
+                                    onSync = {
+                                        scope.launch {
+                                            busyId = source.id
+                                            val r = runCatching { repo.sync(source.id) }.getOrElse { "更新失败：${it.message}" }
+                                            status = status + (source.id to r)
+                                            busyId = null
+                                            refreshKey++
+                                        }
+                                    },
+                                    onEdit = { editing = source },
+                                    onDelete = { deleting = source },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -638,8 +580,9 @@ private fun SourcesPage(repo: ModuleRepository, onBack: () -> Unit) {
                     refreshKey++
                 }
             },
-            confirmButton = { Text("删除", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.warn) },
-            dismissButton = { Text("取消", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.choicePillText) },
+            confirmButton = { Text("删除", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) },
+            dismissButton = { Text("取消", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.choicePillText) },
+            destructive = true,
         )
     }
     confirming?.let { source ->
@@ -667,8 +610,8 @@ private fun SourcesPage(repo: ModuleRepository, onBack: () -> Unit) {
                     refreshKey++
                 }
             },
-            confirmButton = { Text("确定启用", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.accentText) },
-            dismissButton = { Text("取消", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.choicePillText) },
+            confirmButton = { Text("确定启用", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) },
+            dismissButton = { Text("取消", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.choicePillText) },
             onDismissClick = {
                 // 取消后把开关拨回「已停用」
                 confirming = null
@@ -678,9 +621,12 @@ private fun SourcesPage(repo: ModuleRepository, onBack: () -> Unit) {
     }
 }
 
-/** 单个辅助订阅源：图标 + 名称 + 状态 → 开关，地址与来源，底部一行三个操作。 */
+/**
+ * 单个辅助订阅源（合并卡里的一行）：首字底块 + 名称 / 版本 → 开关，
+ * 下面是地址与来源说明，最后一行三个文字操作（同步 / 修改 / 删除）。
+ */
 @Composable
-private fun SourceCard(
+private fun SourceRow(
     source: ModuleRepository.SubscriptionInfo,
     syncing: Boolean,
     idle: Boolean,
@@ -695,23 +641,30 @@ private fun SourceCard(
     val credit = listOf(source.attribution, source.license.ifBlank { if (source.builtin) "许可待核实" else "" })
         .filter { it.isNotBlank() }
         .joinToString(" · ")
-    LSCard(padding = 14.dp) {
+    // 文字列从图标底块右侧起（底块 38 + 间距 12）
+    val textStart = 50.dp
+    Column(Modifier.fillMaxWidth().padding(horizontal = ModuleSpace.rowH, vertical = ModuleSpace.rowV)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SourceAvatar(source.name)
-            Spacer(Modifier.width(10.dp))
+            LetterTile(source.name)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         source.name,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = c.textHeading,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (source.enabled) c.textHeading else c.textTertiary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(Modifier.width(6.dp))
-                    TinyBadge(if (source.builtin) "内置" else "自定义")
+                    // 停用状态直接标在名称旁，不再另起一行「已停用：……」
+                    when {
+                        !source.enabled -> TinyBadge("已停用", color = c.choicePillBg, textColor = c.textSecondary)
+                        source.builtin -> TinyBadge("内置")
+                        else -> TinyBadge("自定义")
+                    }
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -728,95 +681,45 @@ private fun SourceCard(
             key(resetKey, source.enabled) { LSSwitch(checked = source.enabled, enabled = idle) { on -> onToggle(on) } }
         }
         Spacer(Modifier.height(8.dp))
-        UrlText(source.url)
+        UrlText(source.url, Modifier.padding(start = textStart))
         if (credit.isNotEmpty()) {
-            Spacer(Modifier.height(2.dp))
-            Text(credit, fontSize = 11.sp, lineHeight = 16.sp, color = c.textTertiary)
-        }
-        if (!source.enabled) {
-            Spacer(Modifier.height(2.dp))
-            Text("已停用：规则不参与匹配，也不再同步", fontSize = 11.sp, lineHeight = 16.sp, color = c.textTertiary)
+            Spacer(Modifier.height(1.dp))
+            Text(credit, fontSize = 11.sp, lineHeight = 16.sp, color = c.textTertiary, modifier = Modifier.padding(start = textStart))
         }
         note?.let {
-            Spacer(Modifier.height(2.dp))
-            Text(it, fontSize = 11.5.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.accentText)
+            Spacer(Modifier.height(1.dp))
+            Text(
+                it,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = c.accentText,
+                modifier = Modifier.padding(start = textStart),
+            )
         }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallAction(Icons.Filled.Sync, if (syncing) "同步中…" else "同步", Modifier.weight(1f), enabled = idle && source.enabled) { onSync() }
-            SmallAction(Icons.Filled.Edit, "修改", Modifier.weight(1f), enabled = idle) { onEdit() }
-            SmallAction(
-                Icons.Filled.Delete,
-                "删除",
-                Modifier.weight(1f),
-                enabled = idle && source.removable,
-                danger = true,
-            ) { onDelete() }
+        Spacer(Modifier.height(2.dp))
+        // 文字操作自带 8dp 左右内边距，起点与上方文字列对齐
+        Row(Modifier.padding(start = textStart - 8.dp)) {
+            TextAction(if (syncing) "同步中…" else "同步", icon = Icons.Filled.Sync, accent = true, enabled = idle && source.enabled && !syncing) { onSync() }
+            TextAction("修改", icon = Icons.Filled.Edit, enabled = idle) { onEdit() }
+            TextAction("删除", icon = Icons.Filled.Delete, enabled = idle && source.removable, danger = true) { onDelete() }
         }
     }
 }
 
-/** 订阅源名称首字的玻璃方标（列表里一眼区分不同来源）。 */
+/** 订阅地址：单行、域名在前，过长时末尾省略（不再用等宽字体整段铺开）。 */
 @Composable
-private fun SourceAvatar(name: String) {
-    val c = mc
-    Box(
-        Modifier.size(36.dp).glassSurface(RoundedCornerShape(11.dp), c.neutralPillBg, Color.Transparent),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            name.take(1).ifBlank { "?" },
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = c.accentText,
-        )
-    }
-}
-
-/** 订阅地址：等宽字体、最多两行，长地址中间不换行也不撑破卡片。 */
-@Composable
-private fun UrlText(url: String?) {
-    val c = mc
+private fun UrlText(url: String?, modifier: Modifier = Modifier) {
     Text(
         url?.takeIf { it.isNotBlank() } ?: "订阅源尚未载入",
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        fontFamily = FontFamily.Monospace,
-        color = c.textTertiary,
-        maxLines = 2,
+        modifier = modifier,
+        fontSize = 11.5.sp,
+        lineHeight = 17.sp,
+        color = mc.textTertiary,
+        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
-}
-
-/** 小号胶囊操作（图标 + 文字，38dp 高）。 */
-@Composable
-private fun SmallAction(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    danger: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val c = mc
-    val shape = RoundedCornerShape(50)
-    val tint =
-        when {
-            !enabled -> c.textTertiary
-            danger -> c.warn
-            else -> c.choicePillText
-        }
-    Row(
-        modifier
-            .glassClickable(shape, c.choicePillBg, Color.Transparent, enabled = enabled, role = Role.Button, onClick = onClick)
-            .height(38.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = tint, maxLines = 1)
-    }
 }
 
 @Composable
@@ -883,24 +786,7 @@ private fun SourceEditDialog(
             val u = url.trim()
             if (!valid(u)) error = "请输入有效的 http(s) 地址" else onSave(u)
         },
-        confirmButton = { Text("保存", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.accentText) },
-        dismissButton = { Text("取消", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.choicePillText) },
+        confirmButton = { Text("保存", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) },
+        dismissButton = { Text("取消", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.choicePillText) },
     )
-}
-
-/** 原生页 → H5 自定义规则编辑器（直达某一条规则的编辑弹窗）。 */
-private fun openRuleEditor(
-    context: Context,
-    scope: String,
-    appId: String,
-    groupKey: Int,
-) {
-    runCatching {
-        context.startActivity(
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(MainActivity.EXTRA_OPEN_PAGE, "page-feat-crules")
-                .putExtra(MainActivity.EXTRA_OPEN_RULE, "$scope\u0001$appId\u0001$groupKey"),
-        )
-    }
 }
