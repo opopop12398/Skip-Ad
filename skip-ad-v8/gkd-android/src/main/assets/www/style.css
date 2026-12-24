@@ -14,6 +14,26 @@
   --warn-bg: #fff8ec;
   --radius: 18px;
   --shadow: 0 1px 2px rgba(12, 32, 21, .03), 0 6px 20px -8px rgba(12, 32, 21, .06);
+  /* ── v2.1.71 设计 Token 补齐（与 DESIGN.md 同步）──
+   * 1) 语义别名：--text / --fg / --ink-soft / --bg2 此前被多处引用却从未
+   *    定义（输入框 color: var(--text) 实际继承失效、按压底色无回退）——
+   *    本轮统一落表；深色随 --ink 级联自动切换，--bg2 在暗色块单独覆写。
+   * 2) 状态色：danger / ok 收口，硬编码的 #DC2626 等改为引用 Token。
+   * 3) 圆角阶梯：sm(10) / md(14) / lg(18=卡片) / xl(22=hero) / pill。 */
+  --text: var(--ink);
+  --fg: var(--ink);
+  --ink-soft: var(--sub);
+  --bg2: #f2f7f3;
+  --danger: #DC2626;
+  --danger-deep: #B91C1C;
+  --danger-bg: #FDF3F2;
+  --ok: #10B981;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   /* ── v2.1.54 动效令牌表（四档，全站只允许引用令牌，禁止裸写曲线/时长）──
    *   --ease-fluid      通用：元素迅速到位且无生硬撞击（列表位移、淡入）
    *   --ease-emphasized 主角动效：带轻过冲（弹窗、开关、主按钮按压回弹）
@@ -208,17 +228,16 @@ html[data-theme="dark"][data-glass="on"] .btn-primary {
 }
 
 .card {
-  /* v2.1.15 毛玻璃卡片：半透明白 + backdrop-filter 模糊（.glass-bg 光斑
-   * 在卡后透出层次）；不支持 backdrop-filter 的老 WebView 由文件尾
-   * @supports 回退块兜底为实底白卡（视觉语义不丢）。 */
+  /* v2.1.15 毛玻璃卡片：半透明白 + 光斑透出层次（v2.1.71 起不再给卡片叠
+   * backdrop-filter——见 v2.1.22 卡面段说明：模糊预算只留给顶栏/底栏/弹窗
+   * 三层，卡片改用半透渐变 + 已模糊的光斑层，滚动时零整层重采样）。
+   * 不支持 backdrop-filter 的老 WebView 由文件尾 @supports 回退实底白卡。 */
   background: rgba(255, 255, 255, .62);
   border: 1px solid rgba(255, 255, 255, .55);
   border-radius: var(--radius);
   padding: 16px;
   margin-bottom: 12px;
   box-shadow: var(--shadow);
-  backdrop-filter: blur(14px) saturate(1.35);
-  -webkit-backdrop-filter: blur(14px) saturate(1.35);
 }
 
 .card-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
@@ -287,8 +306,10 @@ html[data-theme="dark"][data-glass="on"] .btn-primary {
 .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
 /* ═══ v2.1.26 极简苹果开关（用户指令「开关组件统一：参考 xiaxia-motion-
  * library note-25」——全部开关默认款）：Canvas 原片同源视觉移植——
- * · 轨道：关 = 浅灰三段渐变（#C9CED6→#DEE2E9→#E7EAF0），开 = 翠绿
- *   三段渐变（#20B848→#34C759→#42D666，iOS 绿）+ 柔绿环境光投影；
+ * · 轨道：关 = 浅灰三段渐变（#C9CED6→#DEE2E9→#E7EAF0），开 = 品牌翠绿
+ *   三段渐变（#34D399→#10B981→#059669，v2.1.71 统一为全站品牌绿，
+ *   与原生模块开关同色系——旧 #20B848/#34C759 是 iOS 绿，与主色 #059669
+ *   形成「两种绿」）+ 柔绿环境光投影；
  * · 白色高光内描边（rgba(255,255,255,.65) inset——原片 0.68 白描边）；
  * · 球钮：三段白渐变（#FFF→#F7F8FA→#E6E9F0）+ 双层投影；
  * · 高阻尼弹簧回弹：cubic-bezier(.34,1.56,.64,1)（原片 stiffness 380/
@@ -324,13 +345,15 @@ html[data-theme="dark"][data-glass="on"] .btn-primary {
   transform: translateY(-50%);
   border: 1.8px solid #8A909C; border-radius: 50%;
   background: transparent;
-  transition: all .28s ease;
+  /* v2.1.71：transition: all → 仅枚举本元素真会变化的属性（fixing-motion-
+   * performance：禁止 all 通配过渡，避免无意扩散到无关属性） */
+  transition: left .28s ease, width .28s ease, height .28s ease, border-radius .28s ease, background-color .28s ease, border-color .28s ease;
 }
 .switch input:checked + .slider {
-  background: linear-gradient(180deg, #20B848 0%, #34C759 55%, #42D666 100%);
+  background: linear-gradient(180deg, #34D399 0%, #10B981 55%, #059669 100%);
   box-shadow:
     inset 0 0 0 1.5px rgba(255, 255, 255, .5),
-    0 3px 10px rgba(52, 199, 89, .38);
+    0 3px 10px rgba(16, 185, 129, .34);
 }
 .switch input:checked + .slider::before { transform: translateX(20px); }
 .switch input:checked + .slider::after {
@@ -609,7 +632,7 @@ html[data-theme="dark"] .switch.sky .slider {
 .sw-fx {
   position: absolute; top: 50%; left: 14px;
   width: 44px; height: 44px; margin: -22px 0 0 -22px;
-  border-radius: 50%; border: 3px solid rgba(52, 199, 89, .65);
+  border-radius: 50%; border: 3px solid rgba(16, 185, 129, .62);
   opacity: 0; pointer-events: none; z-index: 0;
   /* 旧内核回退：仍走 left 过渡（仅绝对定位小元素，代价有限） */
   transition: left var(--dur-expand) var(--ease-emphasized);
@@ -694,8 +717,8 @@ html[data-theme="dark"] .fb-pick-item .fp-dot { border-color: #3a4a40; }
 .btn-primary:active { background: var(--brand-deep); }
 /* v2.1.8：危险操作确认按钮（页内确认弹窗 uiConfirm 的「删除」——
  * 与品牌绿区分，破坏性动作一眼可辨） */
-.btn-danger { background: #DC2626; color: #fff; }
-.btn-danger:active { background: #B91C1C; }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:active { background: var(--danger-deep); }
 .btn-ghost {
   background: var(--brand-soft);
   color: var(--brand-deep);
@@ -1394,7 +1417,7 @@ html[data-theme="dark"] .tip-scope b { color: #FFDF9E; text-decoration-color: rg
 .fb-chip {
   border: 1px solid var(--line); background: #fff; color: var(--sub);
   border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600;
-  cursor: pointer; transition: all .15s ease; font-family: inherit;
+  cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease; font-family: inherit;
 }
 .fb-chip.active { background: var(--brand); border-color: var(--brand); color: #fff; }
 /* v8.3.0：类型即提示——选中类型后就地引导（误触→白名单止损等） */
@@ -2559,7 +2582,13 @@ html {
   --lg-dlgd: rgba(26, 38, 32, .92);
 }
 
-/* ① 卡面（材质层 + 派生色渐变；saturate 提饱和是 Apple 材质的灵魂） */
+/* ① 卡面（材质层 + 派生色渐变；saturate 提饱和是 Apple 材质的灵魂）
+ * v2.1.71 模糊预算落地（fixing-motion-performance · blur/filters 规则）：
+ * 此前每张 .card 都带 backdrop-filter——一屏 5-6 张卡 = 5-6 个整层模糊采样，
+ * 远超 :root --glass-layers-max:3 的预算（顶栏 + 底栏 + 弹窗），滚动/切页
+ * 时 WebView 每帧重采样整屏 → 用户实锤的卡顿掉帧。卡底的光斑层本身已是
+ * blur(80px) 静态模糊，去掉卡片这一层模糊后观感几乎一致（仍是半透渐变
+ * + 光斑透色 + 镜面高光），但滚动零整层重采样。 */
 .card {
   position: relative;
   background: linear-gradient(135deg, var(--lg-c1) 0%, var(--lg-c2) 46%, var(--lg-c3) 100%);
@@ -2568,8 +2597,6 @@ html {
   padding: 16px;
   margin-bottom: 12px;
   box-shadow: 0 2px 8px rgba(12, 32, 21, .05), 0 14px 34px -12px rgba(12, 32, 21, .16), inset 0 1px 0 rgba(255, 255, 255, .55);
-  backdrop-filter: blur(var(--lg-blur)) saturate(1.6);
-  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(1.6);
   /* ④ 丝滑：弹簧曲线按压回弹（Apple 手感——transform 合成器动画） */
   transition: transform .32s cubic-bezier(.34, 1.56, .64, 1);
 }
@@ -2618,8 +2645,7 @@ html[data-glass="off"] .glass-bg { display: block; }
 html[data-glass="off"] .card {
   background: rgba(255, 255, 255, .62);
   border-color: rgba(255, 255, 255, .55);
-  backdrop-filter: blur(14px) saturate(1.35);
-  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  /* v2.1.71：关闭态卡片同样不叠 backdrop-filter（模糊预算纪律同上） */
   box-shadow: var(--shadow);
 }
 html[data-glass="off"] .card::before,
@@ -2676,6 +2702,11 @@ html[data-theme="dark"] {
   --warn: #f5a623;
   --warn-bg: rgba(245, 158, 11, .1);
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -10px rgba(0, 0, 0, .5);
+  /* v2.1.71：语义别名随主题落值（--text/--fg 经 --ink 级联，无需重复） */
+  --bg2: #1a2620;
+  --danger: #f2555a;
+  --danger-deep: #f87171;
+  --danger-bg: rgba(229, 72, 77, .12);
 }
 html[data-theme="dark"] body {
   background: var(--bg);
@@ -2727,7 +2758,7 @@ html[data-theme="dark"] .pn-item { color: #b6c8bd; }
 /* v2.1.26 极简苹果开关深色适配：关 = 石墨灰渐变（原片白底灰在暗环境
  * 收敛为深灰），开 = 翠绿不变（iOS 绿暗环境同色）；球钮暗环境下微灰白。 */
 html[data-theme="dark"] .switch .slider { background: linear-gradient(180deg, #3A4540 0%, #2E3833 55%, #29332E 100%); }
-html[data-theme="dark"] .switch input:checked + .slider { background: linear-gradient(180deg, #1FA846 0%, #2FB85F 55%, #3DC86F 100%); }
+html[data-theme="dark"] .switch input:checked + .slider { background: linear-gradient(180deg, #34D399 0%, #10B981 55%, #059669 100%); }
 html[data-theme="dark"] .slider::before { background: linear-gradient(180deg, #FDFEFE 0%, #EDF1F4 72%, #D8DEE5 100%); }
 html[data-theme="dark"] .slider::after { border-color: #6B7570; }
 /* 穹顶开关深色背景保护：天空视觉自带昼夜完整态，不受上方石墨灰覆盖
@@ -3062,3 +3093,26 @@ html[data-theme="dark"] .chip-core {
   background: rgba(12,32,21,.45); border-radius: 6px; padding: 1px 5px; pointer-events: none;
 }
 #se-shot.se-no-image { background: #202824; }
+
+/* ══════════════════════════════════════════════════════════════════
+   v2.1.71 动效无障碍总闸（fixing-accessibility · media and motion /
+   fixing-motion-performance）——循环环境动效在 prefers-reduced-motion
+   下一律停摆：此前只有零散几处覆盖，星空闪烁（14 颗无限循环）、云层
+   漂移、流星、吉祥物浮动仍常驻合成器；晕动敏感用户与省电场景都受益。
+   ══════════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  .sky-star > i,
+  .sclayer.back .scdrift,
+  .sclayer.front .scdrift,
+  .sky-meteor,
+  .sky-sunset,
+  .tab-unread,
+  .hero-mascot img.on,
+  .sw-fx,
+  .tabbtn > svg,
+  .ud-badge { animation: none !important; }
+  .sky-orbwrap, .sky-base, .sky-nightfx, .sky-clouds, .sclayer,
+  .tabbtn, .card, .btn, .slider::before, .slider::after {
+    transition-duration: .01ms !important;
+  }
+}

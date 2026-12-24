@@ -423,9 +423,23 @@ plugins {
 // ⑥ 骨架屏 → 真实列表首次切换加 220ms 强 ease-out 淡入（合成层属性），
 //   缓存命中直接成帧的场合不播；局部关闭 / 白名单添加页首读也换同构骨架占位。
 // 不涉及匹配引擎 / 服务 / 轮询。
-extra["gkdVersionName"] = "2.1.70" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.71（100300）：全项目 UI/UX 视觉与动效优化轮（按 ibelick/skills 六项
+// 规范落地 DESIGN.md，主题绿不变，无业务/Bridge/DOM 契约改动）——
+// ① DESIGN.md 设计系统落档（色彩/液态玻璃/圆角/字体/间距/组件/Do&Don't）；
+// ② 模糊预算落地：.card 全部移除 backdrop-filter（一屏 5-6 张卡各自整层
+//   模糊采样，远超 --glass-layers-max:3——顶栏/底栏/弹窗；卡底光斑本身已是
+//   blur(80px) 静态模糊，去掉后观感一致，滚动/切页零整层重采样）；
+// ③ Token 补齐：--text/--fg/--ink-soft/--bg2/--mono 此前被引用从未定义
+//   （输入框文字色继承失效、按压底色无回退）→ :root 落表并随深色主题覆写；
+//   补 danger/ok 状态色与圆角阶梯 sm/md/lg/xl/pill；
+// ④ 颜色统一：H5 开关开启态从 iOS 绿（#20B848/#34C759/#42D666）换成品牌翠绿
+//   （#34D399→#10B981→#059669），与原生模块开关一致；触点涟漪同步；
+// ⑤ 动效纪律：transition: all 两处改为枚举属性；新增 prefers-reduced-motion
+//   总闸（星空闪烁/云漂移/流星/吉祥物浮动等循环动效停摆，过渡降到 0.01ms）。
+// 不涉及匹配引擎 / 服务 / 轮询。
+extra["gkdVersionName"] = "2.1.71" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 100200
+extra["gkdVersionCode"] = 100300
 
 object Cfg {
     val compileSdk
