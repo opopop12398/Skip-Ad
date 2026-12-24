@@ -437,9 +437,29 @@ plugins {
 // ⑤ 动效纪律：transition: all 两处改为枚举属性；新增 prefers-reduced-motion
 //   总闸（星空闪烁/云漂移/流星/吉祥物浮动等循环动效停摆，过渡降到 0.01ms）。
 // 不涉及匹配引擎 / 服务 / 轮询。
-extra["gkdVersionName"] = "2.1.71" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.72（100400）：第二轮 UI/UX 深度重构——原生 Compose 四页真重做 + H5/Compose
+// 双端液态玻璃统一（DESIGN.md Token 双端映射，业务/引擎/Bridge/Manifest/签名零改动）——
+// ① Compose 令牌与 H5 逐项对齐：#EAF2EC 线 / #E2F5EA 浅绿 / 深色 #17211C·#26352E·
+//   #E6EFE9·#93A89B·#26352E，光斑按 H5 同族色与柔边衰减重绘；
+// ② LSCard 回归液态玻璃卡面（135° 半透白三停 + 1dp 四停高光描边环 + 160° 镜面提亮 +
+//   墨绿软投影），ModuleHero 22dp 主卡、ModuleButton 160° 品牌绿渐变 + 顶部内高光；
+// ③ 新增 ModuleTopBar（品牌盾牌 + 标题 + 版本胶囊，对齐 H5 .topbar）与玻璃 SubpageBar、
+//   玻璃 SearchField、胶囊 TinyBadge、统一 EmptyState、连续分组面板 GlassRowFrame；
+//   LsAlertDialog 22dp 玻璃卡 + 弹簧弹入；弹窗/输入/开关/按钮全站同一材质语言；
+// ④ 规则页重构：玻璃顶栏 → 22dp 主卡（订阅摘要 + 三格战绩 + 梯度检查更新 + 次操作）
+//   → 「防护」分组玻璃卡；业务调用链（refreshAll/setGlobalSplash/统计）原样保留；
+// ⑤ 应用页重构：玻璃顶栏（计数副注 + 筛选）→ 玻璃搜索框 → 局部关闭卡 → 分组行面板
+//   （不再整卡内滚），状态徽标化，滚动更顺；开关仍走 repo.setApp 真实接口；
+// ⑥ 白名单页重构：同套顶栏/模式卡/分组行/空态；移出加二次确认弹窗，确认后仍走
+//   repo.setWhitelisted/setApp；添加页同构分组行 + 清除搜索空态；
+// ⑦ 特权服务页：改用 ModuleTheme（与 H5/原生同色板，深色跟随 resolveModuleDark）+
+//   模块通用玻璃 SubpageBar，授权流程/VM 配置零改动；
+// ⑧ 切换流畅：原生四 Activity 窗口进出统一短淡入淡出；H5 切页动效改纯 opacity 160ms
+//   （去掉位移），重渲染页（日志/反馈/快照/字体）延后到首帧绘制后填充，避免白帧滞留。
+// 不涉及匹配引擎 / 服务 / 轮询 / Bridge / Manifest / 签名。
+extra["gkdVersionName"] = "2.1.72" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 100300
+extra["gkdVersionCode"] = 100400
 
 object Cfg {
     val compileSdk
