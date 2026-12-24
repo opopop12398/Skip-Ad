@@ -216,6 +216,7 @@ internal fun DnsLogTab() {
                                 append(" · ")
                                 append(if (current.tcp) "TCP" else "UDP")
                                 if (current.cached) append(" · 缓存命中")
+                                if (current.stale) append(" · 过期兜底")
                             },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -363,6 +364,7 @@ private fun LogRow(
                         append(formatTimestamp(entry.time))
                         if (entry.tcp) append(" · TCP")
                         if (entry.cached) append(" · 缓存")
+                        if (entry.stale) append(" · 过期兜底")
                     },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

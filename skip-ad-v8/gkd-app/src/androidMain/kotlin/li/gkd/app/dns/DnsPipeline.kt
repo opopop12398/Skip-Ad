@@ -21,10 +21,12 @@ class DnsPipeline(
     private val cacheEnabled: () -> Boolean,
     /**
      * host, 是否拦截, TCP, 命中缓存, 命中的规则来源（null = 不是规则拦的）,
-     * 是否失败（上游超时 / SERVFAIL / REFUSED / 熔断 / 队列满，回给客户端的是 SERVFAIL）。
+     * 是否失败（上游超时 / SERVFAIL / REFUSED / 熔断 / 队列满，回给客户端的是 SERVFAIL）,
+     * 是否过期兜底（stale：缓存已过 TTL、被拿来顶替失败的上游）。
      * 失败与拦截互斥：它既不是规则拦的，也不能当成「放行」记进日志。
+     * stale 与「命中缓存」互斥：兜底不算常规缓存命中，两个计数不能相加重叠。
      */
-    private val onQuery: (String, Boolean, Boolean, Boolean, String?, Boolean) -> Unit,
+    private val onQuery: (String, Boolean, Boolean, Boolean, String?, Boolean, Boolean) -> Unit,
     private val onCached: () -> Unit,
     /**
      * 诊断计数：搭车命中在途合并、本次没有再去上游的次数。
@@ -340,7 +342,7 @@ class DnsPipeline(
         if (chain != null) {
             respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
             onCached()
-            onQuery(q.name, true, viaTcp, true, chain, false)
+            onQuery(q.name, true, viaTcp, true, chain, false, false)
             return
         }
         // 上限是 [STALE_TTL_S] 而不是 0：见那个常量的注释，给 0 会把「兜底」变成
@@ -348,11 +350,9 @@ class DnsPipeline(
         // 就更短的 TTL（比如 5 秒）会原样留着 —— 它本来就比 30 小，不需要往上抬。
         respond(replay(query, q, e, viaTcp, STALE_TTL_S))
         onStale()
-        // 日志里这条标的是「缓存命中」（cached=true），计数也得跟上，
-        // 否则概览页的缓存命中数会比日志里标缓存的条数少一截
-        onCached()
-        // cached=true：这次没有走上游拿到新答案，日志里标成「来自缓存」符合事实。
-        onQuery(q.name, false, viaTcp, true, null, false)
+        // 口径：stale 只计 stale，不再加 onCached —— 同一次兜底在两个计数器里各加一次，
+        // 概览页「缓存命中」和「兜底」相加就重复了。日志用独立的 stale 标记区分「过期兜底」。
+        onQuery(q.name, false, viaTcp, false, null, false, true)
     }
 
     /**
@@ -492,14 +492,14 @@ class DnsPipeline(
                     query, 0, q.questionEnd, DnsPackets.BlockMode.NXDOMAIN, q.hasOpt, qtype
                 )
             )
-            onQuery(q.name, true, viaTcp, false, DnsGuard.TAG, false)
+            onQuery(q.name, true, viaTcp, false, DnsGuard.TAG, false, false)
             return
         }
 
         val layer = engine.check(q.name)
         if (layer != null) {
             respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
-            onQuery(q.name, true, viaTcp, false, layer, false)
+            onQuery(q.name, true, viaTcp, false, layer, false, false)
             return
         }
 
@@ -509,7 +509,7 @@ class DnsPipeline(
         val sniLayer = sniBlocks(q.name)
         if (sniLayer != null) {
             respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
-            onQuery(q.name, true, viaTcp, false, sniLayer, false)
+            onQuery(q.name, true, viaTcp, false, sniLayer, false, false)
             return
         }
 
@@ -526,7 +526,7 @@ class DnsPipeline(
             if (chain != null) {
                 respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
                 onCached()
-                onQuery(q.name, true, viaTcp, true, chain, false)
+                onQuery(q.name, true, viaTcp, true, chain, false, false)
                 return
             }
             // 缓存里是整包应答，三处必须让位给「这次的查询」：
@@ -540,7 +540,7 @@ class DnsPipeline(
             val remaining = ((hit.expires - now + 999) / 1000).coerceAtLeast(0)
             respond(replay(query, q, hit, viaTcp, remaining))
             onCached()
-            onQuery(q.name, false, viaTcp, true, null, false)
+            onQuery(q.name, false, viaTcp, true, null, false, false)
             return
         }
 
@@ -678,7 +678,7 @@ class DnsPipeline(
             return
         }
         // 失败不是「放行」：单独置位，日志页显示「失败」、诊断 CSV 写 servfail
-        onQuery(w.q.name, false, w.viaTcp, false, null, true)
+        onQuery(w.q.name, false, w.viaTcp, false, null, true, false)
         w.respond(DnsPackets.buildResponse(w.query, 0, w.q.questionEnd, 2, false))
     }
 
@@ -755,7 +755,7 @@ class DnsPipeline(
                 w.respond(
                     DnsPackets.buildBlocked(w.query, 0, w.q.questionEnd, mode(), w.q.hasOpt, w.qtype)
                 )
-                onQuery(w.q.name, true, w.viaTcp, false, chain, false)
+                onQuery(w.q.name, true, w.viaTcp, false, chain, false, false)
                 continue
             }
             // 万一上游无视声明还是回了大包，至少别让客户端干等：标上 TC 让它改走 TCP。
@@ -766,7 +766,7 @@ class DnsPipeline(
             }
             // failedResp 且没有旧值可顶（有旧值已在上面的 serveStale 分支 continue 掉）：
             // 回给客户端的就是上游那条 SERVFAIL / REFUSED，记成「失败」而不是「放行」
-            onQuery(w.q.name, false, w.viaTcp, false, null, failedResp)
+            onQuery(w.q.name, false, w.viaTcp, false, null, failedResp, false)
             w.respond(out)
         }
     }

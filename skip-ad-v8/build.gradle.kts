@@ -389,7 +389,7 @@ plugins {
 // 88/88 全绿；本版三修复源码级核验全过。
 extra["gkdVersionName"] = "2.1.49"
 
-extra["gkdVersionCode"] = 98104
+extra["gkdVersionCode"] = 98105
 
 object Cfg {
     val compileSdk

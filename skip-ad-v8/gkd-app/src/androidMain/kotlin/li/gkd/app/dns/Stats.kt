@@ -19,6 +19,11 @@ data class LogEntry(
      * 回给客户端的是 SERVFAIL。与 [blocked] 互斥：失败既不是规则拦的，也不是放行。
      */
     val failed: Boolean = false,
+    /**
+     * 这次应答复用了一条已过 TTL 的缓存（上游失败时的过期兜底）。
+     * 与 [cached] 互斥：兜底不算常规缓存命中，否则同一查询在两个计数里各算一次。
+     */
+    val stale: Boolean = false,
 )
 
 /** 增强模式下从 TLS 握手取到的域名。 */
@@ -53,6 +58,7 @@ object Stats {
      * 「网页打不开」的查询被救回来了。持续快速增长说明上游确实不稳，该换上游了。
      */
     val staleServed = AtomicLong(0)
+    /** 常规缓存命中（TTL 内）。过期兜底算在 [staleServed]，两边不重叠。 */
     val cached = AtomicLong(0)
     val failed = AtomicLong(0)
 
@@ -384,7 +390,8 @@ object Stats {
         tcp: Boolean = false,
         fromCache: Boolean = false,
         rule: String? = null,
-        failed: Boolean = false
+        failed: Boolean = false,
+        stale: Boolean = false
     ) {
         // 启动自检的探针包走的是同一条真实链路，但它不是用户的查询：
         // 计入总数会让「查询 N 条」在刚开机时凭空多一条，日志里也会冒出一个陌生域名。
@@ -405,7 +412,9 @@ object Stats {
         DailyStats.onQuery(isBlocked, failed)
         // 计数与明细解耦：关掉日志只砍掉明细，统计数字照样准
         if (!logEnabled) return
-        recent.addFirst(LogEntry(System.currentTimeMillis(), host, isBlocked, tcp, fromCache, failed))
+        recent.addFirst(
+            LogEntry(System.currentTimeMillis(), host, isBlocked, tcp, fromCache, failed, stale)
+        )
         if (recentCount.incrementAndGet() > MAX_LOG) trim(recent, recentCount, MAX_LOG)
     }
 

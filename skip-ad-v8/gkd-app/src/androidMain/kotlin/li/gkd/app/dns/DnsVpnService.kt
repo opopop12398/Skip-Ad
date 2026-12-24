@@ -697,8 +697,8 @@ class DnsVpnService : VpnService() {
             },
             blockMode = { Prefs.blockMode },
             cacheEnabled = { Prefs.cacheEnabled },
-            onQuery = { host, blocked, tcp, cached, rule, failed ->
-                Stats.onQuery(host, blocked, tcp, cached, rule, failed)
+            onQuery = { host, blocked, tcp, cached, rule, failed, stale ->
+                Stats.onQuery(host, blocked, tcp, cached, rule, failed, stale)
             },
             onCached = { Stats.cached.incrementAndGet() },
             onMerged = { Stats.merged.incrementAndGet() },
