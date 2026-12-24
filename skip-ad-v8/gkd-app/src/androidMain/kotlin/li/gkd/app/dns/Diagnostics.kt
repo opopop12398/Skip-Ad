@@ -84,6 +84,24 @@ object Diagnostics {
         //  - stale 恒为 0 → 兜底没被触发过，要么上游一直健康，要么这条路径根本没跑
         sb.append("# cname_blocked=").append(Stats.cnameBlocked.get())
             .append(" stale_served=").append(Stats.staleServed.get()).append('\n')
+        // 按应用排除：configured 是用户勾了几个，applied 是建隧道时真正加进去几个。
+        // 两个数不一致只有两种可能：增强模式覆盖了本项（applied=0）、或某个包已卸载/不可见。
+        sb.append("# bypass: configured=").append(Stats.bypassConfigured)
+            .append(" applied=").append(Stats.bypassApplied).append('\n')
+        // 管线内部的两个黑盒，单列一行：
+        //  - merged：同秒重复查询里有几条搭了在途合并的车（merged 越大说明重复被合并掉的越多）；
+        //  - breaker：closed / open / half 三态（按导出时刻换算），trips 是打开次数，
+        //    breaker_blocked 是熔断期间被直接快速失败、没去上游的条数。
+        //    没有这一行时「55 条同秒重复到底问了几次上游、有没有熔断」只能靠推断。
+        val brk = when {
+            Stats.breakerUntil == 0L -> "closed"
+            now < Stats.breakerUntil -> "open"
+            else -> "half"
+        }
+        sb.append("# flow: merged=").append(Stats.merged.get())
+            .append(" breaker=").append(brk)
+            .append(" trips=").append(Stats.breakerTrips.get())
+            .append(" breaker_blocked=").append(Stats.breakerBlocked.get()).append('\n')
         sb.append("# uptime=").append(Stats.uptimeText()).append('\n')
         // 掉线现场：最后一次 VPN 被撤销时自动重连走到哪一步（授权/always-on/是否有别的 VPN）
         // 只有发生过撤销才有内容；没有就不写，免得老诊断包出现一行空字段
@@ -137,7 +155,8 @@ object Diagnostics {
         entries.forEach { e ->
             sb.append(df.format(Date(e.time))).append(',')
                 .append(escape(e.host)).append(',')
-                .append(if (e.blocked) "blocked" else "allowed").append(',')
+                // 失败（SERVFAIL）不能写成 allowed：它和正常放行是两种结果
+                .append(if (e.blocked) "blocked" else if (e.failed) "servfail" else "allowed").append(',')
                 .append(if (e.tcp) "tcp" else "udp").append(',')
                 .append(if (e.cached) "yes" else "no").append('\n')
         }

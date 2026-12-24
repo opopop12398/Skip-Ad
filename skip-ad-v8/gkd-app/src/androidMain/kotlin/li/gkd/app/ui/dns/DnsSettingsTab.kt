@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -13,10 +15,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -69,6 +75,8 @@ internal fun DnsSettingsTab() {
     var blockLiveCdn by remember { mutableStateOf(Prefs.blockLiveCdn) }
     var hideRecents by remember { mutableStateOf(Prefs.hideRecents) }
     var autoReconnect by remember { mutableStateOf(Prefs.autoReconnect) }
+    var bypass by remember { mutableStateOf(Prefs.bypassPackages) }
+    var showBypass by remember { mutableStateOf(false) }
     var upstreamMode by remember { mutableStateOf(Prefs.upstreamMode) }
     var customUpstream by remember { mutableStateOf(Prefs.customUpstream) }
     var enhancePackage by remember { mutableStateOf(Prefs.enhancePackage) }
@@ -136,6 +144,13 @@ internal fun DnsSettingsTab() {
             title = "拦截响应方式",
             subtitle = blockModeLabel(Prefs.blockMode),
             onClick = { dialog = SettingsDialog.BlockMode },
+        )
+        GkSettingItem(
+            title = "按应用排除",
+            subtitle =
+                if (bypass.isEmpty()) "这些应用不走本地过滤，DNS 直接由系统解析"
+                else "已排除 ${bypass.size} 个应用（其流量不进 VPN）",
+            onClick = { showBypass = true },
         )
 
         SectionTitle("上游 DNS")
@@ -307,6 +322,19 @@ internal fun DnsSettingsTab() {
             onClick = null,
         )
         GkPageBottomSpace()
+    }
+
+    if (showBypass) {
+        BypassAppsDialog(
+            initial = bypass,
+            onDismiss = { showBypass = false },
+            onConfirm = { picked ->
+                bypass = picked
+                Prefs.bypassPackages = picked
+                showBypass = false
+                DnsVpnService.restartIfRunning(ctx)
+            },
+        )
     }
 
     when (dialog) {
@@ -520,4 +548,117 @@ private fun openVpnSettings(ctx: Context) {
         }
         toast(ctx, "请到 系统设置 → VPN 中关闭「始终开启」")
     }
+}
+
+/** 应用选择器里的一行：显示名 + 包名。 */
+private data class AppOption(val pkg: String, val label: String)
+
+/**
+ * 列出可启动（桌面能点开）的应用。
+ *
+ * 清单里声明了 QUERY_ALL_PACKAGES（宿主 GKD 底座自带），Android 11+ 才能列全；
+ * 只挑有启动图标的，系统组件/无界面服务不在候选里。
+ */
+private fun loadLaunchableApps(ctx: Context): List<AppOption> {
+    val pm = ctx.packageManager
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val found =
+        runCatching { pm.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
+    val seen = HashSet<String>()
+    val out = ArrayList<AppOption>(found.size)
+    for (ri in found) {
+        val pkg = ri.activityInfo?.packageName ?: continue
+        if (pkg == ctx.packageName) continue
+        if (!seen.add(pkg)) continue
+        val label =
+            runCatching { pm.getApplicationLabel(ri.activityInfo.applicationInfo).toString() }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: pkg
+        out.add(AppOption(pkg, label))
+    }
+    out.sortBy { it.label.lowercase() }
+    return out
+}
+
+/**
+ * 按应用排除的多选弹窗：勾上的应用其全部流量（含 DNS）不进 tun。
+ *
+ * 保存后由调用方重启防护（addDisallowedApplication 只在建隧道时生效）。
+ */
+@Composable
+private fun BypassAppsDialog(
+    initial: Set<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (Set<String>) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val apps = remember { loadLaunchableApps(ctx) }
+    var picked by remember { mutableStateOf(initial) }
+    var query by remember { mutableStateOf("") }
+    val shown =
+        remember(query, apps) {
+            val q = query.trim().lowercase()
+            if (q.isEmpty()) apps
+            else apps.filter { it.label.lowercase().contains(q) || it.pkg.lowercase().contains(q) }
+        }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("按应用排除（${picked.size}）") },
+        text = {
+            Column {
+                Text(
+                    text = "勾上的应用不走本地过滤（DNS 由系统原样解析），常用于银行/支付、公司内网这类开了 VPN 就打不开的应用。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    singleLine = true,
+                    placeholder = { Text("搜索应用名或包名") },
+                )
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                    items(shown, key = { it.pkg }) { app ->
+                        val checked = app.pkg in picked
+                        Row(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        picked =
+                                            if (checked) picked - app.pkg else picked + app.pkg
+                                    }
+                                    .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = null,
+                            )
+                            Column(Modifier.padding(start = 8.dp)) {
+                                Text(app.label, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    app.pkg,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(picked.toSet()) }) { Text("保存") }
+        },
+        dismissButton = {
+            Row {
+                if (picked.isNotEmpty()) {
+                    TextButton(onClick = { picked = emptySet() }) { Text("全不选") }
+                }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
+    )
 }

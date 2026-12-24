@@ -14,6 +14,11 @@ data class LogEntry(
     val blocked: Boolean,
     val tcp: Boolean = false,
     val cached: Boolean = false,
+    /**
+     * 这次查询没拿到可用应答（上游超时 / SERVFAIL / REFUSED / 熔断 / 队列满），
+     * 回给客户端的是 SERVFAIL。与 [blocked] 互斥：失败既不是规则拦的，也不是放行。
+     */
+    val failed: Boolean = false,
 )
 
 /** 增强模式下从 TLS 握手取到的域名。 */
@@ -53,6 +58,35 @@ object Stats {
 
     /** tun 写出队列满时丢掉的包数（正常应为 0；持续涨说明写不出去/系统卡）。 */
     val txDrop = AtomicLong(0)
+
+    /**
+     * 搭车命中在途合并、因此没有再发一次上游的次数。
+     * 诊断包用它把「同秒 55 条重复查询」拆成「真的问了上游几次」与「合并了几条」。
+     */
+    val merged = AtomicLong(0)
+
+    /** 熔断器进入打开状态的次数（含探针失败后延长冷却、重新打开）。 */
+    val breakerTrips = AtomicLong(0)
+
+    /** 熔断期间被直接快速失败（没占转发线程、没打上游）的查询数。 */
+    val breakerBlocked = AtomicLong(0)
+
+    /**
+     * 熔断冷却截止时间（epoch ms；0 = 没在熔断）。
+     * 诊断包导出时按当时时间换算成 closed / open / half 三态。
+     */
+    @Volatile
+    var breakerUntil: Long = 0L
+
+    /**
+     * 按应用排除：用户配置了几个、真正加进隧道几个（增强模式下不套用，恒为 0）。
+     * 诊断包里两个数写在同一行，不一致就说明有包名失效/被模式覆盖了。
+     */
+    @Volatile
+    var bypassConfigured: Int = 0
+
+    @Volatile
+    var bypassApplied: Int = 0
 
     /** 增强模式下的 TCP 建连结果，用来区分「连不上」和「连上但数据不对」。 */
     val tcpOk = AtomicLong(0)
@@ -235,6 +269,12 @@ object Stats {
         cnameBlocked.set(0)
         staleServed.set(0)
         txDrop.set(0)
+        merged.set(0)
+        breakerTrips.set(0)
+        breakerBlocked.set(0)
+        breakerUntil = 0L
+        bypassConfigured = 0
+        bypassApplied = 0
         lastError = ""
         notice = ""
     }
@@ -319,12 +359,17 @@ object Stats {
      */
     fun hitCount(tag: String): Int = ruleHits[tag]?.get() ?: 0
 
+    /**
+     * 记一次查询。[failed] 表示没拿到可用应答（回的是 SERVFAIL），与 [isBlocked] 互斥；
+     * 明细里它标成「失败」、CSV 写 servfail，不再混进「放行」。
+     */
     fun onQuery(
         host: String,
         isBlocked: Boolean,
         tcp: Boolean = false,
         fromCache: Boolean = false,
-        rule: String? = null
+        rule: String? = null,
+        failed: Boolean = false
     ) {
         // 启动自检的探针包走的是同一条真实链路，但它不是用户的查询：
         // 计入总数会让「查询 N 条」在刚开机时凭空多一条，日志里也会冒出一个陌生域名。
@@ -335,9 +380,12 @@ object Stats {
             // rule 为 null 表示这次拦截不来自规则（例如缓存/上游错误），不归属到任何一层
             if (rule != null) onRuleHit(rule)
         }
+        // 按日历史的累计不受 Stats.reset 影响，也不吃 logEnabled：关掉明细日志的用户
+        // 同样能看到「昨天拦了多少」的趋势
+        DailyStats.onQuery(isBlocked, failed)
         // 计数与明细解耦：关掉日志只砍掉明细，统计数字照样准
         if (!logEnabled) return
-        recent.addFirst(LogEntry(System.currentTimeMillis(), host, isBlocked, tcp, fromCache))
+        recent.addFirst(LogEntry(System.currentTimeMillis(), host, isBlocked, tcp, fromCache, failed))
         if (recentCount.incrementAndGet() > MAX_LOG) trim(recent, recentCount, MAX_LOG)
     }
 
@@ -357,7 +405,15 @@ object Stats {
         var total = 0
         val out = ArrayList<LogEntry>(limit.coerceAtMost(256))
         for (e in recent) {
-            if (blockedOnly != null && e.blocked != blockedOnly) continue
+            // blockedOnly=false 是「只看放行」：失败（SERVFAIL）既不是拦截也不是放行，必须排除，
+            // 否则「放行」筛选里混着上游超时的记录，正是这次要拆开的两种结果
+            if (blockedOnly != null) {
+                if (blockedOnly) {
+                    if (!e.blocked) continue
+                } else if (e.blocked || e.failed) {
+                    continue
+                }
+            }
             total++
             if (out.size < limit) out.add(e)
         }

@@ -29,6 +29,11 @@ object Prefs {
         // 只搬值与旧预设完全一致的那种，用户自己改过的不动。
         val migrated = Upstreams.migrateLegacyCombo(customUpstream)
         if (migrated != customUpstream) customUpstream = migrated
+        // 按日统计的持久化通道：读写都落在同一个 SharedPreferences 里（一个字符串，几百字节）
+        DailyStats.attach(
+            read = { sp.getString("dailyStats", "") ?: "" },
+            write = { sp.edit().putString("dailyStats", it).apply() }
+        )
         syncRuntime()
     }
 
@@ -56,6 +61,22 @@ object Prefs {
     var hideRecents: Boolean
         get() = sp.getBoolean("hideRecents", true)
         set(v) = sp.edit().putBoolean("hideRecents", v).apply()
+
+    /**
+     * 按应用排除：这些包名的全部流量不进本地 VPN，DNS 直接走系统解析。
+     *
+     * 走的是建隧道时的 `addDisallowedApplication`，所以改动要重建隧道才生效
+     * （设置页保存后会自动重启防护）。增强模式只用 `addAllowedApplication` 放一个应用
+     * 进来，那时本项不生效（见 [BypassApps]）。
+     */
+    var bypassPackages: Set<String>
+        get() = sp.getStringSet("bypassPackages", emptySet())
+            ?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+            ?: emptySet()
+        set(v) = sp.edit().putStringSet(
+            "bypassPackages",
+            v.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        ).apply()
 
     var upstreamMode: String
         get() = sp.getString("upstreamMode", "system") ?: "system"

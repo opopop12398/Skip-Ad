@@ -419,7 +419,9 @@ object DnsPackets {
      *     客户端据此做负缓存（时长见 [NEG_TTL] / [NEG_TTL_NXDOMAIN]）；
      *  2. 查询带 OPT（EDNS0）时回一条空 OPT —— 按 RFC 6891，带了 EDNS 的查询
      *     期望应答里也有 OPT，缺了有些严格解析器会直接丢掉这个应答；
-     *  3. [BlockMode.ZERO] 的 A/AAAA 记录跟着查询的 QTYPE 走，不再固定回 A。
+     *  3. [BlockMode.ZERO] 的 A/AAAA 记录跟着查询的 QTYPE 走，不再固定回 A；
+     *     其它 QTYPE（HTTPS/SVCB/TXT/MX…）没有「零地址」这个概念，统一回空答加 SOA
+     *     （即 NODATA），不再把一条 A 记录塞进类型对不上的应答里。
      *
      * owner name 用压缩指针指回查询里的 QNAME，偏移按 [queryOffset] 算。
      */
@@ -432,12 +434,18 @@ object DnsPackets {
         qtype: Int = 1
     ): ByteArray {
         val questionLen = questionEnd - queryOffset
-        // ZERO 模式得回与查询同类型的空地址：AAAA 查询拿到一条 A 记录，客户端会当没答
+        // ZERO 模式得回与查询同类型的空地址：AAAA 查询拿到一条 A 记录，客户端会当没答。
+        // 只有 A / AAAA 才有「零地址」这种写法；HTTPS(65)、SVCB(64)、TXT(16) 这类查询
+        // 在 ZERO 模式下以前也套进这条分支，回了一条 type=A 的 0.0.0.0 —— 问题段问的是
+        // HTTPS，答案段给的却是 A，类型对不上的应答严格解析器会当畸形包丢掉。
+        // 这些类型统一按 NODATA 收尾（NOERROR + 空答案 + SOA），与用户选 NODATA 时一致。
         val aaaa = qtype == 28
-        val answerLen = if (mode == BlockMode.ZERO) (if (aaaa) 28 else 16) else 0
-        // NXDOMAIN 也要带 SOA：没有它解析器不会缓存负应答（RFC 2308 §5），
-        // 同一个被拦的域名每次加载都要重问一遍
-        val authLen = if (mode == BlockMode.ZERO) 0 else SOA_LEN
+        val zeroAddr = mode == BlockMode.ZERO && (qtype == 1 || qtype == 28)
+        val answerLen = if (zeroAddr) (if (aaaa) 28 else 16) else 0
+        // NXDOMAIN / NODATA 也要带 SOA：没有它解析器不会缓存负应答（RFC 2308 §5），
+        // 同一个被拦的域名每次加载都要重问一遍。ZERO 模式的 A/AAAA 本来就不进负缓存，
+        // 只有它不带 SOA；ZERO 下改成 NODATA 的那些类型照 NODATA 带上。
+        val authLen = if (mode == BlockMode.ZERO && zeroAddr) 0 else SOA_LEN
         val negTtl = if (mode == BlockMode.NXDOMAIN) NEG_TTL_NXDOMAIN else NEG_TTL
         val optLen = if (hasOpt) OPT_LEN else 0
         val out = ByteArray(questionLen + answerLen + authLen + optLen)

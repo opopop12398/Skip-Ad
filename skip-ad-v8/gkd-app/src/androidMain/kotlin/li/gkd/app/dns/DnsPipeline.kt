@@ -19,9 +19,26 @@ class DnsPipeline(
     private val forward: (ByteArray, Boolean) -> ByteArray?,
     private val blockMode: () -> String,
     private val cacheEnabled: () -> Boolean,
-    /** host, 是否拦截, TCP, 命中缓存, 命中的规则来源（null = 不是规则拦的） */
-    private val onQuery: (String, Boolean, Boolean, Boolean, String?) -> Unit,
+    /**
+     * host, 是否拦截, TCP, 命中缓存, 命中的规则来源（null = 不是规则拦的）,
+     * 是否失败（上游超时 / SERVFAIL / REFUSED / 熔断 / 队列满，回给客户端的是 SERVFAIL）。
+     * 失败与拦截互斥：它既不是规则拦的，也不能当成「放行」记进日志。
+     */
+    private val onQuery: (String, Boolean, Boolean, Boolean, String?, Boolean) -> Unit,
     private val onCached: () -> Unit,
+    /**
+     * 诊断计数：搭车命中在途合并、本次没有再去上游的次数。
+     *
+     * 只做回调、不直接写 Stats：管线保持纯逻辑（单测里多个实例并发互不干扰）。
+     */
+    private val onMerged: () -> Unit = {},
+    /**
+     * 熔断状态变化：打开或延长冷却时给新的冷却截止时间（epoch ms），复位时给 0。
+     * 只在状态切换的那一下回调，不在每条查询上写。
+     */
+    private val onBreaker: (Long) -> Unit = {},
+    /** 熔断期间被直接快速失败（没进转发线程、没打上游）的查询数。 */
+    private val onBreakerBlocked: () -> Unit = {},
     private val onForwardFailed: () -> Unit,
     private val deliver: (ByteArray) -> Unit,
     /**
@@ -285,7 +302,7 @@ class DnsPipeline(
         val chain = chainLayer(q.name, e.payload)
         if (chain != null) {
             respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
-            onQuery(q.name, true, viaTcp, true, chain)
+            onQuery(q.name, true, viaTcp, true, chain, false)
             return
         }
         // 上限是 [STALE_TTL_S] 而不是 0：见那个常量的注释，给 0 会把「兜底」变成
@@ -294,7 +311,7 @@ class DnsPipeline(
         respond(replay(query, q, e, viaTcp, STALE_TTL_S))
         onStale()
         // cached=true：这次没有走上游拿到新答案，日志里标成「来自缓存」符合事实。
-        onQuery(q.name, false, viaTcp, true, null)
+        onQuery(q.name, false, viaTcp, true, null, false)
     }
 
     /**
@@ -425,10 +442,23 @@ class DnsPipeline(
         // 不同类别（IN / CH / HS）更是两套命名空间，混在一个 key 里会互相污染。
         val key = "${q.name}|$qtype|${q.qclass}|${if (q.dnssecOk) 1 else 0}"
 
+        // 协议守卫（DoH canary / DDR 探测）：固定回 NXDOMAIN，见 [DnsGuard]。
+        // 放在规则判定之前：白名单（@@）也放不过去，它防的是浏览器绕过整套过滤，
+        // 不是某个广告域名能不能开的问题。回包形态不跟随用户的拦截模式。
+        if (DnsGuard.matches(q.name)) {
+            respond(
+                DnsPackets.buildBlocked(
+                    query, 0, q.questionEnd, DnsPackets.BlockMode.NXDOMAIN, q.hasOpt, qtype
+                )
+            )
+            onQuery(q.name, true, viaTcp, false, DnsGuard.TAG, false)
+            return
+        }
+
         val layer = engine.check(q.name)
         if (layer != null) {
             respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
-            onQuery(q.name, true, viaTcp, false, layer)
+            onQuery(q.name, true, viaTcp, false, layer, false)
             return
         }
 
@@ -438,7 +468,7 @@ class DnsPipeline(
         val sniLayer = sniBlocks(q.name)
         if (sniLayer != null) {
             respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
-            onQuery(q.name, true, viaTcp, false, sniLayer)
+            onQuery(q.name, true, viaTcp, false, sniLayer, false)
             return
         }
 
@@ -455,7 +485,7 @@ class DnsPipeline(
             if (chain != null) {
                 respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
                 onCached()
-                onQuery(q.name, true, viaTcp, true, chain)
+                onQuery(q.name, true, viaTcp, true, chain, false)
                 return
             }
             // 缓存里是整包应答，三处必须让位给「这次的查询」：
@@ -469,7 +499,7 @@ class DnsPipeline(
             val remaining = ((hit.expires - now + 999) / 1000).coerceAtLeast(0)
             respond(replay(query, q, hit, viaTcp, remaining))
             onCached()
-            onQuery(q.name, false, viaTcp, true, null)
+            onQuery(q.name, false, viaTcp, true, null, false)
             return
         }
 
@@ -490,6 +520,7 @@ class DnsPipeline(
         val bstate = breakerState(now)
         if (bstate == BREAKER_BLOCK) {
             onForwardFailed()
+            onBreakerBlocked()
             finishFail(pending)
             return
         }
@@ -511,7 +542,8 @@ class DnsPipeline(
                 lead = nf
             }
         }
-        val flight = lead ?: return
+        // lead 为 null = 已经有同查询在途，本次搭车等结果：既没占转发线程也没发上游
+        val flight = lead ?: run { onMerged(); return }
 
         // 问上游之前先按 tun 的 MTU 把 EDNS 的 buffer 声明压下来，否则上游可能回一个
         // 3KB 的应答，包成 IP 包写进 MTU=1500 的 tun 会被内核直接丢掉 —— 客户端收不到
@@ -527,8 +559,11 @@ class DnsPipeline(
         }
     }
 
-    /** 不走上游直接收尾一组等待者（队列满、排队期间熔断、关闭时）。 */
-    private fun drainFlight(mergeKey: String, flight: Flight) {
+    /**
+     * 不走上游直接收尾一组等待者（队列满、排队期间熔断、关闭时）。
+     * [byBreaker] 为 true 时这些查询要计入「熔断挡下」的计数，队列满则不算。
+     */
+    private fun drainFlight(mergeKey: String, flight: Flight, byBreaker: Boolean = false) {
         val waiters = synchronized(flightLock) {
             flight.done = true
             if (flights[mergeKey] === flight) flights.remove(mergeKey)
@@ -536,6 +571,7 @@ class DnsPipeline(
         }
         for (w in waiters) {
             onForwardFailed()
+            if (byBreaker) onBreakerBlocked()
             finishFail(w)
         }
     }
@@ -563,9 +599,12 @@ class DnsPipeline(
 
     private fun resetBreaker() {
         consecutiveFails.set(0)
+        val wasOpen = breakerUntil != 0L
         breakerUntil = 0L
         breakerCooldownMs = BREAKER_COOLDOWN_MS
         probeGate.set(0L)
+        // 只有真的从打开复位到闭合才回调，避免每次清缓存都白写一遍状态
+        if (wasOpen) onBreaker(0L)
     }
 
     private fun onUpstreamOk() {
@@ -579,7 +618,9 @@ class DnsPipeline(
         if (breakerUntil != 0L) {
             breakerCooldownMs = minOf(breakerCooldownMs * 2, BREAKER_MAX_COOLDOWN_MS)
         }
+        // 诊断用：记录新的冷却截止时间（探针再失败时这里会继续延长，算又一次进入熔断）
         breakerUntil = now + breakerCooldownMs
+        onBreaker(breakerUntil)
     }
 
     /** 失败收尾：有过期不久的缓存就顶上，没有就回 SERVFAIL（与原逻辑一致）。 */
@@ -588,7 +629,8 @@ class DnsPipeline(
             serveStale(w.query, w.q, w.qtype, w.stale, w.viaTcp, w.respond)
             return
         }
-        onQuery(w.q.name, false, w.viaTcp, false, null)
+        // 失败不是「放行」：单独置位，日志页显示「失败」、诊断 CSV 写 servfail
+        onQuery(w.q.name, false, w.viaTcp, false, null, true)
         w.respond(DnsPackets.buildResponse(w.query, 0, w.q.questionEnd, 2, false))
     }
 
@@ -609,7 +651,7 @@ class DnsPipeline(
         // 排队的查询会把刚恢复的线程又占满四秒一轮），直接按失败收尾。
         // 拿探针资格的那一条照常出门，它就是用来探测上游是否恢复的。
         if (!probe && breakerState(nowMs()) == BREAKER_BLOCK) {
-            drainFlight(mergeKey, flight)
+            drainFlight(mergeKey, flight, byBreaker = true)
             return
         }
         val resp = try {
@@ -665,7 +707,7 @@ class DnsPipeline(
                 w.respond(
                     DnsPackets.buildBlocked(w.query, 0, w.q.questionEnd, mode(), w.q.hasOpt, w.qtype)
                 )
-                onQuery(w.q.name, true, w.viaTcp, false, chain)
+                onQuery(w.q.name, true, w.viaTcp, false, chain, false)
                 continue
             }
             // 万一上游无视声明还是回了大包，至少别让客户端干等：标上 TC 让它改走 TCP。
@@ -674,7 +716,9 @@ class DnsPipeline(
             } else {
                 DnsPackets.adoptId(resp, w.query, 0, w.q.questionEnd)
             }
-            onQuery(w.q.name, false, w.viaTcp, false, null)
+            // failedResp 且没有旧值可顶（有旧值已在上面的 serveStale 分支 continue 掉）：
+            // 回给客户端的就是上游那条 SERVFAIL / REFUSED，记成「失败」而不是「放行」
+            onQuery(w.q.name, false, w.viaTcp, false, null, failedResp)
             w.respond(out)
         }
     }

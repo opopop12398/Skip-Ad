@@ -3,7 +3,9 @@ package li.gkd.app.ui.dns
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -32,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import li.gkd.app.dns.DailyStats
 import li.gkd.app.dns.DnsColors
 import li.gkd.app.dns.DnsVpnService
 import li.gkd.app.dns.Prefs
@@ -128,6 +133,8 @@ internal fun DnsOverviewTab() {
         )
 
         StatsCard()
+
+        TrendCard(tick)
 
         Column {
             // 注意：GkSettingItem 的 suffix 只在传了 subtitle 时才会渲染
@@ -385,5 +392,78 @@ private fun StatCell(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * 近 7 天拦截趋势（数据来自 [DailyStats]，跨服务重启累计）。
+ *
+ * 柱高 = 当天拦截数，今天用品牌绿，其余用浅一档的主题色；缺天由 DailyStats 补零，
+ * 固定 7 根柱子便于对照。整张卡只读内存快照，不落盘。
+ */
+@Composable
+private fun TrendCard(tick: Int) {
+    val days = remember(tick) { DailyStats.snapshot(7) }
+    val totalQ = days.sumOf { it.total }
+    val totalB = days.sumOf { it.blocked }
+    val maxB = days.maxOfOrNull { it.blocked } ?: 0L
+    val rate = if (totalQ > 0L) totalB * 100.0 / totalQ else 0.0
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "近 7 天拦截",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().height(72.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                days.forEachIndexed { i, d ->
+                    val h =
+                        if (maxB <= 0L) 2.dp
+                        else ((d.blocked.toFloat() / maxB) * 68f).dp.coerceAtLeast(2.dp)
+                    Box(
+                        modifier =
+                            Modifier.weight(1f).height(h)
+                                .background(
+                                    color =
+                                        if (i == days.lastIndex) Color(DnsColors.ACCENT)
+                                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                    shape = RoundedCornerShape(3.dp),
+                                )
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                days.forEachIndexed { i, d ->
+                    Text(
+                        text =
+                            if (i == days.lastIndex) "今天"
+                            else "${d.date.monthValue}/${d.date.dayOfMonth}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Text(
+                text =
+                    if (totalQ > 0L)
+                        "近 7 天拦截 $totalB 次 / 查询 $totalQ 次 · 拦截率 ${"%.1f".format(rate)}%"
+                    else
+                        "近 7 天还没有查询记录，开启过滤后这里会按天累计",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

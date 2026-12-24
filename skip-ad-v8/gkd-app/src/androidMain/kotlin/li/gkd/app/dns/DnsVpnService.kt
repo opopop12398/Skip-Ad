@@ -685,10 +685,18 @@ class DnsVpnService : VpnService() {
             },
             blockMode = { Prefs.blockMode },
             cacheEnabled = { Prefs.cacheEnabled },
-            onQuery = { host, blocked, tcp, cached, rule ->
-                Stats.onQuery(host, blocked, tcp, cached, rule)
+            onQuery = { host, blocked, tcp, cached, rule, failed ->
+                Stats.onQuery(host, blocked, tcp, cached, rule, failed)
             },
             onCached = { Stats.cached.incrementAndGet() },
+            onMerged = { Stats.merged.incrementAndGet() },
+            // 熔断打开/延长时给截止时间，复位给 0；每次都把当前状态同步到 Stats，
+            // 诊断包导出时按那一刻换算 closed / open / half
+            onBreaker = { until ->
+                Stats.breakerUntil = until
+                if (until != 0L) Stats.breakerTrips.incrementAndGet()
+            },
+            onBreakerBlocked = { Stats.breakerBlocked.incrementAndGet() },
             onForwardFailed = {
                 Stats.failed.incrementAndGet()
                 // 连着失败通常意味着「手上这份上游已经不是当前网络的了」——切了网但
@@ -944,6 +952,9 @@ class DnsVpnService : VpnService() {
     private fun tickNotification(): Long {
         // 兜底：系统没给网络回调时，跟着这个节奏重算上游与网络类型（内部还有 500ms 节流）
         refreshUpstreams()
+        // 按日统计的落盘兜底：查询停了之后内存里可能还剩最后几秒的脏数据，
+        // 靠这个 tick 在内部节流（FLUSH_MS）下刷一次，不必等下一次查询或关防护
+        DailyStats.flush(force = false)
         runCatching {
             getSystemService(NotificationManager::class.java)
                 .notify(NOTIF_ID, buildNotification())
@@ -1146,6 +1157,10 @@ class DnsVpnService : VpnService() {
                 .setBlocking(true)
 
             enhanceActive = false
+            // 诊断用：配置了几个、实际生效几个（见 Diagnostics 的 # bypass 行）
+            val bypass = Prefs.bypassPackages
+            Stats.bypassConfigured = bypass.size
+            Stats.bypassApplied = 0
             if (enhance) {
                 // 增强模式：只让目标应用进 tun，再把全部流量路由进来，这样它的
                 // TCP:443 都能被我们看见；其它应用不受影响（它们的包根本不过 VPN）。
@@ -1159,7 +1174,13 @@ class DnsVpnService : VpnService() {
                     Stats.notice = "增强模式：找不到应用 $pkg，已按普通模式启动"
                 }
             }
-            if (!enhanceActive) builder.addRoute(DNS_ADDR, 32)
+            if (!enhanceActive) {
+                builder.addRoute(DNS_ADDR, 32)
+                // 按应用排除：这些应用的流量完全不进 tun。和增强模式互斥 ——
+                // 增强模式只放一个应用进来，那时其它应用本来就在隧道外，再加排除没有意义，
+                // 而且 addAllowedApplication 与 addDisallowedApplication 混用语义容易绕晕
+                Stats.bypassApplied = BypassApps.applyTo(builder, bypass)
+            }
 
             val pfd =
                 runCatching { builder.establish() }
@@ -1201,6 +1222,8 @@ class DnsVpnService : VpnService() {
         Stats.running = false
         onYieldHold = false
         closeTun()
+        // 关防护之前把当天的累计数落盘：只靠 10 秒节流的话，最后那几秒的计数会跟着进程一起走
+        DailyStats.flush()
         if (::tcpProxy.isInitialized) tcpProxy.clear()
         if (::relay.isInitialized) relay.clear()
         Stats.startedAt = 0L

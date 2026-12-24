@@ -67,7 +67,8 @@ internal fun DnsLogTab() {
             val picked =
                 when (filter) {
                     FILTER_BLOCKED -> all.filter { it.blocked }
-                    FILTER_PASSED -> all.filter { !it.blocked }
+                    // 失败（SERVFAIL）既不是拦截也不是放行，「仅放行」里不该出现
+                    FILTER_PASSED -> all.filter { !it.blocked && !it.failed }
                     else -> all
                 }
             picked.take(LOG_RENDER_LIMIT)
@@ -205,7 +206,13 @@ internal fun DnsLogTab() {
                     Text(
                         text =
                             buildString {
-                                append(if (current.blocked) "已拦截" else "已放行")
+                                append(
+                                    when {
+                                        current.blocked -> "已拦截"
+                                        current.failed -> "查询失败（无可用应答，已回 SERVFAIL）"
+                                        else -> "已放行"
+                                    }
+                                )
                                 append(" · ")
                                 append(if (current.tcp) "TCP" else "UDP")
                                 if (current.cached) append(" · 缓存命中")
@@ -257,7 +264,13 @@ internal fun DnsLogTab() {
                     text =
                         buildString {
                             append("写入自定义规则并立即生效。")
-                            append(if (target.blocked) "当前：已拦截" else "当前：已放行")
+                            append(
+                                when {
+                                    target.blocked -> "当前：已拦截"
+                                    target.failed -> "当前：查询失败"
+                                    else -> "当前：已放行"
+                                }
+                            )
                         },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -301,11 +314,17 @@ private fun LogRow(
 ) {
     // 走主题容器色，深色模式下也能保证前景/背景对比度。
     val badgeBg =
-        if (entry.blocked) MaterialTheme.colorScheme.errorContainer
-        else MaterialTheme.colorScheme.primaryContainer
+        when {
+            entry.blocked -> MaterialTheme.colorScheme.errorContainer
+            entry.failed -> MaterialTheme.colorScheme.tertiaryContainer
+            else -> MaterialTheme.colorScheme.primaryContainer
+        }
     val badgeFg =
-        if (entry.blocked) MaterialTheme.colorScheme.onErrorContainer
-        else MaterialTheme.colorScheme.onPrimaryContainer
+        when {
+            entry.blocked -> MaterialTheme.colorScheme.onErrorContainer
+            entry.failed -> MaterialTheme.colorScheme.onTertiaryContainer
+            else -> MaterialTheme.colorScheme.onPrimaryContainer
+        }
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -321,7 +340,12 @@ private fun LogRow(
                     .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
             Text(
-                text = if (entry.blocked) "拦截" else "放行",
+                text =
+                    when {
+                        entry.blocked -> "拦截"
+                        entry.failed -> "失败"
+                        else -> "放行"
+                    },
                 style = MaterialTheme.typography.labelSmall,
                 color = badgeFg,
             )

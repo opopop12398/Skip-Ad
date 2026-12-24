@@ -67,6 +67,8 @@ object Backup {
             put("logEnabled", Prefs.logEnabled)
             put("hideRecents", Prefs.hideRecents)
             put("autoReconnect", Prefs.autoReconnect)
+            // 按应用排除：包名列表按换行拼成一个字段；老备份没有这一项，恢复时保持原值
+            put("bypassPackages", BypassApps.format(Prefs.bypassPackages))
         })
         return root.toString(2)
     }
@@ -119,6 +121,7 @@ object Backup {
         val prevEnhance = Prefs.enhanceEnabled
         val prevUpstreamMode = Prefs.upstreamMode
         val prevCustomUpstream = Prefs.customUpstream
+        val prevBypass = Prefs.bypassPackages
 
         val subs = mutableListOf<SubEntry>()
         var skipped = 0
@@ -180,6 +183,9 @@ object Backup {
             Prefs.logEnabled = s.optBoolean("logEnabled", Prefs.logEnabled)
             Prefs.hideRecents = s.optBoolean("hideRecents", Prefs.hideRecents)
             Prefs.autoReconnect = s.optBoolean("autoReconnect", Prefs.autoReconnect)
+            if (s.has("bypassPackages")) {
+                Prefs.bypassPackages = BypassApps.parse(s.optString("bypassPackages"))
+            }
         }
 
         BuiltinRules.resetCache()
@@ -187,7 +193,8 @@ object Backup {
         // 已采集的上游列表都不会跟着变。这里直接重启服务，保证"看到的设置=实际行为"。
         val needRestart = Prefs.enhanceEnabled != prevEnhance ||
             Prefs.upstreamMode != prevUpstreamMode ||
-            Prefs.customUpstream != prevCustomUpstream
+            Prefs.customUpstream != prevCustomUpstream ||
+            Prefs.bypassPackages != prevBypass
         if (needRestart) {
             DnsVpnService.restartIfRunning(ctx)
         } else {
