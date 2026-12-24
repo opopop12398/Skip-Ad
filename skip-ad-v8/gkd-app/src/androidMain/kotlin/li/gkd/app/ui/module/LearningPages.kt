@@ -513,11 +513,15 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
         var decoded: Bitmap? = null
         try {
             withContext(Dispatchers.IO) {
-                decoded = runCatching { frame.screenshotBytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull()
+                // 解码后与控件坐标核对尺寸（WebP 的像素尺寸在这里确认）。
+                decoded = runCatching {
+                    frame.screenshotBytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                        ?.takeIf { it.width == frame.width && it.height == frame.height }
+                }.getOrNull()
             }
             screenshot = decoded
             decoded = null
-            if (frame.screenshotPng != null && screenshot == null) message = "已保存图片无法显示，可继续使用静态控件布局"
+            if (frame.hasPicture && screenshot == null) message = "已保存图片无法显示（解码失败或与控件尺寸不一致），可继续使用静态控件布局"
         } finally {
             decoded?.recycle()
         }
@@ -584,7 +588,7 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
                             Spacer(Modifier.height(4.dp))
                             Text("保存的快照可以点击对应按钮，确认下面智能生成的规则内容、自定义延时、执行动作等操作是否正确。",
                                 color = c.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
-                            if (frame.screenshotPng == null) {
+                            if (!frame.hasPicture) {
                                 Spacer(Modifier.height(ModuleSpace.item))
                                 // 没有图片时把原因常驻显示（不再只是一闪而过的提示），并提供可回传的诊断信息。
                                 Row(verticalAlignment = Alignment.CenterVertically,
@@ -815,8 +819,8 @@ private fun ControlsCanvas(frame: LearningSnapshot, selected: Int?, screenshot: 
                 if (screenshot == null) {
                     // 无图时用层级深浅着色表示结构，选中节点高亮底色。
                     paint.style = Paint.Style.FILL
-                    paint.color = (if (chosen) c.accentText else c.textPrimary).copy(alpha = if (chosen) .16f else .02f + .015f * a.int("depth"))
-                        .toArgb()
+                    paint.color = (if (chosen) c.accentText else c.textPrimary)
+                        .copy(alpha = if (chosen) .14f else (.02f + .004f * a.int("depth")).coerceAtMost(.07f)).toArgb()
                     canvas.drawRect(l, t, r, b, paint)
                 }
                 paint.style = Paint.Style.STROKE

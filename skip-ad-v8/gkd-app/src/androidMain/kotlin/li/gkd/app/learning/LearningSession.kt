@@ -418,17 +418,24 @@ internal class LearningSession(val service: A11yService) {
                     var imageSaved = false
                     if (owned != null && !tree.complete) { imageReason = "incomplete_nodes"; imageDetail = "" }
                     if (owned != null && tree.complete) {
+                        // 高分屏（1440×3200 等）照片 / 视频类画面转 PNG 可达 16MB 以上，超出快照内嵌图片上限；
+                        // 统一改存有损 WebP（质量 90，约 1–3MB），仍超限则降质量重试一次。
+                        fun encode(quality: Int) = java.io.ByteArrayOutputStream().use { out ->
+                            check(owned.compress(IMAGE_FORMAT, quality, out))
+                            out.toByteArray()
+                        }
                         runCatching {
-                            val bytes = java.io.ByteArrayOutputStream().use { out ->
-                                check(owned.compress(Bitmap.CompressFormat.PNG, 100, out))
-                                out.toByteArray()
-                            }
-                            archive.attachScreenshot(saved, bytes)
+                            owned.setHasAlpha(false)
+                            var bytes = encode(90)
+                            if (bytes.size > MAX_IMAGE_BYTES) bytes = encode(70)
+                            check(bytes.size <= MAX_IMAGE_BYTES) { "压缩后仍超过大小限制" }
+                            archive.attachWebp(saved, bytes)
+                            imageDetail = "图片=${bytes.size / 1024}KB"
                         }.onSuccess { imageSaved = true }.onFailure {
                             imageReason = "save_failed"
                             imageDetail = "图片=${owned.width}x${owned.height} · ${it.javaClass.simpleName}"
                             LogUtils.w("snapshot.image_failure reason=save_failed ${it.javaClass.simpleName}")
-                            // A failed PNG must not turn a successfully committed node copy into a failed capture.
+                            // A failed image must not turn a successfully committed node copy into a failed capture.
                             check(archive.load(savedAt) == saved) { "快照已被替换，请重新打开" }
                         }
                     }
@@ -592,5 +599,10 @@ internal class LearningSession(val service: A11yService) {
         /** 瞬态失败（内部错误 / 截屏间隔过短）最多尝试次数。 */
         private const val IMAGE_MAX_ATTEMPTS = 3
         private const val IMAGE_RETRY_MS = 300L
+        /** 内嵌图片编码（API 30 起为有损 WebP；更低版本系统不支持冻结画面）。 */
+        private val IMAGE_FORMAT: Bitmap.CompressFormat
+            get() = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY
+                else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
+        private const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
     }
 }

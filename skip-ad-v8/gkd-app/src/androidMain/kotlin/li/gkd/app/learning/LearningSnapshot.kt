@@ -10,24 +10,35 @@ import java.nio.ByteBuffer
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
+/** 单张内嵌图片（base64 前）的体积上限。 */
+private const val MAX_WEBP_BYTES = 8 * 1024 * 1024
+
 /** Each Android window owns its detached tree; missing trees remain visible in the inventory. */
 @Serializable
 internal data class SnapshotWindowLayer(val windowId: Int, val z: Int, val active: Boolean,
     val focused: Boolean, val tree: AiSnapshot? = null, val status: String = "captured",
     val bounds: List<Int> = emptyList(), val displayId: Int = 0)
 
-/** Detached nodes and an optional, explicitly requested local PNG. No live service references. */
+/** Detached nodes and an optional, explicitly requested local image. No live service references. */
 @Serializable
 internal data class LearningSnapshot(val tree: AiSnapshot, val width: Int, val height: Int, val savedAt: Long,
+    /** 旧格式：base64 内嵌的 PNG（只读兼容）。 */
     val screenshotPng: String? = null, val underlay: AiSnapshot? = null,
     val windows: List<SnapshotWindowLayer> = emptyList(), val selectedWindow: Int? = null,
     val windowRequiresAnchor: Boolean = false,
     /** 未保存图片的原因（仅图片失败时写入；选点页据此说明并提供诊断）。 */
-    val imageReason: String? = null) {
+    val imageReason: String? = null,
+    /**
+     * 新格式：base64 内嵌的有损 WebP。高分屏（如 1440×3200）上照片 / 视频类画面转 PNG
+     * 会超过 16MB 的快照上限而保存失败，有损 WebP 只有约 1–3MB。与 [screenshotPng] 二选一。
+     */
+    val screenshotWebp: String? = null) {
+    val hasPicture: Boolean get() = screenshotPng != null || screenshotWebp != null
+
     // Never replay a rule against a synthetic tree spanning Android windows.
     fun layer(background: Boolean) = if (!background) this else
-        copy(tree = checkNotNull(underlay), screenshotPng = null, underlay = null, windows = emptyList(),
-            selectedWindow = null, windowRequiresAnchor = true)
+        copy(tree = checkNotNull(underlay), screenshotPng = null, screenshotWebp = null, underlay = null,
+            windows = emptyList(), selectedWindow = null, windowRequiresAnchor = true)
 
     fun windowLayer(index: Int): LearningSnapshot {
         if (index == 0) return this
@@ -35,7 +46,7 @@ internal data class LearningSnapshot(val tree: AiSnapshot, val width: Int, val h
         val entry = windows.filter { it.windowId != selectedWindow }.getOrNull(index - 1)
             ?: error("窗口不存在")
         return copy(tree = checkNotNull(entry.tree) { "该窗口控件不可读取：${entry.status}" }, screenshotPng = null,
-            underlay = null, windows = emptyList(), selectedWindow = entry.windowId,
+            screenshotWebp = null, underlay = null, windows = emptyList(), selectedWindow = entry.windowId,
             windowRequiresAnchor = true)
     }
 
@@ -45,9 +56,21 @@ internal data class LearningSnapshot(val tree: AiSnapshot, val width: Int, val h
             "窗口 ${it.windowId} · 层级 ${it.z}" + if (it.tree == null) " · ${it.status}" else ""
         }
 
+    /** 快照里保存的图片字节（旧版 PNG 或新版 WebP），逐项做格式与大小校验。 */
     @OptIn(ExperimentalEncodingApi::class)
     fun screenshotBytes(): ByteArray? = screenshotPng?.let {
         Base64.decode(it).also(::validateScreenshot)
+    } ?: screenshotWebp?.let { Base64.decode(it).also(::validateWebp) }
+
+    /**
+     * 新格式只校验容器签名与大小：WebP 有 VP8 / VP8L / VP8X 多种编码分支，像素尺寸不在这里
+     * 解析头部，而是在选点页解码后与控件坐标核对（不匹配则退回控件布局并提示）。
+     */
+    private fun validateWebp(bytes: ByteArray) {
+        fun tag(index: Int, word: String) = (0 until 4).all { bytes[index + it] == word[it].code.toByte() }
+        require(bytes.size > 12 && bytes.size <= MAX_WEBP_BYTES && tag(0, "RIFF") && tag(8, "WEBP")) {
+            "快照图片格式或大小无效"
+        }
     }
 
     private fun validateScreenshot(bytes: ByteArray) {
@@ -63,6 +86,8 @@ internal data class LearningSnapshot(val tree: AiSnapshot, val width: Int, val h
         tree.validate()
         require(width in 1..32768 && height in 1..32768 && savedAt > 0) { "快照尺寸或时间无效" }
         require(screenshotPng == null || tree.complete) { "节点不完整，不能保存图片" }
+        require(screenshotWebp == null || tree.complete) { "节点不完整，不能保存图片" }
+        require(screenshotPng == null || screenshotWebp == null) { "快照只能保存一张图片" }
         require(Json.encodeToString(AiSnapshot.serializer(),tree).encodeToByteArray().size <= 2 * 1024 * 1024) { "节点超过大小限制" }
         screenshotBytes()
         val pkg = tree.appId
@@ -76,7 +101,8 @@ internal data class LearningSnapshot(val tree: AiSnapshot, val width: Int, val h
                     entry.bounds[2] >= entry.bounds[0] && entry.bounds[3] >= entry.bounds[1]) { "窗口区域无效" }
                 entry.tree?.let { page ->
                     require(page.appId == pkg) { "不能混入其他应用窗口" }
-                    copy(tree = page, screenshotPng = null, underlay = null, windows = emptyList(), selectedWindow = null).validate()
+                    copy(tree = page, screenshotPng = null, screenshotWebp = null, underlay = null,
+                        windows = emptyList(), selectedWindow = null).validate()
                 }
             }
             require(windows.sumOf { it.tree?.nodes?.size ?: 0 } <= 2400) { "多窗口节点超过上限" }
@@ -108,7 +134,7 @@ internal data class LearningSnapshot(val tree: AiSnapshot, val width: Int, val h
     }
 
     fun select(x: Int, y: Int, now: Long): Pair<Int, LearnCandidate> {
-        val candidate = SnapshotLearning.draft(tree,x,y,width,height,false,now,controlsOnly = screenshotPng == null)
+        val candidate = SnapshotLearning.draft(tree,x,y,width,height,false,now,controlsOnly = !hasPicture)
         val id = checkNotNull(SnapshotLearning.pick(tree,x,y,width,height,false)).id
         if (candidate.conditions.isNotEmpty() || !candidate.region?.evidence.isNullOrEmpty()) {
             SnapshotLearning.verify(tree,id,candidate)
@@ -153,7 +179,7 @@ internal class LearningSnapshotStore(private val dir: File) {
             if (frame.windows.isEmpty()) frame.tree.nodes.size + (frame.underlay?.nodes?.size ?: 0)
             else frame.windows.sumOf { it.tree?.nodes?.size ?: 0 },
             frame.tree.complete && frame.windows.all { it.tree?.complete == true },
-            if (frame.screenshotPng == null) frame.imageReason ?: "未保存" else null) } }
+            if (!frame.hasPicture) frame.imageReason ?: "未保存" else null) } }
             .distinctBy { it.savedAt }.sortedByDescending { it.savedAt }
     }
 
@@ -176,6 +202,13 @@ internal class LearningSnapshotStore(private val dir: File) {
     fun attachScreenshot(snapshot: LearningSnapshot, png: ByteArray) = synchronized(lock) {
         check(load(snapshot.savedAt) == snapshot) { "快照已替换或删除，不附加旧图片" }
         save(snapshot.copy(screenshotPng = Base64.encode(png)))
+    }
+
+    /** 附加有损 WebP（新格式）。 */
+    @OptIn(ExperimentalEncodingApi::class)
+    fun attachWebp(snapshot: LearningSnapshot, image: ByteArray) = synchronized(lock) {
+        check(load(snapshot.savedAt) == snapshot) { "快照已替换或删除，不附加旧图片" }
+        save(snapshot.copy(screenshotWebp = Base64.encode(image)))
     }
 
     fun load(savedAt: Long? = null): LearningSnapshot? = synchronized(lock) {
@@ -225,7 +258,7 @@ internal class LearningSnapshotStore(private val dir: File) {
                 .append(" · 画布 ").append(frame.width).append('x').append(frame.height)
                 .append(if (frame.windows.isEmpty()) "" else " · 同应用窗口 ${frame.windows.size} 个").append('\n')
             append("图片：").append(when {
-                frame.screenshotPng != null -> "已保存"
+                frame.hasPicture -> "已保存"
                 frame.imageReason != null -> "未保存 · ${frame.imageReason}"
                 else -> "未保存 · 此快照未记录原因（旧版快照）"
             })
