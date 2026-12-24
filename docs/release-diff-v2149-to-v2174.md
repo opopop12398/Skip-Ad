@@ -1,8 +1,8 @@
 # 版本变更记录：v2.1.49（正式版）→ v2.1.74（正式版）
 
 > 对比基线：`origin/main` = `9cbcf725`（v2.1.49 · versionCode 98100，线上正式版）
-> 对比目标：v2.1.74 发布提交（测试分支 `ui/v2.1.72-privilege-motion` / `test/v2.1.54-iteration` 迭代后的正式发布）
-> 提交范围：`9cbcf725..v2.1.74`，共 **51 个提交**，变更 **100 个文件**（新增 61 / 修改 31 / 删除 8）
+> 对比目标：v2.1.74（测试分支 `ui/v2.1.72-privilege-motion` / `test/v2.1.54-iteration` 迭代后的正式发布；发布 tag 指向 `f1d48ceb`，迭代源码尖端为 `3a84851f`）
+> 迭代提交范围：`9cbcf725..3a84851f`，共 **51 个提交**，变更 **100 个文件**（新增 61 / 修改 31 / 删除 8）；正式发布在其上追加 2 个发布提交（`29e3814c` 版本三件套 / 文档 / 自动发布工作流、`f1d48ceb` dist 正式 APK + 双清单 + README），发布会话另追加发布证据档（不改源码）
 > 合并关系：merge-base = `9cbcf725`，测试分支领先 51 个提交、落后 0 个提交——对 main 为干净快进（fast-forward）
 
 ---
@@ -88,7 +88,7 @@
 
 ## 三、范围统计
 
-### 3.1 变更文件统计（`git diff-tree -r --no-renames 9cbcf725 HEAD`，共 100 个文件）
+### 3.1 变更文件统计（`git diff-tree -r --no-renames 9cbcf725 3a84851f`，共 100 个文件）
 
 | 状态 | 数量 | 说明 |
 | --- | --- | --- |
@@ -122,10 +122,12 @@
 | A | `FIX_REPORT_v2.1.74.md` | v2.1.74 D1–D3 缺陷修复复验报告 |
 | A | `TEST_REPORT_v2.1.73.md` | v2.1.73 阶段四测试与验收报告（JVM 756/757 等） |
 | A | `reports/subscription-audit-v218/subscription-audit.txt` | 订阅源可用性巡检记录（v2.1.68 加入） |
-| A | `docs/release-notes-v2.1.74.md` | 本次 Release 正文（含行首 `versionCode: 100600`） |
-| A | `docs/release-diff-v2149-to-v2174.md` | 本文档（版本差异记录） |
-| A | `docs/release-evidence-v2174.md` | 本次发布证据档（构建 / 校验 / 推送 / 历史兼容核验） |
-| A | `.github/workflows/release-on-tag.yml` | tag 推送自动创建 GitHub Release（幂等，含产物与元数据行校验） |
+| A※ | `docs/release-notes-v2.1.74.md` | 本次 Release 正文（含行首 `versionCode: 100600`）——发布提交追加 |
+| A※ | `docs/release-diff-v2149-to-v2174.md` | 本文档（版本差异记录）——发布提交追加 |
+| A※ | `docs/release-evidence-v2174.md` | 本次发布证据档（构建 / 校验 / 推送 / 历史兼容核验）——发布会话追加 |
+| A※ | `.github/workflows/release-on-tag.yml` | tag 推送自动创建 GitHub Release（幂等，含产物与元数据行校验）——发布提交追加 |
+
+> 注：带 ※ 的 4 项为发布提交新增的发布元文件，不计入 3.1 的 100 个迭代变更文件。
 
 ### 4.2 H5 前端资产（4 项）
 
