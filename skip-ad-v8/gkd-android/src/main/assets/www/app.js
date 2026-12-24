@@ -1158,9 +1158,23 @@ function showPageRaw(id) {
   if (pg) pg.classList.add("active");
   try { window.scrollTo(0, 0); } catch (e) {}
 }
+/* v2.1.72 切页顺滑：重渲染型页面（日志 / 反馈 / 快照学习 / 字体）推迟到首帧绘制后
+ * 再填充——先让新页以现有内容瞬时上屏，避免「点 Tab → 主线程重排整页 → 白帧滞留」。
+ * 无 rAF 的环境（旧 WebView / 纯预览）同步回退，行为与旧版一致。 */
+function afterPaint(fn) {
+  if (window.requestAnimationFrame) {
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        try { fn(); } catch (e) {}
+      });
+    });
+  } else {
+    try { fn(); } catch (e) {}
+  }
+}
 function onPageShow(id) {
   if (id === "page-home") refreshHome();
-  if (id === "page-me") { renderHelpDynamic(); renderLog(); renderReport(); }
+  if (id === "page-me") { renderHelpDynamic(); afterPaint(function () { renderLog(); renderReport(); }); }
   /* v2.1.15：进入功能页同步行内开关键勾选态（弹窗广告屏蔽——state.popupShield；
    * applyHomeState 内含全部开关同步，元素不在当前页时无害） */
   /* v2.1.30：触摸优化（特权服务）行已按用户指令取消——syncPrivilegeCard 随行退役 */
@@ -1168,15 +1182,15 @@ function onPageShow(id) {
   if (id === "page-feat-whitelist") renderWhitelist(true);
   /* v2.1.35 弹窗防护页已移除（按需订阅定案：分类开关入口 = 原生规则页）。 */
   if (id === "page-feat-toast") syncToastFeaturePage();
-  if (id === "page-feat-crules") renderLearningPage(); // v2.1.57 快照学习新链路（旧拍屏/表单整体退役）
-  if (id === "page-feedback") initFeedbackPage();
+  if (id === "page-feat-crules") afterPaint(function () { renderLearningPage(); }); // v2.1.57 快照学习新链路（旧拍屏/表单整体退役）
+  if (id === "page-feedback") afterPaint(function () { initFeedbackPage(); });
   /* v2.1.20：反馈回复页——进页拉取（含本地已发合并），手动刷新可强制 */
-  if (id === "page-feedback-replies") initFeedbackReplies();
+  if (id === "page-feedback-replies") afterPaint(function () { initFeedbackReplies(); });
   /* v2.1.21：显示模块三子页——材质/深色开关同步 + 字体页初始化
    * （示例文本/滑杆/字体清单/进度轮询接续）。 */
   if (id === "page-display-material") syncDisplayToggles();
   if (id === "page-display-dark") syncDisplayToggles();
-  if (id === "page-display-font") dfInitFontPage();
+  if (id === "page-display-font") afterPaint(function () { dfInitFontPage(); });
   /* v2.1.41 特权服务/常驻通知模块页——进页即同步状态（用户指令「把GKD
    * 的特权服务模块、常驻通知模块拿来放在功能模块里」）。 */
   if (id === "page-features") syncPrivilegeRow();

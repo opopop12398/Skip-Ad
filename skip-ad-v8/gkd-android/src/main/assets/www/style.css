@@ -204,9 +204,11 @@ html[data-theme="dark"][data-glass="on"] .btn-primary {
   z-index: 1;
 }
 
-.page { display: none; animation: fade .18s ease; }
+/* v2.1.72 切页动效：纯 opacity 淡入（去掉 translateY，杜绝「切页像抖一下」的位移观感），
+ * 时长收到 160ms；只动合成层属性，切页首帧即可交互。卡片 stagger 仍保留在下方。 */
+.page { display: none; animation: pageIn .16s ease both; }
 .page.active { display: block; }
-@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes pageIn { from { opacity: 0; } to { opacity: 1; } }
 
 /* ───────── v2.1.33 页面卡片轻量 stagger 进场（交互丝滑包）─────────
  * 页切换时卡片依次 40ms 递进渐现（Material 3 entering 容器变换思想：
