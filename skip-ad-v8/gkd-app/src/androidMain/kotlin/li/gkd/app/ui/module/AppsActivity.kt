@@ -123,7 +123,7 @@ private fun AppsScreen(repo: ModuleRepository, openApp: String?) {
     // v2.1.67：首帧直接用进程内缓存（再次进入不再先出加载圈再整屏跳变），随后按需刷新
     var installed by remember { mutableStateOf(ModuleRepository.cache.installed.orEmpty()) }
     var rows by remember { mutableStateOf(ModuleRepository.cache.ruleRows.orEmpty()) }
-    var typeIcons by remember { mutableStateOf(ModuleRepository.cache.typeIcons.orEmpty()) }
+    var typeLabels by remember { mutableStateOf(ModuleRepository.cache.typeLabels.orEmpty()) }
     var lastSkip by remember { mutableStateOf(ModuleRepository.cache.lastSkip.orEmpty()) }
     var loading by remember { mutableStateOf(ModuleRepository.cache.ruleRows == null) }
     var loadedOnce by remember { mutableStateOf(ModuleRepository.cache.ruleRows != null) }
@@ -162,19 +162,19 @@ private fun AppsScreen(repo: ModuleRepository, openApp: String?) {
         val cache = ModuleRepository.cache
         if (refreshKey == 0 && cache.ruleRows != null) {
             rows = cache.ruleRows.orEmpty()
-            typeIcons = cache.typeIcons.orEmpty()
+            typeLabels = cache.typeLabels.orEmpty()
             lastSkip = cache.lastSkip.orEmpty()
         } else {
             loading = true
             val pkgs = installed.associateBy { it.pkg }
             val freshRows = runCatching { repo.ruleRows(pkgs) }.getOrNull().orEmpty()
-            val freshIcons = runCatching { repo.appTypeIcons(pkgs.keys) }.getOrNull().orEmpty()
+            val freshIcons = runCatching { repo.appTypeLabels(pkgs.keys) }.getOrNull().orEmpty()
             val freshSkip = runCatching { repo.lastSkipTimes() }.getOrNull().orEmpty()
             cache.ruleRows = freshRows
-            cache.typeIcons = freshIcons
+            cache.typeLabels = freshIcons
             cache.lastSkip = freshSkip
             rows = freshRows
-            typeIcons = freshIcons
+            typeLabels = freshIcons
             lastSkip = freshSkip
         }
         loading = false
@@ -182,11 +182,11 @@ private fun AppsScreen(repo: ModuleRepository, openApp: String?) {
     }
 
     val entries =
-        remember(installed, rows, whitelist, a11yPause, typeIcons, allowMode) {
+        remember(installed, rows, whitelist, a11yPause, typeLabels, allowMode) {
             installed.map { app ->
                 // 「仅名单内生效」开启时名单语义反转：名单内的才是参与跳过的一方
                 val excluded = if (allowMode) app.pkg !in whitelist else app.pkg in whitelist
-                ModuleRepository.AppEntry(app = app, rows = rows[app.pkg].orEmpty(), whitelisted = excluded, a11yPaused = app.pkg in a11yPause, typeIcons = typeIcons[app.pkg].orEmpty())
+                ModuleRepository.AppEntry(app = app, rows = rows[app.pkg].orEmpty(), whitelisted = excluded, a11yPaused = app.pkg in a11yPause, typeLabels = typeLabels[app.pkg].orEmpty())
             }
         }
 
@@ -299,7 +299,7 @@ private fun AppListPage(
         Spacer(Modifier.statusBarsPadding())
         Row(Modifier.padding(start = ModuleSpace.page + 4.dp, end = ModuleSpace.page, top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("应用", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = c.textHeading, letterSpacing = (-0.4).sp)
+                Text("应用", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     if (nq.isNotEmpty()) "找到 ${shown.size} 个 · 已开启 $enabledCount 个" else "共 $visible 个应用 · 已开启 $enabledCount 个",
@@ -358,7 +358,7 @@ private fun AppListPage(
                 if (loading) {
                     item(key = "loading") {
                         LSHorizontalDivider(ModuleSpace.rowH)
-                        LoadingBox()
+                        SkeletonRows(count = 6)
                     }
                 } else if (shown.isEmpty()) {
                     item(key = "empty") {
@@ -392,7 +392,7 @@ private fun AppRow(
     val summary =
         when {
             entry.whitelisted -> "引擎不介入这个应用"
-            entry.typeIcons.isNotEmpty() -> entry.typeIcons.joinToString("  ")
+            entry.typeLabels.isNotEmpty() -> entry.typeLabels.joinToString(" · ")
             else -> app.pkg
         }
     val status =

@@ -121,8 +121,8 @@ class ModuleRepository(private val context: Context) {
         val rows: List<AppRuleRow>,
         val whitelisted: Boolean,
         val a11yPaused: Boolean,
-        /** 这个应用有规则的「跳过类型」图标，列表行第二行用。 */
-        val typeIcons: List<String>,
+        /** 这个应用有规则的「跳过类型」名称，列表行第二行用。 */
+        val typeLabels: List<String>,
     ) {
         val hasRules: Boolean get() = rows.isNotEmpty()
         val total: Int get() = rows.sumOf { it.total }
@@ -706,8 +706,8 @@ class ModuleRepository(private val context: Context) {
             out
         }
 
-    /** 每个已安装应用有规则的「跳过类型」图标（按分类名去重，顺序固定）。 */
-    suspend fun appTypeIcons(installed: Set<String>): Map<String, List<String>> =
+    /** 每个已安装应用有规则的「跳过类型」名称（按分类名去重，顺序固定）。 */
+    suspend fun appTypeLabels(installed: Set<String>): Map<String, List<String>> =
         withContext(Dispatchers.IO) {
             val snap = snapshot().orEmpty()
             val out = mutableMapOf<String, MutableList<String>>()
@@ -717,9 +717,9 @@ class ModuleRepository(private val context: Context) {
                     if (app.id !in installed) return@forEach
                     app.groups.forEach { g ->
                         val cat = raw.getCategory(g.name)?.name ?: return@forEach
-                        val icon = categoryIcon(cat)
+                        val label = cat.take(8)
                         val list = out.getOrPut(app.id) { mutableListOf() }
-                        if (icon !in list) list += icon
+                        if (label !in list) list += label
                     }
                 }
             }
@@ -991,7 +991,7 @@ class ModuleCache {
     @Volatile var installed: List<ModuleRepository.InstalledApp>? = null
     @Volatile var installedAt: Long = 0L
     @Volatile var ruleRows: Map<String, List<ModuleRepository.AppRuleRow>>? = null
-    @Volatile var typeIcons: Map<String, List<String>>? = null
+    @Volatile var typeLabels: Map<String, List<String>>? = null
     @Volatile var lastSkip: Map<String, Long>? = null
 
     fun installedExpired(now: Long = System.currentTimeMillis()): Boolean = installed == null || now - installedAt > ModuleRepository.INSTALLED_FRESH_MILLIS

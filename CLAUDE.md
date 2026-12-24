@@ -1148,3 +1148,20 @@ appendAppGroups 合入时组键被 normalizeAppGroupKeys 重映射（朋友圈�
 - 订阅 5506 上游改了发布文件名（`dist/gkd.json5` → `dist/cky-gkd-rules.json`），旧地址 404、同步恒失败；已改地址并把旧地址列入 `legacyUpdateUrls`，存量行由迁移裁决自动换新地址。
 - 订阅 777 主通道连接被拒时由镜像回退链接管（`SubscriptionRepository` 既有机制，无需改动）。
 - 巡检用例依赖网络，只临时运行、不进 jvmTest（常驻用例不得依赖网络）。
+
+## 五十八、v2.1.69 定案：原生模块第二轮返修（顶部白带 / 卡内矩形色块）+ ui-skills 基线（2026-12-24 · 用户实锤 v2.1.68「顶部空白、椭圆画布里套矩形框、仍然割裂」）
+
+### 1. 两个实锤根因（用户截图逐像素复核得出，不是猜测）
+- **状态栏白带**：`SystemBarStyle.light(lightScrim, darkScrim)` 在 androidx.activity 1.13 里，Android 10 及以上会调用 `getScrimWithEnforcedContrast`，把浅色遮罩（0xE6FFFFFF，90% 白）直接设成状态栏背景色——页面绿色被盖成一条白带。实测状态栏区域像素 = 正下方页面像素叠约 90% 白，与之吻合。终局：`enableModuleEdgeToEdge` 改用 `SystemBarStyle.auto(lightScrim, darkScrim) { dark }`——该样式在 Android 10+ 把状态栏 / 导航栏背景设为透明，深浅色仍由卫士自己的设置决定。H5 主页的顶栏是玻璃条自带头部内边距，状态栏落在顶栏上，不属于此问题。
+- **卡内矩形色块**：半透明渐变卡面（glassC1/2/3 + 镜面提亮）在实机上透出一块方角色块，左右边界与卡片内容边界重合（内容左缘 / 右缘处有 1px 亮度台阶），只在半透明卡出现，v2.1.66 的不透明白卡没有。原生侧没有背景模糊，无法逐项排除是哪一层透叠造成，所以直接取消半透明：`LSCard` 改为不透明实色 + 1dp 细描边 + 2dp 浅投影。glassC* / glassRing* / glassSpec* 令牌保留未用，H5 的玻璃配方不变。
+
+### 2. ui-skills 基线的采用范围
+- 已安装并阅读（本机 skills 目录，不进仓库）：ibelick 的 `baseline-ui` / `improve-ui` / `ui-skills-root` / `fixing-accessibility` / `fixing-motion-performance`，以及目录里的 `dxe-android-native-ui`、`mobile-android-design`。
+- 与本项目既定主题冲突的条目不采纳：基线写「除非明确要求否则不用渐变 / 自定义缓动」，而液态玻璃主题与 H5 开关的弹簧曲线是用户此前明确要求的设计（§四十八、v2.1.26），属于「已明确要求」。
+- 本轮据此调整：标题不再加负字距（原 −0.4sp）；字重整体降一档（页标题 24sp SemiBold，分组标题与数字 SemiBold，文字操作 Medium）；开关改为与 H5 `.switch` 同款的 48×28 极简开关（Material3 Switch 为 52×32，偏大偏重）；卡片投影由 10dp 彩色光晕降到 2dp；首次进入应用列表用结构骨架占位；白名单空状态给出唯一的下一步按钮；图标按钮均带内容描述。
+- 应用列表第二行由整行表情图标改为类型名称（「开屏广告 · 更新提示 · …」）：`appTypeIcons` 改名 `appTypeLabels`，返回分类名。
+
+### 3. 仍然存在的限制
+- 原生页面的最终观感无法在本沙箱上屏验证（没有模拟器）；本轮的根因来自对用户截图的像素测量，修复效果需要用户上机确认。
+- 测试记录（v2.1.69）：jvmTest 744 用例，排除已知会卡死的 `MatchNodeReaderTest` 后 743 通过、1 失败——`UpdateDownloaderSlowLaneTest.singleSlowSourceIsNeverEvicted`。该用例的假时钟由两条并行下载段共用（每写入一个 16KB 块推进 1500ms），只要其中一段被调度器饿住、另一段先把时钟推过 15s 停滞窗口，就会抛 `DownloadStallException`（本次报「28s 内仅 16KB」）；同一份下载器代码在当天的上一轮全量运行中通过，本轮停止构建进程后单独复核两次仍失败，属 2 核沙箱负载敏感的环境性失败，本轮未改动下载器及其测试。
+- H5 按 `baseline-ui` 抽查（负字距、交互过渡时长、小控件尺寸）未发现需要修改的问题，本轮未改 H5。

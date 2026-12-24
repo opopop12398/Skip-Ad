@@ -248,7 +248,7 @@ private fun RulesMainPage(
                     IconTile(Icons.Filled.CloudDownload, label = "订阅源")
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("GKD 订阅源", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.textHeading)
+                        Text("GKD 订阅源", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
                         Text(
                             main?.let { "主订阅 id${it.id} · v${it.version}" } ?: "订阅源尚未载入",
                             fontSize = 12.sp,
@@ -313,7 +313,7 @@ private fun RulesMainPage(
                     Column(Modifier.weight(1f)) {
                         Text("全局开屏广告", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading)
                         Text(
-                            "按文案与控件结构特征识别开屏广告，也支持有结构特征的无文字按钮（共 ${globalSplash?.ruleCount ?: 0} 条规则）。",
+                            "按文案与控件特征识别开屏广告，也支持有结构特征的无文字按钮 · 共 ${globalSplash?.ruleCount ?: 0} 条",
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
                             color = c.textSecondary,
@@ -442,7 +442,7 @@ private fun SourcesPage(repo: ModuleRepository, onBack: () -> Unit) {
                         IconTile(Icons.Filled.CloudDownload, label = "主订阅源")
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(main?.name ?: "GKD 订阅源", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(main?.name ?: "GKD 订阅源", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 main?.let { "id ${it.id} · v${it.version} · ${it.apps} 个应用 · ${it.rules} 条规则" } ?: "订阅源尚未载入",
                                 fontSize = 12.sp,

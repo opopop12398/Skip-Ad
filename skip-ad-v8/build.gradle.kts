@@ -399,9 +399,18 @@ plugins {
 // 图标钮改为文字操作；子页顶栏补状态栏内边距；应用详情的悬浮「+」移到顶栏。
 // 订阅源可用性巡检：8 源规则全部可解析可编译；修正 CKy 订阅源上游改名的地址。
 // 不涉及匹配引擎 / 服务 / 轮询。
-extra["gkdVersionName"] = "2.1.68" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.69（100100）：规则 / 应用 / 白名单模块按 ui-skills 基线再修（用户实锤
+// 「顶部空白、卡片里套矩形框、仍然割裂」）——① 状态栏：androidx.activity 1.13 的
+// SystemBarStyle.light 在 Android 10+ 把 90% 白遮罩设成状态栏背景，页面顶部被盖成
+// 白带，改 auto 样式后状态栏透明、页面底色铺到状态栏后面；② 卡片：半透明渐变卡面
+// 在实机上透出与内容边界重合的方角色块，改为不透明实色 + 细描边 + 2dp 浅投影；
+// ③ 开关换成与 H5 同款的 48×28 极简开关；④ 应用列表第二行用类型名称代替整行
+// 表情；⑤ 标题去掉负字距并降一档字重，数字与分组标题同步减重；⑥ 首次进入应用
+// 列表用结构骨架占位，白名单空状态给出「添加应用」按钮。
+// 不涉及匹配引擎 / 服务 / 轮询。
+extra["gkdVersionName"] = "2.1.69" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 100000
+extra["gkdVersionCode"] = 100100
 
 object Cfg {
     val compileSdk

@@ -180,6 +180,9 @@ private fun WhitelistMainPage(
                                 color = c.textSecondary,
                                 textAlign = TextAlign.Center,
                             )
+                            // 空状态给出唯一的下一步，而不是只让用户自己去找右上角的「+」
+                            Spacer(Modifier.height(14.dp))
+                            ModuleButton("添加应用", primary = true, modifier = Modifier.width(180.dp)) { onAdd() }
                         }
                     }
                 }
