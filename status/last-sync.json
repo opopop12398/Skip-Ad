@@ -1,15 +1,15 @@
 {
-  "checked_at": "2026-12-24T08:32:12Z",
+  "checked_at": "2026-12-24T09:03:11Z",
   "result": "released",
-  "message": "手动强制构建并发版 v2.1.49 / 98104",
+  "message": "手动强制构建并发版 v2.1.49 / 98105",
   "upstream": {
     "name": "",
     "versionCode": ""
   },
   "local": {
     "name": "2.1.49",
-    "versionCode": "98104",
+    "versionCode": "98105",
     "branch": "dns-integration"
   },
-  "run_url": "https://github.com/opopop12398/Skip-Ad/actions/runs/51545407303"
+  "run_url": "https://github.com/opopop12398/Skip-Ad/actions/runs/51550415267"
 }
