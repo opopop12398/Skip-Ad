@@ -2,6 +2,7 @@ package li.gkd.app.dns
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -36,7 +37,14 @@ object Diagnostics {
         }
         val file = File(dir, "dns-diag-$stamp-$tag.csv")
         val enhanceText = if (Prefs.enhanceEnabled) "on (${Prefs.enhancePackage})" else "off"
-        file.writeText(build(now, entries, windowMillis, all.size, enhanceText))
+        file.writeText(
+            build(
+                now, entries, windowMillis, all.size, enhanceText,
+                // 熔断截止时间用的是单调时钟（管线的 nowMs 就是 elapsedRealtime），
+                // 这里必须用同一来源换算三态，不能拿墙钟 now 去比
+                SystemClock.elapsedRealtime()
+            )
+        )
         return file
     }
 
@@ -60,6 +68,8 @@ object Diagnostics {
         windowMillis: Long?,
         totalInMemory: Int,
         enhanceText: String = "off",
+        /** 导出时刻的单调时钟毫秒（与管线同源）；不传时按 0 处理（单测显式传入）。 */
+        monoNow: Long = 0L,
     ): String {
         val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         val sb = StringBuilder()
@@ -95,13 +105,16 @@ object Diagnostics {
         //    没有这一行时「55 条同秒重复到底问了几次上游、有没有熔断」只能靠推断。
         val brk = when {
             Stats.breakerUntil == 0L -> "closed"
-            now < Stats.breakerUntil -> "open"
+            monoNow < Stats.breakerUntil -> "open"
             else -> "half"
         }
         sb.append("# flow: merged=").append(Stats.merged.get())
             .append(" breaker=").append(brk)
             .append(" trips=").append(Stats.breakerTrips.get())
-            .append(" breaker_blocked=").append(Stats.breakerBlocked.get()).append('\n')
+            .append(" breaker_blocked=").append(Stats.breakerBlocked.get())
+            // 队列满（本地过载）与上游尝试失败分开列：queue_drop 不该被当成上游挂了
+            .append(" queue_drop=").append(Stats.queueDrop.get())
+            .append(" upstream_fail=").append(Stats.upstreamFails.get()).append('\n')
         sb.append("# uptime=").append(Stats.uptimeText()).append('\n')
         // 掉线现场：最后一次 VPN 被撤销时自动重连走到哪一步（授权/always-on/是否有别的 VPN）
         // 只有发生过撤销才有内容；没有就不写，免得老诊断包出现一行空字段

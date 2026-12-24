@@ -39,7 +39,13 @@ class DnsPipeline(
     private val onBreaker: (Long) -> Unit = {},
     /** 熔断期间被直接快速失败（没进转发线程、没打上游）的查询数。 */
     private val onBreakerBlocked: () -> Unit = {},
+    /** 真的问上游失败（超时 / SERVFAIL / REFUSED / 熔断兜底）：喂服务层的自愈计数。 */
     private val onForwardFailed: () -> Unit,
+    /**
+     * 本地过载挡下的查询（转发队列满）：不是上游答不上来，不能算进上游失败，
+     * 否则打开一个并发域名多的页面就能把「连续 8 次失败 → 重采上游 + 清缓存」触发一遍。
+     */
+    private val onQueueDrop: () -> Unit = {},
     private val deliver: (ByteArray) -> Unit,
     /**
      * SNI 层广告规则是否也用在 DNS 层。返回非 null（命中的规则来源）时直接本地回 NXDOMAIN，
@@ -75,9 +81,11 @@ class DnsPipeline(
      */
     private val staleMs: Long = STALE_MS,
     /**
-     * 时钟。做成参数是为了让单测能把熔断的冷却「快进」，运行期就是系统时间。
+     * 单调时钟（毫秒）。熔断截止时间与缓存过期都用它 —— 墙钟校时/手动改时间会让
+     * 「now < breakerUntil」在时钟回拨后长期成立，熔断被钉死、缓存也乱套。
+     * 运行期由服务注入 `SystemClock.elapsedRealtime()`；单测注入假时钟来快进。
      */
-    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
     /** 转发队列容量。默认 [FORWARD_QUEUE]，单测会压小它来触发「队列满」。 */
     private val forwardQueue: Int = FORWARD_QUEUE
 ) {
@@ -181,9 +189,25 @@ class DnsPipeline(
             if (resp.size < 12) return 0
             val flags = ((resp[2].toInt() and 0xFF) shl 8) or (resp[3].toInt() and 0xFF)
             if (flags and 0x0200 != 0) return 0 // TC=1：不是完整结果
-            return when (flags and 0x0F) {
-                0 -> DnsPackets.minTtl(resp).coerceIn(minTtl.coerceIn(0, 3600), 3600)
-                3 -> NEG_TTL_S // NXDOMAIN
+            val rcode = flags and 0x0F
+            return when (rcode) {
+                0 -> {
+                    val an = ((resp[6].toInt() and 0xFF) shl 8) or (resp[7].toInt() and 0xFF)
+                    if (an > 0) {
+                        DnsPackets.minTtl(resp).coerceIn(minTtl.coerceIn(0, 3600), 3600)
+                    } else {
+                        // NODATA：上游确实说「这条没有」，该存多久看 SOA（RFC 2308），
+                        // 以前走 minTtl 的空答案兜底 300 秒，等于替上游存五分钟
+                        val neg = DnsPackets.soaNegativeTtl(resp)
+                        // neg=0 是上游明确说「别缓存」，只有拿不到 SOA（-1）才用保守兜底
+                        if (neg >= 0) neg else NEG_TTL_S
+                    }
+                }
+                3 -> {
+                    // NXDOMAIN：优先按 SOA 的 min(TTL, MINIMUM)；0 表示上游明确说别缓存
+                    val neg = DnsPackets.soaNegativeTtl(resp)
+                    if (neg >= 0) neg else NEG_TTL_S
+                }
                 else -> 0 // SERVFAIL / REFUSED / NOTIMP …
             }
         }
@@ -239,11 +263,24 @@ class DnsPipeline(
     /** 半开状态下的探针闸门：到点之前其余查询继续走快速失败。 */
     private val probeGate = AtomicLong(0L)
 
+    /**
+     * 只清缓存，**不动熔断状态**。
+     *
+     * 以前这里顺带 resetBreaker()，结果自愈链路（连续 8 次失败 → refreshUpstreams(force)）
+     * 每次清缓存都把熔断一起复位：断网时「4 次失败开熔断 → 4 条快失败 → 自愈清缓存并
+     * 复位熔断 → 再 4 次真失败」来回抖，过期缓存（stale 兜底）反而被自己清掉，用户
+     * 直接吃 SERVFAIL。换网/换上游确实要复位熔断，由调用方显式调 [resetBreakerState]。
+     */
     fun clearCache() {
         cache.clear()
         cacheBytes.set(0L)
-        // 换网、换上游、改规则都会走到这里：上一轮对上游健康状况的判断也该作废，
-        // 否则换到新网络后还可能被旧网络留下的熔断再挡几秒。
+    }
+
+    /**
+     * 复位熔断状态（换网、换上游、关闭隧道时调用）。
+     * 上一张网对上游健康状况的判断不该带到新网络里。
+     */
+    fun resetBreakerState() {
         resetBreaker()
     }
 
@@ -302,6 +339,7 @@ class DnsPipeline(
         val chain = chainLayer(q.name, e.payload)
         if (chain != null) {
             respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
+            onCached()
             onQuery(q.name, true, viaTcp, true, chain, false)
             return
         }
@@ -310,6 +348,9 @@ class DnsPipeline(
         // 就更短的 TTL（比如 5 秒）会原样留着 —— 它本来就比 30 小，不需要往上抬。
         respond(replay(query, q, e, viaTcp, STALE_TTL_S))
         onStale()
+        // 日志里这条标的是「缓存命中」（cached=true），计数也得跟上，
+        // 否则概览页的缓存命中数会比日志里标缓存的条数少一截
+        onCached()
         // cached=true：这次没有走上游拿到新答案，日志里标成「来自缓存」符合事实。
         onQuery(q.name, false, viaTcp, true, null, false)
     }
@@ -553,24 +594,31 @@ class DnsPipeline(
         try {
             pool.execute { runFlight(mergeKey, flight, outgoing, viaTcp, probe) }
         } catch (_: RejectedExecutionException) {
-            // 队列已满（上游整体变慢/挂了）：整组立刻收尾，不把等待者晾着，
-            // 也不阻塞调用方（tun 读线程）
-            drainFlight(mergeKey, flight)
+            // 队列已满（本地来不及处理）：整组立刻收尾，不把等待者晾着，
+            // 也不阻塞调用方（tun 读线程）。这属于本地过载而不是上游失败，
+            // 走 onQueueDrop 单独计数，不喂自愈链路的失败 streak。
+            drainFlight(mergeKey, flight, byQueue = true)
         }
     }
 
     /**
      * 不走上游直接收尾一组等待者（队列满、排队期间熔断、关闭时）。
-     * [byBreaker] 为 true 时这些查询要计入「熔断挡下」的计数，队列满则不算。
+     * [byBreaker] 为 true 时这些查询要计入「熔断挡下」的计数；
+     * [byQueue] 为 true 时记「本地过载丢弃」，不计入上游失败、不喂自愈 streak。
      */
-    private fun drainFlight(mergeKey: String, flight: Flight, byBreaker: Boolean = false) {
+    private fun drainFlight(
+        mergeKey: String,
+        flight: Flight,
+        byBreaker: Boolean = false,
+        byQueue: Boolean = false
+    ) {
         val waiters = synchronized(flightLock) {
             flight.done = true
             if (flights[mergeKey] === flight) flights.remove(mergeKey)
             flight.waiters.toList()
         }
         for (w in waiters) {
-            onForwardFailed()
+            if (byQueue) onQueueDrop() else onForwardFailed()
             if (byBreaker) onBreakerBlocked()
             finishFail(w)
         }

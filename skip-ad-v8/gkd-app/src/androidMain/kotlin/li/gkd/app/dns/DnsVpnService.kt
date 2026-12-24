@@ -28,6 +28,7 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import java.io.FileInputStream
@@ -405,6 +406,17 @@ class DnsVpnService : VpnService() {
             Thread({ runCatching { inst.refreshUpstreams(force = true) } }, "upstream-reload").start()
         }
 
+        /**
+         * 缓存 TTL 下限改了之后调用：把已有缓存清掉，让新下限立刻生效。
+         * 以前只写偏好不清表，旧条目还按旧下限活到过期（用户改成更短后半小时才生效）。
+         * 只清缓存，不动熔断状态。
+         */
+        fun clearCacheIfRunning() {
+            val inst = instance ?: return
+            if (!Stats.running) return
+            inst.main.post { inst.clearCacheOnly() }
+        }
+
         fun startIntent(ctx: Context): Intent = Intent(ctx, DnsVpnService::class.java)
 
         fun stop(ctx: Context, notifyOff: Boolean = true) {
@@ -697,15 +709,21 @@ class DnsVpnService : VpnService() {
                 if (until != 0L) Stats.breakerTrips.incrementAndGet()
             },
             onBreakerBlocked = { Stats.breakerBlocked.incrementAndGet() },
+            onQueueDrop = { Stats.queueDrop.incrementAndGet() },
+            // 熔断与缓存过期都走单调时钟：墙钟被校时/手动改时间回拨时，
+            // 「now < breakerUntil」会长期成立，熔断被钉死、缓存寿命也乱套
+            nowMs = { SystemClock.elapsedRealtime() },
             onForwardFailed = {
-                Stats.failed.incrementAndGet()
+                // 只记「上游尝试失败次数」，不再动 Stats.failed：
+                // failed 由 Stats.onQuery 按用户真的拿到 SERVFAIL 的查询计一次
+                Stats.upstreamFails.incrementAndGet()
                 // 连着失败通常意味着「手上这份上游已经不是当前网络的了」——切了网但
                 // 没收到 NetworkCallback 的 ROM 上会这样，表现出来就是网页打不开。
                 // 等 ticker 兜底最长要五分钟，这里攒够 8 次就自己重采一次
                 // （force 会绕过 refreshUpstreams 里的 500ms 节流，所以另设 2 秒闸门）。
                 if (forwardFailStreak.incrementAndGet() >= HEAL_AFTER_FAILS) {
                     forwardFailStreak.set(0)
-                    val now = System.currentTimeMillis()
+                    val now = SystemClock.elapsedRealtime()
                     val last = lastHealAt.get()
                     if (now - last >= HEAL_MIN_GAP_MS && lastHealAt.compareAndSet(last, now)) {
                         runCatching {
@@ -1214,6 +1232,15 @@ class DnsVpnService : VpnService() {
         enhanceActive = false
         if (::relay.isInitialized) relay.clear()
         stopWatchingNetworks()
+        if (::pipeline.isInitialized) {
+            pipeline.clearCache()
+            // 关隧道后重新开是一次新会话，上一轮的熔断状态不该带过去
+            pipeline.resetBreakerState()
+        }
+    }
+
+    /** 只清 DNS 缓存（TTL 下限改了之后用）；熔断状态不动。 */
+    private fun clearCacheOnly() {
         if (::pipeline.isInitialized) pipeline.clearCache()
     }
 
@@ -1314,7 +1341,7 @@ class DnsVpnService : VpnService() {
             // 回调可能被各类网络事件连着触发，500ms 内同一张网只算一次。
             // 但「换了一张网」必须立刻处理 —— 否则刚切过去的这段时间上游和缓存还是旧的。
             // force 也要穿过去：人的操作只发生一次，被前面某个回调挡掉就等于「改了没生效」。
-            val now = System.currentTimeMillis()
+            val now = SystemClock.elapsedRealtime()
             if (!force && sig == lastNetSig && now - lastRefreshAt < 500) return
             lastRefreshAt = now
 
@@ -1322,16 +1349,22 @@ class DnsVpnService : VpnService() {
             Stats.networkText = currentNetworkText(nets)
             if (fresh == upstreams && sig == lastNetSig) {
                 Stats.upstreamText = upstreamText()
-                // 地址没变也清：手改配置时用户期待的就是「从现在起按新的来」，
-                // 缓存里躺的却是上一轮的结果，不清会让人觉得改动没起作用
-                if (force && ::pipeline.isInitialized) pipeline.clearCache()
+                // 地址与网络指纹都没变：不清缓存、更不复位熔断。
+                // 这里以前在 force=true 时也 clearCache()，而自愈链路（连续 8 次失败）正好
+                // 用 force=true 调进来 —— 结果上游一抖，过期缓存的兜底值被自己清掉、
+                // 熔断状态也被复位，用户断网时直接拿到 SERVFAIL 而不是旧 IP。
+                // 手改配置若真的改了地址，会走下面的分支清缓存，不需要在这里兜。
                 return
             }
             upstreams = fresh
             lastNetSig = sig
             Stats.upstreamText = upstreamText()
-            // 上游地址变了、或者换了网络（哪怕 DNS 地址一模一样）：缓存一律清掉
-            if (::pipeline.isInitialized) pipeline.clearCache()
+            // 上游地址变了、或者换了网络（哪怕 DNS 地址一模一样）：缓存清掉，
+            // 并把上一张网留下的熔断状态一起复位（两步现在分开，见 clearCache 注释）
+            if (::pipeline.isInitialized) {
+                pipeline.clearCache()
+                pipeline.resetBreakerState()
+            }
         }
     }
 

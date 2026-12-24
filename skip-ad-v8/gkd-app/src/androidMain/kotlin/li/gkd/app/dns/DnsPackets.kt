@@ -524,6 +524,58 @@ object DnsPackets {
         return p + 4
     }
 
+    /**
+     * 负应答（NXDOMAIN / NODATA）的缓存时长（秒）：读 authority 段 SOA 的
+     * `min(SOA.TTL, SOA.MINIMUM)`（RFC 2308 §5）。
+     *
+     * 找不到 SOA、报文畸形、TC=1 时返回 -1，由调用方决定保守兜底。
+     * 以前不看 SOA，NXDOMAIN 固定 60 秒、NODATA 按 300 秒兜底，等于替上游决定负缓存时长：
+     * 上游说「这条现在没有，60 秒后再问」，我们却可能存五分钟。
+     */
+    fun soaNegativeTtl(resp: ByteArray): Int {
+        if (resp.size < 12) return -1
+        if (u16(resp, 2) and 0x0200 != 0) return -1 // TC：不是完整应答
+        val qd = u16(resp, 4)
+        val an = u16(resp, 6)
+        val ns = u16(resp, 8)
+        if (ns <= 0) return -1
+        var pos = 12
+        var left = qd
+        while (left-- > 0) {
+            pos = skipName(resp, pos) + 4
+            if (pos > resp.size) return -1
+        }
+        left = an
+        while (left-- > 0) {
+            val rr = readRr(resp, pos, resp.size) ?: return -1
+            pos = rr.second
+        }
+        left = ns
+        while (left-- > 0) {
+            val rr = readRr(resp, pos, resp.size) ?: return -1
+            val t = rr.first
+            if (u16(resp, t) == 6) { // SOA
+                // type(2)+class(2)+ttl(4)+rdlen(2) 之后是 RDATA：mname + rname + 20 字节定长
+                val ttl = ((resp[t + 4].toLong() and 0xFF) shl 24) or
+                    ((resp[t + 5].toLong() and 0xFF) shl 16) or
+                    ((resp[t + 6].toLong() and 0xFF) shl 8) or
+                    (resp[t + 7].toLong() and 0xFF)
+                val rdLen = u16(resp, t + 8)
+                val rdata = t + 10
+                if (rdLen < 22 || rdata + rdLen > resp.size) return -1
+                val m = rdata + rdLen - 4
+                val minimum = ((resp[m].toLong() and 0xFF) shl 24) or
+                    ((resp[m + 1].toLong() and 0xFF) shl 16) or
+                    ((resp[m + 2].toLong() and 0xFF) shl 8) or
+                    (resp[m + 3].toLong() and 0xFF)
+                val v = minOf(ttl, minimum)
+                return if (v > 3600L) 3600 else v.toInt()
+            }
+            pos = rr.second
+        }
+        return -1
+    }
+
     /** 从应答里取最小的 TTL（秒），拿不到给 300。 */
     fun minTtl(response: ByteArray): Int {
         // 调用链目前都保证了 >= 12，但这里是 public 入口，先挡一下再按头部解析，

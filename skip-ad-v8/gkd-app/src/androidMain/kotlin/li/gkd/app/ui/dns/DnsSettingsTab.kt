@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import li.gkd.app.dns.Backup
+import li.gkd.app.dns.BypassApps
 import li.gkd.app.dns.DnsInfo
 import li.gkd.app.dns.Diagnostics
 import li.gkd.app.dns.DnsVpnService
@@ -409,6 +410,9 @@ internal fun DnsSettingsTab() {
                     val v = it.toIntOrNull() ?: 10
                     Prefs.dnsMinTtl = v
                     minTtl = v
+                    // 改了上下限就清掉旧缓存，否则新下限只对之后写入的条目生效，
+                    // 已入缓存的仍按旧下限活到过期
+                    DnsVpnService.clearCacheIfRunning()
                     dialog = null
                 },
                 onDismiss = { dialog = null },
@@ -550,8 +554,8 @@ private fun openVpnSettings(ctx: Context) {
     }
 }
 
-/** 应用选择器里的一行：显示名 + 包名。 */
-private data class AppOption(val pkg: String, val label: String)
+/** 应用选择器里的一行：显示名 + 包名；[missing] 表示已保存但不在桌面应用列表里。 */
+private data class AppOption(val pkg: String, val label: String, val missing: Boolean = false)
 
 /**
  * 列出可启动（桌面能点开）的应用。
@@ -593,7 +597,17 @@ private fun BypassAppsDialog(
     onConfirm: (Set<String>) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val apps = remember { loadLaunchableApps(ctx) }
+    val apps =
+        remember {
+            val launcher = loadLaunchableApps(ctx).map { it.pkg to it.label }
+            val labels = launcher.toMap()
+            // 已保存但不在桌面列表里的包（无 launcher 入口、被停用、备份导入）也要列出来，
+            // 否则用户看不到也取消不了，只能靠清备份
+            BypassApps.entriesFor(launcher, initial, ctx.packageName).map { (pkg, text) ->
+                if (labels.containsKey(pkg)) AppOption(pkg, labels.getValue(pkg))
+                else AppOption(pkg, text, missing = true)
+            }
+        }
     var picked by remember { mutableStateOf(initial) }
     var query by remember { mutableStateOf("") }
     val shown =
@@ -637,12 +651,20 @@ private fun BypassAppsDialog(
                                 onCheckedChange = null,
                             )
                             Column(Modifier.padding(start = 8.dp)) {
-                                Text(app.label, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    app.pkg,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                if (app.missing) {
+                                    Text(
+                                        app.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    Text(app.label, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        app.pkg,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }

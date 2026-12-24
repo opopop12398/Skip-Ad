@@ -72,8 +72,21 @@ object Stats {
     val breakerBlocked = AtomicLong(0)
 
     /**
-     * 熔断冷却截止时间（epoch ms；0 = 没在熔断）。
-     * 诊断包导出时按当时时间换算成 closed / open / half 三态。
+     * 转发队列满、本地来不及处理而直接失败（回 SERVFAIL）的查询数。
+     * 与 [failed] 不同：它属于本地过载，不是上游答不上来，诊断时要分开看。
+     */
+    val queueDrop = AtomicLong(0)
+
+    /**
+     * 上游转发失败的**尝试次数**（超时 / SERVFAIL / REFUSED / 熔断兜底），
+     * 按合并组里的等待者逐个累加，服务层「连续 8 次失败重采上游」就是靠它。
+     * 它不等于用户看到的失败次数（[failed]）—— 靠过期缓存兜底救回来的查询也会 +1。
+     */
+    val upstreamFails = AtomicLong(0)
+
+    /**
+     * 熔断冷却截止时间（单调时钟毫秒，与管线 nowMs 同源；0 = 没在熔断）。
+     * 诊断包导出时按当时的单调时钟换算成 closed / open / half 三态。
      */
     @Volatile
     var breakerUntil: Long = 0L
@@ -272,6 +285,8 @@ object Stats {
         merged.set(0)
         breakerTrips.set(0)
         breakerBlocked.set(0)
+        queueDrop.set(0)
+        upstreamFails.set(0)
         breakerUntil = 0L
         bypassConfigured = 0
         bypassApplied = 0
@@ -375,6 +390,11 @@ object Stats {
         // 计入总数会让「查询 N 条」在刚开机时凭空多一条，日志里也会冒出一个陌生域名。
         if (host.endsWith(DnsPackets.SELFTEST_SUFFIX)) return
         total.incrementAndGet()
+        // failed 只在这里按「用户真的拿到 SERVFAIL 的查询」计一次：
+        // 以前它挂在 onForwardFailed 上（按合并组的等待者逐个 +1，靠 stale 兜底救回来的
+        // 也照样 +1），概览页和诊断包的 failed 因此比用户实际遇到的失败偏大。
+        // 上游尝试失败的次数改由 upstreamFails 单独记。
+        if (failed) this.failed.incrementAndGet()
         if (isBlocked) {
             blocked.incrementAndGet()
             // rule 为 null 表示这次拦截不来自规则（例如缓存/上游错误），不归属到任何一层

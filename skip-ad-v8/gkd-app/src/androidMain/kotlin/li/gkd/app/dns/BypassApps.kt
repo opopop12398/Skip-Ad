@@ -30,6 +30,31 @@ object BypassApps {
     fun format(pkgs: Collection<String>): String = normalize(pkgs).joinToString("\n")
 
     /**
+     * 弹窗列表的条目：`包名 to 显示文字`。
+     *
+     * [launcher] 是桌面能点开的应用（包名 to 名字），[current] 是已保存的排除名单。
+     * 已保存但不在桌面列表里的包也要追加进去（标「不在桌面应用列表」）：
+     * 保存时只删用户真正取消勾选的，不能因为它在列表里找不到就被静默清掉。
+     */
+    fun entriesFor(
+        launcher: List<Pair<String, String>>,
+        current: Set<String>,
+        selfPkg: String
+    ): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>(launcher.size + current.size)
+        val seen = HashSet<String>()
+        for ((pkg, label) in launcher.sortedBy { it.second.lowercase() }) {
+            if (pkg == selfPkg || !seen.add(pkg)) continue
+            out.add(pkg to "$label（$pkg）")
+        }
+        for (pkg in current.sorted()) {
+            if (pkg == selfPkg || !seen.add(pkg)) continue
+            out.add(pkg to "$pkg（不在桌面应用列表）")
+        }
+        return out
+    }
+
+    /**
      * 把要排除的应用加进 VPN 构建器，返回真正加进去的个数。
      *
      * 已卸载或对本进程不可见的包名会抛 `NameNotFoundException`（A11+ 包可见性）；
