@@ -20,5 +20,5 @@ versionCode: 100600
 
 - versionName：2.1.74 · versionCode：100600
 - 签名证书 SHA-256：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`
-- APK：`adshield-v2.1.74.apk` · SIZE_PLACEHOLDER bytes · SHA-256 `SHA256_PLACEHOLDER`
+- APK：`adshield-v2.1.74.apk` · 5384384 bytes · SHA-256 `ac24a0382a88c98f9b01829676ed869c91199a8d1057c7e0c0d5cae5982a59e4`
 - 完整版本差异（v2.1.49 → v2.1.74，51 个提交）：[docs/release-diff-v2149-to-v2174.md](../docs/release-diff-v2149-to-v2174.md)
