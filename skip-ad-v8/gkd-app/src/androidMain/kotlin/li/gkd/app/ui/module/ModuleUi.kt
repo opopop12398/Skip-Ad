@@ -3,10 +3,19 @@ package li.gkd.app.ui.module
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
-import androidx.compose.foundation.BorderStroke
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +26,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -26,7 +37,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,17 +54,25 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -59,18 +82,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.Image
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 规则 / 应用模块共用设计系统。
+ * 规则 / 应用 / 白名单模块共用设计系统。
  *
- * 结构与视觉令牌对齐参考实现（C17 口径：大圆角半透明卡片、绿字胶囊、底部锚定
- * 的双胶囊弹窗、52dp 胶囊开关），强调色沿用卫士品牌绿，保证与卫士其余页面一致。
- * 不引入新的第三方依赖：卡片的毛玻璃用半透明实底 + 上亮下暗的光边描边模拟。
+ * v2.1.67 液态玻璃对齐 H5（style.css 液态玻璃段）：页面底色上铺三个静态绿色光斑
+ * （.glass-bg 同位同色），卡片为 135° 半透明白渐变面（--lg-c1/2/3）+ 1dp 高光描边环
+ * （.card::before）+ 顶部镜面提亮（.card::after）+ 柔和投影。光斑与卡面都是静态绘制，
+ * 没有常驻动画（省电红线：毛玻璃 = 静态零动画）。
+ * 不引入新的第三方依赖。
  */
 data class ModuleColors(
     val background: Color,
@@ -102,6 +126,28 @@ data class ModuleColors(
     val edgeTop: Color,
     val edgeBottom: Color,
     val warn: Color,
+    /* ── v2.1.67 液态玻璃令牌（对照 H5 style.css）── */
+    /** 卡面 135° 渐变三停：--lg-c1 / --lg-c2 / --lg-c3。 */
+    val glassC1: Color,
+    val glassC2: Color,
+    val glassC3: Color,
+    /** 1dp 高光描边环四停（.card::before 与底描边合成后的等效值）。 */
+    val glassRing1: Color,
+    val glassRing2: Color,
+    val glassRing3: Color,
+    val glassRing4: Color,
+    /** 顶部镜面提亮两停（.card::after：0% → 22% → 42% 渐隐）。 */
+    val glassSpec1: Color,
+    val glassSpec2: Color,
+    /** 卡片投影色（light: 墨绿 / dark: 黑）。 */
+    val glassShadow: Color,
+    /** 页面光斑三色（.glass-bg i:nth-child(1..3)，暗色按 H5 口径降到 30% 亮度）。 */
+    val blob1: Color,
+    val blob2: Color,
+    val blob3: Color,
+    /** 弹窗卡面（H5 --lg-dlg：不随通透度变化，遮罩上保持高不透）。 */
+    val dialogFill: Color,
+    val dark: Boolean,
 )
 
 /* v2.1.60 视觉令牌对齐 H5（:root）：规则/应用模块原为灰白系
@@ -113,8 +159,9 @@ data class ModuleColors(
 private val LightColors =
     ModuleColors(
         background = Color(0xFFF7FBF8),
-        card = Color(0xFFFFFFFF),
-        cardBorder = Color(0xFFEAF2EC),
+        // v2.1.67：卡内次级面（搜索框 / 列表行 / 圆底按钮）改半透白，让光斑从下面透出
+        card = Color(0xC7FFFFFF),
+        cardBorder = Color(0xCCFFFFFF),
         sectionTitle = Color(0xFF047857),
         textHeading = Color(0xFF0C2015),
         textPrimary = Color(0xFF0C2015),
@@ -129,26 +176,42 @@ private val LightColors =
         switchOffTrack = Color(0xFFDEE2E9),
         switchOffThumb = Color(0xFFFFFFFF),
         divider = Color(0xFFEAF2EC),
-        badgeBg = Color(0xFFE2F5EA),
+        badgeBg = Color(0xE6E2F5EA),
         badgeText = Color(0xFF047857),
-        neutralPillBg = Color(0xFFEAF2EC),
+        neutralPillBg = Color(0xF2EAF2EC),
         neutralPillText = Color(0xFF45685C),
         actionPillBg = Color(0x24059669),
         actionPillBorder = Color.Transparent,
-        choicePillBg = Color(0xFFEBEEF1),
+        choicePillBg = Color(0xD9EBEEF1),
         choicePillText = Color(0xFF505962),
-        glassFill = Color(0xB8FFFFFF),
+        glassFill = Color(0x94FFFFFF),
         edgeTop = Color(0xFFFFFFFF),
         edgeBottom = Color(0x8CFFFFFF),
         warn = Color(0xFFB45309),
+        glassC1 = Color(0x94FFFFFF),
+        glassC2 = Color(0x4DFFFFFF),
+        glassC3 = Color(0x75FFFFFF),
+        glassRing1 = Color(0xE6FFFFFF),
+        glassRing2 = Color(0x94FFFFFF),
+        glassRing3 = Color(0x8AFFFFFF),
+        glassRing4 = Color(0xBFFFFFFF),
+        glassSpec1 = Color(0x57FFFFFF),
+        glassSpec2 = Color(0x14FFFFFF),
+        glassShadow = Color(0x800C2015),
+        blob1 = Color(0x6B10B981),
+        blob2 = Color(0x592DD4BF),
+        blob3 = Color(0x61059669),
+        dialogFill = Color(0xEDFFFFFF),
+        dark = false,
     )
 
-/* v2.1.60 暗色对齐 H5 html[data-theme=dark] 底面（#141d18 面 / #22302a 边）。 */
+/* v2.1.60 暗色对齐 H5 html[data-theme=dark] 底面；v2.1.67 底色与卡面渐变改按
+ * H5 暗色液态玻璃口径（底 #101713，卡面 --lg-c1d/2d/3d）。 */
 private val DarkColors =
     ModuleColors(
-        background = Color(0xFF141D18),
-        card = Color(0xFF1A2620),
-        cardBorder = Color(0xFF22302A),
+        background = Color(0xFF101713),
+        card = Color(0xEB1A2620),
+        cardBorder = Color(0x26FFFFFF),
         sectionTitle = Color(0xFF92D9BA),
         textHeading = Color(0xFFE4EDE8),
         textPrimary = Color(0xFFE4EDE8),
@@ -163,18 +226,33 @@ private val DarkColors =
         switchOffTrack = Color(0xFF22302A),
         switchOffThumb = Color(0xFF5F7268),
         divider = Color(0xFF22302A),
-        badgeBg = Color(0xFF122E26),
+        badgeBg = Color(0xF2122E26),
         badgeText = Color(0xFF3EDCAE),
-        neutralPillBg = Color(0xFF1A2620),
+        neutralPillBg = Color(0xEB1A2620),
         neutralPillText = Color(0xFFD9E7E1),
         actionPillBg = Color(0xFF24443B),
         actionPillBorder = Color(0xFF3B6658),
-        choicePillBg = Color(0xFF34383E),
+        choicePillBg = Color(0xF234383E),
         choicePillText = Color(0xFFE0E4E9),
         glassFill = Color(0xA91A382F),
         edgeTop = Color(0x70FFFFFF),
         edgeBottom = Color(0x3DFFFFFF),
         warn = Color(0xFFFBBF24),
+        glassC1 = Color(0x9E18231D),
+        glassC2 = Color(0x6B101814),
+        glassC3 = Color(0x8516201B),
+        glassRing1 = Color(0x54FFFFFF),
+        glassRing2 = Color(0x22FFFFFF),
+        glassRing3 = Color(0x1CFFFFFF),
+        glassRing4 = Color(0x3DFFFFFF),
+        glassSpec1 = Color(0x17FFFFFF),
+        glassSpec2 = Color(0x08FFFFFF),
+        glassShadow = Color(0xB3000000),
+        blob1 = Color(0x2010B981),
+        blob2 = Color(0x1B2DD4BF),
+        blob3 = Color(0x1D059669),
+        dialogFill = Color(0xEB1A2620),
+        dark = true,
     )
 
 val LocalModuleColors = compositionLocalOf { LightColors }
@@ -193,6 +271,8 @@ object ModuleSpace {
     val groupAfter = 8.dp
     /** v2.1.58 信息卡行内距（InfoRow）。 */
     val item = 14.dp
+    /** v2.1.67 卡片投影抬升（对应 H5 box-shadow 0 14px 34px -12px）。 */
+    val cardElevation = 10.dp
 }
 
 /** 动效令牌：通用曲线 + 带过冲的主角曲线；时长短、无固定拖尾。 */
@@ -201,6 +281,9 @@ object ModuleMotion {
     val emphasized = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     const val press = 140
     const val expand = 240
+    /** v2.1.67 页内切页：进场略长于退场（主角先到、配角让位）。 */
+    const val pageEnter = 260
+    const val pageExit = 170
 }
 
 @Composable
@@ -252,7 +335,7 @@ fun ModuleTheme(dark: Boolean, content: @Composable () -> Unit) {
 }
 
 /**
- * 原生规则 / 应用页的深浅色：与 H5「深色模式」共用同一份设置
+ * 原生规则 / 应用 / 白名单页的深浅色：与 H5「深色模式」共用同一份设置
  * （webui_kv.uiDark：on=始终深色 / custom=自定义时段 / sys=跟随系统 / 空=始终浅色），
  * 保证从功能页进入原生页时明暗不跳变。
  */
@@ -282,14 +365,142 @@ fun resolveModuleDark(context: android.content.Context): Boolean {
     }
 }
 
-/** 页面底色（与卡片半透明配合）。 */
+/**
+ * v2.1.67 原生页的沉浸式状态栏 / 导航栏：图标明暗跟随卫士自己的深色设置
+ * （默认的 auto 档只认系统夜间模式——「卫士深色 + 系统浅色」时状态栏图标是深色，
+ * 压在深色页面上看不清）。窗口底色同步页面底色，避免主题里的浅色底在首帧透出。
+ */
+fun ComponentActivity.enableModuleEdgeToEdge(dark: Boolean) {
+    enableEdgeToEdge(
+        statusBarStyle =
+            if (dark) SystemBarStyle.dark(ModuleDarkScrim) else SystemBarStyle.light(ModuleLightScrim, ModuleDarkScrim),
+        navigationBarStyle =
+            if (dark) SystemBarStyle.dark(ModuleDarkScrim) else SystemBarStyle.light(ModuleLightScrim, ModuleDarkScrim)
+    )
+    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable((if (dark) DarkColors else LightColors).background.toArgb()))
+}
+
+/** 与 androidx 官方 edge-to-edge 示例同值的系统栏 scrim（仅 API 26-28 生效）。 */
+private const val ModuleLightScrim = 0xE6FFFFFF.toInt()
+private const val ModuleDarkScrim = 0x801B1B1B.toInt()
+
+/** 页面底色 + 三个静态光斑（与 H5 .glass-bg 同位同色；径向渐变表达 blur，零动画）。 */
 @Composable
 fun ModuleBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val c = mc
-    Box(modifier.fillMaxSize().background(c.background)) { content() }
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(c.background)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                // (圆心, 半径, 颜色)：H5 三个光斑按 340/300/380px + blur 66-88px 折算到屏宽比例
+                val blobs =
+                    listOf(
+                        Triple(Offset(w * 0.18f, w * 0.20f), w * 0.64f, c.blob1),
+                        Triple(Offset(w * 0.82f, h * 0.24f + w * 0.38f), w * 0.55f, c.blob2),
+                        Triple(Offset(w * 0.65f, h - w * 0.13f), w * 0.71f, c.blob3),
+                    )
+                val brushes =
+                    blobs.map { (center, radius, color) ->
+                        // 实心圆盘占 68%，其余是 blur 过渡带
+                        Brush.radialGradient(
+                            colorStops = arrayOf(0f to color, 0.68f to color, 1f to Color.Transparent),
+                            center = center,
+                            radius = radius,
+                        )
+                    }
+                onDrawBehind { brushes.forEach { drawRect(it) } }
+            },
+    ) { content() }
 }
 
-/** 大圆角卡片：半透明底 + 上亮下暗的光边描边。 */
+/** 卡片内的次级面（搜索框、列表行、圆底按钮）：裁形 + 半透实底 + 细描边。 */
+fun Modifier.glassSurface(shape: Shape, fill: Color, border: Color): Modifier =
+    this.clip(shape).background(fill, shape).border(1.dp, border, shape)
+
+/**
+ * 按压缩放层（对齐 H5 .card:active / .btn:active 的弹簧回弹）：只在按压期间动，
+ * 松手回位。要放在裁形与底色之前——这样整颗元素（底色、描边、内容）一起缩放，
+ * 并且不产生常驻动画。
+ */
+@Composable
+fun Modifier.pressedScaleLayer(
+    interaction: MutableInteractionSource,
+    pressedScale: Float = 0.97f,
+): Modifier {
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by
+        animateFloatAsState(
+            targetValue = if (pressed) pressedScale else 1f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+            label = "pressScale",
+        )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/** 无底色的可点区域（设置行等）：缩放 + 涟漪，涟漪范围就是本元素的区域。 */
+@Composable
+fun Modifier.bouncyClickable(
+    enabled: Boolean = true,
+    role: Role? = null,
+    pressedScale: Float = 0.97f,
+    onClick: () -> Unit,
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    return this
+        .pressedScaleLayer(interaction, pressedScale)
+        .clickable(interactionSource = interaction, indication = ripple(), enabled = enabled, role = role, onClick = onClick)
+}
+
+/**
+ * 玻璃面 + 点击（搜索结果行、列表行、圆底按钮）：缩放层在最外，其次裁形 / 底色 / 描边，
+ * 点击在最里——涟漪被裁进形状，按压时整行一起缩放。
+ */
+@Composable
+fun Modifier.glassClickable(
+    shape: Shape,
+    fill: Color,
+    border: Color,
+    enabled: Boolean = true,
+    role: Role? = null,
+    pressedScale: Float = 0.985f,
+    onClick: () -> Unit,
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    return this
+        .pressedScaleLayer(interaction, pressedScale)
+        .glassSurface(shape, fill, border)
+        .clickable(interactionSource = interaction, indication = ripple(), enabled = enabled, role = role, onClick = onClick)
+}
+
+/** 胶囊底面：缩放层在最外、裁形与底色在内、点击在最里（涟漪不溢出圆角）。 */
+@Composable
+private fun PillSurface(
+    color: Color,
+    border: Color?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(50)
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .pressedScaleLayer(interaction, 0.96f)
+            .clip(shape)
+            .background(color, shape)
+            .then(if (border != null && border.alpha > 0f) Modifier.border(1.dp, border, shape) else Modifier)
+            .clickable(interactionSource = interaction, indication = ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/** 液态玻璃卡片：投影 + 135° 渐变面 + 高光描边环 + 顶部镜面提亮。 */
 @Composable
 fun LSCard(
     modifier: Modifier = Modifier,
@@ -302,27 +513,33 @@ fun LSCard(
     Column(
         modifier
             .fillMaxWidth()
+            .shadow(ModuleSpace.cardElevation, shape, clip = false, ambientColor = c.glassShadow, spotColor = c.glassShadow)
             .clip(shape)
-            .background(c.glassFill, shape)
-            .border(
-                1.dp,
-                Brush.verticalGradient(listOf(c.edgeTop, Color.Transparent, c.edgeBottom)),
-                shape,
-            )
+            .background(Brush.linearGradient(listOf(c.glassC1, c.glassC2, c.glassC3)))
+            .border(1.dp, Brush.linearGradient(listOf(c.glassRing1, c.glassRing2, c.glassRing3, c.glassRing4)), shape)
+            .drawWithCache {
+                // 镜面提亮画在内容之下（H5 ::after 叠在内容之上，会降低标题对比度）
+                val specular =
+                    Brush.verticalGradient(0f to c.glassSpec1, 0.22f to c.glassSpec2, 0.42f to Color.Transparent, startY = 0f, endY = size.height)
+                onDrawWithContent {
+                    drawRect(specular)
+                    drawContent()
+                }
+            }
             .padding(padding),
         content = content,
     )
 }
 
-/** 分组标题 + 一行副注。 */
+/** 分组标题 + 一行副注 + 可选尾部动作。 */
 @Composable
 fun SectionHeader(title: String, hint: String? = null, trailing: (@Composable () -> Unit)? = null) {
     val c = mc
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.sectionTitle)
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.sectionTitle)
         if (hint != null) {
             Spacer(Modifier.width(7.dp))
-            Text(hint, fontSize = 12.sp, color = c.textSecondary)
+            Text(hint, fontSize = 12.sp, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
         Spacer(Modifier.weight(1f))
         trailing?.invoke()
@@ -339,16 +556,17 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
 ) {
     val c = mc
+    val click =
+        if (onClick != null) {
+            Modifier.bouncyClickable(pressedScale = 0.985f, onClick = onClick)
+        } else {
+            Modifier
+        }
     Row(
         Modifier
             .fillMaxWidth()
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(interactionSource = androidx.compose.foundation.interaction.MutableInteractionSource(), indication = ripple(), onClick = onClick)
-                } else {
-                    Modifier
-                },
-            ).padding(vertical = 10.dp),
+            .then(click)
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.let {
@@ -395,16 +613,11 @@ fun LSSwitch(
     )
 }
 
-/** 绿色药丸（可点）。 */
+/** 绿色浅底药丸（可点）。 */
 @Composable
 fun GreenPill(text: String, enabled: Boolean = true, small: Boolean = false, onClick: () -> Unit) {
     val c = mc
-    Surface(
-        modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(50),
-        color = c.actionPillBg,
-        border = BorderStroke(1.dp, c.actionPillBorder),
-    ) {
+    PillSurface(color = c.actionPillBg, border = c.actionPillBorder, enabled = enabled, onClick = onClick) {
         Text(
             text,
             modifier = Modifier.padding(horizontal = if (small) 14.dp else 18.dp, vertical = if (small) 6.dp else 8.dp),
@@ -415,21 +628,32 @@ fun GreenPill(text: String, enabled: Boolean = true, small: Boolean = false, onC
     }
 }
 
+/** 品牌绿实底药丸（主操作：检查更新 / 保存 / 添加）。 */
+@Composable
+fun PrimaryPill(text: String, enabled: Boolean = true, small: Boolean = false, onClick: () -> Unit) {
+    val c = mc
+    PillSurface(color = if (enabled) c.accent else c.choicePillBg, border = null, enabled = enabled, onClick = onClick) {
+        Text(
+            text,
+            modifier = Modifier.padding(horizontal = if (small) 14.dp else 18.dp, vertical = if (small) 6.dp else 8.dp),
+            fontSize = if (small) 12.sp else 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) Color.White else c.textTertiary,
+        )
+    }
+}
+
 /** 中性药丸（可点）。 */
 @Composable
 fun OutlinePill(text: String, enabled: Boolean = true, small: Boolean = false, onClick: () -> Unit) {
     val c = mc
-    Surface(
-        modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(50),
-        color = c.choicePillBg,
-    ) {
+    PillSurface(color = c.choicePillBg, border = null, enabled = enabled, onClick = onClick) {
         Text(
             text,
             modifier = Modifier.padding(horizontal = if (small) 12.dp else 18.dp, vertical = if (small) 5.dp else 8.dp),
             fontSize = if (small) 12.sp else 13.sp,
             fontWeight = FontWeight.Medium,
-            color = c.choicePillText,
+            color = if (enabled) c.choicePillText else c.textTertiary,
         )
     }
 }
@@ -449,17 +673,28 @@ fun TinyBadge(text: String, color: Color? = null, textColor: Color? = null) {
     }
 }
 
-/** 顶部页面副标题。 */
+/**
+ * 首页页头：大标题 + 一行副注 + 可选尾部动作（v2.1.67 起带页面标题，
+ * 此前只有一行灰色副注、页面没有层级锚点）。
+ */
 @Composable
-fun PageHeader(subtitle: String, trailing: (@Composable () -> Unit)? = null) {
+fun PageHeader(title: String, subtitle: String = "", trailing: (@Composable () -> Unit)? = null) {
     val c = mc
-    Column(Modifier.padding(start = 4.dp, end = if (trailing == null) 0.dp else 4.dp, top = 8.dp, bottom = ModuleSpace.headerAfter)) {
-        if (trailing != null) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { trailing() }
+    Column(Modifier.padding(start = 4.dp, end = if (trailing == null) 0.dp else 4.dp, top = 6.dp, bottom = ModuleSpace.headerAfter)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                color = c.textHeading,
+                letterSpacing = (-0.4).sp,
+                modifier = Modifier.weight(1f),
+            )
+            trailing?.invoke()
         }
         if (subtitle.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text(subtitle, fontSize = 12.sp, color = c.textSecondary)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, fontSize = 12.5.sp, lineHeight = 18.sp, color = c.textSecondary)
         }
     }
 }
@@ -473,8 +708,7 @@ fun SubpageBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> U
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(c.card).border(1.dp, c.cardBorder, CircleShape)
-                .clickable(role = Role.Button, onClick = onBack),
+            Modifier.size(40.dp).glassClickable(CircleShape, c.card, c.cardBorder, role = Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Outlined.ArrowBack, contentDescription = "返回", tint = c.textPrimary, modifier = Modifier.size(20.dp))
@@ -489,7 +723,7 @@ fun SubpageBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> U
 /** 子页说明文字。 */
 @Composable
 fun SubpageIntro(text: String) {
-    Text(text, modifier = Modifier.padding(top = 14.dp, bottom = 14.dp), fontSize = 12.sp, lineHeight = 18.sp, color = mc.textSecondary)
+    Text(text, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp), fontSize = 12.5.sp, lineHeight = 19.sp, color = mc.textSecondary)
 }
 
 /** 分割线。 */
@@ -511,9 +745,7 @@ fun ChoiceChip(
     Box(
         modifier =
             Modifier
-                .clip(shape)
-                .background(if (selected) c.actionPillBg else c.choicePillBg)
-                .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+                .glassClickable(shape, if (selected) c.actionPillBg else c.choicePillBg, Color.Transparent, enabled = enabled, role = Role.RadioButton, onClick = onClick)
                 .padding(vertical = 12.dp, horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -527,7 +759,7 @@ fun ChoiceChip(
 }
 
 /**
- * 全局弹窗：靠下不居中（手指够得到）、28dp 圆角、标题居中加粗、底部两个等宽
+ * 弹窗：靠下不居中（手指够得到）、28dp 圆角、标题居中加粗、底部两个等宽
  * 48dp 胶囊——整颗胶囊都可点（取消灰、确认绿加粗）。
  */
 @Composable
@@ -549,7 +781,7 @@ fun LsAlertDialog(
             Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = ModuleSpace.page).padding(bottom = 56.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = c.card, shadowElevation = 8.dp) {
+            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = c.dialogFill, shadowElevation = 8.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 22.dp, bottom = 16.dp)) {
                     title?.let {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { it() }
@@ -589,7 +821,7 @@ fun IconAction(
 ) {
     val c = mc
     Box(
-        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        Modifier.size(44.dp).clip(CircleShape).bouncyClickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -610,8 +842,7 @@ fun RoundIconButton(
 ) {
     val c = mc
     Box(
-        Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(c.card).border(1.dp, c.cardBorder, RoundedCornerShape(50))
-            .clickable(role = Role.Button, onClick = onClick),
+        Modifier.size(40.dp).glassClickable(CircleShape, c.card, c.cardBorder, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = label, tint = c.textPrimary, modifier = Modifier.size(22.dp))
@@ -626,11 +857,11 @@ fun LsDropdownMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = mc
-    androidx.compose.material3.DropdownMenu(
+    DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         shape = RoundedCornerShape(18.dp),
-        containerColor = c.card,
+        containerColor = c.dialogFill,
         tonalElevation = 0.dp,
         shadowElevation = 10.dp,
     ) {
@@ -652,7 +883,7 @@ fun LsMenuChoice(
 ) {
     val c = mc
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.RadioButton, onClick = onClick)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).bouncyClickable(role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = ModuleSpace.page, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -673,17 +904,17 @@ fun LsMenuCheck(
 ) {
     val c = mc
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox, onClick = onToggle)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).bouncyClickable(role = Role.Checkbox, onClick = onToggle)
             .padding(horizontal = ModuleSpace.page, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, fontSize = 14.sp, color = c.textPrimary, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
-        androidx.compose.material3.Checkbox(
+        Checkbox(
             checked = checked,
             onCheckedChange = null,
             colors =
-                androidx.compose.material3.CheckboxDefaults.colors(
+                CheckboxDefaults.colors(
                     checkedColor = c.accent,
                     uncheckedColor = c.textTertiary,
                     checkmarkColor = Color.White,
@@ -696,7 +927,7 @@ fun LsMenuCheck(
 @Composable
 fun LoadingBox(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.material3.CircularProgressIndicator(color = mc.accent, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+        CircularProgressIndicator(color = mc.accent, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
     }
 }
 
@@ -714,9 +945,14 @@ fun NoticeCard(text: String) {
 /**
  * 应用图标：进程内 LRU 缓存；组合期只查内存，未命中在 IO 线程解码，
  * 不在组合线程读磁盘（列表滚动时每行都会调用）。
+ *
+ * v2.1.67：位图统一压到 [MAX_EDGE] 以内。应用图标原始位图在高清屏上可达 324-432px，
+ * 160 个缓存上限最坏要占 60MB+；行内只画 32-58dp，压到 192px 后单张 ≤147KB，
+ * 列表滚动更顺、内存更省（白名单页同用这一份缓存）。
  */
 object AppIconCache {
     private const val MAX = 160
+    private const val MAX_EDGE = 192
     private val cache = object : LinkedHashMap<String, ImageBitmap?>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap?>): Boolean = size > MAX
     }
@@ -728,15 +964,26 @@ object AppIconCache {
             runCatching {
                 val pm: PackageManager = context.packageManager
                 val drawable = pm.getApplicationIcon(pkg)
-                val bmp: Bitmap? = (drawable as? BitmapDrawable)?.bitmap ?: run {
-                    val w = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 96
-                    val h = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 96
-                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
-                        val canvas = android.graphics.Canvas(b)
-                        drawable.setBounds(0, 0, w, h)
-                        drawable.draw(canvas)
+                val source = (drawable as? BitmapDrawable)?.bitmap
+                val bmp: Bitmap? =
+                    if (source != null) {
+                        if (source.width <= MAX_EDGE && source.height <= MAX_EDGE) {
+                            source
+                        } else {
+                            val ratio = MAX_EDGE.toFloat() / maxOf(source.width, source.height)
+                            Bitmap.createScaledBitmap(source, (source.width * ratio).toInt().coerceAtLeast(1), (source.height * ratio).toInt().coerceAtLeast(1), true)
+                        }
+                    } else {
+                        val w = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 96
+                        val h = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 96
+                        val ratio = minOf(1f, MAX_EDGE.toFloat() / maxOf(w, h))
+                        val bw = (w * ratio).toInt().coerceAtLeast(1)
+                        val bh = (h * ratio).toInt().coerceAtLeast(1)
+                        Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also { b ->
+                            drawable.setBounds(0, 0, bw, bh)
+                            drawable.draw(Canvas(b))
+                        }
                     }
-                }
                 bmp?.asImageBitmap()
             }.getOrNull().also { synchronized(cache) { cache[pkg] = it } }
         }
@@ -748,7 +995,7 @@ fun AppIcon(pkg: String, size: Dp = 40.dp, radius: Dp = 12.dp) {
     val c = mc
     var icon by remember(pkg) { androidx.compose.runtime.mutableStateOf(AppIconCache.getCached(pkg)) }
     if (icon == null) {
-        androidx.compose.runtime.LaunchedEffect(pkg) {
+        LaunchedEffect(pkg) {
             val loaded = AppIconCache.load(context, pkg)
             if (loaded != null) icon = loaded
         }
@@ -773,7 +1020,7 @@ fun AppIcon(pkg: String, size: Dp = 40.dp, radius: Dp = 12.dp) {
 fun CircleIconButton(icon: ImageVector, label: String, enabled: Boolean = true, tint: Color? = null, onClick: () -> Unit) {
     val c = mc
     Box(
-        Modifier.size(36.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        Modifier.size(36.dp).clip(CircleShape).bouncyClickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = label, tint = if (tint != null) tint else if (enabled) c.textSecondary else c.textTertiary, modifier = Modifier.size(18.dp))

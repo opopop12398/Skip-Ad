@@ -6,7 +6,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,13 +27,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -47,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -77,18 +81,32 @@ import li.gkd.app.MainActivity
 class AppsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val dark = resolveModuleDark(this)
+        enableModuleEdgeToEdge(dark)
         val repo = ModuleRepository(this)
+        val openApp = intent?.getStringExtra(EXTRA_APP)?.takeIf { it.isNotBlank() }
         setContent {
-            ModuleTheme(dark = resolveModuleDark(this)) {
-                ModuleBackground { AppsScreen(repo) }
+            ModuleTheme(dark = dark) {
+                ModuleBackground { AppsScreen(repo, openApp) }
             }
         }
     }
 
     companion object {
+        /** v2.1.67 直达某个应用的详情（白名单页点一行进入）。 */
+        const val EXTRA_APP = "li.gkd.app.extra.APP"
+
         fun intent(context: Context): Intent = Intent(context, AppsActivity::class.java)
     }
+}
+
+/** 应用模块的页栈。详情页自带包名——返回动画期间旧页仍要能渲染，不能依赖已清空的外部状态。 */
+private sealed interface AppsPage {
+    data object List : AppsPage
+
+    data object LocalDisable : AppsPage
+
+    data class Detail(val pkg: String) : AppsPage
 }
 
 private enum class AppSort(val key: String, val label: String) {
@@ -104,22 +122,25 @@ private val nameCollator by lazy { java.text.Collator.getInstance(java.util.Loca
 private val nameComparator = Comparator<ModuleRepository.AppEntry> { a, b -> nameCollator.compare(a.app.label, b.app.label) }
 
 @Composable
-private fun AppsScreen(repo: ModuleRepository) {
+private fun AppsScreen(repo: ModuleRepository, openApp: String?) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var installed by remember { mutableStateOf<List<ModuleRepository.InstalledApp>>(emptyList()) }
-    var rows by remember { mutableStateOf<Map<String, List<ModuleRepository.AppRuleRow>>>(emptyMap()) }
-    var typeIcons by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
-    var lastSkip by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
-    var loading by remember { mutableStateOf(true) }
-    var loadedOnce by remember { mutableStateOf(false) }
-    var detailPkg by remember { mutableStateOf<String?>(null) }
-    var showLocalDisable by remember { mutableStateOf(false) }
+    // v2.1.67：首帧直接用进程内缓存（再次进入不再先出加载圈再整屏跳变），随后按需刷新
+    var installed by remember { mutableStateOf(ModuleRepository.cache.installed.orEmpty()) }
+    var rows by remember { mutableStateOf(ModuleRepository.cache.ruleRows.orEmpty()) }
+    var typeIcons by remember { mutableStateOf(ModuleRepository.cache.typeIcons.orEmpty()) }
+    var lastSkip by remember { mutableStateOf(ModuleRepository.cache.lastSkip.orEmpty()) }
+    var loading by remember { mutableStateOf(ModuleRepository.cache.ruleRows == null) }
+    var loadedOnce by remember { mutableStateOf(ModuleRepository.cache.ruleRows != null) }
+    var page by remember { mutableStateOf<AppsPage>(if (openApp != null) AppsPage.Detail(openApp) else AppsPage.List) }
     var refreshKey by remember { mutableIntStateOf(0) }
     val whitelist by repo.whitelist.collectAsState()
     val a11yPause by repo.a11yPauseList.collectAsState()
     val settings by repo.settings.collectAsState()
     val allowMode = settings.matchAllowMode
+    // 搜索词与滚动位置放在页栈之外：从详情返回列表时不丢
+    var query by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
 
     val prefs = remember { context.getSharedPreferences("module_apps", Context.MODE_PRIVATE) }
     var sortKey by remember { mutableStateOf(prefs.getString("sort", AppSort.ENABLED_FIRST.key) ?: AppSort.ENABLED_FIRST.key) }
@@ -130,14 +151,37 @@ private fun AppsScreen(repo: ModuleRepository) {
     LaunchedEffect(Unit) {
         // 旧版本的局部关闭名单跟随白名单：切到独立名单（只切一次，保留当时的行为）
         runCatching { repo.ensureA11yPauseListMigrated() }
-        installed = runCatching { repo.installedApps() }.getOrNull().orEmpty()
+        val cache = ModuleRepository.cache
+        if (cache.installedExpired()) {
+            val fresh = runCatching { repo.installedApps() }.getOrNull()
+            if (fresh != null && !cache.samePackages(fresh)) {
+                installed = fresh
+                // 包名集合变了：规则行要按新的已安装列表重算
+                cache.ruleRows = null
+            }
+        }
     }
     LaunchedEffect(installed, refreshKey) {
-        loading = true
-        val pkgs = installed.associateBy { it.pkg }
-        rows = runCatching { repo.ruleRows(pkgs) }.getOrNull().orEmpty()
-        typeIcons = runCatching { repo.appTypeIcons(pkgs.keys) }.getOrNull().orEmpty()
-        lastSkip = runCatching { repo.lastSkipTimes() }.getOrNull().orEmpty()
+        // 已安装列表还没读到（首次进入）：等上一个 effect 取回后再算，避免先算出一份「全都没有规则」的结果
+        if (installed.isEmpty()) return@LaunchedEffect
+        val cache = ModuleRepository.cache
+        if (refreshKey == 0 && cache.ruleRows != null) {
+            rows = cache.ruleRows.orEmpty()
+            typeIcons = cache.typeIcons.orEmpty()
+            lastSkip = cache.lastSkip.orEmpty()
+        } else {
+            loading = true
+            val pkgs = installed.associateBy { it.pkg }
+            val freshRows = runCatching { repo.ruleRows(pkgs) }.getOrNull().orEmpty()
+            val freshIcons = runCatching { repo.appTypeIcons(pkgs.keys) }.getOrNull().orEmpty()
+            val freshSkip = runCatching { repo.lastSkipTimes() }.getOrNull().orEmpty()
+            cache.ruleRows = freshRows
+            cache.typeIcons = freshIcons
+            cache.lastSkip = freshSkip
+            rows = freshRows
+            typeIcons = freshIcons
+            lastSkip = freshSkip
+        }
         loading = false
         loadedOnce = true
     }
@@ -155,58 +199,62 @@ private fun AppsScreen(repo: ModuleRepository) {
         refreshKey++
     }
 
-    when {
-        showLocalDisable -> {
-            BackHandler { showLocalDisable = false }
-            LocalDisablePage(repo, apps = installed, onBack = { showLocalDisable = false })
-        }
+    BackHandler(enabled = page != AppsPage.List) { page = AppsPage.List }
 
-        detailPkg != null -> {
-            BackHandler { detailPkg = null }
-            AppDetailPage(repo, pkg = detailPkg!!, allowMode = allowMode, onBack = { detailPkg = null }, onChanged = { refresh() })
-        }
-
-        else -> {
-            AppListPage(
-                entries = entries,
-                loading = loading && !loadedOnce,
-                query = "",
-                sort = sort,
-                showSystem = showSystem,
-                showUser = showUser,
-                lastSkip = lastSkip,
-                a11yPauseEnabled = settings.enableBlockA11yAppList,
-                a11yPauseCount = a11yPause.size,
-                onSort = {
-                    sortKey = it.key
-                    prefs.edit().putString("sort", it.key).apply()
-                },
-                onShowSystem = {
-                    if (it || showUser) {
-                        showSystem = it
-                        prefs.edit().putBoolean("showSystem", it).apply()
-                    }
-                },
-                onShowUser = {
-                    if (it || showSystem) {
-                        showUser = it
-                        prefs.edit().putBoolean("showUser", it).apply()
-                    }
-                },
-                onOpen = { detailPkg = it },
-                onOpenLocalDisable = { showLocalDisable = true },
-                onCheckedChange = { entry, on ->
-                    scope.launch {
-                        if (on) {
-                            repo.setWhitelisted(entry.app.pkg, allowMode)
-                            repo.setApp(entry.app.pkg, entry.rows, true)
-                        } else {
-                            repo.setApp(entry.app.pkg, entry.rows, false)
+    ModulePager(page = page, depth = { if (it == AppsPage.List) 0 else 1 }) { current ->
+        when (current) {
+            AppsPage.List ->
+                AppListPage(
+                    entries = entries,
+                    loading = loading && !loadedOnce,
+                    query = query,
+                    onQueryChange = { query = it },
+                    listState = listState,
+                    sort = sort,
+                    showSystem = showSystem,
+                    showUser = showUser,
+                    lastSkip = lastSkip,
+                    a11yPauseEnabled = settings.enableBlockA11yAppList,
+                    a11yPauseCount = a11yPause.size,
+                    onSort = {
+                        sortKey = it.key
+                        prefs.edit().putString("sort", it.key).apply()
+                    },
+                    onShowSystem = {
+                        if (it || showUser) {
+                            showSystem = it
+                            prefs.edit().putBoolean("showSystem", it).apply()
                         }
-                        refresh()
-                    }
-                },
-            )
+                    },
+                    onShowUser = {
+                        if (it || showSystem) {
+                            showUser = it
+                            prefs.edit().putBoolean("showUser", it).apply()
+                        }
+                    },
+                    onOpen = { page = AppsPage.Detail(it) },
+                    onOpenLocalDisable = { page = AppsPage.LocalDisable },
+                    onCheckedChange = { entry, on ->
+                        scope.launch {
+                            if (on) {
+                                repo.setWhitelisted(entry.app.pkg, allowMode)
+                                repo.setApp(entry.app.pkg, entry.rows, true)
+                            } else {
+                                repo.setApp(entry.app.pkg, entry.rows, false)
+                            }
+                            refresh()
+                        }
+                    },
+                )
+            AppsPage.LocalDisable -> LocalDisablePage(repo, apps = installed, onBack = { page = AppsPage.List })
+            is AppsPage.Detail ->
+                AppDetailPage(
+                    repo,
+                    pkg = current.pkg,
+                    allowMode = allowMode,
+                    onBack = { page = AppsPage.List },
+                    onChanged = { refresh() },
+                )
         }
     }
 }
@@ -216,6 +264,8 @@ private fun AppListPage(
     entries: List<ModuleRepository.AppEntry>,
     loading: Boolean,
     query: String,
+    onQueryChange: (String) -> Unit,
+    listState: LazyListState,
     sort: AppSort,
     showSystem: Boolean,
     showUser: Boolean,
@@ -230,9 +280,8 @@ private fun AppListPage(
     onCheckedChange: (ModuleRepository.AppEntry, Boolean) -> Unit,
 ) {
     val c = mc
-    var text by remember { mutableStateOf(query) }
     var menuOpen by remember { mutableStateOf(false) }
-    val nq = remember(text) { text.trim().lowercase() }
+    val nq = remember(query) { query.trim().lowercase() }
 
     val shown =
         remember(entries, nq, showSystem, showUser, sort, lastSkip) {
@@ -249,11 +298,22 @@ private fun AppListPage(
             }
         }
     val enabledCount = shown.count { it.checked }
+    val visible = remember(entries, showSystem, showUser) { entries.count { if (it.app.system) showSystem else showUser } }
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         Spacer(Modifier.statusBarsPadding())
-        Row(Modifier.padding(horizontal = ModuleSpace.page, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("用于逐个控制启用哪些App。", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textPrimary, modifier = Modifier.weight(1f))
+        Row(Modifier.padding(start = ModuleSpace.page + 4.dp, end = ModuleSpace.page, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("应用", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = c.textHeading, letterSpacing = (-0.4).sp)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (nq.isNotEmpty()) "找到 ${shown.size} 个 · 已开启 $enabledCount 个" else "共 $visible 个应用 · 已开启 $enabledCount 个",
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = c.textSecondary,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             Box {
                 RoundIconButton(Icons.Filled.FilterList, "筛选与排序") { menuOpen = true }
                 LsDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -271,47 +331,42 @@ private fun AppListPage(
         // 搜索框固定在列表上方，滚动时始终可见
         Row(
             Modifier.padding(horizontal = ModuleSpace.page).fillMaxWidth().height(46.dp)
-                .clip(RoundedCornerShape(50)).background(c.card).border(1.dp, c.cardBorder, RoundedCornerShape(50))
+                .glassSurface(RoundedCornerShape(50), c.card, c.cardBorder)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("⌕", fontSize = 16.sp, color = c.textSecondary)
+            Icon(Icons.Filled.Search, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f)) {
-                if (text.isEmpty()) Text("搜索应用名或包名", fontSize = 14.sp, color = c.textTertiary)
+                if (query.isEmpty()) Text("搜索应用名或包名", fontSize = 14.sp, color = c.textTertiary)
                 BasicTextField(
-                    value = text,
-                    onValueChange = { text = it },
+                    value = query,
+                    onValueChange = onQueryChange,
                     singleLine = true,
                     textStyle = TextStyle(fontSize = 14.sp, color = c.textPrimary),
                     cursorBrush = SolidColor(c.accent),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (text.isNotEmpty()) {
+            if (query.isNotEmpty()) {
                 Spacer(Modifier.width(6.dp))
-                Icon(Icons.Filled.Clear, contentDescription = "清除", tint = c.textTertiary, modifier = Modifier.size(18.dp).clickable { text = "" })
+                Icon(Icons.Filled.Clear, contentDescription = "清除", tint = c.textTertiary, modifier = Modifier.size(18.dp).clickable { onQueryChange("") })
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "${shown.size} 个应用 · 已开启 $enabledCount 个",
-            modifier = Modifier.padding(start = ModuleSpace.page + 4.dp, bottom = 2.dp),
-            fontSize = 12.sp,
-            color = c.textSecondary,
-        )
+        Spacer(Modifier.height(10.dp))
         LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = 6.dp, bottom = ModuleSpace.card),
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = 0.dp, bottom = ModuleSpace.card),
             verticalArrangement = Arrangement.spacedBy(ModuleSpace.rulesGap),
         ) {
             item(key = "local-disable") {
-                LSCard {
+                LSCard(padding = 14.dp) {
                     SettingRow(
                         title = "局部关闭",
                         subtitle = if (a11yPauseEnabled) "已启用 · 已选择 $a11yPauseCount 个应用" else "未启用 · 进入所选应用时暂停无障碍服务",
                         onClick = onOpenLocalDisable,
-                        trailing = { Text("›", fontSize = 16.sp, color = c.textTertiary) },
+                        trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp)) },
                     )
                 }
             }
@@ -351,10 +406,14 @@ private fun AppRow(
         }
     val statusColor = if (entry.checked && entry.interactive && !entry.whitelisted) c.accent else c.textTertiary
     Row(
-        Modifier.fillMaxWidth().height(64.dp).clip(RowShape).background(c.card).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .glassClickable(RowShape, c.card, c.cardBorder, onClick = onClick)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(app.pkg, size = 38.dp, radius = 8.dp)
+        AppIcon(app.pkg, size = 38.dp, radius = 10.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(app.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -421,11 +480,11 @@ private fun LocalDisablePage(
             item {
                 Column {
                     Row(
-                        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(50)).background(c.card).border(1.dp, c.cardBorder, RoundedCornerShape(50))
+                        Modifier.fillMaxWidth().height(46.dp).glassSurface(RoundedCornerShape(50), c.card, c.cardBorder)
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("⌕", fontSize = 16.sp, color = c.textSecondary)
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
                             if (query.isEmpty()) Text("搜索应用名或包名", fontSize = 14.sp, color = c.textTertiary)
@@ -461,12 +520,14 @@ private fun LocalDisablePage(
             items(rows, key = { it.pkg }) { app ->
                 val on = app.pkg in paused
                 Row(
-                    Modifier.fillMaxWidth().height(64.dp).clip(RowShape).background(c.card)
-                        .clickable(role = Role.Checkbox) { scope.launch { repo.setA11yPaused(app.pkg, !on) } }
+                    Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .glassClickable(RowShape, c.card, c.cardBorder, role = Role.Checkbox) { scope.launch { repo.setA11yPaused(app.pkg, !on) } }
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppIcon(app.pkg, size = 38.dp, radius = 8.dp)
+                    AppIcon(app.pkg, size = 38.dp, radius = 10.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(app.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)

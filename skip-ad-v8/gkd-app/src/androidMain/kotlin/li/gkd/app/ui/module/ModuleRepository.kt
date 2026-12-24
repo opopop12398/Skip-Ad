@@ -35,6 +35,8 @@ import li.gkd.app.subscription.RawSubscription
 import li.gkd.app.subscription.SubscriptionRepository
 import li.gkd.app.subscription.SubscriptionResult
 import li.gkd.app.subscription.SubsCategoryControls
+import li.gkd.app.learning.LearningRuleStore
+import li.gkd.app.learning.LearningSnapshotStore
 
 /**
  * 规则 / 应用模块的数据适配层。
@@ -222,6 +224,7 @@ class ModuleRepository(private val context: Context) {
                         license = seed?.license ?: "",
                     )
                 }
+                .also { cache.subscriptions = it }
         }
 
     suspend fun stats(): RuleStats =
@@ -273,7 +276,14 @@ class ModuleRepository(private val context: Context) {
                         license = "",
                     )
                 }
-            RuleStats(apps = appIds.size, total = total, main = mainInfo, mainRules = main?.let(::countRules) ?: 0, auxiliaryRules = aux, localRules = local)
+            RuleStats(
+                apps = appIds.size,
+                total = total,
+                main = mainInfo,
+                mainRules = main?.let(::countRules) ?: 0,
+                auxiliaryRules = aux,
+                localRules = local,
+            ).also { cache.stats = it }
         }
 
     /** 主订阅的镜像回退链（引擎内置，主链接失败时自动轮换）。 */
@@ -353,8 +363,31 @@ class ModuleRepository(private val context: Context) {
                 effective = effective || (cfg ?: g.enable ?: true)
                 if (cfg != null) override = override != false && cfg
             }
-            GlobalSplashInfo(effective, override, groups.sumOf { it.rules.size }, groups.size)
+            GlobalSplashInfo(effective, override, groups.sumOf { it.rules.size }, groups.size).also { cache.globalSplash = it }
         }
+
+        /**
+         * v2.1.67 辅助订阅源的启用 / 停用（「修改订阅源」页的开关；此前状态只能看不能改）。
+         *
+         * @return true = 已完成；false = 需要用户确认功耗提示后把 [confirmed] 置 true 再调用一次；
+         *         null = 操作失败。
+         */
+        suspend fun setSourceEnabled(
+            id: Long,
+            enabled: Boolean,
+            confirmed: Boolean = false,
+        ): Boolean? =
+            withContext(Dispatchers.IO) {
+                runCatching { SubscriptionRepository.requestEnabled(id, enabled, confirmed) }.getOrNull()
+            }
+
+        /** 「自定义规则」行副注的数据：(已学习规则条数, 本机快照条数)。 */
+        suspend fun learningSummary(): Pair<Int, Int> =
+            withContext(Dispatchers.IO) {
+                val learned = runCatching { LearningRuleStore.loadRules().size }.getOrDefault(0)
+                val snapshots = runCatching { LearningSnapshotStore(context.noBackupFilesDir).list().size }.getOrDefault(0)
+                learned to snapshots
+            }
 
     /**
      * on=true 强制开启 / false 强制关闭 / null 恢复订阅作者默认。
@@ -632,6 +665,10 @@ class ModuleRepository(private val context: Context) {
                         )
                     }.sortedBy { it.label }
             }.getOrDefault(emptyList())
+                .also { list ->
+                    cache.installed = list
+                    cache.installedAt = System.currentTimeMillis()
+                }
         }
 
     private fun labelOf(pm: PackageManager, ai: ApplicationInfo): String =
@@ -883,6 +920,19 @@ class ModuleRepository(private val context: Context) {
 
     companion object {
         const val MAIN_SUBS_ID = 667L
+
+        /**
+         * v2.1.67 进程内快照缓存。
+         *
+         * 规则 / 应用 / 白名单页每次进入都是一个新 Activity，此前首帧只有占位
+         * （0 覆盖应用 / 加载圈），数据回来后再整屏跳变——这是「进入有顿挫感」的主因。
+         * 现在进入时先用上一次的结果即时成帧，再在后台刷新；缓存只是几个内存字段，
+         * 退出页面不会留下任何定时器或监听器。
+         */
+        val cache = ModuleCache()
+
+        /** 已安装应用列表的新鲜期：期内重复进入应用 / 白名单页不再全量扫描包管理器。 */
+        const val INSTALLED_FRESH_MILLIS = 30_000L
         private const val CUSTOM_GROUP_PREFIX = "自定义·"
         private const val KEY_AUX_SEEDED = "aux_seeded_v2"
 
@@ -931,3 +981,25 @@ internal fun categoryIcon(type: String): String =
         type.contains("弹窗") -> "💬"
         else -> "📦"
     }
+
+/** [ModuleRepository] 的进程内快照（仓库在 IO 线程写入，页面在主线程读取）。 */
+class ModuleCache {
+    @Volatile var stats: ModuleRepository.RuleStats? = null
+    @Volatile var globalSplash: ModuleRepository.GlobalSplashInfo? = null
+    @Volatile var subscriptions: List<ModuleRepository.SubscriptionInfo>? = null
+
+    @Volatile var installed: List<ModuleRepository.InstalledApp>? = null
+    @Volatile var installedAt: Long = 0L
+    @Volatile var ruleRows: Map<String, List<ModuleRepository.AppRuleRow>>? = null
+    @Volatile var typeIcons: Map<String, List<String>>? = null
+    @Volatile var lastSkip: Map<String, Long>? = null
+
+    fun installedExpired(now: Long = System.currentTimeMillis()): Boolean = installed == null || now - installedAt > ModuleRepository.INSTALLED_FRESH_MILLIS
+
+    /** 两份列表的包名集合是否一致（一致则不必重算规则行）。 */
+    fun samePackages(fresh: List<ModuleRepository.InstalledApp>): Boolean {
+        val old = installed ?: return false
+        if (old.size != fresh.size) return false
+        return old.map { it.pkg }.toSet() == fresh.map { it.pkg }.toSet()
+    }
+}

@@ -1195,7 +1195,8 @@ function showTab(pg) {
 $$(".tabbtn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.page)));
 /* v2.1.55 规则 / 应用两个模块改为原生页（用户指令：规则模块整体替换、应用白
  * 名单模块换成应用模块）：这两行不再进 H5 子页栈，改为经桥拉起原生页。
- * 桥不在场（纯浏览器预览 / 旧桥）或拉起失败时给出可行动提示。 */
+ * 桥不在场（纯浏览器预览 / 旧桥）或拉起失败时给出可行动提示。
+ * v2.1.67 起白名单应用同走这条链（openWhitelist）。 */
 function openNativeModule(method, label) {
   try {
     var bridge = window.AndroidApp;
@@ -1211,6 +1212,8 @@ function openNativeModule(method, label) {
 function navFeat(pageId) {
   if (pageId === "page-feat-rules") return openNativeModule("openRules", "规则");
   if (pageId === "page-feat-apps") return openNativeModule("openApps", "应用");
+  /* v2.1.67 白名单应用（原生页，位于「应用」行下方） */
+  if (pageId === "page-feat-whitelist") return openNativeModule("openWhitelist", "白名单应用");
   featStack.push(pageId);
   showPageRaw(pageId);
   onPageShow(pageId);

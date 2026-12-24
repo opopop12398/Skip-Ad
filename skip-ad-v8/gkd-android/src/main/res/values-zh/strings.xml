@@ -17,4 +17,5 @@
     <string name="privilege_service_page">特权服务</string>
     <string name="module_rules_page">规则</string>
     <string name="module_apps_page">应用</string>
+    <string name="module_whitelist_page">白名单应用</string>
 </resources>

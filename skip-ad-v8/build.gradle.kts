@@ -387,9 +387,14 @@ plugins {
 // 隔离复跑全绿——2 核沙箱调度器线程数依赖，与本版改动无关）；host
 // 82 用例（1 失败=A11yWindowReadTest，v8.0.7 起基线预存）；selector
 // 88/88 全绿；本版三修复源码级核验全过。
-extra["gkdVersionName"] = "2.1.66" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.67（99900）：规则 / 应用 / 白名单模块液态玻璃化与层级重排——规则页移除
+// 「开屏跳过文案」「自定义名单」，白名单独立成原生页（功能页「应用」行下方，
+// 行内显示应用图标）；原生页光斑背景 + 渐变卡面 + 镜面提亮对齐 H5；页内切页
+// 转场、窗口转场、进程内数据缓存（再次进入即时成帧）、图标降采样；常驻通知
+// 页按钮行去掉误用的弹窗底条底色。不涉及匹配引擎 / 服务 / 轮询。
+extra["gkdVersionName"] = "2.1.67" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 99800
+extra["gkdVersionCode"] = 99900
 
 object Cfg {
     val compileSdk

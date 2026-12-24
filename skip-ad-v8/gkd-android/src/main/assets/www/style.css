@@ -703,6 +703,12 @@ html[data-theme="dark"] .fb-pick-item .fp-dot { border-color: #3a4a40; }
 .btn-block { display: block; width: 100%; }
 .btn-sm { padding: 7px 14px; font-size: 13px; border-radius: 10px; }
 .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+/* v2.1.67 页内按钮行（常驻通知「恢复默认文案 / 保存文案」）。此前这里借用的是弹窗
+   底条 .dlg-foot——它自带白底和顶部分割线，放进页面卡片后按钮后面多出一条
+   空白色块，和卡片割裂（用户截图实锤）。页内按钮行不设底色与边线，浅色 / 深色
+   模式都直接融在卡片里；按钮本身仍是等宽 48px 胶囊。 */
+.feat-actions { display: flex; gap: 10px; margin-top: 14px; }
+.feat-actions .btn { flex: 1; min-height: 48px; border-radius: 999px; padding: 12px 18px; }
 .btn-row .btn { flex: 1; padding: 11px 8px; font-size: 14px; }
 /* v5.8.0：日志卡双按钮（刷新+上传）——不换行、等高不拉伸 */
 #page-me .btn-row { margin-top: 0; }

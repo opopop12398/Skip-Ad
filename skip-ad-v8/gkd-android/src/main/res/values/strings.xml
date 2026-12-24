@@ -17,4 +17,5 @@
     <string name="privilege_service_page">Privileged service</string>
     <string name="module_rules_page">Rules</string>
     <string name="module_apps_page">Apps</string>
+    <string name="module_whitelist_page">Whitelisted apps</string>
 </resources>

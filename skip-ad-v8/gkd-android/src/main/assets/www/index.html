@@ -139,18 +139,25 @@
              每组标题带一行副注；行的 id / data-feat / 事件绑定全部不变（JS 按 .feat-row 逐行绑定）。 -->
         <div class="feat-list" id="feat-list">
           <div class="feat-group">
-            <div class="feat-group-title">规则与防护<span class="feat-group-hint">规则来源 · 应用管理 · 跳过提示</span></div>
+            <div class="feat-group-title">规则与防护<span class="feat-group-hint">规则来源 · 应用管理 · 白名单 · 跳过提示</span></div>
             <div class="feat-list">
             <!-- ④ 规则（v2.1.55 起为原生页：订阅源 / 规则分类 / 自定义规则 / 白名单入口） -->
             <button type="button" class="feat-row" data-feat="page-feat-rules">
               <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 6.5h8.5M16.5 6.5H20M4 12h3.5M11.5 12H20M4 17.5h11.5M19.5 17.5H20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="14" cy="6.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="17.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
-              <span class="feat-txt"><span class="feat-name">规则</span><span class="feat-desc">订阅源 · 规则分类 · 自定义规则</span></span>
+              <span class="feat-txt"><span class="feat-name">规则</span><span class="feat-desc">订阅源 · 全局开屏广告 · 自定义规则</span></span>
               <span class="feat-arrow" aria-hidden="true">›</span>
             </button>
             <!-- ① 应用（v2.1.55 自「应用白名单」升级为应用模块，原生页：逐个应用启停 / 白名单 / 规则组） -->
             <button type="button" class="feat-row" data-feat="page-feat-apps">
               <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3.2 19 6v5.2c0 4.6-2.9 8-7 9.6-4.1-1.6-7-5-7-9.6V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 11.6 2.1 2.1 3.9-4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-              <span class="feat-txt"><span class="feat-name">应用</span><span class="feat-desc">逐个应用控制启停 · 白名单 · 规则组开关</span></span>
+              <span class="feat-txt"><span class="feat-name">应用</span><span class="feat-desc">逐个应用控制启停 · 规则组开关</span></span>
+              <span class="feat-arrow" aria-hidden="true">›</span>
+            </button>
+            <!-- v2.1.67 白名单应用（原生页）：按用户指令从规则模块移到功能页，放在「应用」行下方。
+                 名单内的应用显示图标；「仅名单内生效」开关与添加 / 移出都在这一页。 -->
+            <button type="button" class="feat-row" data-feat="page-feat-whitelist">
+              <span class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m6 6 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span class="feat-txt"><span class="feat-name">白名单应用</span><span class="feat-desc">名单内的应用不扫描、不执行规则</span></span>
               <span class="feat-arrow" aria-hidden="true">›</span>
             </button>
             <!-- ⑤ 弹窗防护——v2.1.35 按用户指令整体移除（回归按需订阅：弹窗类
@@ -491,7 +498,7 @@
           ① 功能 → 规则 → <b class="gd-key">自定义规则</b>，开启<b class="gd-key">「快照学习」</b>（需无障碍服务）<br>
           ② 屏幕左上角出现<b class="gd-key">「快照」悬浮球</b>（可拖动，长按退出）——到广告页或弹窗上<b class="gd-key">点它一下</b><br>
           ③ 画面<b class="gd-key">原地定格</b>（截图直出；无法截屏的应用自动显示控件布局）：在定格画面上<b class="gd-key">点目标按钮</b>，规则内容自动生成<br>
-          ④ 需要防误触时点<b class="gd-key">「标识」</b>再选弹窗内独有标题；点<b class="gd-key">「确认」</b>即保存生效——延迟/次数等参数可稍后在<b class="gd-key">自定义名单</b>微调
+          ④ 需要防误触时点<b class="gd-key">「标识」</b>再选弹窗内独有标题；点<b class="gd-key">「确认」</b>即保存生效——延迟/次数等参数可稍后在<b class="gd-key">自定义规则</b>里点「编辑」微调
         </div>
       </div>
 
@@ -508,7 +515,7 @@
         <div class="sub-note" style="line-height:1.9;margin:0">
           · 同一规则两次点击<b class="gd-warn">至少间隔 2 秒</b>（0.5–60 秒可调）· 单次唤醒<b class="gd-warn">最多出手 6 次</b>（1–50 可调）<br>
           · <b class="gd-key">匹配窗口</b>：开屏类默认 10 秒内有效；<b class="gd-key">匹配延迟</b>：命中后先等再执行；<b class="gd-key">动作延迟</b>：确认目标后等它可点<br>
-          · 规则保存<b class="gd-key">立即生效</b>；管理在「功能 → 规则 → <b class="gd-key">自定义名单</b>」，删除快照不影响已生成的规则
+          · 规则保存<b class="gd-key">立即生效</b>；管理在「功能 → 规则 → <b class="gd-key">自定义规则</b>」（点「编辑」或删除图标），删除快照不影响已生成的规则
         </div>
       </div>
 
@@ -586,7 +593,7 @@
           <input class="fb-input" id="notif-text" type="text" maxlength="40" placeholder="守护中 · 已跳过 N 条广告" autocomplete="off" style="flex:1;min-width:0">
         </div>
         <div class="sub-note" style="margin:6px 0 0">文案留空 = 自动显示实时守护状态（GKD 同款）；自定义文案保存立即生效</div>
-        <div class="dlg-foot" style="padding:12px 0 0">
+        <div class="feat-actions">
           <button type="button" class="btn btn-ghost" data-act="notif-clear">恢复默认文案</button>
           <button type="button" class="btn btn-primary" data-act="notif-save" id="notif-save-btn">保存文案</button>
         </div>

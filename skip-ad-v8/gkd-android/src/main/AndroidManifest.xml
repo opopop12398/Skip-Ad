@@ -97,12 +97,18 @@
             android:name="li.gkd.app.ui.module.RulesActivity"
             android:exported="false"
             android:label="@string/module_rules_page"
-            android:theme="@style/AppTheme" />
+            android:theme="@style/ModulePageTheme" />
         <activity
             android:name="li.gkd.app.ui.module.AppsActivity"
             android:exported="false"
             android:label="@string/module_apps_page"
-            android:theme="@style/AppTheme" />
+            android:theme="@style/ModulePageTheme" />
+        <!-- v2.1.67 白名单应用原生页（由 H5 桥 openWhitelist 打开，不对外导出） -->
+        <activity
+            android:name="li.gkd.app.ui.module.WhitelistActivity"
+            android:exported="false"
+            android:label="@string/module_whitelist_page"
+            android:theme="@style/ModulePageTheme" />
         <activity
             android:name="li.gkd.app.entry.OpenSchemeActivity"
             android:exported="true"

@@ -1975,12 +1975,16 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    /** v2.1.55 规则 / 应用两个原生页的入口（H5 功能页「规则」「应用」两行）。 */
+    /** v2.1.55 规则 / 应用两个原生页的入口（H5 功能页「规则」「应用」两行）；v2.1.67 增加白名单应用页。 */
     @JavascriptInterface
     fun openRules(): String = openModuleActivity("规则") { Intent(app, li.gkd.app.ui.module.RulesActivity::class.java) }
 
     @JavascriptInterface
     fun openApps(): String = openModuleActivity("应用") { Intent(app, li.gkd.app.ui.module.AppsActivity::class.java) }
+
+    /** v2.1.67 白名单应用页入口（功能页「白名单应用」行，位于「应用」行下方；原为规则页里的弹窗）。 */
+    @JavascriptInterface
+    fun openWhitelist(): String = openModuleActivity("白名单应用") { Intent(app, li.gkd.app.ui.module.WhitelistActivity::class.java) }
 
     private fun openModuleActivity(label: String, build: () -> Intent): String {
         return try {

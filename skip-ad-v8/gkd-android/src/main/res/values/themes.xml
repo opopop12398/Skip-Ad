@@ -47,6 +47,21 @@
 
     <style name="AppTheme" parent="AppLightTheme" />
 
+    <!-- v2.1.67 规则 / 应用 / 白名单原生页的窗口转场：与 H5 子页同族的
+         「淡入 + 轻微上浮」整窗动画（H5 .page 的 fade：translateY 4px）。
+         系统默认转场在各厂商 ROM 上长短不一，重首页首帧偏慢时会显得卡顿；
+         这里用固定短时长 + 透明度为主的转场，进退一致。 -->
+    <style name="ModulePageTheme" parent="AppTheme">
+        <item name="android:windowAnimationStyle">@style/ModulePageAnimation</item>
+    </style>
+
+    <style name="ModulePageAnimation" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/module_open_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/module_open_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/module_close_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/module_close_exit</item>
+    </style>
+
     <style name="SplashScreenTheme" parent="SplashScreenLightTheme" />
 
 </resources>
