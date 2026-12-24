@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.foundation.text.BasicTextField
@@ -173,9 +176,10 @@ data class ModuleColors(
 private val LightColors =
     ModuleColors(
         background = Color(0xFFF7FBF8),
-        // v2.1.67：卡内次级面（搜索框 / 列表行 / 圆底按钮）改半透白，让光斑从下面透出
+        // v2.1.72 卡面回归 DESIGN.md 液态玻璃：仅作为无渐变场合的回退底色
         card = Color(0xFFFFFFFF),
-        cardBorder = Color(0xFFE4EEE8),
+        // v2.1.72 对齐 H5 --line #eaf2ec（原 #E4EEE8 偏灰）
+        cardBorder = Color(0xFFEAF2EC),
         sectionTitle = Color(0xFF047857),
         textHeading = Color(0xFF0C2015),
         textPrimary = Color(0xFF0C2015),
@@ -183,16 +187,17 @@ private val LightColors =
         textSecondary = Color(0xFF66796E),
         textTertiary = Color(0xFF7A8C82),
         accent = Color(0xFF059669),
-        accentSoft = Color(0xFFE6F4EC),
+        // v2.1.72 对齐 H5 --brand-soft #e2f5ea
+        accentSoft = Color(0xFFE2F5EA),
         accentText = Color(0xFF047857),
         switchOnTrack = Color(0xFF34C759),
         switchOnThumb = Color(0xFFFFFFFF),
         switchOffTrack = Color(0xFFDEE2E9),
         switchOffThumb = Color(0xFFFFFFFF),
-        divider = Color(0xFFEDF3EF),
+        divider = Color(0xFFEAF2EC),
         badgeBg = Color(0xFFE2F5EA),
         badgeText = Color(0xFF047857),
-        neutralPillBg = Color(0xF2EAF2EC),
+        neutralPillBg = Color(0xFFEFF5F1),
         neutralPillText = Color(0xFF45685C),
         actionPillBg = Color(0xFFE2F5EA),
         actionPillBorder = Color.Transparent,
@@ -202,22 +207,22 @@ private val LightColors =
         edgeTop = Color(0xFFFFFFFF),
         edgeBottom = Color(0x8CFFFFFF),
         warn = Color(0xFFB45309),
+        // v2.1.72 玻璃卡面三停对齐 H5 --lg-c1/2/3（.58/.30/.46 白）
         glassC1 = Color(0x94FFFFFF),
         glassC2 = Color(0x4DFFFFFF),
         glassC3 = Color(0x75FFFFFF),
-        glassRing1 = Color(0xE6FFFFFF),
-        glassRing2 = Color(0x94FFFFFF),
-        glassRing3 = Color(0x8AFFFFFF),
-        glassRing4 = Color(0xBFFFFFFF),
+        // v2.1.72 高光描边环四停对齐 H5 .card::before（.80/.16/.06/.50 白）
+        glassRing1 = Color(0xCCFFFFFF),
+        glassRing2 = Color(0x29FFFFFF),
+        glassRing3 = Color(0x0FFFFFFF),
+        glassRing4 = Color(0x80FFFFFF),
         glassSpec1 = Color(0x57FFFFFF),
         glassSpec2 = Color(0x14FFFFFF),
         glassShadow = Color(0x800C2015),
-        // v2.1.70 光斑减淡：v2.1.69 卡面改不透明后，光斑只在卡间隙露出，
-        // 42%/35%/38% 的原透明度在间隙里成片发绿（用户实锤「颜色不太好」）；
-        // 降到 28%/22%/26%，页面底色回到安静的浅绿白，绿意只做底衬。
-        blob1 = Color(0x4710B981),
-        blob2 = Color(0x382DD4BF),
-        blob3 = Color(0x42059669),
+        // v2.1.72 光斑与 H5 .glass-bg 同强度（H5 42/35/38%，径向模糊后略收一档）
+        blob1 = Color(0x5210B981),
+        blob2 = Color(0x422DD4BF),
+        blob3 = Color(0x4A059669),
         dialogFill = Color(0xFFFFFFFF),
         primaryC1 = Color(0xFF059669),
         primaryC2 = Color(0xFF047857),
@@ -230,40 +235,41 @@ private val LightColors =
 private val DarkColors =
     ModuleColors(
         background = Color(0xFF101713),
-        card = Color(0xFF1B2621),
-        cardBorder = Color(0xFF2B3831),
-        sectionTitle = Color(0xFF92D9BA),
-        textHeading = Color(0xFFE4EDE8),
-        textPrimary = Color(0xFFE4EDE8),
+        // v2.1.72 对齐 H5 深色 --card #17211c / --line #26352e / --ink #e6efe9 / --sub #93a89b
+        card = Color(0xFF17211C),
+        cardBorder = Color(0xFF26352E),
+        sectionTitle = Color(0xFF34D399),
+        textHeading = Color(0xFFE6EFE9),
+        textPrimary = Color(0xFFE6EFE9),
         textMetric = Color(0xFFDCE5E0),
-        textSecondary = Color(0xFF9DB3A5),
+        textSecondary = Color(0xFF93A89B),
         textTertiary = Color(0xFF7F958A),
-        accent = Color(0xFF34D399),
-        accentSoft = Color(0xFF122E26),
-        accentText = Color(0xFF3EDCAE),
+        accent = Color(0xFF10B981),
+        accentSoft = Color(0x2910B981),
+        accentText = Color(0xFF34D399),
         switchOnTrack = Color(0xFF0E9F6E),
         switchOnThumb = Color(0xFFFFFFFF),
         switchOffTrack = Color(0xFF22302A),
         switchOffThumb = Color(0xFF5F7268),
-        divider = Color(0xFF22302A),
-        badgeBg = Color(0xFF173A30),
-        badgeText = Color(0xFF3EDCAE),
-        neutralPillBg = Color(0xEB1A2620),
+        divider = Color(0xFF26352E),
+        badgeBg = Color(0x2910B981),
+        badgeText = Color(0xFF34D399),
+        neutralPillBg = Color(0xFF1A2620),
         neutralPillText = Color(0xFFD9E7E1),
-        actionPillBg = Color(0xFF17382E),
+        actionPillBg = Color(0x2910B981),
         actionPillBorder = Color.Transparent,
         choicePillBg = Color(0xFF2A352F),
         choicePillText = Color(0xFFD9E7E1),
         glassFill = Color(0xA91A382F),
         edgeTop = Color(0x70FFFFFF),
         edgeBottom = Color(0x3DFFFFFF),
-        warn = Color(0xFFFBBF24),
+        warn = Color(0xFFF5A623),
         glassC1 = Color(0x9E18231D),
         glassC2 = Color(0x6B101814),
         glassC3 = Color(0x8516201B),
         glassRing1 = Color(0x54FFFFFF),
-        glassRing2 = Color(0x22FFFFFF),
-        glassRing3 = Color(0x1CFFFFFF),
+        glassRing2 = Color(0x21FFFFFF),
+        glassRing3 = Color(0x12FFFFFF),
         glassRing4 = Color(0x3DFFFFFF),
         glassSpec1 = Color(0x17FFFFFF),
         glassSpec2 = Color(0x08FFFFFF),
@@ -271,7 +277,7 @@ private val DarkColors =
         blob1 = Color(0x2010B981),
         blob2 = Color(0x1B2DD4BF),
         blob3 = Color(0x1D059669),
-        dialogFill = Color(0xFF1F2B25),
+        dialogFill = Color(0xFF1A2620),
         primaryC1 = Color(0xFF059669),
         primaryC2 = Color(0xFF047857),
         danger = Color(0xFFDC2626),
@@ -294,8 +300,8 @@ object ModuleSpace {
     val groupAfter = 8.dp
     /** v2.1.58 信息卡行内距（InfoRow）。 */
     val item = 14.dp
-    /** v2.1.69 卡片投影降到 2dp：10dp 的彩色投影在实机上像一圈光晕，卡片看着像浮起的椭圆。 */
-    val cardElevation = 2.dp
+    /** v2.1.72 液态玻璃卡：4dp 低透明墨绿投影（H5 --shadow 两级折算），够浮起不晕开。 */
+    val cardElevation = 4.dp
     /** v2.1.68 分组列表卡：行左右内距 / 上下内距（卡面自己不留内边距）。 */
     val rowH = 16.dp
     val rowV = 11.dp
@@ -317,32 +323,55 @@ object ModuleMotion {
 @Composable
 fun ModuleTheme(dark: Boolean, content: @Composable () -> Unit) {
     val c = if (dark) DarkColors else LightColors
+    /* v2.1.72 双端 Token 映射（DESIGN.md）：Compose ColorScheme 与 H5 :root 一一对应。
+     * 特权重置页等依赖 MaterialTheme 的组件（Chip / Fab / Surface / TopAppBar）因此
+     * 与原生模块页、H5 页得到同一组品牌绿、底面色与描边色，不再各自一套参数。 */
     val scheme: ColorScheme =
         if (dark) {
             darkColorScheme(
                 primary = c.accent,
                 onPrimary = Color(0xFF06231B),
+                primaryContainer = c.accentSoft,
+                onPrimaryContainer = c.accentText,
+                secondary = c.accentText,
+                onSecondary = Color(0xFF06231B),
+                secondaryContainer = c.accentSoft,
+                onSecondaryContainer = c.accentText,
+                tertiary = c.accent,
+                onTertiary = Color(0xFF06231B),
                 background = c.background,
                 onBackground = c.textPrimary,
                 surface = c.card,
                 onSurface = c.textPrimary,
-                surfaceVariant = Color(0xFF23262B),
+                surfaceVariant = Color(0xFF1A2620),
                 onSurfaceVariant = c.textSecondary,
                 outline = c.cardBorder,
                 outlineVariant = c.divider,
+                error = Color(0xFFF2555A),
+                onError = Color.White,
             )
         } else {
             lightColorScheme(
                 primary = c.accent,
                 onPrimary = Color.White,
+                primaryContainer = c.accentSoft,
+                onPrimaryContainer = c.accentText,
+                secondary = c.accentText,
+                onSecondary = Color.White,
+                secondaryContainer = c.accentSoft,
+                onSecondaryContainer = c.accentText,
+                tertiary = c.accent,
+                onTertiary = Color.White,
                 background = c.background,
                 onBackground = c.textPrimary,
                 surface = c.card,
                 onSurface = c.textPrimary,
-                surfaceVariant = Color(0xFFF1F2F5),
+                surfaceVariant = Color(0xFFF2F7F3),
                 onSurfaceVariant = c.textSecondary,
                 outline = c.cardBorder,
                 outlineVariant = c.divider,
+                error = c.danger,
+                onError = Color.White,
             )
         }
     CompositionLocalProvider(LocalModuleColors provides c) {
@@ -350,12 +379,12 @@ fun ModuleTheme(dark: Boolean, content: @Composable () -> Unit) {
             colorScheme = scheme,
             typography =
                 Typography(
-                    headlineLarge = androidx.compose.ui.text.TextStyle(fontSize = 27.sp, fontWeight = FontWeight.Bold),
-                    titleLarge = androidx.compose.ui.text.TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Bold),
-                    titleMedium = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    bodyLarge = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
-                    bodyMedium = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
-                    bodySmall = androidx.compose.ui.text.TextStyle(fontSize = 11.sp),
+                    headlineLarge = androidx.compose.ui.text.TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp),
+                    titleLarge = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp),
+                    titleMedium = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 21.sp),
+                    bodyLarge = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, lineHeight = 22.5.sp),
+                    bodyMedium = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 20.sp),
+                    bodySmall = androidx.compose.ui.text.TextStyle(fontSize = 11.5.sp, lineHeight = 16.sp),
                 ),
             content = content,
         )
@@ -433,9 +462,16 @@ fun ModuleBackground(modifier: Modifier = Modifier, content: @Composable () -> U
                     )
                 val brushes =
                     blobs.map { (center, radius, color) ->
-                        // 实心圆盘占 68%，其余是 blur 过渡带
+                        // v2.1.72：两停硬边（68% 实心）在浅色底上会看出圆盘轮廓；改为
+                        // 0 → 42%(62% 浓度) → 100% 透明的连续衰减，等效 H5 blur(66-88px) 的柔边。
                         Brush.radialGradient(
-                            colorStops = arrayOf(0f to color, 0.68f to color, 1f to Color.Transparent),
+                            colorStops =
+                                arrayOf(
+                                    0f to color,
+                                    0.42f to color.copy(alpha = color.alpha * 0.62f),
+                                    0.72f to color.copy(alpha = color.alpha * 0.24f),
+                                    1f to Color.Transparent,
+                                ),
                             center = center,
                             radius = radius,
                         )
@@ -538,29 +574,59 @@ private fun PillSurface(
 }
 
 /**
- * 卡片（v2.1.69 起为不透明实色面）。
- *
- * v2.1.67–68 用半透明白渐变 + 高光描边 + 顶部镜面提亮去模拟 H5 的玻璃卡面，
- * 但原生侧没有背景模糊：实机上卡内会透出一块方角色块，边界与内容边界重合
- * （用户截图逐像素复核：左右边界 = 内容左右边界；2.1.66 的不透明白卡没有）。
- * 现改为不透明实色 + 1dp 细描边 + 2dp 浅投影——一层干净的白色面板浮在页面底色上。
- * glassC* / glassRing* / glassSpec* 令牌保留未用，H5 侧的玻璃配方不受影响。
+ * 液态玻璃卡片（v2.1.72 重做，对齐 H5 `.card` + DESIGN.md）：
+ * ① 135° 半透明白渐变三停（--lg-c1/2/3）——光斑层从卡面下透色，等效 H5 玻璃卡；
+ * ② 1dp 渐变高光描边环（H5 .card::before 四停）；
+ * ③ 顶部 160° 镜面提亮（H5 .card::after，0% → 22% → 42% 渐隐）；
+ * ④ 墨绿低透明软投影（H5 --shadow 两级折算为 4dp 单层）。
+ * 全部是静态绘制，无 backdrop 采样（模糊预算只给顶栏/弹窗），滚动零额外重采样。
  */
 @Composable
 fun LSCard(
     modifier: Modifier = Modifier,
     padding: Dp = 16.dp,
-    radius: Dp = 18.dp, /* v2.1.60 对齐 H5 --radius 18px（原 22dp 偏大） */
+    radius: Dp = 18.dp, /* 对齐 H5 --radius 18px */
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = mc
     val shape = RoundedCornerShape(radius)
+    val fill =
+        Brush.linearGradient(
+            0f to c.glassC1,
+            0.46f to c.glassC2,
+            1f to c.glassC3,
+        )
+    val ring =
+        Brush.linearGradient(
+            0f to c.glassRing1,
+            0.38f to c.glassRing2,
+            0.62f to c.glassRing3,
+            1f to c.glassRing4,
+        )
+    val shadowTint = if (c.dark) Color(0x8C000000) else Color(0x290C2015)
     Column(
         modifier
             .fillMaxWidth()
-            .shadow(ModuleSpace.cardElevation, shape)
-            .background(c.card, shape)
-            .border(1.dp, c.cardBorder, shape)
+            .shadow(ModuleSpace.cardElevation, shape, clip = false, ambientColor = shadowTint, spotColor = shadowTint)
+            .clip(shape)
+            .background(fill, shape)
+            .drawWithCache {
+                // 160° 镜面高光：从左上角斜向衰减
+                val spec =
+                    Brush.linearGradient(
+                        colorStops =
+                            arrayOf(
+                                0f to c.glassSpec1,
+                                0.22f to c.glassSpec2,
+                                0.42f to Color.Transparent,
+                                1f to Color.Transparent,
+                            ),
+                        start = Offset.Zero,
+                        end = Offset(size.width * 0.32f + 1f, size.height),
+                    )
+                onDrawBehind { drawRect(spec) }
+            }
+            .border(1.dp, ring, shape)
             .padding(padding),
         content = content,
     )
@@ -749,16 +815,17 @@ fun OutlinePill(text: String, enabled: Boolean = true, small: Boolean = false, o
     }
 }
 
-/** 小标签。 */
+/** 小标签（v2.1.72 对齐 H5 徽标口径：胶囊形、11sp / 700、6×2 内距）。 */
 @Composable
 fun TinyBadge(text: String, color: Color? = null, textColor: Color? = null) {
     val c = mc
-    Surface(shape = RoundedCornerShape(6.dp), color = color ?: c.badgeBg) {
+    Surface(shape = RoundedCornerShape(50), color = color ?: c.badgeBg) {
         Text(
             text,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Bold,
             color = textColor ?: c.badgeText,
         )
     }
@@ -771,12 +838,13 @@ fun TinyBadge(text: String, color: Color? = null, textColor: Color? = null) {
 @Composable
 fun PageHeader(title: String, subtitle: String = "", trailing: (@Composable () -> Unit)? = null) {
     val c = mc
-    Column(Modifier.padding(start = 4.dp, end = if (trailing == null) 0.dp else 4.dp, top = 6.dp, bottom = ModuleSpace.headerAfter)) {
+    Column(Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = ModuleSpace.headerAfter)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title,
                 fontSize = 24.sp,
-                fontWeight = FontWeight.SemiBold,
+                lineHeight = 31.sp,
+                fontWeight = FontWeight.Bold,
                 color = c.textHeading,
                 modifier = Modifier.weight(1f),
             )
@@ -789,29 +857,124 @@ fun PageHeader(title: String, subtitle: String = "", trailing: (@Composable () -
     }
 }
 
+/** 当前应用版本名（原生顶栏右侧版本胶囊，与 H5 .ver-chip 同款）。 */
+@Composable
+private fun rememberVersionName(): String {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+        }.getOrDefault("")
+    }
+}
+
 /**
- * 子页顶栏：圆形返回键 + 标题（居中）+ 可选尾部动作。
- * v2.1.68：自带状态栏内边距——此前各子页直接从屏幕顶边起排，标题压在状态栏下面
- * （用户截图实锤「修改订阅源」标题与时间重叠）。
+ * 原生模块顶栏（v2.1.72，对齐 H5 `.topbar`）：
+ * 液态玻璃条（浅色 rgba(242,247,243,.86) / 深色 rgba(12,18,15,.88)）+ 品牌盾牌标识 +
+ * 页面标题 + 右侧版本胶囊与操作钮，顶部内缘一条白色 rim 内发光（H5 同款）。
+ * 原生页与 H5 页并排时顶部结构一致：左边同一个 logo，右边同一个版本胶囊。
+ */
+@Composable
+fun ModuleTopBar(
+    title: String,
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val c = mc
+    val version = rememberVersionName()
+    val fill = if (c.dark) Color(0xE00C120F) else Color(0xDBF2F7F3)
+    val rim = if (c.dark) Color(0x3AFFFFFF) else Color(0x8CFFFFFF)
+    Column(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(fill)
+                .drawWithCache {
+                    val bar = Brush.verticalGradient(0f to rim, 0.22f to Color.Transparent)
+                    onDrawBehind { drawRect(bar) }
+                },
+        ) {
+            Spacer(Modifier.statusBarsPadding())
+            Row(
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 品牌标识：品牌绿圆角方块 + 白色盾牌（对应 H5 #brand-logo）
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            Brush.linearGradient(
+                                if (c.dark) listOf(Color(0xFF34D399), Color(0xFF10B981)) else listOf(Color(0xFF10B981), Color(0xFF059669)),
+                            ),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Shield, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(subtitle, fontSize = 11.5.sp, lineHeight = 15.sp, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                trailing?.invoke()
+                if (trailing != null) Spacer(Modifier.width(6.dp))
+                if (version.isNotBlank()) {
+                    // 与 H5 .ver-chip 同款：品牌浅底胶囊 + 深绿版本号
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(c.accentSoft).padding(horizontal = 9.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("v$version", fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = c.accentText)
+                    }
+                }
+            }
+        }
+        // 底缘细线：顶栏与滚动内容的分界
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider.copy(alpha = if (c.dark) 0.6f else 0.8f)))
+    }
+}
+
+/**
+ * 子页顶栏（v2.1.72 液态玻璃版，对齐 H5 `.topbar` + `.feat-head`）：
+ * 玻璃条 + 圆形返回键（品牌浅底）+ 17sp 标题靠左 + 尾部动作。
+ * 自带状态栏内边距；固定在页面最上方，与主页面 ModuleTopBar 同一材质。
  */
 @Composable
 fun SubpageBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val c = mc
-    Spacer(Modifier.statusBarsPadding())
-    Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp, start = ModuleSpace.page, end = ModuleSpace.page).height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(40.dp).glassClickable(CircleShape, c.card, c.cardBorder, role = Role.Button, onClick = onBack),
-            contentAlignment = Alignment.Center,
+    val fill = if (c.dark) Color(0xE00C120F) else Color(0xDBF2F7F3)
+    val rim = if (c.dark) Color(0x3AFFFFFF) else Color(0x8CFFFFFF)
+    Column(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(fill)
+                .drawWithCache {
+                    val bar = Brush.verticalGradient(0f to rim, 0.22f to Color.Transparent)
+                    onDrawBehind { drawRect(bar) }
+                },
         ) {
-            Icon(Icons.Outlined.ArrowBack, contentDescription = "返回", tint = c.textPrimary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.statusBarsPadding())
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = ModuleSpace.page, top = 8.dp, bottom = 8.dp).height(44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(c.accentSoft).bouncyClickable(pressedScale = 0.94f, role = Role.Button, onClick = onBack),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = "返回", tint = c.accentText, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = c.textHeading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                trailing?.invoke()
+            }
         }
-        Spacer(Modifier.weight(1f))
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.weight(1f))
-        if (trailing != null) trailing() else Spacer(Modifier.size(40.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider.copy(alpha = if (c.dark) 0.6f else 0.8f)))
     }
 }
 
@@ -869,6 +1032,18 @@ fun LsAlertDialog(
     destructive: Boolean = false,
 ) {
     val c = mc
+    // v2.1.72 弹入动效：220ms 内 0.94 → 1 + 淡入，只动合成层属性（reduced-motion 下仍极短）
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val pop by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.94f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
+        label = "dlgPop",
+    )
+    val fade by animateFloatAsState(targetValue = if (entered) 1f else 0f, animationSpec = tween(150), label = "dlgFade")
+    val shape = RoundedCornerShape(22.dp)
+    val dlgFill = Brush.linearGradient(0f to c.dialogFill.copy(alpha = 0.96f), 1f to c.dialogFill.copy(alpha = 0.9f))
+    val ring = Brush.linearGradient(0f to c.glassRing1, 0.5f to c.glassRing4.copy(alpha = 0.35f), 1f to c.glassRing4)
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -877,33 +1052,63 @@ fun LsAlertDialog(
             Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = ModuleSpace.page).padding(bottom = 56.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = c.dialogFill, shadowElevation = 8.dp) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 22.dp, bottom = 16.dp)) {
-                    title?.let {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { it() }
-                        Spacer(Modifier.height(14.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 400.dp)
+                    .graphicsLayer {
+                        scaleX = pop
+                        scaleY = pop
+                        alpha = fade
                     }
-                    text?.invoke()
-                    Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (dismissButton != null) {
-                            Box(
-                                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(c.choicePillBg)
-                                    .clickable { (onDismissClick ?: onDismissRequest)() }
-                                    .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) { dismissButton() }
-                        }
-                        // v2.1.68：确认键按语义实色（H5 .btn-primary 品牌绿 / .btn-danger 红），白字
-                        val confirmFill: Brush =
-                            if (destructive) SolidColor(c.danger) else Brush.linearGradient(listOf(c.primaryC1, c.primaryC2))
+                    .shadow(12.dp, shape, clip = false, ambientColor = c.glassShadow, spotColor = c.glassShadow)
+                    .clip(shape)
+                    .background(dlgFill, shape)
+                    .drawWithCache {
+                        val spec =
+                            Brush.linearGradient(
+                                colorStops = arrayOf(0f to c.glassSpec1, 0.22f to c.glassSpec2, 0.42f to Color.Transparent, 1f to Color.Transparent),
+                                start = Offset.Zero,
+                                end = Offset(size.width * 0.32f + 1f, size.height),
+                            )
+                        onDrawBehind { drawRect(spec) }
+                    }
+                    .border(1.dp, ring, shape)
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 22.dp, bottom = 16.dp),
+            ) {
+                title?.let {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { it() }
+                    Spacer(Modifier.height(14.dp))
+                }
+                text?.invoke()
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (dismissButton != null) {
                         Box(
-                            Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(confirmFill)
-                                .clickable(enabled = onConfirm != null) { onConfirm?.invoke() }
+                            Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(c.choicePillBg)
+                                .clickable { (onDismissClick ?: onDismissRequest)() }
                                 .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center,
-                        ) { confirmButton() }
+                        ) { dismissButton() }
                     }
+                    // 确认键按语义实色（H5 .btn-primary 品牌绿 / .btn-danger 红），白字 + 顶部内高光
+                    val confirmFill: Brush =
+                        if (destructive) {
+                            SolidColor(c.danger)
+                        } else {
+                            Brush.linearGradient(listOf(Color(0xFF10B981), c.primaryC1, c.primaryC2))
+                        }
+                    Box(
+                        Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(confirmFill)
+                            .drawWithCache {
+                                val rim = Brush.verticalGradient(0f to Color(0x33FFFFFF), 0.46f to Color(0x00FFFFFF))
+                                onDrawBehind { drawRect(rim) }
+                            }
+                            .clickable(enabled = onConfirm != null) { onConfirm?.invoke() }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { confirmButton() }
                 }
             }
         }
@@ -941,11 +1146,12 @@ fun RoundIconButton(
     onClick: () -> Unit,
 ) {
     val c = mc
+    // v2.1.72：玻璃圆钮——品牌浅底 + 深绿图标，和 H5 .feat-ico / 顶栏圆钮同族
     Box(
-        Modifier.size(40.dp).glassClickable(CircleShape, c.card, c.cardBorder, role = Role.Button, onClick = onClick),
+        Modifier.size(38.dp).clip(CircleShape).background(c.accentSoft).bouncyClickable(pressedScale = 0.94f, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = c.textPrimary, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = label, tint = c.accentText, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1157,12 +1363,12 @@ fun AppIcon(pkg: String, size: Dp = 40.dp, radius: Dp = 12.dp) {
 fun IconTile(
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    size: Dp = 36.dp,
+    size: Dp = 38.dp,
     label: String? = null,
 ) {
     val c = mc
-    Box(modifier.size(size).clip(RoundedCornerShape(10.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = label, tint = c.accentText, modifier = Modifier.size(size * 0.56f))
+    Box(modifier.size(size).clip(RoundedCornerShape(12.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = c.accentText, modifier = Modifier.size(size * 0.52f))
     }
 }
 
@@ -1201,17 +1407,35 @@ fun ModuleButton(
     onClick: () -> Unit,
 ) {
     val c = mc
-    val shape = RoundedCornerShape(13.dp)
+    // v2.1.72 对齐 H5 `.btn` / `.sync-btn`：14dp 圆角、46dp 高、品牌绿 160° 渐变 + 顶部内高光
+    val shape = RoundedCornerShape(14.dp)
     val solid = c.actionPillBg
     val content = if (done || !primary) c.accentText else Color.White
     val interaction = remember { MutableInteractionSource() }
+    val shadowTint = if (primary && !done) c.accent.copy(alpha = 0.45f) else Color.Transparent
     Row(
         modifier
-            .heightIn(min = 44.dp)
-            .graphicsLayer { alpha = if (enabled || busy) 1f else 0.45f }
-            .pressedScaleLayer(interaction, 0.98f)
+            .heightIn(min = 46.dp)
+            .graphicsLayer { alpha = if (enabled || busy) 1f else 0.5f }
+            .then(if (primary && !done) Modifier.shadow(6.dp, shape, clip = false, ambientColor = shadowTint, spotColor = shadowTint) else Modifier)
+            .pressedScaleLayer(interaction, 0.97f)
             .clip(shape)
-            .background(if (primary && !done) Brush.linearGradient(listOf(c.primaryC1, c.primaryC2)) else SolidColor(solid), shape)
+            .background(
+                if (primary && !done) {
+                    Brush.linearGradient(0f to Color(0xFF10B981), 0.5f to c.primaryC1, 1f to c.primaryC2)
+                } else {
+                    SolidColor(solid)
+                },
+                shape,
+            )
+            .drawWithCache {
+                if (primary && !done) {
+                    val rim = Brush.verticalGradient(0f to Color(0x3DFFFFFF), 0.46f to Color(0x00FFFFFF))
+                    onDrawBehind { drawRect(rim) }
+                } else {
+                    onDrawBehind {}
+                }
+            }
             .clickable(interactionSource = interaction, indication = ripple(), enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
@@ -1282,17 +1506,20 @@ fun SearchField(
 ) {
     val c = mc
     val shape = RoundedCornerShape(14.dp)
+    // v2.1.72 玻璃输入框：半透白渐变面 + 白色描边环 + 内缘高光，与卡片同一材质族
+    val fill = Brush.linearGradient(0f to c.glassC1, 0.55f to c.glassC3, 1f to c.glassC3)
+    val border = Brush.linearGradient(0f to c.glassRing1.copy(alpha = 0.55f), 1f to c.glassRing4.copy(alpha = 0.4f))
     Row(
         modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(46.dp)
             .clip(shape)
-            .background(c.card, shape)
-            .border(1.dp, c.cardBorder, shape)
+            .background(fill, shape)
+            .border(1.dp, border, shape)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Search, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
+        Icon(Icons.Filled.Search, contentDescription = null, tint = c.accentText.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) Text(placeholder, fontSize = 14.sp, color = c.textTertiary)
@@ -1307,8 +1534,8 @@ fun SearchField(
         }
         if (value.isNotEmpty()) {
             Spacer(Modifier.width(6.dp))
-            Box(Modifier.size(28.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { onValueChange("") }), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Clear, contentDescription = "清除", tint = c.textTertiary, modifier = Modifier.size(18.dp))
+            Box(Modifier.size(28.dp).clip(CircleShape).background(c.accentSoft).clickable(role = Role.Button, onClick = { onValueChange("") }), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Clear, contentDescription = "清除", tint = c.accentText, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -1359,4 +1586,155 @@ fun CircleIconButton(icon: ImageVector, label: String, enabled: Boolean = true, 
     ) {
         Icon(icon, contentDescription = label, tint = if (tint != null) tint else if (enabled) c.textSecondary else c.textTertiary, modifier = Modifier.size(18.dp))
     }
+}
+
+/* ═══════════ v2.1.72 双端统一：液态玻璃页面骨架组件（规则 / 应用 / 白名单共用）═══════════ */
+
+/**
+ * 页面主卡（对齐 H5 `.hero-card`，22dp 大圆角 + 白→浅绿 160° 渐变 + 浅绿描边）：
+ * 规则页顶部「订阅 + 战绩」、空状态主卡用它，一屏只有这一张比普通卡片「高一阶」。
+ */
+@Composable
+fun ModuleHero(
+    modifier: Modifier = Modifier,
+    padding: Dp = 20.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = mc
+    val shape = RoundedCornerShape(22.dp)
+    val fill =
+        if (c.dark) {
+            Brush.linearGradient(0f to Color(0xFF182A20), 1f to Color(0xFF10231A))
+        } else {
+            Brush.linearGradient(0f to Color(0xFFFFFFFF), 1f to Color(0xFFE8F8EE))
+        }
+    val border = if (c.dark) Color(0xFF1F4A36) else Color(0xFFBCE6CD)
+    val shadowTint = if (c.dark) Color(0x8C000000) else Color(0x240C2015)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .shadow(ModuleSpace.cardElevation + 2.dp, shape, clip = false, ambientColor = shadowTint, spotColor = shadowTint)
+            .clip(shape)
+            .background(fill, shape)
+            .border(1.dp, border, shape)
+            .padding(padding),
+        content = content,
+    )
+}
+
+/** 战绩数字（对齐 H5 `.stats-card .stat`：24sp / 800 / 品牌深绿，下方 12sp 辅助标签）。 */
+@Composable
+fun HeroStat(value: String, label: String, modifier: Modifier = Modifier) {
+    val c = mc
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold, color = c.accentText, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(label, fontSize = 12.sp, lineHeight = 16.sp, color = c.textSecondary, maxLines = 1)
+    }
+}
+
+/** 战绩栏里的细竖线（H5 `.stat + .stat { border-left }`）。 */
+@Composable
+fun StatDivider(height: Dp = 30.dp) {
+    Box(Modifier.width(1.dp).height(height).background(mc.divider))
+}
+
+/**
+ * 分组列表的单行玻璃底（v2.1.72）：一整组应用行拼成一张连续玻璃面板——
+ * 首行圆上角、末行圆下角、中间行方角，背后是同一张渐变面，视觉上就是一张被行切开的
+ * 液态玻璃卡，但每行独立布局，长列表不整卡重组也不整卡重绘（性能优先于装饰）。
+ */
+@Composable
+fun GlassRowFrame(
+    first: Boolean,
+    last: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    role: Role? = null,
+    content: @Composable () -> Unit,
+) {
+    val c = mc
+    val r = 18.dp
+    val shape =
+        RoundedCornerShape(
+            topStart = if (first) r else 0.dp,
+            topEnd = if (first) r else 0.dp,
+            bottomStart = if (last) r else 0.dp,
+            bottomEnd = if (last) r else 0.dp,
+        )
+    val fill = Brush.linearGradient(0f to c.glassC1, 0.5f to c.glassC2, 1f to c.glassC3)
+    val base =
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(fill, shape)
+            .then(
+                if (first) {
+                    Modifier.border(
+                        1.dp,
+                        Brush.linearGradient(0f to c.glassRing1, 0.4f to c.glassRing2, 1f to c.glassRing4),
+                        shape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+    Box(
+        if (onClick != null) base.bouncyClickable(role = role, onClick = onClick) else base,
+    ) { content() }
+}
+
+/** 分组行之间的内缩细线（与卡内 LSHorizontalDivider 同色同高）。 */
+@Composable
+fun GlassRowDivider(inset: Dp = ModuleSpace.rowH) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = inset).height(1.dp).background(mc.divider))
+}
+
+/**
+ * 空状态（v2.1.72 统一版）：品牌浅底图标块 + 15sp 标题 + 12.5sp 说明 + 可选唯一下一步按钮。
+ * 应用 / 白名单 / 搜索无结果 / 快照空态统一走这一个组件，不再各页各写一套。
+ */
+@Composable
+fun EmptyState(
+    icon: ImageVector,
+    title: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    val c = mc
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = c.accentText, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.textHeading, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(5.dp))
+        Text(text, fontSize = 12.5.sp, lineHeight = 19.sp, color = c.textSecondary, textAlign = TextAlign.Center)
+        if (actionText != null && onAction != null) {
+            Spacer(Modifier.height(16.dp))
+            ModuleButton(actionText, primary = true, modifier = Modifier.widthIn(min = 168.dp), onClick = onAction)
+        }
+    }
+}
+
+/**
+ * 原生页活动切换淡入淡出（v2.1.72 页面切换顺滑轮）：
+ * H5 与原生模块页互跳此前走系统默认转场，中低端机上会看到一帧黑白闪；
+ * 进出一律短淡入淡出（200ms，系统动画缩放为 0 时系统自动跳过），只动窗口合成层。
+ */
+fun ComponentActivity.enableModuleWindowTransition() {
+    @Suppress("DEPRECATION")
+    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+}
+
+/** 原生页 finish 时同步给退出转场（配合 enableModuleWindowTransition）。 */
+fun ComponentActivity.finishWithModuleTransition() {
+    finish()
+    @Suppress("DEPRECATION")
+    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
 }

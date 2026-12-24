@@ -107,14 +107,45 @@ spacing:
 
 ## Components
 
-- **Button**：`.btn` 基础 15px/700；主操作 `.btn-primary` 品牌绿实底；次操作 `.btn-ghost` 品牌浅底；破坏性 `.btn-danger` 引用 `danger`。弹窗底条按钮与功能页整宽按钮为 48px 高胶囊（`border-radius: pill`）。按下 `scale(.97)`（140ms 内反馈，只用 transform）。
-- **Card**：`.card` 半透渐变 + 镜面高光（`::after`）+ 可选的 1px 渐变描边环（`::before`，仅支持 `mask-composite` 时渲染）。整卡按下 `scale(.988)`。
+- **Button**：`.btn` 基础 15px/700；主操作 `.btn-primary` 品牌绿实底；次操作 `.btn-ghost` 品牌浅底；破坏性 `.btn-danger` 引用 `danger`。弹窗底条按钮与功能页整宽按钮为 48px 高胶囊（`border-radius: pill`）。按下 `scale(.97)`（140ms 内反馈，只用 transform）。原生 `ModuleButton` 与 `.sync-btn` 同参数：14dp 圆角、46dp 高、品牌绿 160° 渐变 + 顶部内高光。
+- **Card**：`.card` 半透渐变 + 镜面高光（`::after`）+ 可选的 1px 渐变描边环（`::before`，仅支持 `mask-composite` 时渲染）。整卡按下 `scale(.988)`。原生 `LSCard` 同配方：135° 玻璃三停 + 1dp 四停描边环 + 160° 镜面提亮 + 4dp 墨绿软投影；`ModuleHero` 对应 `.hero-card`（22dp、白→浅绿 160° 渐变、浅绿描边）。
 - **Switch**：轨道 48×28、球钮 22px；关=灰三段，开=品牌翠绿三段；球钮位移走 `transform`，松手用阻尼 0.75 的弹簧（约 140ms 收敛）。原生模块页 `LSSwitch` 与 H5 `.switch` 同参数。
-- **ListItem**：`min-height` ≥ 46px；标题 + 一行辅助说明；右侧为开关或箭头；按下只改背景/文字色，不动布局。
-- **Dialog / BottomSheet**：`.dlg-mask` + `.dlg-card`（max-width 400px，圆角 `xl`，底部锚定 `--dlg-anchor: 56px`），弹入 340ms `--ease-emphasized`（transform/opacity）；危险操作必须二次确认（`uiConfirm`，禁用 `window.confirm`）。
-- **Toast / Badge**：徽标 11.5px/700 胶囊；未读点仅红点 `#E5484D`，不常驻脉冲（`prefers-reduced-motion` 下停止）。
-- **Skeleton / EmptyState**：首读用与真实行同构的骨架；空态必须给一个明确的下一步动作（如「添加应用」）。
+- **ListItem**：`min-height` ≥ 46px；标题 + 一行辅助说明；右侧为开关或箭头；按下只改背景/文字色，不动布局。原生分组列表用 `GlassRowFrame`（连续玻璃面板分行，首尾圆角、行间内缩细线）而不是「整卡内滚」。
+- **Dialog / BottomSheet**：`.dlg-mask` + `.dlg-card`（max-width 400px，圆角 `xl`，底部锚定 `--dlg-anchor: 56px`），弹入 340ms `--ease-emphasized`（transform/opacity）；危险操作必须二次确认（`uiConfirm`，禁用 `window.confirm`）。原生 `LsAlertDialog` 同结构：22dp 玻璃卡、四停高光描边环、弹簧弹入（scale 0.94→1 + 淡入）、底部双等宽 48dp 胶囊。
+- **TopBar**：H5 `.topbar` = 玻璃条（`--lg-top`）+ 品牌盾牌标识 + 版本胶囊；原生 `ModuleTopBar` 与其逐项对应（同一底色/rim 内发光/品牌标识/版本胶囊），子页用玻璃 `SubpageBar`（品牌浅底圆形返回键 + 17sp 标题）。
+- **SearchField**：半透玻璃渐变面 + 白色描边环 + 圆角 14px；清除键为品牌浅底圆形。
+- **Toast / Badge**：徽标 11.5px/700 胶囊；未读点仅红点 `#E5484D`，不常驻脉冲（`prefers-reduced-motion` 下停止）。原生 `TinyBadge` 为胶囊形 11sp/700。
+- **Skeleton / EmptyState**：首读用与真实行同构的骨架；空态必须给一个明确的下一步动作（如「添加应用」）。原生统一用 `EmptyState`（品牌浅底图标块 + 15sp 标题 + 12.5sp 说明 + 唯一主按钮）。
 - **Tab**：底栏悬浮胶囊（26px 圆角、玻璃材质），激活态 = 品牌绿 + 图标轻弹（`tabPop` 320ms）；未读点挂在图标右上。
+
+## Compose Mapping
+
+原生模块页（`gkd-app/ui/module`）不另立一套参数，全部从 `ModuleUi.kt` 的令牌表派生，与 H5 `:root` 一一对应：
+
+| 语义 | H5 Token | Compose Token（`ModuleColors`） |
+| --- | --- | --- |
+| 页面底色 | `--bg` | `background` |
+| 分隔线 / 输入框描边 | `--line` | `cardBorder` / `divider` |
+| 品牌主色 | `--brand` | `accent` / `primaryC1` |
+| 品牌深阶 | `--brand-deep` | `accentText` / `primaryC2` |
+| 品牌浅底 | `--brand-soft` | `accentSoft` / `actionPillBg` |
+| 正文 / 辅助 | `--ink` / `--sub` | `textPrimary` / `textSecondary` |
+| 卡片玻璃三停 | `--lg-c1/2/3` | `glassC1/2/3` |
+| 高光描边环 | `.card::before` 四停 | `glassRing1..4` |
+| 镜面提亮 | `.card::after` 两停 | `glassSpec1/2` |
+| 弹窗卡面 | `--lg-dlg` | `dialogFill` |
+| 警告 / 危险 | `--warn` / `--danger` | `warn` / `danger` |
+| 圆角 | `--radius-sm/md/lg/xl/pill` | `10/14/18/22dp`、`RoundedCornerShape(50)` |
+| 间距 | `--space-group/card/title-card` | `ModuleSpace.page/card/groupAfter/rulesGap` |
+
+`ModuleTheme` 同时把上表写入 Material3 `ColorScheme`（primary / primaryContainer / secondary / background / surface / outline / error），特权服务页等复用 Material 组件的页面因此与 H5、原生模块页得到同一组品牌参数。深色模式：H5 走 `html[data-theme="dark"]`，Compose 走 `resolveModuleDark()`（同一份 `webui_kv` 设置：on / custom / sys / 空）。
+
+## Motion & Page Transitions
+
+- 切页统一轻量：H5 `.page` 淡入改纯 `opacity` 160ms（去掉 `translateY`，避免切页位移感）；卡片 stagger 仅 `opacity/transform`。重渲染型页面（日志 / 反馈回复 / 快照学习 / 字体）在 `onPageShow` 中延后到首帧绘制后填充（双 `requestAnimationFrame`），不让主线程重排阻塞新页上屏。
+- 原生页内切换：`ModulePager` 260ms 进场 / 170ms 退场（位移 ≤ 屏宽 14% + 淡入淡出，纯合成层属性，方向跟随页深）。
+- 原生 Activity 互跳（规则 / 应用 / 白名单 / 特权服务 ↔ H5）：窗口进出统一短淡入淡出（`enableModuleWindowTransition` / `finish()` 覆写），避免默认转场的一帧黑白闪。
+- 交互反馈：按压弹簧阻尼 0.75（约 140ms 收敛）；弹窗弹入 scale 0.94→1；开关弹簧同参数；全部动画短促、无常驻循环（循环动效仅在可见页面运行并受 `prefers-reduced-motion` 约束）。
 
 ## Do's and Don'ts
 
