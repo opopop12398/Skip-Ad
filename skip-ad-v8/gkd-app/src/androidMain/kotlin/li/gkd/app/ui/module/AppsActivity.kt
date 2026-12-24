@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -148,11 +151,18 @@ private fun AppsScreen(repo: ModuleRepository, openApp: String?) {
         runCatching { repo.ensureA11yPauseListMigrated() }
         val cache = ModuleRepository.cache
         if (cache.installedExpired()) {
+            // v2.1.70 首次进入列表不显示的根因：installedApps() 内部先把结果写进
+            // cache.installed，回来后再 samePackages(fresh) 等于拿新缓存和自己比，
+            // 恒为 true → installed 状态永远不更新 → 骨架屏卡死，退出重进才显示
+            // （用户实锤）。这里改为调用前留存旧值，拿 fresh 和旧值比。
+            val before = cache.installed
             val fresh = runCatching { repo.installedApps() }.getOrNull()
-            if (fresh != null && !cache.samePackages(fresh)) {
+            if (fresh != null) {
                 installed = fresh
                 // 包名集合变了：规则行要按新的已安装列表重算
-                cache.ruleRows = null
+                val changed =
+                    before == null || before.map { it.pkg }.toSet() != fresh.map { it.pkg }.toSet()
+                if (changed) cache.ruleRows = null
             }
         }
     }
@@ -237,7 +247,14 @@ private fun AppsScreen(repo: ModuleRepository, openApp: String?) {
                             } else {
                                 repo.setApp(entry.app.pkg, entry.rows, false)
                             }
-                            refresh()
+                            // v2.1.70 交互顺滑：只重算这一个应用的规则行（appRows 走订阅
+                            // 快照单应用路径），不再 refreshKey++ 整表重算——此前每拨一次
+                            // 开关都全列表分页重建（卡顿掉帧实锤）。白名单名单变化由
+                            // whitelist Flow 自动驱动 entries 重算。
+                            runCatching { repo.appRows(entry.app.pkg) }.getOrNull()?.let { fresh ->
+                                rows = if (fresh.isEmpty()) rows - entry.app.pkg else rows + (entry.app.pkg to fresh)
+                                ModuleRepository.cache.ruleRows = rows
+                            }
                         }
                     },
                 )
@@ -277,6 +294,14 @@ private fun AppListPage(
     val c = mc
     var menuOpen by remember { mutableStateOf(false) }
     val nq = remember(query) { query.trim().lowercase() }
+    // v2.1.70 骨架屏 → 真实列表的首次淡入（220ms 强 ease-out，合成层属性）：
+    // 只在本次进入真的经历过骨架时播放；缓存命中直接成帧的场合初始值即 1，不播。
+    val contentAlpha by
+        animateFloatAsState(
+            targetValue = if (loading) 0f else 1f,
+            animationSpec = tween(220, easing = ModuleMotion.fluid),
+            label = "appListFade",
+        )
 
     val shown =
         remember(entries, nq, showSystem, showUser, sort, lastSkip) {
@@ -372,8 +397,10 @@ private fun AppListPage(
                     }
                 }
                 itemsIndexed(shown, key = { _, entry -> entry.app.pkg }) { _, entry ->
-                    LSHorizontalDivider(ModuleSpace.rowH)
-                    AppRow(entry, onClick = { onOpen(entry.app.pkg) }, onCheckedChange = { on -> onCheckedChange(entry, on) })
+                    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = contentAlpha }) {
+                        LSHorizontalDivider(ModuleSpace.rowH)
+                        AppRow(entry, onClick = { onOpen(entry.app.pkg) }, onCheckedChange = { on -> onCheckedChange(entry, on) })
+                    }
                 }
             }
         }
@@ -498,12 +525,17 @@ private fun LocalDisablePage(
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 4.dp)) {
                 if (rows.isEmpty()) {
                     item(key = "empty") {
-                        Text(
-                            if (nq.isEmpty()) "还没有读取到应用" else "没有找到「$query」",
-                            modifier = Modifier.padding(horizontal = ModuleSpace.rowH, vertical = 28.dp),
-                            fontSize = 13.sp,
-                            color = c.textSecondary,
-                        )
+                        if (nq.isEmpty() && apps.isEmpty()) {
+                            // v2.1.70 首次读取用与真实行同构的骨架占位，不再是孤零零一行文字
+                            SkeletonRows(count = 6)
+                        } else {
+                            Text(
+                                if (nq.isEmpty()) "还没有读取到应用" else "没有找到「$query」",
+                                modifier = Modifier.padding(horizontal = ModuleSpace.rowH, vertical = 28.dp),
+                                fontSize = 13.sp,
+                                color = c.textSecondary,
+                            )
+                        }
                     }
                 }
                 itemsIndexed(rows, key = { _, app -> app.pkg }) { index, app ->

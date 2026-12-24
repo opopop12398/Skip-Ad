@@ -212,9 +212,12 @@ private val LightColors =
         glassSpec1 = Color(0x57FFFFFF),
         glassSpec2 = Color(0x14FFFFFF),
         glassShadow = Color(0x800C2015),
-        blob1 = Color(0x6B10B981),
-        blob2 = Color(0x592DD4BF),
-        blob3 = Color(0x61059669),
+        // v2.1.70 光斑减淡：v2.1.69 卡面改不透明后，光斑只在卡间隙露出，
+        // 42%/35%/38% 的原透明度在间隙里成片发绿（用户实锤「颜色不太好」）；
+        // 降到 28%/22%/26%，页面底色回到安静的浅绿白，绿意只做底衬。
+        blob1 = Color(0x4710B981),
+        blob2 = Color(0x382DD4BF),
+        blob3 = Color(0x42059669),
         dialogFill = Color(0xFFFFFFFF),
         primaryC1 = Color(0xFF059669),
         primaryC2 = Color(0xFF047857),
@@ -450,6 +453,10 @@ fun Modifier.glassSurface(shape: Shape, fill: Color, border: Color): Modifier =
  * 按压缩放层（对齐 H5 .card:active / .btn:active 的弹簧回弹）：只在按压期间动，
  * 松手回位。要放在裁形与底色之前——这样整颗元素（底色、描边、内容）一起缩放，
  * 并且不产生常驻动画。
+ *
+ * v2.1.70 弹簧调校：MediumBouncy（阻尼 0.5）的过冲接近 16%，回弹明显、拖尾偏长，
+ * 快速连点时像「果冻晃」。降到 LowBouncy（阻尼 0.75，过冲 ~3%）：仍是弹簧的
+ * 活手感，但 140ms 内收敛——按压反馈的推荐区间 100-160ms。
  */
 @Composable
 fun Modifier.pressedScaleLayer(
@@ -460,7 +467,7 @@ fun Modifier.pressedScaleLayer(
     val scale by
         animateFloatAsState(
             targetValue = if (pressed) pressedScale else 1f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
             label = "pressScale",
         )
     return this.graphicsLayer {
@@ -619,9 +626,15 @@ fun SettingRow(
 }
 
 /**
- * 开关（v2.1.69）：与 H5 `.switch` 同一款极简开关——48×28 轨道、22 球钮、翠绿渐变。
+ * 开关（v2.1.69）：与 H5 `.switch` 同一款极简开关——48×28 轨道、22 球钮。
  * 此前用 Material3 的 Switch（52×32、纯色粗轨），比 H5 的大一圈也重一截。
- * 球钮位移只动 translation（合成层属性），松手按 H5 同一条弹簧曲线回位。
+ * 球钮位移只动 translation（合成层属性），松手按弹簧曲线回位。
+ *
+ * v2.1.70 两处调校：
+ * - 弹簧：MediumBouncy（阻尼 0.5）拖尾 ~500ms，拨起来「飘」；降到 LowBouncy
+ *   （阻尼 0.75）后 ~140ms 收敛、保留一丝弹性——开关是高频控件，响应要脆。
+ * - 颜色：开启渐变从 iOS 绿（#20B848/#34C759/#42D666）换成品牌翠绿
+ *   （#34D399/#10B981/#059669），与全站主色同族，不再「两种绿」。
  */
 @Composable
 fun LSSwitch(
@@ -634,7 +647,7 @@ fun LSSwitch(
     val progress by
         animateFloatAsState(
             targetValue = if (local) 1f else 0f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
             label = "switchThumb",
         )
     val c = mc
@@ -644,7 +657,7 @@ fun LSSwitch(
         } else {
             listOf(Color(0xFFC9CED6), Color(0xFFDEE2E9), Color(0xFFE7EAF0))
         }
-    val on = listOf(Color(0xFF20B848), Color(0xFF34C759), Color(0xFF42D666))
+    val on = listOf(Color(0xFF34D399), Color(0xFF10B981), Color(0xFF059669))
     val track =
         Brush.verticalGradient(
             listOf(lerp(off[0], on[0], progress), lerp(off[1], on[1], progress), lerp(off[2], on[2], progress)),

@@ -408,9 +408,24 @@ plugins {
 // 表情；⑤ 标题去掉负字距并降一档字重，数字与分组标题同步减重；⑥ 首次进入应用
 // 列表用结构骨架占位，白名单空状态给出「添加应用」按钮。
 // 不涉及匹配引擎 / 服务 / 轮询。
-extra["gkdVersionName"] = "2.1.69" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.70（100200）：模块交互顺滑轮（用户实锤「应用页首次进入不显示列表、
+// 退出重进才显示；规则/应用/白名单交互有卡顿掉帧感、颜色不太好」）——
+// ① 应用列表首次不显示根治：installedApps() 内部先把结果写进 cache.installed，
+//   回来后 samePackages(fresh) 拿新缓存和自己比恒为 true → installed 状态永不更新
+//   → 骨架屏卡死；改为调用前留存旧值再比对，首次进入即正确加载；
+// ② 开关切换顺滑：列表行开关不再 refreshKey++ 触发整表分页重算（每次拨开关都
+//   全列表重建 = 掉帧实锤），改为只重算该应用的规则行（appRows 单应用路径），
+//   白名单变化由 Flow 自动驱动；③ 弹簧调校：按压层与开关从 MediumBouncy（阻尼
+//   0.5、过冲 ~16%、拖尾 ~500ms）降到 LowBouncy（阻尼 0.75、过冲 ~3%、
+//   ~140ms 收敛）——高频控件响应变脆；④ 开启态渐变从 iOS 绿换成品牌翠绿
+//   （#34D399→#10B981→#059669），全站一种绿；⑤ 浅色光斑透明度 42/35/38% →
+//   28/22/26%：卡面不透明后光斑只在卡间隙露出，成片发绿减淡为安静底衬；
+// ⑥ 骨架屏 → 真实列表首次切换加 220ms 强 ease-out 淡入（合成层属性），
+//   缓存命中直接成帧的场合不播；局部关闭 / 白名单添加页首读也换同构骨架占位。
+// 不涉及匹配引擎 / 服务 / 轮询。
+extra["gkdVersionName"] = "2.1.70" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 100100
+extra["gkdVersionCode"] = 100200
 
 object Cfg {
     val compileSdk

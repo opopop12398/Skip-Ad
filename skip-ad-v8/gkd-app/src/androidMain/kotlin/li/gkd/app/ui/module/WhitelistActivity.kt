@@ -271,12 +271,17 @@ private fun WhitelistAddPage(
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 4.dp)) {
                 if (rows.isEmpty()) {
                     item(key = "empty") {
-                        Text(
-                            if (installed.isEmpty()) "正在读取应用列表…" else "没有找到「$query」",
-                            modifier = Modifier.padding(horizontal = ModuleSpace.rowH, vertical = 28.dp),
-                            fontSize = 13.sp,
-                            color = c.textSecondary,
-                        )
+                        if (installed.isEmpty()) {
+                            // v2.1.70 首次读取用与真实行同构的骨架占位
+                            SkeletonRows(count = 6)
+                        } else {
+                            Text(
+                                "没有找到「$query」",
+                                modifier = Modifier.padding(horizontal = ModuleSpace.rowH, vertical = 28.dp),
+                                fontSize = 13.sp,
+                                color = c.textSecondary,
+                            )
+                        }
                     }
                 }
                 itemsIndexed(rows, key = { _, app -> app.pkg }) { index, app ->
