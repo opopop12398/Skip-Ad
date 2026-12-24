@@ -9,8 +9,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +70,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
@@ -762,16 +768,41 @@ private fun ControlsCanvas(frame: LearningSnapshot, selected: Int?, screenshot: 
                         }
                     }
                 }
-                // 手势位置与点选同处画布内容坐标系（缩放、平移在绘制层内生效）
+                // 手势位置与点选同处画布内容坐标系（缩放、平移在绘制层内生效）。
+                // 未放大时单指拖动一律不拦截：页面照常从图片上滚动（与参考实现一致）；
+                // 放大后单指拖动平移、双指缩放才接管事件。
                 .pointerInput(frame) {
-                    detectTransformGestures { centroid, pan, zoom, _ ->
-                        val before = scale
-                        val next = (before * zoom).coerceIn(1f, 6f)
-                        if (before == 1f && next == 1f) return@detectTransformGestures
-                        offset = clampOffset(offset.x + pan.x * before + centroid.x * (before - next),
-                            offset.y + pan.y * before + centroid.y * (before - next),
-                            next, size.width.toFloat(), size.height.toFloat())
-                        scale = next
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var zooming = false
+                        var travelled = 0f
+                        var active = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) break
+                            if (pressed.size >= 2) zooming = true
+                            val pan = event.calculatePan()
+                            travelled += pan.getDistance()
+                            if (!active) {
+                                // 已被外层滚动消费的单指拖动不再抢回；双指缩放除外
+                                val taken = event.changes.any { it.isConsumed }
+                                val zoom = event.calculateZoom()
+                                val starts = zooming && (zoom != 1f || pressed.any { it.positionChangedIgnoreConsumed() })
+                                if (starts || (scale > 1f && travelled > viewConfiguration.touchSlop && !taken)) active = true
+                                if (!active) continue
+                            }
+                            val before = scale
+                            val next = if (zooming) (before * event.calculateZoom()).coerceIn(1f, 6f) else before
+                            val centroid = if (zooming) event.calculateCentroid(useCurrent = true) else Offset.Zero
+                            offset = clampOffset(
+                                offset.x + pan.x * before + centroid.x * (before - next),
+                                offset.y + pan.y * before + centroid.y * (before - next),
+                                next, size.width.toFloat(), size.height.toFloat(),
+                            )
+                            scale = next
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
                     }
                 },
         ) {
