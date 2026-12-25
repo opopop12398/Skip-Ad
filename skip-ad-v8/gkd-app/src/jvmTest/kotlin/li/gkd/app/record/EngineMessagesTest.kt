@@ -155,6 +155,73 @@ class EngineMessagesTest {
         assertTrue(m.contains("样本[跳过]"), "样本保留: $m")
     }
 
+    /** 过期/冷却/次数用尽不是「未命中」：纯 MatchTimeout 窗口不得产生误导反馈日志。 */
+    @Test
+    fun matchTimeoutOnlyRoundsDoNotEmitMatchMiss() {
+        val messages = mutableListOf<String>()
+        EngineMatchMissRecorder.sinkForTest = { kind, message, _, _, _ ->
+            if (kind == "match_miss") messages.add(message)
+        }
+        for (i in 0 until 30) {
+            EngineMatchMissRecorder.record(
+                1L, "开屏", "com.app.timeout", "MatchTimeout", false,
+                ruleIdentity = i, nowMs = i * 100L, activityId = "com.app.MainActivity",
+            )
+        }
+        for (i in 0 until 5) {
+            EngineMatchMissRecorder.record(
+                1L, "开屏", "com.app.timeout", "Cooldown", false,
+                ruleIdentity = 100 + i, nowMs = 3_100L + i, activityId = "com.app.MainActivity",
+            )
+        }
+        EngineMatchMissRecorder.flushAll()
+        assertTrue(messages.isEmpty(), "非评估失败状态不计入未命中、不落反馈: $messages")
+    }
+
+    /** 未命中按页面分窗：过滤非未命中状态，且本地学习规则样本优先于厂商规则。 */
+    @Test
+    fun matchMissFiltersNonMissStatusesSeparatesActivitiesAndPrefersLocalSample() {
+        val messages = mutableListOf<String>()
+        val details = mutableListOf<String>()
+        EngineMatchMissRecorder.sinkForTest = { kind, message, _, _, detail ->
+            if (kind == "match_miss") {
+                messages.add(message)
+                detail?.let(details::add)
+            }
+        }
+        // 开屏页：1 条 MatchTimeout（不计）+ 厂商未命中 + 本地学习规则未命中（样本优先）
+        EngineMatchMissRecorder.record(
+            1L, "开屏广告", "com.app.pages", "MatchTimeout", false,
+            ruleIdentity = 1, nowMs = 0L, activityId = "com.app.SplashActivity",
+        )
+        EngineMatchMissRecorder.record(
+            1L, "开屏广告", "com.app.pages", "not_matched", false,
+            sampleRuleName = "规则0", sampleSelector = """[text="青少年模式"]""",
+            ruleIdentity = 2, nowMs = 10L, activityId = "com.app.SplashActivity",
+        )
+        EngineMatchMissRecorder.record(
+            -2L, "开屏广告 · 已确认", "com.app.pages", "not_matched", false,
+            sampleRuleName = "开屏广告 · 已确认", sampleSelector = "[parent=null]",
+            ruleIdentity = 3, nowMs = 20L, activityId = "com.app.SplashActivity",
+        )
+        // 首页：独立窗口，不与开屏页混算
+        EngineMatchMissRecorder.record(
+            1L, "更新提示", "com.app.pages", "not_matched", false,
+            sampleRuleName = "升级弹窗", sampleSelector = """[text="立即更新"]""",
+            ruleIdentity = 4, nowMs = 30L, activityId = "com.app.MainActivity",
+        )
+        EngineMatchMissRecorder.flushAll()
+        assertEquals(2, messages.size, "开屏页与首页分窗: $messages")
+        val splash = messages.single { it.contains("2 轮评估未命中") }
+        assertTrue(splash.contains("not_matched×2"), "MatchTimeout 被过滤: $splash")
+        assertFalse(splash.contains("MatchTimeout"), "正文不含超时噪音: $splash")
+        assertTrue(splash.contains("样本[开屏广告 · 已确认]"), "本地学习规则样本优先: $splash")
+        assertTrue(details.any { it.startsWith("""{"activityId":"com.app.SplashActivity"""") }, "开屏窗口 activityId 正确")
+        val main = messages.single { it.contains("1 轮评估未命中") }
+        assertTrue(main.contains("样本[升级弹窗]"))
+        assertTrue(details.any { it.startsWith("""{"activityId":"com.app.MainActivity"""") }, "首页窗口独立归因")
+    }
+
     // ---------- v2.1.1 match_miss 同款跨窗口节流 ----------
 
     /** 同款窗口连发：前 3 个逐窗落库，其后静默累积（10 分钟内无汇总）。 */

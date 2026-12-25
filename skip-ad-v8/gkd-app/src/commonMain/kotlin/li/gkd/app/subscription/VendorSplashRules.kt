@@ -558,7 +558,7 @@ object VendorSplashRules {
      * not_matched×380 + PrerequisitePending×512（②③④⑤菜单链均等待①武装），
      * 结果朋友圈广告完全无动作。
      *
-     * 与羊跳跳 v2.6.192 `rules_brand.json` 的微信朋友圈规则对齐（同时保留
+     * 与参考实现 v2.6.192 `rules_brand.json` 的微信朋友圈规则对齐（同时保留
      * 我方误触红线：仅朋友圈三页 + 关闭原因弹窗，最多 6 次、每条带冷却）：
      * · 广告入口改为文案锚点 clickCenter（不再绑定特定父容器 clickable）；
      * · 独立命中「关闭该广告」「直接关闭」「关闭广告」——不再要求先点广告；

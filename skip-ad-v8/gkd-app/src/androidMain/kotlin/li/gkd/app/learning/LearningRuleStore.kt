@@ -189,7 +189,18 @@ internal object LearningRuleStore {
         mutex.withLock {
             val doc = document()
             val loaded = GkdRuleDocument.load(doc).models
-            val existing = loaded.firstOrNull { it.pkg == input.pkg && it.id == input.id && it.source == input.source }
+            val sameId = loaded.firstOrNull { it.pkg == input.pkg && it.id == input.id && it.source == input.source }
+            // 快照重拍同一目标：更新旧规则而不是叠出第二条（重复规则会并发点击/互相耗尽配额）。
+            val sameTarget = if (sameId == null && input.source == RuleSource.LEARNED) {
+                GkdRuleDocument.snapshotTargetKey(input)?.let { key ->
+                    loaded.firstOrNull {
+                        it.pkg == input.pkg && it.source == RuleSource.LEARNED &&
+                            GkdRuleDocument.snapshotTargetKey(it) == key
+                    }
+                }
+            } else null
+            val existing = sameId ?: sameTarget
+            val updatingTarget = existing != null && existing.id != input.id
             val groups = localOrThrow().getApp(input.pkg).groups
             val learned = loaded.filter { it.pkg == input.pkg }
             val key = existing?.groupKey ?: ((groups.maxOfOrNull { it.key } ?: 0) + 1)
@@ -207,6 +218,7 @@ internal object LearningRuleStore {
             ).toString()
             // 快照学习规则与手动规则共用同一套落库/校验链（v2.1.75 #3631）。
             val rule = input.copy(
+                id = existing?.id ?: input.id,
                 groupKey = existing?.groupKey ?: key, groupName = existing?.groupName ?: name,
                 nativeGroupJson = groupJson, nativeGroupIndex = existing?.nativeGroupIndex ?: 0, nativeRuleIndex = existing?.nativeRuleIndex ?: 0,
                 appName = input.appName.ifBlank { appNameOf(input.pkg) },
@@ -216,17 +228,17 @@ internal object LearningRuleStore {
             val saved = GkdRuleDocument.load(document()).models.firstOrNull {
                 it.pkg == rule.pkg && it.id == rule.id && it.source == rule.source
             } ?: throw IllegalStateException("规则已写入，但读回失败，请到自定义名单检查")
-            if (existing == null) {
+            if (existing == null || updatingTarget) {
                 // v2.1.76：新增规则首次落库即生效——组 key 可能复用已删除旧规则的 key，
                 // 或该应用曾批量关闭过本地订阅规则；历史禁用覆写若不清掉，引擎会把
                 // 新快照规则静默过滤（界面/日志显示已保存，实际永不执行）。
+                // 与参考实现「确认规则即授权」对齐：显式开启该应用在本订阅下的匹配；
+                // 白名单（SettingsRepository.blockMatchAppList）仍独立，不在此解除。
                 runCatching {
                     SubscriptionConfigStore.updateAppGroupConfig(SubscriptionIds.LOCAL, saved.pkg, saved.groupKey) {
                         it.copy(enable = null)
                     }
-                    val appDisabled = Db.subsAppConfigDao.queryAll()
-                        .any { it.subsId == SubscriptionIds.LOCAL && it.appId == saved.pkg && !it.enable }
-                    if (appDisabled) SubscriptionConfigStore.setAppEnabled(SubscriptionIds.LOCAL, saved.pkg, null)
+                    SubscriptionConfigStore.setAppEnabled(SubscriptionIds.LOCAL, saved.pkg, true)
                 }.onFailure { LogUtils.w("learning_rule_override_cleanup_failed: ${it.message}") }
             }
             revision.value += 1

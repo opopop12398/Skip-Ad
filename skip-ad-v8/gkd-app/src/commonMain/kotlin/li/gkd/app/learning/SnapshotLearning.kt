@@ -258,13 +258,44 @@ internal object SnapshotLearning {
         attr.int("width") > 0 && attr.int("height") > 0
     private fun AiSnapshotNode.enabledNode() = value("enabled") != "false"
     private fun AiSnapshotNode.small(w: Int, h: Int) = attr.int("width") <= w * .42 && attr.int("height") <= h * .18
-    private fun AiSnapshotNode.stable() = LearnedRuleFactory.stableVid(value("vid")) != null ||
-        value("id")?.let { LearnedRuleFactory.stableVid(it.substringAfterLast('/')) } != null ||
-        value("text") != null || value("desc") != null
+    private val genericIds = setOf("root", "content", "container", "contentview", "image", "imageview",
+        "button", "button1", "button2", "button3", "text1", "text2", "title", "message")
+    private val closeId = Regex("(?:^|_)(?:close|dismiss|cancel)(?:_|$)", RegexOption.IGNORE_CASE)
+    private fun AiSnapshotNode.controlId(): String? = LearnedRuleFactory.stableVid(
+        value("id")?.substringAfterLast('/') ?: value("vid"))?.takeUnless { it.lowercase() in genericIds }
+
+    /**
+     * 可作规则目标/页面标识的语义控件：排除全屏窗口容器、WebView/SurfaceView、无特征包装层；
+     * 纯广告容器 id 只有可点击时才当按钮（参考实现同口径，避免把整块广告位当作可点目标）。
+     */
+    private fun AiSnapshotNode.stable(root: AiSnapshotNode): Boolean {
+        if (pid < 0 || (attr.int("left") <= root.attr.int("left") && attr.int("top") <= root.attr.int("top") &&
+                attr.int("right") >= root.attr.int("right") && attr.int("bottom") >= root.attr.int("bottom") &&
+                value("name")?.endsWith("Button") != true && value("name")?.endsWith("TextView") != true)) return false
+        val name = value("name").orEmpty()
+        if (name.endsWith("WebView") || name.endsWith("SurfaceView")) return false
+        val label = value("text") != null || value("desc") != null
+        val id = controlId()
+        if (id != null && closeId.containsMatchIn(id)) return true
+        if (id != null && (id.endsWith("_container", true) || id.endsWith("_layout", true) ||
+                id.equals("popup_dialog", true) || id.equals("adcontainer", true))) return false
+        if (attr.int("childCount") > 0 && !label && value("clickable") != "true") return false
+        return label || id != null && (!adId.containsMatchIn(id) || value("clickable") == "true")
+    }
     /** 与 `[visibleToUser=true]` 选择器口径一致：只数运行时真正会命中的节点。 */
     private fun AiSnapshot.countVisible(key: String, match: (String) -> Boolean) =
         nodes.count { it.value("visibleToUser") == "true" && it.value(key)?.let(match) == true }
     private val adId = Regex("(?i)(?:^|_)(?:ad|ads|advert|splash|interstitial|promotion)(?:_|$)|splashad|adcontainer|adlayout")
+    private val updateHeading = Regex("""^(发现新版本|检测到新版本|有新版本|版本更新|更新提示|版本升级|升级提示|检查到更新)[\s:：]*[vV]?\s*\d+(?:\.\d+)+(?:[-_+][a-zA-Z0-9.]+)?\s*$""")
+
+    /** 只有已识别的「发现新版本 3.2.1」类标题允许退化成前缀匹配，避免把版本号写死进规则。 */
+    private fun markerSelector(key: String, value: String, nodes: List<AiSnapshotNode>): String? {
+        val prefix = if (key == "text" || key == "desc") updateHeading.matchEntire(value)?.groupValues?.get(1) else null
+        if (prefix == null) return "[$key=${JsonPrimitive(value)}][visibleToUser=true]"
+        if (nodes.count { it.value("visibleToUser") == "true" &&
+                it.attr[key]?.jsonPrimitive?.contentOrNull?.startsWith(prefix) == true } != 1) return null
+        return "[$key^=${JsonPrimitive(prefix)}][visibleToUser=true]"
+    }
     private val clues = listOf("扭一扭", "扭动手机", "摇一摇", "点击或上滑", "第三方应用", "跳过广告", "滑动查看详情", "广告剩余", "Shake")
     /**
      * v2.1.76：创意专属互动文案——只描述当前这一帧广告素材（换素材就不存在）。
@@ -274,7 +305,7 @@ internal object SnapshotLearning {
      */
     private val creativeClues = setOf("扭一扭", "扭动手机", "摇一摇", "点击或上滑", "滑动查看详情", "Shake")
     private val prompts = listOf(
-        SkipType.UPDATE to Regex("发现新版本|有新版本|版本更新|更新提示|版本升级|立即更新|立即升级|检查到更新|升级提示"),
+        SkipType.UPDATE to Regex("发现新版本|检测到新版本|有新版本|版本更新|更新提示|版本升级|立即更新|立即升级|检查到更新|升级提示"),
         SkipType.REVIEW to Regex("去评价|去评分|给个好评|给我们评分|给我们评价|评价一下|满意度调查|邀请您评价"),
         SkipType.FEATURE to Regex("完善身份|补充身份|完善个人信息|完善资料|稍后认证|立即认证"),
         SkipType.NOTIFY to Regex("公告|重要通知|开启通知|消息提醒|通知权限"),
@@ -315,7 +346,8 @@ internal object SnapshotLearning {
                         node.value("clickable") != "true" && value.length >= 4 && !value.all(Char::isDigit)
                 }
                 if (type == null || visible.count { it.value(key) == value } != 1) return@mapNotNull null
-                node to ("[$key=${JsonPrimitive(value)}][visibleToUser=true]" to type)
+                val marker = markerSelector(key, value, visible) ?: return@mapNotNull null
+                node to (marker to type)
             }
             // Prefer siblings in the same panel, then a heading rather than another action.
             hits.minWithOrNull(compareBy({ it.first.pid != target.pid }, { it.first.value("clickable") == "true" }))
@@ -350,39 +382,45 @@ internal object SnapshotLearning {
         return null
     }
 
-    fun pick(tree: AiSnapshot, x: Int, y: Int, w: Int, h: Int, pointOnly: Boolean): AiSnapshotNode? {
+    fun pick(tree: AiSnapshot, x: Int, y: Int, w: Int, h: Int, pointOnly: Boolean,
+        within: Set<Int>? = null): AiSnapshotNode? {
         if (x !in 0 until w || y !in 0 until h) return null
         fun contains(n: AiSnapshotNode) = x in n.attr.int("left") until n.attr.int("right") &&
             y in n.attr.int("top") until n.attr.int("bottom")
         if (tree.nodes.any { it.value("editable") == "true" && contains(it) }) return null
+        val root = tree.nodes.first()
         // 可见且布局有效即可参与点选（含瞬时 enabled=false / 缺字段的自绘按钮），
         // 排序：小控件 > 大容器、可用 > 暂不可用；同面积时优先有文字/ID/clickable 的节点，
         // 最后才按层级取最深——避免选到同边界里没有特征的包装子节点。
-        val hits = tree.nodes.filter { n -> n.laidOut() && contains(n) }
+        val hits = tree.nodes.filter { n -> (within == null || n.id in within) && n.laidOut() && contains(n) }
         return hits.minWithOrNull(compareBy<AiSnapshotNode> {
             val small = it.small(w, h)
             when {
-                !pointOnly && small && it.enabledNode() && it.stable() -> 0
+                !pointOnly && small && it.enabledNode() && it.stable(root) -> 0
                 small && it.enabledNode() -> 1
                 small -> 2
-                it.enabledNode() && it.stable() -> 3
+                it.enabledNode() && it.stable(root) -> 3
                 else -> 4
             }
         }.thenBy { it.attr.int("width").toLong() * it.attr.int("height") }
-            .thenBy { if (it.stable()) 0 else 1 }
+            .thenBy { if (it.stable(root)) 0 else 1 }
             .thenBy { if (it.value("clickable") == "true") 0 else 1 }
             .thenByDescending { it.attr.int("depth") })
     }
 
     fun anchor(tree: AiSnapshot, x: Int, y: Int, w: Int, h: Int, targetId: Int? = null): String {
-        val node = pick(tree,x,y,w,h,false) ?: error("请选择弹窗或页面内可辨认的标题或标识")
+        val target = targetId?.let { id -> tree.nodes.firstOrNull { it.id == id } }
+        val panel = target?.let { panelNodes(tree, it) }
+        val within = panel?.takeIf { it.size < tree.nodes.size }?.mapTo(hashSetOf()) { it.id }
+        val node = pick(tree, x, y, w, h, false, within) ?: error("请选择弹窗或页面内可辨认的标题或标识")
         require(node.id != targetId) { "标识须独立于操作目标，请另选标题或控件" }
         val key = listOf("text", "desc", "vid").firstOrNull { key ->
             val value = node.value(key) ?: return@firstOrNull false
             value.length in 2..60 && value !in setOf("关闭", "确定", "取消", "返回", "首页", "搜索", "content") &&
                 !value.all(Char::isDigit) && tree.countVisible(key) { it == value } == 1
         } ?: error("标识为空、太常见或有重复，请另选独有标题或控件")
-        return "[$key=${JsonPrimitive(node.value(key))}][visibleToUser=true]"
+        return markerSelector(key, checkNotNull(node.value(key)), tree.nodes)
+            ?: error("更新标题有重复，请另选独有标识")
     }
 
     /** Replay the generated native document against detached nodes, never the live application. */
@@ -402,14 +440,13 @@ internal object SnapshotLearning {
         if (rule.contextSelectors.isEmpty() && !rootAnchored) {
             val target = tree.nodes.singleOrNull { it.id == targetId }
                 ?: error("目标控件不存在")
-            require(!rule.learnedRegion && rule.position == null && target.stable() &&
+            require(!rule.learnedRegion && rule.position == null && target.stable(tree.nodes.first()) &&
                 (LearnedRuleFactory.stableVid(target.value("vid")) != null ||
                     target.value("id")?.let { LearnedRuleFactory.stableVid(it.substringAfterLast('/')) } != null ||
                     listOfNotNull(target.value("text"), target.value("desc")).any(LearnedRuleFactory::isDefaultLabel) ||
                     SkipType.of(rule.skipType) != SkipType.SPLASH &&
                         listOfNotNull(target.value("text"), target.value("desc")).isNotEmpty()) &&
-                target.usable() && target.attr.int("width") * 100L <= tree.nodes.first().attr.int("width") * 42L &&
-                target.attr.int("height") * 100L <= tree.nodes.first().attr.int("height") * 18L &&
+                target.usable() &&
                 rule.actionKind in setOf(ActionKind.CLICK, ActionKind.CLICK_NODE, ActionKind.CLICK_CENTER) &&
                 listOf("vid", "id", "text", "desc").any { key ->
                     val value = target.value(key) ?: return@any false
@@ -437,7 +474,10 @@ internal object SnapshotLearning {
             ?: error("页面受保护或缺少页面身份，请重新录制；无法确认归属时可改用手动创建规则 / 强制坐标")
         val bounds = intArrayOf(a.int("left"), a.int("top"), a.int("right"), a.int("bottom"))
         val small = node.small(w,h)
-        require(!controlsOnly || (small && !pointOnly)) { "这里没有独立小控件，请另选目标或改用画面定格" }
+        val semantic = !pointOnly && node.stable(tree.nodes.first())
+        require(!controlsOnly || (!pointOnly && (small || semantic))) {
+            "这里没有独立可辨认控件，请另选目标或改用画面定格"
+        }
         val panel = panelNodes(tree, node)
         val prompt = prompt(tree, node, panel)
         val ad = if (prompt == null) evidence(tree, node.id, panel) else null
@@ -448,14 +488,14 @@ internal object SnapshotLearning {
             ad != null -> SkipType.FULL_AD.key
             else -> SkipType.OTHER.key
         }
-        val id = node.value("id").takeIf { small }
-        val text = node.value("text").takeIf { small }
-        val desc = node.value("desc").takeIf { small }
+        val id = node.value("id")
+        val text = node.value("text")
+        val desc = node.value("desc")
         val parent = tree.nodes.find { it.id == node.pid }
         // Bare "跳过" is also used by onboarding. A genuine countdown still needs the
         // variable-digit selector so two simultaneous timers cannot look artificially unique.
         val countdown = listOfNotNull(text, desc).any { it.any(Char::isDigit) && LearnedRuleFactory.isDefaultLabel(it) }
-        val base = LearnCandidate(tree.appId, tree.appId, activity, text, id, node.value("vid").takeIf { small }, desc,
+        val base = LearnCandidate(tree.appId, tree.appId, activity, text, id, node.value("vid"), desc,
             node.value("name"), bounds, parent?.value("id"), a.int("index"), now,
             skipType = prompt?.second?.key ?: LearnedRuleFactory.guessType(text,id,desc,fallback).let {
                 if (it == SkipType.SPLASH.key && fallback == SkipType.OTHER.key && !countdown) fallback else it
@@ -468,13 +508,24 @@ internal object SnapshotLearning {
         fun unique(selector: li.gkd.selector.Selector): Boolean = selector.match(node,adapter)?.id == node.id &&
             tree.nodes.none { it.id != node.id && selector.match(it,adapter) != null }
         var predicate: String? = null
-        if (!pointOnly && small && node.stable()) {
-            val vid = LearnedRuleFactory.stableVid(base.vid)
-            // Preserve explicit skip labels: an ID can be reused for a different action later.
-            if (vid != null && tree.nodes.count { it.value("vid") == vid } == 1 &&
-                listOfNotNull(text,desc).none(LearnedRuleFactory::isDefaultLabel)) {
-                val byId = base.copy(strategy = LearnStrategy.VIEW_ID)
-                if (unique(checkNotNull(LearnedRuleFactory.create(byId).compiled))) return byId
+        if (semantic) {
+            // 优先收敛到最简单的唯一身份（控件 ID → 文案 → 描述），比「所有特征 AND 在一起」
+            // 更耐版本变化：下次同类界面文案/结构稍有变化仍能命中（参考实现同口径）。
+            if (listOfNotNull(text, desc).none(LearnedRuleFactory::isDefaultLabel)) {
+                fun uniqueCandidate(item: LearnCandidate) =
+                    unique(checkNotNull(LearnedRuleFactory.create(item).compiled))
+                if (node.controlId() != null) {
+                    val byId = base.copy(strategy = LearnStrategy.VIEW_ID)
+                    if (uniqueCandidate(byId)) return byId
+                }
+                if (text != null && !text.all(Char::isDigit) && updateHeading.matchEntire(text) == null) {
+                    val byText = base.copy(strategy = LearnStrategy.TEXT)
+                    if (uniqueCandidate(byText)) return byText
+                }
+                if (desc != null && !desc.all(Char::isDigit) && updateHeading.matchEntire(desc) == null) {
+                    val byDesc = base.copy(text = null, viewId = null, vid = null)
+                    if (uniqueCandidate(byDesc)) return byDesc
+                }
             }
             val initial = LearnedRuleFactory.create(base)
             if (unique(checkNotNull(initial.compiled))) return base
@@ -494,12 +545,22 @@ internal object SnapshotLearning {
             predicate = initial.matchSelector + suffix
         }
         val region = run {
+            require(!controlsOnly || small) { "未找到唯一控件，请另选目标或改用画面定格" }
             require(tree.complete) { "控件树不完整，无法核对区域，请重拍或选择有文字的控件" }
             require(bounds[0] >= 0 && bounds[1] >= 0 && bounds[2] <= w && bounds[3] <= h) { "区域超出画面，请重新选择" }
             val name = node.value("name") ?: error("缺少控件类型")
             // A splash activity and the target's own dimensions are not independent ad evidence.
             val guard = marker.orEmpty()
             fun fraction(v: Int, start: Int, size: Int) = ((v-start)*100000L/size).toInt().coerceIn(1,99999)
+            // 稳定的控件或其直接父容器可在尺寸变化后仍定位到同一落点；动作目标不变。
+            val relative = when {
+                pointOnly && node.stable(tree.nodes.first()) && node.controlId() != null ->
+                    LearnedRuleFactory.create(base.copy(strategy = LearnStrategy.VIEW_ID)).matchSelector
+                predicate == null && parent != null && parent.pid >= 0 && parent.controlId() != null &&
+                    LearnedRuleFactory.stableVid(parent.value("vid")) != null ->
+                    "[name=${JsonPrimitive(name)}][visibleToUser=true][parent.vid=${JsonPrimitive(parent.value("vid"))}][index=${base.index}]"
+                else -> null
+            }?.takeIf { unique(checkNotNull(SelectorCache.compile(it))) }
             if (base.skipType == SkipType.SPLASH.key) {
                 // v2.1.76：开屏区域规则改为「屏幕根节点 + 屏幕百分比坐标」——不写死这一帧素材的
                 // 控件几何（旧规则把 [left=…][width=…][childCount=…] 抄进选择器：换一个广告
@@ -513,7 +574,7 @@ internal object SnapshotLearning {
                 MarkedRegion("[parent=null]", guard, activity,
                     fraction(x, rootLeft, rootWidth), fraction(y, rootTop, rootHeight))
             } else {
-                val selector = buildString {
+                val selector = relative ?: buildString {
                     // enabled is available during capture, not in GKD's native selector schema.
                     append(predicate ?: "[name=${JsonPrimitive(name)}][visibleToUser=true]")
                     if (predicate == null) LearnedRuleFactory.stableVid(node.value("vid"))?.let { append("[vid=${JsonPrimitive(it)}]") }

@@ -60,10 +60,11 @@ object SubscriptionPatches {
      * 厂商合入规则与用户自填 order。
      */
     private fun patchLocalLearnedOrder(subscription: RawSubscription): RawSubscription {
-        fun isLegacyLearned(rule: RawSubscription.RawRuleProps): Boolean {
+        fun isLegacyPriority(rule: RawSubscription.RawRuleProps, groupName: String): Boolean {
             if (rule.order != null) return false
-            val name = rule.name ?: return false
-            return name.startsWith("learned:") || name.startsWith("manual:")
+            val name = rule.name.orEmpty()
+            return name.startsWith("learned:") || name.startsWith("manual:") ||
+                groupName.startsWith(CustomRules.GROUP_PREFIX)
         }
         var changed = false
         val apps =
@@ -72,7 +73,7 @@ object SubscriptionPatches {
                     app.groups.map { group ->
                         val rules =
                             group.rules.map { rule ->
-                                if (isLegacyLearned(rule)) {
+                                if (isLegacyPriority(rule, group.name)) {
                                     changed = true
                                     rule.copy(order = GkdRuleDocument.LEARNED_RULE_ORDER)
                                 } else {
@@ -87,7 +88,7 @@ object SubscriptionPatches {
             subscription.globalGroups.map { group ->
                 val rules =
                     group.rules.map { rule ->
-                        if (isLegacyLearned(rule)) {
+                        if (isLegacyPriority(rule, group.name)) {
                             changed = true
                             rule.copy(order = GkdRuleDocument.LEARNED_RULE_ORDER)
                         } else {

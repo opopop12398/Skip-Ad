@@ -357,6 +357,25 @@ class SnapshotLearningTest {
     }
 
     @Test
+    fun resavingSameSnapshotTargetUpdatesExistingRule() {
+        val snap = snapshot()
+        val first = SnapshotLearning.draft(snap, 960, 150, 1080, 2400, false, now)
+        val rule1 = LearnedRuleFactory.fromSnapshot(first, now)
+        var root = GkdRuleDocument.upsertLocal(GkdRuleDocument.empty(), rule1, now + 5)
+        val original = GkdRuleDocument.load(root).models.single()
+
+        // 换一次快照时间重拍同一目标（同页、同按钮、同选择器/动作/落点）→ 原地更新而不是新增一条。
+        val second = SnapshotLearning.draft(snap, 960, 150, 1080, 2400, false, now + 60_000)
+        val rule2 = LearnedRuleFactory.fromSnapshot(second, now + 60_000)
+        kotlin.test.assertNotEquals(rule1.id, rule2.id)
+        root = GkdRuleDocument.upsertLocal(root, rule2, now + 60_005)
+        val after = GkdRuleDocument.load(root).models.single()
+        assertEquals(original.id, after.id, "同一语义目标沿用旧规则身份，不叠出重复规则")
+        assertEquals(original.creationTime, after.creationTime, "首次创建时间保留")
+        assertEquals(original.groupKey, after.groupKey, "复用旧规则分组，不产生空壳旧组")
+    }
+
+    @Test
     fun defaultLabelRegexAndCountdownLabel() {
         assertTrue(LearnedRuleFactory.isDefaultLabel("跳过"))
         assertTrue(LearnedRuleFactory.isDefaultLabel("跳过广告"))
@@ -389,6 +408,59 @@ class SnapshotLearningTest {
         assertTrue(hits.single().selected && !hits.single().incomplete)
         // 选错目标：规则命中的不是所选控件。
         assertFailsWith<IllegalArgumentException> { reviewAiCandidate(snap, setOf(2), document.toString(), requireUniqueLearningTarget = true) }
+    }
+
+    @Test
+    fun draftPrefersSimplestUniqueIdentityAndToleratesLargeSemanticButtons() {
+        val dialog = AiSnapshot(
+            appId = "com.demo.adapp", activityId = "com.demo.adapp.MainActivity",
+            nodes = listOf(
+                AiSnapshotNode(0, -1, attrs(name = "android.widget.FrameLayout", l = 0, t = 0, r = 1080, b = 2400, childCount = 2, index = 0, depth = 0)),
+                AiSnapshotNode(1, 0, attrs(text = "关闭", vid = "dialog_close", name = "android.widget.Button", clickable = true,
+                    l = 900, t = 2000, r = 1000, b = 2060, index = 0, depth = 1)),
+                AiSnapshotNode(2, 0, attrs(text = "活动说明", name = "android.widget.TextView", l = 100, t = 300, r = 700, b = 360, index = 1, depth = 1)),
+            ),
+            complete = true,
+        )
+        val byId = SnapshotLearning.draft(dialog, 950, 2030, 1080, 2400, false, now)
+        // 唯一控件 ID 优先于「所有特征 AND 在一起」的 auto 组合，版本变化仍稳。
+        assertEquals(LearnStrategy.VIEW_ID, byId.strategy)
+        assertEquals("""[vid="dialog_close"][name="android.widget.Button"][visibleToUser=true]""", byId.region?.selector ?: byId.matchSelectorOf())
+        SnapshotLearning.verify(dialog, 1, byId)
+
+        // 无截图布局模式（controlsOnly）：全宽「跳过广告」文字按钮很大但不是小控件，
+        // 语义稳定仍应可选（旧逻辑只认小尺寸 → 直接报「没有独立小控件」）。
+        val wide = AiSnapshot(
+            appId = "com.demo.adapp", activityId = "com.demo.adapp.SplashAdActivity",
+            nodes = listOf(
+                AiSnapshotNode(0, -1, attrs(name = "android.widget.FrameLayout", l = 0, t = 0, r = 1080, b = 2400, childCount = 1, index = 0, depth = 0)),
+                AiSnapshotNode(1, 0, attrs(text = "跳过广告", name = "android.widget.TextView", clickable = true,
+                    l = 40, t = 1200, r = 1040, b = 1320, index = 0, depth = 1)),
+            ),
+            complete = true,
+        )
+        val wideDraft = SnapshotLearning.draft(wide, 540, 1260, 1080, 2400, false, now, controlsOnly = true)
+        assertEquals(SkipType.SPLASH.key, wideDraft.skipType)
+        SnapshotLearning.verify(wide, 1, wideDraft)
+    }
+
+    private fun LearnCandidate.matchSelectorOf(): String = LearnedRuleFactory.create(this).matchSelector
+
+    @Test
+    fun anchorDegradesUpdateHeadingVersionSuffix() {
+        val snap = AiSnapshot(
+            appId = "com.demo.app", activityId = "com.demo.app.MainActivity",
+            nodes = listOf(
+                AiSnapshotNode(0, -1, attrs(name = "android.widget.FrameLayout", l = 0, t = 0, r = 1080, b = 2400, childCount = 2, index = 0, depth = 0)),
+                AiSnapshotNode(1, 0, attrs(text = "发现新版本 3.2.1", name = "android.widget.TextView", l = 100, t = 300, r = 700, b = 360, index = 0, depth = 1)),
+                AiSnapshotNode(2, 0, attrs(text = "立即更新", name = "android.widget.Button", clickable = true, l = 100, t = 1800, r = 980, b = 1900, index = 1, depth = 1)),
+            ),
+            complete = true,
+        )
+        val guard = SnapshotLearning.anchor(snap, 400, 330, 1080, 2400, targetId = 2)
+        assertEquals("""[text^="发现新版本"][visibleToUser=true]""", guard, "版本号不进标识选择器")
+        val draft = SnapshotLearning.draft(snap, 500, 1850, 1080, 2400, false, now)
+        SnapshotLearning.verify(snap, 2, draft)
     }
 
     @Test

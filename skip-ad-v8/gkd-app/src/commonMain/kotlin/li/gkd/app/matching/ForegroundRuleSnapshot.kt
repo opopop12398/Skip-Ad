@@ -49,7 +49,15 @@ class ForegroundRuleSnapshot(
     val priorityRules: List<ResolvedRule>
         get() =
             if (hasPriorityRule) {
-                currentRules.sortedBy { if (it.isPriority()) 0 else 1 }
+                // 与参考实现一致的分层：本地学习/自定义规则永远最先评估，其次才是
+                // 厂商 priorityTime 窗口内的规则，其余按 order 保持稳定顺序。
+                currentRules.sortedBy {
+                    when {
+                        it.isLocalPriority -> 0
+                        it.isPriority() -> 1
+                        else -> 2
+                    }
+                }
             } else {
                 currentRules
             }

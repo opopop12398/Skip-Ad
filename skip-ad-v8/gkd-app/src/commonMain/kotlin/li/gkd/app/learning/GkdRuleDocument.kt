@@ -517,12 +517,56 @@ internal object GkdRuleDocument {
         return load(updated).models.single()
     }
 
+    /** 同一应用 + 同一语义目标（选择器/动作/落点/页面限定）视为同一条快照规则。 */
+    internal fun snapshotTargetKey(rule: LearnedRule): String? {
+        if (rule.source != RuleSource.LEARNED || ":snapshot:" !in rule.id ||
+            rule.groupName.startsWith("多步录制-")) return null
+        val raw = rule.nativeRuleJson?.let(::parse) ?: runCatching {
+            parse(load(fromModels(listOf(rule))).models.single().nativeRuleJson!!)
+        }.getOrNull() ?: return null
+        fun canonical(value: JsonElement): JsonElement = when (value) {
+            is JsonObject -> JsonObject(value.toSortedMap().mapValues { canonical(it.value) })
+            is JsonArray -> JsonArray(value.map(::canonical))
+            else -> value
+        }
+        // 根节点开屏落点规则（[parent=null]）在同一页面一旦出现就会命中，换落点重拍
+        // 应当更新旧规则（否则新旧两条同时触发会各点一次）；因此 key 不含 position。
+        val rootAnchoredSplash = rule.learnedRegion &&
+            SkipType.of(rule.skipType) == SkipType.SPLASH &&
+            raw["matches"]?.toString()?.contains(SnapshotLearning.SCREEN_ROOT_SELECTOR) == true
+        val fields = if (rootAnchoredSplash) {
+            listOf("matches", "anyMatches", "excludeMatches", "excludeAllMatches",
+                "activityIds", "excludeActivityIds", "action", "matchRoot")
+        } else {
+            listOf("matches", "anyMatches", "excludeMatches", "excludeAllMatches",
+                "activityIds", "excludeActivityIds", "action", "position", "swipeArg", "matchRoot")
+        }
+        return canonical(buildJsonObject {
+            put("pkg", rule.pkg)
+            for (field in fields) raw[field]?.let { put(field, it) }
+        }).toString()
+    }
+
     fun upsertLocal(root: JsonObject, rule: LearnedRule, now: Long): JsonObject {
         require(rule.source == RuleSource.USER || rule.source == RuleSource.LEARNED)
+        val all = load(root).models
         fun same(old: LearnedRule) = old.pkg == rule.pkg && old.id == rule.id && old.source == rule.source
-        val old = load(root).models.firstOrNull(::same)
-        val created = if (old == null) now else old.creationTime
-        return replace(root, listOf(rule.copy(createdAt = created)), ::same)
+        val old = all.firstOrNull(::same)
+        // 同一目标的快照重拍：沿用旧规则身份原地更新，不叠出重复规则（重复规则会并发点击/互相耗尽配额）。
+        val duplicate = if (old == null && rule.source == RuleSource.LEARNED) {
+            snapshotTargetKey(rule)?.let { key ->
+                all.firstOrNull {
+                    it.pkg == rule.pkg && it.source == RuleSource.LEARNED &&
+                        it.id != rule.id && snapshotTargetKey(it) == key
+                }
+            }
+        } else null
+        val identity = old ?: duplicate
+        val target = if (identity != null && identity.id != rule.id) rule.copy(id = identity.id) else rule
+        val created = identity?.creationTime ?: now
+        return replace(root, listOf(target.copy(createdAt = created))) {
+            it.pkg == target.pkg && it.id == target.id && it.source == target.source
+        }
     }
 
     /** Only addressed entries change; untouched JSON, order and unknown fields survive. */

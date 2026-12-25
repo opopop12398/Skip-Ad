@@ -1362,7 +1362,11 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                             matched,
                             sampleRuleName =
                                 if (status == "not_matched") {
-                                    rule.rule.name ?: "规则${rule.index}"
+                                    // 学习/手动规则原生 name 是长 id（learned:…），反馈里显示
+                                    // 可读组名（如「开屏广告 · 已确认」），便于用户对照。
+                                    rule.rule.name?.takeUnless {
+                                        it.startsWith("learned:") || it.startsWith("manual:")
+                                    } ?: rule.g.group.name.takeIf { it.isNotBlank() } ?: "规则${rule.index}"
                                 } else {
                                     null
                                 },

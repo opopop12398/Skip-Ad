@@ -173,7 +173,7 @@ class A11yQueryContext(
         val rule = currentRule ?: return
         if (!foregroundRulesFlow.value.activePriority) return
         if (!foregroundRulesFlow.value.currentRules.any { it.sameExecution(rule) }) return
-        if (rule.isPriority()) return
+        if (rule.isPriority() || rule.isLocalPriority) return
         if (META.debuggable) {
             Log.d("guardInterrupt", "中断 rule=${rule.statusText()}")
         }

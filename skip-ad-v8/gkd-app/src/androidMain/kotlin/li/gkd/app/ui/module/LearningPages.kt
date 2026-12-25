@@ -559,14 +559,16 @@ internal fun SnapshotLearningPage(savedAt: Long, onBack: () -> Unit, onSaved: ()
                         },
                         windowIndex, { windowIndex = it },
                         onClose = onBack, onSave = { id, candidate, edited ->
-                            withContext(Dispatchers.IO) {
+                            val persisted = withContext(Dispatchers.IO) {
                                 check(archive.load(saved.savedAt) == saved) { "快照已变化，请重新打开" }
                                 require(edited.pkg !in whitelist) { "白名单应用不能学习" }
                                 layer.verify(id, edited)
                                 LearningRuleStore.upsert(edited)
                             }
                             val activeEnabled = withContext(Dispatchers.IO) {
-                                val active = LearningRuleStore.loadRules().firstOrNull { it.pkg == edited.pkg && it.id == edited.id }
+                                val active = LearningRuleStore.loadRules().firstOrNull {
+                                    it.pkg == persisted.pkg && it.id == persisted.id
+                                }
                                 active != null && LearningRuleStore.isEnabled(active)
                             }
                             android.widget.Toast.makeText(
