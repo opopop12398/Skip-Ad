@@ -128,3 +128,16 @@ $env:GKD_STORE_FILE="E:\skid-ad\Skip-Ad\android-app\keystore\adshield.keystore";
   - 本地 `origin/main` 跟踪引用可能仍显示旧值 `32f528b9`，下次网络可用时 `git fetch` 即更新。
 - `update-manifest` 工作流未因 Actions 内 GITHUB_TOKEN 的 `release.published` 事件递归触发（与 v2.1.74 记录一致）；清单已在 `f347b2a7` 预置并按双闸核验，客户端更新链可用。
 - Gitee 镜像未更新（无 `GITEE_TOKEN`）；gh-proxy 与 jsDelivr `@cdn` 通道已随 Release / cdn 分支就绪。
+
+---
+
+## 七、召回记录（2026-12-25）
+
+- **原因**：发布后用户实锤朋友圈广告出现时仍未跳过——v15 规则尚未在真实广告节点上闭环，需要真机快照/日志定位后修复。
+- **动作**：
+  - GitHub Release `v2.1.75` 标记为 **Pre-release**，标题加「【已召回】」，正文置顶召回警示；
+  - `update/latest.json` 与 `skip-ad-v8/update/latest.json` 回退为 v2.1.74 内容（2.1.74 / 100600 / SHA `ac24a038…a59e4`）；
+  - `cdn` 孤儿分支恢复为仅含 `adshield-v2.1.74.apk`（新 commit `c40a74df`，blob `cc0a82fa`）；
+  - `README.md`、`docs/CHANGELOG.md`、`docs/release-notes-v2.1.75.md` 加召回声明；`tag v2.1.75`（`f347b2a7`）保留供追溯；
+  - 修复并入下一版 **v2.1.76**。
+- **状态**：已召回；v2.1.74 恢复为线上最新（Latest）版本。
