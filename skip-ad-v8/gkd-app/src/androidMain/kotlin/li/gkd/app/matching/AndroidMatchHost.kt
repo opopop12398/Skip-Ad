@@ -6,6 +6,7 @@ import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
@@ -98,6 +99,22 @@ private sealed interface ActiveWindowRead {
 
     data class BlockedSystemUi(val windowId: Int) : ActiveWindowRead
 }
+
+private const val WECHAT_APP_ID = "com.tencent.mm"
+private const val MINI_PROGRAM_FAST_WINDOW_MS = 2_500L
+private const val MINI_PROGRAM_FAST_CADENCE_MS = 220L
+
+/** 微信小程序容器（AppBrandUI、LaunchProxyUI、PluginUI 等）：进入后开屏广告只在数秒内存在。 */
+private fun isWechatMiniProgramActivity(activityId: String?): Boolean {
+    val a = activityId?.lowercase() ?: return false
+    return a.contains("appbrand") || a.contains("minichatactivity") || a.contains("miniapp")
+}
+
+/** 节点是否含可评估内容（空壳根节点为 childCount=0 且无 text/desc）。 */
+private fun nodeHasContent(node: AccessibilityNodeInfo): Boolean =
+    runCatching {
+        node.childCount > 0 || !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank()
+    }.getOrDefault(false)
 
 class AndroidMatchHost(private val service: AndroidAutomationSession) {
     val connectionId = diagnosticConnectionIds.incrementAndGet()
@@ -223,6 +240,10 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
 
     @Volatile private var latestStateEvent: A11yEvent? = null
     private var lastEventTime = 0L
+
+    /** 最近一次扫描的页面键与切换时刻（微信小程序进入后短窗快扫用）。 */
+    private var lastScannedPageKey: String? = null
+    private var lastScannedPageChangeAt = 0L
     private val eventDeque =
         MatchEventQueue<A11yEvent>(64, { it.key }, { it.close() }) { removed, capacity ->
             val trace = coordinator.diagnostics
@@ -717,14 +738,21 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 if (activityRule.skipConsumeEvent || !SettingsRepository.settings.value.enableMatch)
                     return@withTopActivityLock false
                 synchronized(sourceLock) {
+                    // 事件 source 是空壳（微信朋友圈/小程序层常见）时不把它当查询树：
+                    // 交给 root 读取走窗口栈里的真实内容窗口，避免整轮规则对着空树空转。
                     pendingSource =
-                        observedPageNode(
-                            AndroidForegroundState.currentPage,
-                            node,
-                            MatchNodeSource.Event,
-                            MatchNodeReadReason.Event,
-                            eventId = latestEvent.diagnosticEventId,
-                        )
+                        if (nodeHasContent(node)) {
+                            observedPageNode(
+                                AndroidForegroundState.currentPage,
+                                node,
+                                MatchNodeSource.Event,
+                                MatchNodeReadReason.Event,
+                                eventId = latestEvent.diagnosticEventId,
+                            )
+                        } else {
+                            coordinator.diagnostics.entry("source_read", "source_empty_shell")
+                            null
+                        }
                 }
                 true
             }
@@ -772,8 +800,42 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
     private var rootRequest: Job? = null
     private var rootRequestPage: Any? = null
 
+    /**
+     * 本应用最上层「有内容」的应用窗口根节点（来自含隐藏窗口的窗口栈）。
+     *
+     * 微信朋友圈（ImproveSnsTimelineUI）/小程序把真实内容放在独立窗口层：
+     * `rootInActiveWindow` 只给 childCount=0 的空壳，公开 `getWindows()` 还会过滤被应用
+     * 屏蔽的窗口。窗口栈（隐藏 getWindowInfos 补齐）里的应用窗口 root 才带完整树。
+     */
+    private fun topAppWindowRoot(pkg: String): AccessibilityNodeInfo? {
+        val windows = runCatching { service.windowInfos }.getOrNull().orEmpty()
+        var emptyFallback: AccessibilityNodeInfo? = null
+        for (w in windows) {
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val root = runCatching { w.root }.getOrNull() ?: continue
+            if (runCatching { root.windowId }.getOrNull() != w.id) continue
+            if (runCatching { root.packageName?.toString() }.getOrNull() != pkg) continue
+            if (nodeHasContent(root)) return root
+            if (emptyFallback == null) emptyFallback = root
+        }
+        return emptyFallback
+    }
+
+    private fun activeWindowRoot(): AccessibilityNodeInfo? {
+        val active = runCatching { service.windowNodeInfo }.getOrNull()
+        val activeHasContent = active != null && nodeHasContent(active)
+        val pkg = currentTopActivity.appId
+        // 微信（朋友圈/小程序）优先取窗口栈最上层有内容的应用窗口；
+        // 其它应用仅在 rootInActiveWindow 是空壳时回退窗口栈。
+        if (pkg == WECHAT_APP_ID || !activeHasContent) {
+            val top = topAppWindowRoot(pkg)
+            if (top != null && (nodeHasContent(top) || active == null)) return top
+        }
+        return active
+    }
+
     private fun readActiveWindowRoot(): ActiveWindowRead.Node? =
-        service.windowNodeInfo?.setGeneratedTime()?.let { ActiveWindowRead.Node(it) }
+        activeWindowRoot()?.setGeneratedTime()?.let { ActiveWindowRead.Node(it) }
 
     private fun readRootAroundBlockedSystemUi(eventWindowId: Int?): ActiveWindowRead? {
         val window = service.windowInfos.firstOrNull { it.isActive }
@@ -1114,9 +1176,17 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
     private fun checkFutureStartJob() {
         if (queryBlocked("follow_up")) return
         val t = monotonicTimeMillis()
+        val top = foregroundRulesFlow.value.topActivity
+        // 微信小程序开屏广告生命周期只有数秒：进入容器后的短窗内以 220ms 快扫接管，
+        // 不等稳态 800ms 地板 / 500ms forced 节拍（微信已常驻前台时同样生效）。
+        val miniProgramFast =
+            top.appId == WECHAT_APP_ID &&
+                isWechatMiniProgramActivity(top.activityId) &&
+                t - lastScannedPageChangeAt in 0..MINI_PROGRAM_FAST_WINDOW_MS
         val recent =
             t - lastTriggerTime < timing.followUpWindowMillis ||
-                t - appChangeTime < timing.followUpWindowMillis
+                t - appChangeTime < timing.followUpWindowMillis ||
+                miniProgramFast
         if (recent || foregroundRulesFlow.value.hasFeatureAction) {
             // v2.1.20 功耗治理（#2294/#2280 OnePlus PHK110 143%/153% 扫描比
             // 3.6万扫/2.5万事件 实锤）：forced 规则轮询（hasFeatureAction 撑起
@@ -1132,13 +1202,26 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             // forced 规则重触发粒度 500ms（667 订阅 53 处 forcedTime≥4000ms，
             // 微信小程序 v9 组 forcedTime=30000 提速版复活，无感知）。
             val settled =
-                t - appChangeTime > timing.pageSettleMillis &&
+                !miniProgramFast &&
+                    t - appChangeTime > timing.pageSettleMillis &&
                     t - lastTriggerTime > timing.followUpWindowMillis
             val cadenceMillis =
-                if (settled) timing.settledFollowUpMillis else 0L
+                when {
+                    miniProgramFast -> MINI_PROGRAM_FAST_CADENCE_MS
+                    settled -> timing.settledFollowUpMillis
+                    else -> 0L
+                }
             coordinator.scheduleFollowUp(service, cadenceMillis) {
                 try {
-                    queryAction(this, byForced = !recent, byChannel = if (recent) "verify" else "forced")
+                    queryAction(
+                        this,
+                        byForced = !recent && !miniProgramFast,
+                        byChannel = when {
+                            miniProgramFast -> "miniprogram"
+                            recent -> "verify"
+                            else -> "forced"
+                        },
+                    )
                 } finally {
                     checkFutureStartJob()
                 }
@@ -1214,6 +1297,11 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         }
         val activityRule = AndroidForegroundState.currentRule
         val page = AndroidForegroundState.currentPage
+        val scannedPageKey = "${activityRule.topActivity.appId}|${activityRule.topActivity.activityId.orEmpty()}"
+        if (scannedPageKey != lastScannedPageKey) {
+            lastScannedPageKey = scannedPageKey
+            lastScannedPageChangeAt = monotonicTimeMillis()
+        }
         work.trackRules(activityRule)
         querySource =
             synchronized(sourceLock) {

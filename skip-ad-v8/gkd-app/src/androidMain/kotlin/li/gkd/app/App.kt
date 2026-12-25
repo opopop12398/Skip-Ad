@@ -352,37 +352,36 @@ class App : Application() {
             // 见 VendorSplashRules.ensureUpstreamGroupGovernance 头注释。
             runCatching { VendorSplashRules.ensureUpstreamGroupGovernance() }
                 .onFailure { LogUtils.e("Upstream group governance ensure failed", it) }
-            // v2.1.75 修正：朋友圈规则升级 v15（8.0.81 广告⌄ 真机闭环——
-            // 弹窗窗口不限 Activity + 广告标记兜底），同时兼容 v6/v13/v14 存量。
-            runCatching { VendorSplashRules.ensureWechatMomentsV15() }
+            // v2.1.76：朋友圈规则升级 v16（窗口栈真实树 + 参考实现同款 4 规则 + 本地优先评估），
+            // 兼容 v6/v13/v14/v15 存量；用户改动过/手动停用过的组仍尊重不覆盖。
+            runCatching { VendorSplashRules.ensureWechatMomentsV16() }
                 .onSuccess { result ->
                     if (result == VendorSplashRules.WechatMomentsUpgradeOutcome.Upgraded) {
                         EngineEventLogWriter.log(
-                            kind = "wechat_moments_v15_upgraded",
+                            kind = "wechat_moments_v16_upgraded",
                             message =
-                                "📦 微信朋友圈广告规则已升级至 v15（8.0.81 广告⌄ 修复）：" +
-                                    "关闭该广告/关闭原因弹窗不再限定 Activity（PopupWindow 可执行）+ 广告标记兜底" +
+                                "📦 微信朋友圈广告规则已升级至 v16（8.0.81 窗口适配）：" +
+                                    "广告标记直点 + 关闭该广告 + 直接关闭 + 关闭原因弹窗；规则优先评估，不再被厂商慢规则拖到过期" +
                                     "——不想跳朋友圈广告可在订阅规则页停用本组",
                         )
                     }
                 }
-                .onFailure { LogUtils.e("WeChat Moments v15 ensure failed", it) }
-            // v2.1.75 修正：微信小程序规则升级 v10（v9 跳过/关闭广告档 matches 误用
-            // AND 导致静默失败——全部 OR 变体迁入 anyMatches 并补变体；兼容 v7/v9 存量）。
-            runCatching { VendorSplashRules.ensureWechatMiniProgramV10() }
+                .onFailure { LogUtils.e("WeChat Moments v16 ensure failed", it) }
+            // v2.1.76：微信小程序规则升级 v11（保持 v10 跳过语义，提速：本地优先评估 +
+            // 进入容器短窗快扫 + 首击失败 300ms 重试；兼容 v7/v9/v10 存量）。
+            runCatching { VendorSplashRules.ensureWechatMiniProgramV11() }
                 .onSuccess { result ->
                     if (result == VendorSplashRules.WechatMiniProgramUpgradeOutcome.Upgraded) {
                         EngineEventLogWriter.log(
-                            kind = "wechat_miniprogram_v10_upgraded",
+                            kind = "wechat_miniprogram_v11_upgraded",
                             message =
-                                "📦 微信小程序广告规则已升级至 v10（#3636/#3637 修复）：" +
-                                    "跳过/关闭广告档由 matches(AND) 改为 anyMatches(OR 任一命中即点)并补 " +
-                                    "desc/vid skip 变体——本地跳过规则恢复生效，重复上游组治理仅停用 667 系" +
-                                    "「开屏广告-微信小程序」，保留订阅777 兜底",
+                                "📦 微信小程序广告规则已升级至 v11（提速版）：" +
+                                    "保持跳过/关闭广告/X 钮选择器不变，规则优先评估 + 进入小程序短窗快扫 + " +
+                                    "首击失败 300ms 重试",
                         )
                     }
                 }
-                .onFailure { LogUtils.e("WeChat mini-program v10 ensure failed", it) }
+                .onFailure { LogUtils.e("WeChat mini-program v11 ensure failed", it) }
             // v2.1.75（#3637）：多订阅微信小程序同名组并发抢点治理。
             runCatching { VendorSplashRules.ensureWechatMiniProgramGovernance() }
                 .onFailure { LogUtils.e("WeChat mini-program governance ensure failed", it) }

@@ -395,10 +395,12 @@ class RuleQueryTest {
             return refreshes
         }
 
-        // v34 语义：三条规则、source 传入 → 第 2/3 条各 refresh 一次 = N-1 = 2
-        //（与是否执行动作无关——树新鲜度不依赖上一规则的动作侧写）
+        // 三条规则、source 传入：
+        // · 纯浏览态（无规则动作）→ 第 2/3 条各 refresh 一次 = N-1 = 2；
+        // · 首规则动作成功后本轮立即结束（对照参考实现/GKD：动作后界面可能已变，
+        //   不再拿旧树评估后续规则——微信朋友圈/小程序重叠规则同轮双点根因）→ 0 次。
         assertEquals(2, countRefreshes(matchFirst = false), "纯浏览态每规则刷新（N-1）")
-        assertEquals(2, countRefreshes(matchFirst = true), "动作态同样每规则刷新（N-1）")
+        assertEquals(0, countRefreshes(matchFirst = true), "动作成功后本轮停止，不再评估后续规则")
     }
 
     /**

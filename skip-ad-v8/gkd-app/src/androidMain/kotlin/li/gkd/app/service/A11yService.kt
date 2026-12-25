@@ -56,8 +56,23 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     override val windowNodeInfo: AccessibilityNodeInfo?
         get() = rootInActiveWindow
 
+    /**
+     * 窗口列表优先走 @hide 的 `getWindowInfos()`（App 已注入 HiddenApiBypass）。
+     *
+     * 对照参考实现/GKD 定位：公开 `getWindows()` 会过滤掉应用主动屏蔽的窗口，
+     * 微信朋友圈（ImproveSnsTimelineUI）与小程序广告层正是被屏蔽的那一层——
+     * 公开通道只拿到空壳根节点，任何文本选择器都无从命中；隐藏通道能看到真实窗口层。
+     * 反射不可用或被 ROM 拒绝时退回公开 `windows`，行为与旧版一致。
+     */
     override val windowInfos: List<AccessibilityWindowInfo>
-        get() = windows
+        get() {
+            val hidden = runCatching {
+                @Suppress("UNCHECKED_CAST")
+                hiddenWindowInfosMethod?.invoke(this) as? List<AccessibilityWindowInfo>
+            }.getOrNull()
+            if (!hidden.isNullOrEmpty()) return hidden
+            return runCatching { windows }.getOrDefault(emptyList())
+        }
 
     override suspend fun screenshot(): Bitmap? = suspendCancellableCoroutine { cont ->
         if (!AndroidTarget.R) {
@@ -326,6 +341,15 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     }
 
     companion object {
+        /** AccessibilityService.getWindowInfos()（@hide）——不过滤被应用屏蔽的窗口（微信朋友圈/小程序层）。 */
+        private val hiddenWindowInfosMethod: java.lang.reflect.Method? by lazy {
+            try {
+                AccessibilityService::class.java.getMethod("getWindowInfos")
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
         val standardComponent by lazy { SelectToSpeakService::class.componentName }
         val privilegedComponent by lazy { SelectToSpeakServicePrivileged::class.componentName }
         val preferredComponent

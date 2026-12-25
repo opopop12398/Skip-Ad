@@ -593,8 +593,7 @@ class VendorSplashRulesTest {
      *  组停用即引擎不评估），规则内容/误触三收紧契约原样钉死。 */
     @Test
     fun v6BatchWechatMomentsAccuracyFirstContract() {
-        val wechatSource =
-            VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") }
+        val wechatSource = VendorSplashRules.V13_WECHAT_MOMENTS_JSON5
         val app = assertNotNull(VendorSplashRules.parseApp(wechatSource))
         assertEquals("微信", app.name)
         assertEquals(1, app.groups.size, "一组（分段广告-朋友圈广告）")
@@ -662,8 +661,7 @@ class VendorSplashRulesTest {
      *  裸「关闭」——胶囊钮 desc="关闭" 点它 = 退出小程序。 */
     @Test
     fun v7BatchWechatMiniProgramAdsContract() {
-        val miniSource =
-            VendorSplashRules.APPS_JSON5.single { it.contains(wechatMiniProgramEntryMarker) }
+        val miniSource = VendorSplashRules.WECHAT_MINIPROGRAM_V10_JSON5
         val app = assertNotNull(VendorSplashRules.parseApp(miniSource))
         assertEquals("com.tencent.mm", app.id)
         assertEquals(2, app.groups.size, "两组（插屏 + 激励视频）")
@@ -1026,7 +1024,7 @@ class VendorSplashRulesTest {
 
         // 复刻 upgradeWechatMomentsGroupToV13 的事务体（纯函数部分）
         val v6Group = VendorSplashRules.parseApp(VendorSplashRules.V6_WECHAT_MOMENTS_JSON5)!!.groups.single()
-        val v13Group = VendorSplashRules.parseApp(VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") })!!.groups.single()
+        val v13Group = VendorSplashRules.parseApp(VendorSplashRules.V13_WECHAT_MOMENTS_JSON5)!!.groups.single()
         val app = sub.apps.single { it.id == "com.tencent.mm" }
         val stored = app.groups.single { it.name == v6Group.name }
         assertEquals(stored, v6Group.copy(key = stored.key), "v6 原样在场——比对基准成立")

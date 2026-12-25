@@ -59,12 +59,20 @@ object SubscriptionPatches {
      * 仅按规则 name（学习规则 id：`learned:`/`manual:` 前缀）识别，不动本地订阅里的
      * 厂商合入规则与用户自填 order。
      */
+    /** 本地官方补充规则中必须优先评估的微信组（朋友圈/小程序广告生命周期短，且微信厂商 priorityTime 规则极多）。 */
+    private val OFFICIAL_PRIORITY_GROUPS = setOf(
+        "分段广告-朋友圈广告",
+        "全屏广告-小程序插屏广告",
+        "全屏广告-小程序激励视频",
+    )
+
     private fun patchLocalLearnedOrder(subscription: RawSubscription): RawSubscription {
         fun isLegacyPriority(rule: RawSubscription.RawRuleProps, groupName: String): Boolean {
             if (rule.order != null) return false
             val name = rule.name.orEmpty()
             return name.startsWith("learned:") || name.startsWith("manual:") ||
-                groupName.startsWith(CustomRules.GROUP_PREFIX)
+                groupName.startsWith(CustomRules.GROUP_PREFIX) ||
+                groupName in OFFICIAL_PRIORITY_GROUPS
         }
         var changed = false
         val apps =

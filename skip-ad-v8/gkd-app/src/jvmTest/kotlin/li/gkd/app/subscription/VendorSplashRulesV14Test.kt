@@ -266,4 +266,98 @@ class VendorSplashRulesV14Test {
             VendorSplashRules.upgradeWechatMiniProgramToV10In(deleted),
         )
     }
+
+    @Test
+    fun v16MomentsRulesMatchReferenceShapeWithLocalPriority() {
+        val app = assertNotNull(VendorSplashRules.parseApp(VendorSplashRules.V16_WECHAT_MOMENTS_JSON5))
+        val group = app.groups.single()
+        assertEquals("分段广告-朋友圈广告", group.name)
+        assertEquals(true, group.enable)
+        assertEquals(true, group.ignoreGlobalGroupMatch, "防全局规则抢点（参考实现同款）")
+        assertTrue(group.activityIds.isNullOrEmpty(), "组级不写死 Activity（各规则各自限定）")
+        val rules = group.rules.associateBy { it.key!! }
+        assertEquals(setOf(0, 1, 2, 3), rules.keys, "广告入口 + 关闭该广告 + 直接关闭 + 原因弹窗")
+        val snsPages = listOf(".plugin.sns.ui.SnsTimeLineUI", ".plugin.sns.ui.improve.ImproveSnsTimelineUI")
+        assertEquals("[text=\"广告\"][visibleToUser=true]", rules.getValue(0).matches!!.single())
+        assertEquals(snsPages, rules.getValue(0).activityIds)
+        assertEquals("[text=\"关闭该广告\"][visibleToUser=true]", rules.getValue(1).matches!!.single())
+        assertEquals(snsPages, rules.getValue(1).activityIds)
+        assertEquals("[text=\"直接关闭\"][visibleToUser=true]", rules.getValue(2).matches!!.single())
+        assertEquals(snsPages, rules.getValue(2).activityIds, "直接关闭朋友圈两页独立规则（覆盖两步/三步路径）")
+        assertEquals(listOf(".ui.widget.dialog.f4"), rules.getValue(3).activityIds)
+        assertEquals(
+            listOf("[text=\"关闭该广告的原因\"][visibleToUser=true]", "[text=\"直接关闭\"][visibleToUser=true]"),
+            rules.getValue(3).matches,
+            "原因弹窗双条件同时在场才点",
+        )
+        assertTrue(rules.values.all { it.order == -1_000_000 }, "全部规则本地优先 order（先于厂商 priorityTime 慢规则）")
+        assertTrue(rules.values.none { r -> r.matches.orEmpty().any { it.contains("广告\"][text.length<8") } },
+            "不得保留与精确广告规则重叠的短文案兜底（会双击把刚弹出的菜单点掉）")
+    }
+
+    @Test
+    fun v16UpgradeAcceptsV15AndOlderBaselinesAndRespectsEdits() {
+        for (baseline in listOf(
+            VendorSplashRules.V6_WECHAT_MOMENTS_JSON5,
+            VendorSplashRules.V13_WECHAT_MOMENTS_JSON5,
+            VendorSplashRules.V14_WECHAT_MOMENTS_JSON5,
+            VendorSplashRules.V15_WECHAT_MOMENTS_JSON5,
+        )) {
+            val sub = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+                .editResult { mergeApp(VendorSplashRules.parseApp(baseline)!!) }
+                .let { (it as SubscriptionEditResult.Success).value }
+            assertEquals(
+                VendorSplashRules.WechatMomentsUpgradeOutcome.Upgraded,
+                VendorSplashRules.upgradeWechatMomentsToV16In(sub),
+                "存量官方基线应可升级到 v16",
+            )
+        }
+        val v15 = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+            .editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V15_WECHAT_MOMENTS_JSON5)!!) }
+            .let { (it as SubscriptionEditResult.Success).value }
+        val modified = v15.editResult {
+            val app = v15.apps.single { it.id == wechat }
+            val g = app.groups.first { it.name == "分段广告-朋友圈广告" }
+            replaceAppGroup(app, g.key, g, g.copy(desc = "用户自定义说明"))
+        }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMomentsUpgradeOutcome.GroupsModified,
+            VendorSplashRules.upgradeWechatMomentsToV16In(modified),
+            "用户改动过的组不覆盖",
+        )
+    }
+
+    @Test
+    fun v11MiniProgramSpeedupKeepsSkipSelectorsAndAddsLocalPriority() {
+        val app = assertNotNull(VendorSplashRules.parseApp(VendorSplashRules.WECHAT_MINIPROGRAM_V11_JSON5))
+        assertEquals(2, app.groups.size)
+        val interstitial = app.groups.first { it.name == "全屏广告-小程序插屏广告" }
+        assertEquals(true, interstitial.ignoreGlobalGroupMatch)
+        assertEquals(2, interstitial.actionMaximum)
+        val skip = interstitial.rules.first { it.key == 0 }
+        assertTrue(skip.matches.isNullOrEmpty(), "跳过档继续使用 anyMatches OR 语义")
+        assertTrue(skip.anyMatches.orEmpty().any { it.contains("text*=\"跳过\"") && it.contains("text.length<10") })
+        assertEquals(300L, skip.actionCd, "首击失败 300ms 快速重试（组最多 2 次防连点）")
+        assertEquals(-1_000_000, skip.order)
+        assertEquals(100L, interstitial.rules.first { it.key == 2 }.actionDelay, "GDT X 钮 100ms 延迟保持")
+        assertTrue(interstitial.rules.all { it.order == -1_000_000 }, "小程序规则本地优先评估（提速）")
+
+        // v10 原样组可升级到 v11；v11 已是目标 → GroupsModified（幂等不覆盖）
+        val v10 = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+            .editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.WECHAT_MINIPROGRAM_V10_JSON5)!!) }
+            .let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.Upgraded,
+            VendorSplashRules.upgradeWechatMiniProgramToV11In(v10),
+            "存量 v10 可升级到提速版 v11",
+        )
+        val alreadyV11 = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+            .editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.WECHAT_MINIPROGRAM_V11_JSON5)!!) }
+            .let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.GroupsModified,
+            VendorSplashRules.upgradeWechatMiniProgramToV11In(alreadyV11),
+            "已是 v11 不再重复升级",
+        )
+    }
 }

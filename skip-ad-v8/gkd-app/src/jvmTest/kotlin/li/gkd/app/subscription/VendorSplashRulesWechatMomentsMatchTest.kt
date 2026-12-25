@@ -104,9 +104,9 @@ class VendorSplashRulesWechatMomentsMatchTest {
     /** 子树搜索语义（引擎同款）：querySelector 遍历后代逐个作为锚点尝试完整选择器。 */
     private fun match(selector: String, root: N): N? = Adapter(root).querySelector(root, compile(selector))
 
-    /** 从 APPS_JSON5 取微信组（经标准校验链——与设备同构）。 */
+    /** 取 v13 冻结基线（v6 规则内容 + 默认开启）做 v6/上游规则定向匹配回归。 */
     private val wechatApp: RawSubscription.RawApp =
-        VendorSplashRules.parseApp(VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") })!! // v7 起微信双条目（朋友圈 + 小程序广告）——按组名锚定朋友圈条目
+        VendorSplashRules.parseApp(VendorSplashRules.V13_WECHAT_MOMENTS_JSON5)!!
 
     private val momentsGroup: RawSubscription.RawAppGroup = wechatApp.groups.single()
 

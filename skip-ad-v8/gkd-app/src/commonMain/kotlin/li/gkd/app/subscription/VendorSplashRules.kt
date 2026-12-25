@@ -379,6 +379,125 @@ object VendorSplashRules {
             }
         """.trimIndent()
 
+    /**
+     * v2.1.76 提速版 v11 微信小程序条目（v10 基础上保持跳过语义不变，只做提速）：
+     * · 规则写入本地优先 order=-1000000：评估始终先于厂商 priorityTime 慢规则，
+     *   小程序开屏轮次首条即评估，不被数十条厂商规则拖到根节点过期；
+     * · 进入小程序容器后 AndroidMatchHost 以 220ms 短窗快扫（见 checkFutureStartJob）；
+     * · 跳过/关闭广告档 actionCd 1000→300ms：首击遇到 stale 节点失败后更快重试，
+     *   组 actionMaximum=2 保持防连点红线；
+     * · 真实内容窗口从隐藏窗口栈读取（getWindowInfos），事件 source 为 0 子节点空壳时不空转。
+     * 跳过/关闭/X 钮选择器与 v10 完全一致（误触红线：绝不裸匹配「关闭」）。
+     */
+    internal val WECHAT_MINIPROGRAM_V11_JSON5: String =
+        """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '全屏广告-小程序插屏广告',
+                desc: '官方补充规则(v2.1.76 提速版)：打开小程序时的插屏/弹层广告自动关闭——跳过文案/描述/控件任一命中即点(开屏就跳，优先评估+短窗快扫) + 关闭广告文案 + 广告标记锚定X钮(GKD容器) + vid close 小钮变体；绝不碰右上角胶囊关闭钮',
+                ignoreGlobalGroupMatch: true,
+                matchTime: 30000,
+                forcedTime: 30000,
+                actionMaximum: 2,
+                resetMatch: 'activity',
+                activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.appbrand.launching.AppBrandLaunchProxyUI', '.plugin.appbrand.ui.AppBrandPluginUI', '.plugin.webview.ui.tools.WebViewUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[跳过]',
+                    fastQuery: true,
+                    actionCd: 300,
+                    actionMaximum: 2,
+                    order: -1000000,
+                    anyMatches: [
+                      '[text*="跳过"][text.length<10][visibleToUser=true]',
+                      '[desc*="跳过"][desc.length<10][visibleToUser=true]',
+                      '[vid*="skip" || vid*="Skip"][clickable=true][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 1,
+                    name: '②点击[关闭广告]',
+                    fastQuery: true,
+                    actionCd: 300,
+                    actionMaximum: 2,
+                    order: -1000000,
+                    anyMatches: [
+                      '[text="关闭广告" || text="关闭此广告" || text="跳过广告" || text="跳过此广告"][visibleToUser=true]',
+                      '[desc="关闭广告" || desc="关闭此广告" || desc="跳过广告" || desc="跳过此广告"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 2,
+                    name: '③广告X钮(GDT容器)',
+                    fastQuery: true,
+                    actionDelay: 100,
+                    actionCd: 300,
+                    order: -1000000,
+                    excludeMatches: '[text="跳过" || text="跳過"][visibleToUser=true]',
+                    matches: '@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]',
+                  },
+                  {
+                    key: 3,
+                    name: '④X钮(vid close 变体)',
+                    fastQuery: true,
+                    actionDelay: 100,
+                    actionCd: 500,
+                    order: -1000000,
+                    excludeMatches: '[desc="关闭" || text="关闭"][visibleToUser=true]',
+                    matches: '[vid*="close" || vid*="Close"][width<=130 && height<=130][visibleToUser=true]',
+                  },
+                ],
+              }, {
+                key: 1,
+                name: '全屏广告-小程序激励视频',
+                desc: '官方补充规则(v2.1.76 提速版)：激励视频倒计时结束出现的关闭钮自动点击（倒计时中无钮可点不会误触；不想自动关可在订阅页停用本组；如点不到请音量下键拍快照反馈）',
+                ignoreGlobalGroupMatch: true,
+                matchTime: 60000,
+                forcedTime: 30000,
+                actionMaximum: 1,
+                resetMatch: 'activity',
+                activityIds: ['.plugin.appbrand.ui.AppBrandUI', '.plugin.webview.ui.tools.WebViewUI'],
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[关闭广告]',
+                    fastQuery: true,
+                    actionCd: 300,
+                    order: -1000000,
+                    anyMatches: [
+                      '[text="关闭广告" || text="跳过广告" || text="关闭此广告" || text="跳过此广告"][visibleToUser=true]',
+                      '[desc="关闭广告" || desc="跳过广告" || desc="关闭此广告" || desc="跳过此广告"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 1,
+                    name: '②广告X钮(GDT容器)',
+                    fastQuery: true,
+                    actionDelay: 100,
+                    actionCd: 300,
+                    order: -1000000,
+                    excludeMatches: '[text="跳过" || text="跳過"][visibleToUser=true]',
+                    matches: '@ImageView[visibleToUser=true][childCount=0][text=null] < FrameLayout[childCount=1] < FrameLayout[childCount=1] <2 FrameLayout[childCount=2] - FrameLayout >4 [text="广告"]',
+                  },
+                  {
+                    key: 2,
+                    name: '③X钮(vid close 变体)',
+                    fastQuery: true,
+                    actionDelay: 100,
+                    actionCd: 300,
+                    order: -1000000,
+                    excludeMatches: '[desc="关闭" || text="关闭"][visibleToUser=true]',
+                    matches: '[vid*="close" || vid*="Close"][width<=130 && height<=130][visibleToUser=true]',
+                  },
+                ],
+              }],
+            }
+        """.trimIndent()
+
     /** v2.1.20 批次 v6 朋友圈条目**冻结原文**（upgradeWechatMomentsGroupToV13
      * 的精确匹配基准——存量 v2.1.20–v2.1.45 设备上朋友圈组的存储态 = 本
      * 原文解析后按组名定位、键替换为实际存储键；用户编辑过/手动开过
@@ -714,6 +833,93 @@ object VendorSplashRules {
             }
         """.trimIndent()
 
+    /**
+     * v2.1.76 朋友圈精准组 v16（对照参考实现与 GKD 窗口读取链路的最终适配版）。
+     *
+     * 诊断（v15 仍不跳的根因，全部来自源码对照）：
+     * ① 微信朋友圈/小程序的真实内容在独立窗口层，`rootInActiveWindow` 只返回空壳，
+     *    公开 `getWindows()` 还会过滤被应用屏蔽的窗口 —— 引擎对着空树评估，选择器写得对也不命中
+     *    （已由 AndroidMatchHost 隐藏窗口栈 + 顶层内容窗口根修复）；
+     * ② v15 的「[text*="广告"] 短文案兜底」与精确「广告」规则同屏重叠，一轮内先后点击同一胶囊
+     *    会把刚弹出的菜单点掉 → 关闭该广告永远没机会执行；
+     * ③ v15 缺「直接关闭」在朋友圈两页的独立规则（只有原因弹窗双条件版），两步路径漏跳；
+     * ④ 规则没有本地优先 order，被微信大量 priorityTime 厂商规则排在后面，根节点过期后饿死。
+     *
+     * v16 规则与参考实现 brand 规则逐项对齐（自然语言备注只写本项目内部术语）：
+     * · 组级不写死 Activity（由各规则限定），ignoreGlobalGroupMatch 防全局规则抢点；
+     * · ① 广告入口：精确 [text="广告"] + 朋友圈两页 + fastQuery + clickCenter；
+     * · ② 关闭该广告：朋友圈两页限定；③ 直接关闭：朋友圈两页限定（覆盖两步/三步路径）；
+     * · ④ 关闭原因弹窗：`.ui.widget.dialog.f4` 同时出现原因标题与直接关闭才点；
+     * · 全部规则 order=-1000000：排在厂商 priorityTime 规则之前评估；
+     * · 若某些微信版本/机型仍无法稳定跳过（例如窗口层被 ROM 完全屏蔽），
+     *   本组描述明确标注该形态属上游订阅源尚未实现。
+     */
+    internal val V16_WECHAT_MOMENTS_JSON5: String =
+        """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '分段广告-朋友圈广告',
+                desc: '官方精准版(v2.1.76 8.0.81 窗口适配)：广告标记直点 + 关闭该广告 + 直接关闭 + 关闭原因弹窗；若仍无法跳过，该形态属上游订阅源尚未实现。可在订阅规则页停用本组',
+                enable: true,
+                ignoreGlobalGroupMatch: true,
+                actionMaximum: 6,
+                resetMatch: 'activity',
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[广告]',
+                    fastQuery: true,
+                    action: 'clickCenter',
+                    actionCd: 800,
+                    actionMaximum: 4,
+                    order: -1000000,
+                    activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI'],
+                    matches: '[text="广告"][visibleToUser=true]',
+                  },
+                  {
+                    key: 1,
+                    name: '①点击[关闭该广告]',
+                    fastQuery: true,
+                    action: 'clickCenter',
+                    actionCd: 800,
+                    actionMaximum: 4,
+                    order: -1000000,
+                    activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI'],
+                    matches: '[text="关闭该广告"][visibleToUser=true]',
+                  },
+                  {
+                    key: 2,
+                    name: '①点击[直接关闭]',
+                    fastQuery: true,
+                    action: 'clickCenter',
+                    actionCd: 800,
+                    actionMaximum: 4,
+                    order: -1000000,
+                    activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI'],
+                    matches: '[text="直接关闭"][visibleToUser=true]',
+                  },
+                  {
+                    key: 3,
+                    name: '②关闭原因弹窗[直接关闭]',
+                    fastQuery: true,
+                    action: 'clickCenter',
+                    actionCd: 800,
+                    actionMaximum: 4,
+                    order: -1000000,
+                    activityIds: ['.ui.widget.dialog.f4'],
+                    matches: [
+                      '[text="关闭该广告的原因"][visibleToUser=true]',
+                      '[text="直接关闭"][visibleToUser=true]',
+                    ],
+                  },
+                ],
+              }],
+            }
+        """.trimIndent()
+
     /** 官方补充应用清单（JSON5 应用对象——经 SubscriptionInputParser 标准校验链）。 */
     val APPS_JSON5: List<String> =
         listOf(
@@ -968,13 +1174,13 @@ object VendorSplashRules {
             // 组停用即引擎不评估。v13 翻转 enable 默认为 true（规则内容/误触
             // 三收紧零改动；存量设备走 upgradeWechatMomentsGroupToV13；冻结
             // 原文与决策依据见 V6_WECHAT_MOMENTS_JSON5 与 RULES_VERSION 注释）。
-            V13_WECHAT_MOMENTS_JSON5,
+            V16_WECHAT_MOMENTS_JSON5,
             // 微信小程序广告三连（v2.1.39 v7 首入；v2.1.41 v9 提速修订；
-            // v2.1.75 v10 修复——#3636/#3637 实锤 v9 跳过档 matches 误用 AND
-            // 导致静默失败，v10 全部 OR 变体迁入 anyMatches 并补变体；存量
-            // v7/v9 设备走 ensureWechatMiniProgramV10 按组名精确定位替换——
-            // 正文见 WECHAT_MINIPROGRAM_V10_JSON5 常量）。
-            WECHAT_MINIPROGRAM_V10_JSON5,
+            // v2.1.75 v10 修复 OR 变体迁入 anyMatches；v2.1.76 v11 提速——保留
+            // v10 全部选择器语义，增加本地优先 order + 首击失败 300ms 重试；存量
+            // v7/v9/v10 走 ensureWechatMiniProgramV11 按组名精确定位替换——
+            // 正文见 WECHAT_MINIPROGRAM_V11_JSON5 常量）。
+            WECHAT_MINIPROGRAM_V11_JSON5,
             // 支付宝（v2.1.41 批次 v9 · #2823 用户实锤「支付宝无法跳过」——
             // 667 订阅应用级 enable:false 全组禁用（引擎日志实锤零触发记录），
             // 官方本地订阅补盲。六档模板 + 图标 X 结构变体；误触红线：
@@ -1745,6 +1951,102 @@ object VendorSplashRules {
         }
     }
 
+    /**
+     * v2.1.76 提速版 v11：存量 v7/v9/v10 微信小程序两组 → v11（保持跳过语义，
+     * 写入本地优先 order=-1000000 + 首击失败 300ms 快速重试）。每次启动幂等核验，
+     * 用户改动/删除的组一律不覆盖。
+     */
+    suspend fun ensureWechatMiniProgramV11(): WechatMiniProgramUpgradeOutcome {
+        val blocked =
+            SubscriptionRepository.withSubscription(SubscriptionIds.LOCAL) { subscription ->
+                upgradeWechatMiniProgramToV11In(subscription).let {
+                    if (it == WechatMiniProgramUpgradeOutcome.Upgraded) null else it
+                }
+            }
+        blocked?.let { return it }
+        val result =
+            SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { current ->
+                val v11App = parseApp(WECHAT_MINIPROGRAM_V11_JSON5)
+                val baselines =
+                    listOf(
+                        parseApp(V7_WECHAT_MINIPROGRAM_JSON5),
+                        parseApp(WECHAT_MINIPROGRAM_V9_JSON5),
+                        parseApp(WECHAT_MINIPROGRAM_V10_JSON5),
+                    )
+                val app = current.apps.find { it.id == WECHAT_APP_ID }
+                if (v11App == null || baselines.any { it == null } || app == null) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                val pairs =
+                    v11App.groups.mapNotNull { v11Group ->
+                        val stored = app.groups.find { it.name == v11Group.name } ?: return@mapNotNull null
+                        val clean =
+                            baselines.filterNotNull().any { base ->
+                                base.groups.any { it.name == v11Group.name && it.copy(key = stored.key) == stored }
+                            }
+                        if (clean) stored to v11Group else null
+                    }
+                if (pairs.isEmpty()) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                current.editResult {
+                    for ((stored, v11Group) in pairs) {
+                        val r =
+                            replaceAppGroup(
+                                app, stored.key, stored,
+                                v11Group.copy(key = stored.key, enable = stored.enable ?: v11Group.enable),
+                            )
+                        if (r is SubscriptionEditResult.Rejected) return@editResult r
+                    }
+                    SubscriptionEditResult.Success(Unit)
+                }
+            }
+        return when (result) {
+            is SubscriptionEditResult.Success -> WechatMiniProgramUpgradeOutcome.Upgraded
+            is SubscriptionEditResult.Rejected -> WechatMiniProgramUpgradeOutcome.Conflict
+        }
+    }
+
+    /** v11 升级判定的纯函数核心（无 IO——测试直测；v7/v9/v10 存量基线均可升级）。 */
+    fun upgradeWechatMiniProgramToV11In(subscription: RawSubscription): WechatMiniProgramUpgradeOutcome {
+        val v11App = parseApp(WECHAT_MINIPROGRAM_V11_JSON5)
+            ?: return WechatMiniProgramUpgradeOutcome.InternalError
+        val baselines =
+            listOf(
+                parseApp(V7_WECHAT_MINIPROGRAM_JSON5) ?: return WechatMiniProgramUpgradeOutcome.InternalError,
+                parseApp(WECHAT_MINIPROGRAM_V9_JSON5) ?: return WechatMiniProgramUpgradeOutcome.InternalError,
+                parseApp(WECHAT_MINIPROGRAM_V10_JSON5) ?: return WechatMiniProgramUpgradeOutcome.InternalError,
+            )
+        val names = v11App.groups.map { it.name }.toSet()
+        if (baselines.any { it.groups.map { g -> g.name }.toSet() != names }) {
+            return WechatMiniProgramUpgradeOutcome.InternalError
+        }
+        val app = subscription.apps.find { it.id == WECHAT_APP_ID }
+            ?: return WechatMiniProgramUpgradeOutcome.AppAbsent
+        var absent = 0
+        var clean = 0
+        for (v11Group in v11App.groups) {
+            val stored = app.groups.find { it.name == v11Group.name }
+            if (stored == null) {
+                absent++
+            } else if (baselines.any { base ->
+                    base.groups.any { it.name == v11Group.name && it.copy(key = stored.key) == stored }
+                }
+            ) {
+                clean++
+            }
+        }
+        return when {
+            absent == v11App.groups.size -> WechatMiniProgramUpgradeOutcome.GroupsAbsent
+            clean == 0 -> WechatMiniProgramUpgradeOutcome.GroupsModified
+            else -> WechatMiniProgramUpgradeOutcome.Upgraded
+        }
+    }
+
     /** v13 朋友圈组默认开启升级的结果（App.kt 记引擎日志，不改批次标记——失败不阻断批次）。 */
     enum class WechatMomentsUpgradeOutcome {
         /** 存量 v6 原样组已替换为 v13 默认开启版（组名/键/规则内容不变，仅 enable 与 desc 翻新）。 */
@@ -1930,6 +2232,81 @@ object VendorSplashRules {
         val stored = app.groups.find { it.name == v15Group.name }
             ?: return WechatMomentsUpgradeOutcome.GroupsAbsent
         // enable 不参与基线比对：v6 默认关、用户手动开过的存量组（enable=true）也要能升级。
+        val baseline = baselines.any { stored.copy(enable = it.enable) == it.copy(key = stored.key) }
+        return if (baseline) WechatMomentsUpgradeOutcome.Upgraded
+        else WechatMomentsUpgradeOutcome.GroupsModified
+    }
+
+    /**
+     * v2.1.76 朋友圈精准组 v16：存量 v6/v13/v14/v15 官方基线 → v16。
+     * 每次启动幂等核验；用户改动过/手动停用过的组仍尊重其 enable 与内容，不覆盖。
+     */
+    suspend fun ensureWechatMomentsV16(): WechatMomentsUpgradeOutcome {
+        val blocked =
+            SubscriptionRepository.withSubscription(SubscriptionIds.LOCAL) { subscription ->
+                upgradeWechatMomentsToV16In(subscription).let {
+                    if (it == WechatMomentsUpgradeOutcome.Upgraded) null else it
+                }
+            }
+        blocked?.let { return it }
+        val result =
+            SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { current ->
+                val v6Group = parseApp(V6_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val v13Group = parseApp(V13_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val v14Group = parseApp(V14_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val v15Group = parseApp(V15_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val v16Group = parseApp(V16_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val app = current.apps.find { it.id == WECHAT_APP_ID }
+                if (v6Group == null || v13Group == null || v14Group == null || v15Group == null ||
+                    v16Group == null || app == null
+                ) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                val stored = app.groups.find { it.name == v16Group.name }
+                val baseline = stored?.let { s ->
+                    listOf(v6Group, v13Group, v14Group, v15Group).firstOrNull { baseline ->
+                        s.copy(enable = baseline.enable) == baseline.copy(key = s.key)
+                    }
+                }
+                if (stored == null || baseline == null) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                current.editResult {
+                    replaceAppGroup(
+                        app, stored.key, stored,
+                        v16Group.copy(key = stored.key, enable = stored.enable ?: v16Group.enable),
+                    )
+                }
+            }
+        return when (result) {
+            is SubscriptionEditResult.Success -> WechatMomentsUpgradeOutcome.Upgraded
+            is SubscriptionEditResult.Rejected -> WechatMomentsUpgradeOutcome.Conflict
+        }
+    }
+
+    /** v16 升级判定的纯函数核心（无 IO——测试直测；enable 不参与基线比对）。 */
+    fun upgradeWechatMomentsToV16In(subscription: RawSubscription): WechatMomentsUpgradeOutcome {
+        val baselines = listOf(
+            parseApp(V6_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                ?: return WechatMomentsUpgradeOutcome.InternalError,
+            parseApp(V13_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                ?: return WechatMomentsUpgradeOutcome.InternalError,
+            parseApp(V14_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                ?: return WechatMomentsUpgradeOutcome.InternalError,
+            parseApp(V15_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                ?: return WechatMomentsUpgradeOutcome.InternalError,
+        )
+        val v16Group = parseApp(V16_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+            ?: return WechatMomentsUpgradeOutcome.InternalError
+        if (baselines.any { it.name != v16Group.name }) return WechatMomentsUpgradeOutcome.InternalError
+        val app = subscription.apps.find { it.id == WECHAT_APP_ID }
+            ?: return WechatMomentsUpgradeOutcome.AppAbsent
+        val stored = app.groups.find { it.name == v16Group.name }
+            ?: return WechatMomentsUpgradeOutcome.GroupsAbsent
         val baseline = baselines.any { stored.copy(enable = it.enable) == it.copy(key = stored.key) }
         return if (baseline) WechatMomentsUpgradeOutcome.Upgraded
         else WechatMomentsUpgradeOutcome.GroupsModified
