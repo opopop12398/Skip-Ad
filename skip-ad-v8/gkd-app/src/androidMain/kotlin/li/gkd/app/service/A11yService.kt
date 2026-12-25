@@ -113,6 +113,9 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     internal val learning by lazy { li.gkd.app.learning.LearningSession(this) }
     internal val learningOverlay by lazy { li.gkd.app.learning.LearningOverlay(this) }
 
+    /** 微信朋友圈「广告 ⌄」截图识别跳过（空节点树兜底；见 WechatMomentsVisionSkipper）。 */
+    private var momentsVision: li.gkd.app.matching.moments.WechatMomentsVisionSkipper? = null
+
     /** 快照学习只读取事件元数据；快照采集要求服务已连接。 */
     val isConnectedForLearning: Boolean
         get() = connected
@@ -198,6 +201,8 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
             }
             CompanionServiceController.update()
             // 服务断开：悬浮窗已被系统摘除，这里同步复位快照学习状态与采集通道
+            momentsVision?.stop()
+            momentsVision = null
             li.gkd.app.learning.LearningModule.onServiceLost()
             learning.shutdown()
             KeepAliveOverlayCoordinator.releaseAccessibilityAfterHandoff(
@@ -278,6 +283,7 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
         attachKeepAliveOverlay()
         ToastUtils.show(Res.string.a11y_started.getSync())
         AndroidAutomationSessions.onA11yConnected(this)
+        momentsVision = li.gkd.app.matching.moments.WechatMomentsVisionSkipper(this).also { it.start() }
         CompanionServiceController.update()
         EngineEventLogWriter.log(
             kind = "service_connected",
