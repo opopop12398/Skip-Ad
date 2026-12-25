@@ -1,3 +1,13 @@
+## v2.1.75（2026-12-25）· 反馈整改·朋友圈适配版
+
+> 测试构建（versionCode 100700）· 不发布 · 依据 v2.1.74 发布后 5 条意见反馈 + 12 条引擎日志，对比羊跳跳 v2.6.192 定位整改。
+
+- **手动创建规则 + 强制坐标（#3631/#3633）**：新增原生「手动创建规则」页（规则 → 自定义规则 / 应用详情「+」），支持 GKD 选择器、文案、控件 ID，以及屏幕百分比 0-100 的强制坐标点击（屏幕根节点 `[parent=null]` + `matchRoot`、`clickCenter`、默认最多 1 次 / 冷却 1000ms）；快照提示无法确认归属时明确指向该入口。
+- **微信朋友圈 v14 精准组（#3644）**：文案直点广告 + 独立命中关闭该广告 / 直接关闭 / 关闭广告 + `.ui.widget.dialog.f4` 关闭原因弹窗；每次启动幂等升级 v13/v6 原样组，尊重用户改动；修正朋友圈治理日志“默认关”的过期文案。
+- **微信小程序重复组治理（#3636/#3637）**：本地 v9 组在场时，默认停用其它订阅的「开屏广告-微信小程序」「🧩小程序-开屏广告-跳过」重复组（已有组覆写行尊重不重写），消除 1 秒内多次并发点击。
+- **重复反馈去重（#3636/#3637）**：`submitFeedbackAsync` 同内容 60 秒内复用上次结果，避免回包超时后用户重点产生重复 Issue。
+- **测试**：`ManualRuleTest`、`VendorSplashRulesV14Test` 6/6 通过；`VendorSplashRulesTest`、`VendorSplashRulesWechatMomentsMatchTest`、`SnapshotLearningTest`、`LearnedRuleRuntimeTest` 回归通过；`:gkd-android:compileGkdReleaseKotlin` BUILD SUCCESSFUL。
+
 ## v2.1.74（2026-12-24）· 液态玻璃·原生模块与快照学习版
 
 > 正式发布（v2.1.49 正式基线之后的首次正式推送，累计 v2.1.54–v2.1.74 共 51 个提交）· versionCode 100600 · 全用户正式推送 · 逐提交与逐文件差异见 [release-diff-v2149-to-v2174.md](release-diff-v2149-to-v2174.md)

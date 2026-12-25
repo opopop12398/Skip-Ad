@@ -483,9 +483,17 @@ plugins {
 // ③ D3（P2）特权页失败反馈误标成功：isPrivilegeFailureMessage 补齐英文失败关键词
 //   （failed/error/not available/exception/denied/timeout/cannot/unavailable 等），
 //   Root is not available / Startup failed 等错误改显警示色+警示图标。
-extra["gkdVersionName"] = "2.1.74" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.75（100700）：v2.1.74 用户反馈与日志整改（测试构建，不发布）——
+// ① #3631/#3633 快照失败兜底：新增原生「手动创建规则」页（选择器 / 文案 / 控件 ID +
+//   强制坐标百分比 0-100，屏幕根节点 [parent=null] 定位 + clickCenter，最多次数 1 /
+//   冷却 1000ms），规则→自定义规则与应用详情「+」均可直达；失败提示指向手动入口；
+// ② #3644 微信朋友圈 8.0.81：新增 v14 朋友圈精准组（文案直点广告 + 关闭该广告/直接关闭/
+//   关闭广告 + .ui.widget.dialog.f4 关闭原因弹窗），启动幂等升级 v13/v6 原样组；
+// ③ #3636/#3637 微信小程序：治理多订阅同名「开屏广告-微信小程序」「🧩小程序-开屏广告-跳过」
+//   并发抢点（本地 v9 组在场时默认停用上游重复组，尊重已有覆写）；反馈同内容 60s 去重。
+extra["gkdVersionName"] = "2.1.75" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 100600
+extra["gkdVersionCode"] = 100700
 
 object Cfg {
     val compileSdk
