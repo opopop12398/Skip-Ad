@@ -57,6 +57,9 @@ internal class WechatMomentsVisionSkipper(private val service: A11yService) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
 
+    /** 上次截屏成功时刻（单调钟），用于避开系统 takeScreenshot 限频。 */
+    @Volatile private var lastCaptureAt = 0L
+
     fun start() {
         if (job?.isActive == true) return
         job = scope.launch { runLoop() }
@@ -301,7 +304,19 @@ internal class WechatMomentsVisionSkipper(private val service: A11yService) {
         }
     }
 
-    private suspend fun captureFrame(): VisionFrame? =
+    /**
+     * 截屏取帧。无障碍 takeScreenshot 有系统限频（本机实测间隔 <1s 直接失败），
+     * 点胶囊/点弹层后的下一帧若离上一帧太近会被系统拒绝（v2.1.76 真机实测：
+     * 700ms 后取帧失败 → 弹层步骤只能靠 v15 规则兜底）；这里统一保证两次截屏
+     * 至少间隔 [MIN_CAPTURE_GAP_MS]，失败重试放宽到 400ms。
+     */
+    private suspend fun captureFrame(): VisionFrame? {
+        val wait = lastCaptureAt + MIN_CAPTURE_GAP_MS - SystemClock.elapsedRealtime()
+        if (wait > 0) delay(wait)
+        return captureFrameNow()
+    }
+
+    private suspend fun captureFrameNow(): VisionFrame? =
         suspendCancellableCoroutine { cont ->
             if (!AndroidTarget.R) {
                 cont.resume(null)
@@ -318,6 +333,7 @@ internal class WechatMomentsVisionSkipper(private val service: A11yService) {
                         service.mainExecutor,
                         object : AccessibilityService.TakeScreenshotCallback {
                             override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                                lastCaptureAt = SystemClock.elapsedRealtime()
                                 val frame = runCatching {
                                     screenshot.hardwareBuffer.use { buffer ->
                                         val w = buffer.width
@@ -355,7 +371,7 @@ internal class WechatMomentsVisionSkipper(private val service: A11yService) {
                                         errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS
                                 LogUtils.w("moments_vision capture_failed code=$errorCode attempt=$attempts")
                                 if (cont.isActive && !permanent && attempts < 2) {
-                                    handler.postDelayed({ attempt() }, 120L)
+                                    handler.postDelayed({ attempt() }, 400L)
                                 } else if (cont.isActive) {
                                     cont.resume(null)
                                 }
@@ -393,5 +409,8 @@ internal class WechatMomentsVisionSkipper(private val service: A11yService) {
         const val SAME_PILL_COOLDOWN_MS = 4000L
         const val MAX_ATTEMPTS_PER_PAGE = 8
         const val MAX_CAPTURE_PIXELS = 12_000_000L
+
+        /** 两次成功截屏的最小间隔（>1s 的 takeScreenshot 系统限频，实测 700ms 被拒）。 */
+        const val MIN_CAPTURE_GAP_MS = 1100L
     }
 }
