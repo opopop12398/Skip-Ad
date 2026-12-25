@@ -23,5 +23,5 @@ versionCode: 100800
 
 - versionName：2.1.76 · versionCode：100800
 - 签名证书 SHA-256：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`
-- APK：`adshield-v2.1.76.apk` · <SIZE> bytes · SHA-256 `<HASH>`
+- APK：`adshield-v2.1.76.apk` · 5421360 bytes · SHA-256 `45eb2f6956e4d9212854f3dd04307b0f1927d3ef60a1b1ae2c9df7814a7cc121`
 - 完整版本差异（v2.1.74 → v2.1.76）：[docs/release-diff-v2174-to-v2176.md](../docs/release-diff-v2174-to-v2176.md)
