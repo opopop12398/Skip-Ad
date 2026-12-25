@@ -491,9 +491,17 @@ plugins {
 //   关闭广告 + .ui.widget.dialog.f4 关闭原因弹窗），启动幂等升级 v13/v6 原样组；
 // ③ #3636/#3637 微信小程序：治理多订阅同名「开屏广告-微信小程序」「🧩小程序-开屏广告-跳过」
 //   并发抢点（本地 v9 组在场时默认停用上游重复组，尊重已有覆写）；反馈同内容 60s 去重。
-extra["gkdVersionName"] = "2.1.75" + project.gitInfo.versionNameSuffix.orEmpty()
+// v2.1.76（100800）：合并 v2.1.75（已召回）全部整改 + 本版修复——
+// ① 快照学习：本地/自建规则优先评估（order=-1000000，先于厂商 priorityTime）、同目标重拍原地更新、
+//    根节点不可用补读与空壳事件 source 回退、点选精度提升、反馈日志降噪与按页面归因；
+// ② 无障碍：手动启用不再被服务自禁用（小米等机型开关回弹）；
+// ③ 微信朋友圈：隐藏 getWindowInfos 窗口栈真实树 + 顶层内容窗口根，v16 四规则对齐（广告入口 /
+//    关闭该广告 / 直接关闭 / 关闭原因弹窗），去掉重叠兜底，本地优先评估，单轮单动作；
+// ④ 微信小程序：v11 提速（保持 v10 选择器，本地优先评估 + 2.5s/220ms 短窗快扫 + 300ms 重试）；
+// ⑤ 引擎：一轮评估只提交一个成功动作，防止重叠规则对同一棵树二次点击。
+extra["gkdVersionName"] = "2.1.76" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 100700
+extra["gkdVersionCode"] = 100800
 
 object Cfg {
     val compileSdk
