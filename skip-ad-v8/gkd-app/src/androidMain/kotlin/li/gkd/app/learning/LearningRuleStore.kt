@@ -197,6 +197,7 @@ internal object LearningRuleStore {
             val groupJson = existing?.nativeGroupJson ?: kotlinx.serialization.json.JsonObject(
                 mapOf("key" to JsonPrimitive(key), "name" to JsonPrimitive(name), "enable" to JsonPrimitive(true))
             ).toString()
+            // 快照学习规则与手动规则共用同一套落库/校验链（v2.1.75 #3631）。
             val rule = input.copy(
                 groupKey = existing?.groupKey ?: key, groupName = existing?.groupName ?: name,
                 nativeGroupJson = groupJson, nativeGroupIndex = existing?.nativeGroupIndex ?: 0, nativeRuleIndex = existing?.nativeRuleIndex ?: 0,
@@ -210,10 +211,24 @@ internal object LearningRuleStore {
             revision.value += 1
             EngineEventLogWriter.log(
                 kind = "learned_rule_saved",
-                message = "🧠 快照学习规则已保存：${saved.groupName}（${saved.pkg} · ${saved.skipType.ifBlank { "未分类" }} · 保险丝 ${saved.nativeActionCdMs ?: 1000}ms/${saved.nativeActionMaximum ?: "不限"}）——GKD 组直接入本地订阅，引擎统一调度",
+                message = "${if (saved.source == RuleSource.LEARNED) "🧠 快照学习规则已保存" else "🧠 自定义规则已保存（手动）"}：${saved.groupName}（${saved.pkg} · ${saved.skipType.ifBlank { "未分类" }} · 保险丝 ${saved.nativeActionCdMs ?: 1000}ms/${saved.nativeActionMaximum ?: "不限"}）——GKD 组直接入本地订阅，引擎统一调度",
             )
             saved
         }
+    }
+
+    /**
+     * 手动创建自定义规则（v2.1.75 #3631/#3633）：不依赖快照采集，支持
+     * 选择器 / 文案 / 控件 ID 或「强制坐标点击」屏幕百分比（0-100）。
+     * 复用同一 GKD 原生校验链并立即生效。
+     */
+    suspend fun createManual(
+        pkg: String,
+        appName: String,
+        edit: GkdRuleDocument.CustomEdit,
+    ): LearnedRule {
+        val rule = GkdRuleDocument.newManualRule(pkg, appName.ifBlank { appNameOf(pkg) }, edit, System.currentTimeMillis())
+        return upsert(rule)
     }
 
     /** 编辑（[edit] = null 表示删除）一条本机规则；原生载荷冲突时拒绝。 */

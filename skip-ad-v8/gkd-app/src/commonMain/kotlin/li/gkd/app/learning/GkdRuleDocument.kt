@@ -172,7 +172,10 @@ internal object GkdRuleDocument {
         val swipeDuration: String? = null,
         val resetMatch: String? = null,
         val learnedTap: LearnedTap? = null,
-        val contextMatches: String? = null
+        val contextMatches: String? = null,
+        /** 手动「强制坐标点击」：屏幕宽高百分比 0-100（留空 = 普通节点点击）。 */
+        val positionX: String? = null,
+        val positionY: String? = null
     )
 
     fun changeType(edit: CustomEdit, originalType: String, type: SkipType): CustomEdit {
@@ -221,8 +224,25 @@ internal object GkdRuleDocument {
             swipeDuration = rule.swipeDurationMs.toString(),
             learnedTap = rule.learnedTap,
             resetMatch = raw["resetMatch"]?.jsonPrimitive?.contentOrNull ?: rule.resetMatch,
-            contextMatches = list(raw["matches"]).dropLast(1).joinToString("\n") { it.jsonPrimitive.content }
+            contextMatches = list(raw["matches"]).dropLast(1).joinToString("\n") { it.jsonPrimitive.content },
+            positionX = positionPercent((raw["position"] as? JsonObject)?.get("left")?.jsonPrimitive?.contentOrNull
+                ?: rule.position?.left),
+            positionY = positionPercent((raw["position"] as? JsonObject)?.get("top")?.jsonPrimitive?.contentOrNull
+                ?: rule.position?.top),
         )
+    }
+
+    private fun positionPercent(expr: String?): String {
+        val compact = expr?.replace(" ", "") ?: return ""
+        val match = Regex("^(?:width|height)\\*([0-9]*\\.?[0-9]+)$").find(compact) ?: return ""
+        val ratio = match.groupValues[1].toDoubleOrNull() ?: return ""
+        val percent = kotlin.math.round(ratio * 10000.0) / 100.0
+        return if (percent == percent.toLong().toDouble()) percent.toLong().toString() else percent.toString()
+    }
+
+    private fun positionRatio(percent: Double): String {
+        val ratio = kotlin.math.round(percent * 100.0) / 10000.0
+        return if (ratio == ratio.toLong().toDouble()) "${ratio.toLong()}.0" else ratio.toString()
     }
 
     private fun swipeDirection(sx: String, sy: String, ex: String, ey: String): String = when {
@@ -340,8 +360,11 @@ internal object GkdRuleDocument {
             current.nativeGroupJson == original.nativeGroupJson) { "规则已发生变化，请重新打开后操作" }
         if (edit == null) return replace(root, emptyList(), ::same)
         val before = customEdit(current)
+        val positionX = edit.positionX ?: before.positionX.orEmpty()
+        val positionY = edit.positionY ?: before.positionY.orEmpty()
         if (current.learnedRegion) {
             require(edit.targets == before.targets && (edit.activityIds ?: before.activityIds) == before.activityIds &&
+                positionX == before.positionX.orEmpty() && positionY == before.positionY.orEmpty() &&
                 !before.activityIds.isNullOrBlank() && current.contextSelectors.isNotEmpty()) {
                 "快照的页面、标识和目标不能分开修改，请重新选点"
             }
@@ -388,6 +411,27 @@ internal object GkdRuleDocument {
         require(action in setOf("click", "clickNode", "clickCenter", "longClick", "longClickNode",
             "longClickCenter", "back", "swipe")) { "不支持的动作类型" }
         if (edit.action != null && action != before.action) raw["action"] = JsonPrimitive(action)
+        if (positionX != before.positionX.orEmpty() || positionY != before.positionY.orEmpty()) {
+            if (positionX.isBlank() && positionY.isBlank()) {
+                raw.remove("position")
+            } else {
+                require(!current.learnedRegion) { "快照的坐标不能单独移除，请重新选点" }
+                val x = positionX.trim().toDoubleOrNull()
+                val y = positionY.trim().toDoubleOrNull()
+                require(x != null && y != null && x in 0.0..100.0 && y in 0.0..100.0) {
+                    "强制坐标百分比应为 0 到 100 的数字"
+                }
+                require(action == "clickCenter") { "强制坐标点击需选择「中心点击」动作" }
+                // GKD position 相对「命中节点」的宽高：强制坐标必须命中屏幕根节点
+                // （[parent=null] + matchRoot=true），此时 width/height 即整屏尺寸。
+                raw["matches"] = JsonArray(listOf(JsonPrimitive("[parent=null]")))
+                raw["matchRoot"] = JsonPrimitive(true)
+                raw["position"] = buildJsonObject {
+                    put("left", "width * ${positionRatio(x)}")
+                    put("top", "height * ${positionRatio(y)}")
+                }
+            }
+        }
         if (action == "swipe") {
             val direction = edit.swipeDirection ?: before.swipeDirection ?: "left"
             val durationText = edit.swipeDuration ?: before.swipeDuration ?: "300"
@@ -429,6 +473,34 @@ internal object GkdRuleDocument {
                 else -> ActionKind.CLICK
             })
         return replace(root, listOf(updated), ::same)
+    }
+
+    /**
+     * 手动创建一条自定义规则（v2.1.75 #3631/#3633）：不依赖快照采集，
+     * 用户可直接填写 GKD 选择器 / 文案 / 控件 ID，或用「强制坐标点击」
+     * 填屏幕百分比（此时 targets 留空会自动填任意可见控件作为触发条件）。
+     * 仍走同一校验链（GKD 原生字段 / 选择器可编译 / 坐标 0-100 / 中心点击）。
+     */
+    fun newManualRule(pkg: String, appName: String, edit: CustomEdit, now: Long): LearnedRule {
+        require(pkg.isNotBlank()) { "请选择目标应用" }
+        val hasCoordinate = !edit.positionX.isNullOrBlank() || !edit.positionY.isNullOrBlank()
+        val normalized = edit.copy(
+            note = edit.note.ifBlank { "自定义规则" },
+            targets = if (hasCoordinate) "[parent=null]" else edit.targets,
+        )
+        require(normalized.targets.isNotBlank()) { "匹配目标不能为空（强制坐标可留空自动使用屏幕根节点）" }
+        val base = LearnedRule(
+            id = "manual:$pkg:$now", source = RuleSource.USER, category = RuleCategory.INAPP,
+            pkg = pkg, appName = appName, matchSelector = "[visibleToUser=true]",
+            skipType = normalized.skipType ?: SkipType.OTHER.key, note = normalized.note,
+            actionKind = ActionKind.CLICK, resetMatch = "activity",
+            matchRoot = if (hasCoordinate) true else null,
+            nativeActionMaximum = 1, nativeActionCdMs = 1000, createdAt = now,
+        )
+        val doc = fromModels(listOf(base))
+        val loaded = load(doc).models.single()
+        val updated = changeCustom(doc, loaded, normalized)
+        return load(updated).models.single()
     }
 
     fun upsertLocal(root: JsonObject, rule: LearnedRule, now: Long): JsonObject {

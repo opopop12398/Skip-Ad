@@ -3209,9 +3209,9 @@ window.__editCustomRule = function (scope, appId, groupKey) {
     if (document.querySelector(".dlg-mask")) return;
     var key = parseInt(groupKey, 10);
     if (!(key >= 0)) {
-      /* 新建：引导走快照学习（不再有手动表单） */
+      /* 新建：原生页已提供「自定义规则 → 手动创建规则」入口；H5 旧入口仍引导快照学习 */
       if (featStack[featStack.length - 1] !== "page-feat-crules") navFeat("page-feat-crules");
-      toast("开启「快照学习」，去目标页面点一下「快照」即可建规则");
+      toast("请在「自定义规则」里开启「快照学习」拍屏选点，或用「手动创建规则」自己写选择器 / 强制坐标");
       return;
     }
     openSnapEdit({ mode: "edit", editing: { scope: scope, appId: appId, groupKey: key, selector: "" } });

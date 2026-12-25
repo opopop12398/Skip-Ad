@@ -1,5 +1,6 @@
 package li.gkd.app.ui.module
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
@@ -32,11 +33,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -204,10 +209,31 @@ private fun LazyListScope.savedLearning(
 
 /** 「自定义规则」页：快照学习开关 + 本机快照 + 已学习规则（与参考实现同结构）。 */
 @Composable
-internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnapshot: (Long) -> Unit) {
+internal fun LearningPage(
+    repo: ModuleRepository,
+    onBack: () -> Unit,
+    onOpenSnapshot: (Long) -> Unit,
+    onOpenManual: (String, String) -> Unit,
+) {
     val c = mc
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var picker by remember { mutableStateOf(false) }
+    var pickerApps by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    var pickerSearch by remember { mutableStateOf("") }
+    LaunchedEffect(picker) {
+        if (picker && pickerApps.isEmpty()) {
+            pickerApps = runCatching {
+                val pm = context.packageManager
+                pm.queryIntentActivities(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+                ).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                    .distinctBy { it.first }
+                    .filter { it.first != context.packageName }
+                    .sortedBy { it.second }
+            }.getOrDefault(emptyList())
+        }
+    }
     val active by LearningModule.active.collectAsState()
     val revision by LearningSnapshotStore.revision.collectAsState()
     val rulesRevision by LearningRuleStore.revision.collectAsState()
@@ -252,7 +278,7 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
             contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = ModuleSpace.card, bottom = ModuleSpace.card),
             verticalArrangement = Arrangement.spacedBy(ModuleSpace.rulesGap),
         ) {
-            item(key = "intro") { SubpageIntro("通过快照选择控件创建规则；确认后立即生效。开启后在目标页面或弹窗上点「快照」，卫士会自动回到这里让你选点。") }
+            item(key = "intro") { SubpageIntro("通过快照选择控件创建规则；确认后立即生效。开启后在目标页面或弹窗上点「快照」，卫士会自动回到这里让你选点。快照无法确认页面归属时，可用下方「手动创建规则」。") }
             item(key = "toggle") {
                 LSCard {
                     SettingRow(title = "快照学习", subtitle = if (active) "已开启 · 关闭开关可停止" else "在目标应用复现窗口后点击快照保存",
@@ -273,6 +299,16 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
                                 }
                             }
                         })
+                }
+            }
+            item(key = "manual-create") {
+                LSCard {
+                    SettingRow(
+                        title = "手动创建规则",
+                        subtitle = "快照提示无法确认页面归属时：直接写 GKD 选择器，或用强制坐标（高级）",
+                        trailing = { Text("新建", color = c.accentText, fontSize = 13.sp, fontWeight = FontWeight.Bold) },
+                        onClick = { picker = true },
+                    )
                 }
             }
             if (notice.isNotBlank()) item(key = "snapshot:notice") { Text(notice, color = c.accentText, fontSize = 12.sp) }
@@ -401,6 +437,50 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
             },
             confirmButton = { Text("我知道了", color = Color.White, fontWeight = FontWeight.Bold) },
             onConfirm = close,
+        )
+    }
+
+    if (picker) {
+        LsAlertDialog(
+            onDismissRequest = { picker = false },
+            onDismissClick = { picker = false },
+            title = { Text("选择目标应用", color = c.textHeading, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.heightIn(max = 480.dp)) {
+                    OutlinedTextField(
+                        pickerSearch,
+                        { pickerSearch = it },
+                        label = { Text("搜索应用") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = c.accent,
+                            unfocusedBorderColor = c.accent.copy(alpha = .35f),
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            cursorColor = c.accent,
+                        ),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(
+                            pickerApps.filter {
+                                it.second.contains(pickerSearch, true) || it.first.contains(pickerSearch, true)
+                            },
+                            key = { it.first },
+                        ) { (pkg, label) ->
+                            SettingRow(
+                                title = label,
+                                subtitle = pkg,
+                                onClick = { picker = false; onOpenManual(pkg, label) },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { Text("关闭", color = Color.White, fontWeight = FontWeight.Bold) },
+            onConfirm = { picker = false },
         )
     }
 

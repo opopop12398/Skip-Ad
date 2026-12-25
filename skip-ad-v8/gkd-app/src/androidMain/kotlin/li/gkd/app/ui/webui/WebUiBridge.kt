@@ -865,7 +865,14 @@ class WebUiBridge(activity: MainActivity) {
     /**
      * 提交意见反馈（payload：{type,title,description,appPackage,includeLogs}）。
      * 隐私闸：includeLogs 仅在用户勾选时才附带完整诊断报告（未勾选绝不上传）。
+     * v2.1.75（#3636/#3637 重复提交）：同内容 60 秒内复用上次结果，防
+     * 「首次请求已建 Issue 但回包超时 → 用户再点一次」产生重复反馈。
      */
+    private val feedbackSubmitLock = Any()
+    private var feedbackRecentKey = ""
+    private var feedbackRecentAt = 0L
+    private var feedbackRecentJson = ""
+
     @JavascriptInterface
     fun submitFeedbackAsync(payload: String?, cb: String?) {
         val cbName = cb ?: return
@@ -875,6 +882,14 @@ class WebUiBridge(activity: MainActivity) {
                     netCb(cbName, "{\"ok\":false,\"error\":\"反馈内容解析失败\"}")
                     return
                 }
+        val key = listOf(input.type, input.title, input.description, input.appPackage.orEmpty()).joinToString("\u0001")
+        synchronized(feedbackSubmitLock) {
+            val now = System.currentTimeMillis()
+            if (key == feedbackRecentKey && now - feedbackRecentAt in 0L..60_000L && feedbackRecentJson.isNotEmpty()) {
+                netCb(cbName, feedbackRecentJson)
+                return
+            }
+        }
         appScope.launch {
             val json =
                 try {
@@ -891,6 +906,11 @@ class WebUiBridge(activity: MainActivity) {
                 } catch (e: Throwable) {
                     "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "提交异常")}}"
                 }
+            synchronized(feedbackSubmitLock) {
+                feedbackRecentKey = key
+                feedbackRecentAt = System.currentTimeMillis()
+                feedbackRecentJson = json
+            }
             netCb(cbName, json)
         }
     }

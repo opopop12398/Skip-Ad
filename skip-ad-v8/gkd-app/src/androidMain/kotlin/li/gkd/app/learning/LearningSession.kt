@@ -231,7 +231,7 @@ internal class LearningSession(val service: A11yService) {
             when (session.rejection) {
                 "focus_unconfirmed" -> "目标窗口未获得焦点，请收起通知栏后再点快照"
                 "window_changed", "previous_window_mismatch" -> "窗口已切换，请等当前页面稳定后再点快照"
-                "activity_namespace" -> "页面受保护或无法确认归属，未采集"
+                "activity_namespace" -> "无法确认页面归属（页面 Activity 不属于目标应用或为系统页），未采集——可改用「自定义规则 → 手动创建规则 / 强制坐标」"
                 "previous_window_expired" -> "页面信息已过期，未采集"
                 else -> "系统未提供可确认的页面信息，未采集"
             }

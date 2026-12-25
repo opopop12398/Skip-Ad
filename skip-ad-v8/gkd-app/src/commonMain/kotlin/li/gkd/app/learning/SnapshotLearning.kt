@@ -394,7 +394,7 @@ internal object SnapshotLearning {
         val node = pick(tree,x,y,w,h,pointOnly) ?: error("这里没有可定位的页面区域，请重新选择")
         val a = node.attr
         val activity = tree.activityId?.takeIf { SnapshotPages.learningPageAllowed(tree.appId, it) }
-            ?: error("页面受保护或缺少页面身份，请重新录制")
+            ?: error("页面受保护或缺少页面身份，请重新录制；无法确认归属时可改用手动创建规则 / 强制坐标")
         val bounds = intArrayOf(a.int("left"), a.int("top"), a.int("right"), a.int("bottom"))
         val small = node.small(w,h)
         require(!controlsOnly || (small && !pointOnly)) { "这里没有独立小控件，请另选目标或改用画面定格" }
