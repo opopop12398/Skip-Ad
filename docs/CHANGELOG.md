@@ -1,3 +1,29 @@
+## v2.1.76（2026-12-25）· 快照规则与微信适配修复版
+
+> 正式发布（versionCode 100800）· 合并 v2.1.75 全部整改（该版因朋友圈仍不跳过已召回）与本版修复：快照规则生效链路、无障碍开关自动弹回、微信朋友圈窗口适配与 v16、小程序 v11 提速、反馈日志降噪。
+
+- **快照学习规则生效链路（v2.1.76）**：元凶是学习/自建规则默认 `order=0` 排在最后，且微信等厂商规则大量带 `priorityTime`，单轮评估超过根节点 1s 有效期后本地规则只拿到 `node_unavailable` 永不执行。修复：学习/自建规则写入 `order=-1000000`，`priorityRules` 分层为本地优先 → 厂商 priorityTime → 其余 order，中断保护与调度保留同样按优先规则处理；根节点不可用补发 root 读取、事件 source 为空壳时回退真实根；同目标重拍（含根节点开屏换落点）原地更新不叠重复规则，确认保存即开启应用/组授权；选点支持禁用/缺字段旧快照、同边界特征节点优先、面板内补标识、版本标题前缀化、无截图模式语义控件与落点准星，新增 `SnapshotDeviceSimulationTest` 纯 JVM 模拟真机回归。
+- **无障碍开关自动弹回（v2.1.76）**：修复小米等机型在设置里手动启用无障碍后被服务自身禁用（点开立即弹回关闭）。
+- **微信朋友圈 v16（v2.1.76）**：真机与源码对照确认朋友圈/小程序真实内容在独立窗口层，`rootInActiveWindow` 只给空壳、公开 `getWindows()` 还过滤被应用屏蔽窗口——窗口列表改走隐藏 `getWindowInfos` 并优先读取顶层内容窗口根；v16 对齐参考实现 4 条规则（精确「广告」入口 / 关闭该广告 / 直接关闭独立规则 / `.ui.widget.dialog.f4` 关闭原因弹窗），删除与广告入口重叠会把刚弹出菜单点掉的短文案兜底，全部本地优先评估；证据不足的形态在规则描述中明确标注属上游订阅源尚未实现。
+- **微信小程序 v11 提速（v2.1.76）**：保持 v10 跳过/关闭/X 钮选择器不变（`anyMatches` OR 语义、绝不裸匹配「关闭」），规则写入本地优先 order，进入小程序容器后 2.5 秒内以 220ms 短窗快扫，跳过/关闭档首击失败 300ms 快速重试（组最多 2 次防连点）；事件 source 空壳回退真实根，单轮只提交一个成功动作，避免同一棵树被重叠规则二次点击。
+- **匹配反馈日志降噪（v2.1.76）**：`MatchTimeout / ActionLimitReached / Cooldown / MatchDelay / ActionDelay` 等非评估失败状态不再计入未命中；未命中窗口按应用 + 页面分开归因；本地学习/自建规则样本优先并显示可读组名。
+- **合并 v2.1.75 全部内容**：手动创建规则 + 强制坐标（#3631/#3633）、六档/八档模板 `anyMatches` 存量迁移（#3636/#3637）、重复反馈提交 60 秒去重。
+- **兼容性与产物**：versionName 2.1.76 · versionCode 100800（高于全部历史版本）；包名 `com.zai.adshield`；官方签名证书 SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`；无数据库破坏性变更；存量规则自动迁移（朋友圈 v6/v13/v14/v15 → v16、小程序 v7/v9/v10 → v11），用户改动/删除不覆盖；正式 APK / 双清单 / README 见 dist 提交，完整差异见 [release-diff-v2174-to-v2176.md](release-diff-v2174-to-v2176.md)。
+
+## v2.1.75（2026-12-25）· 反馈整改·朋友圈与小程序适配版【已召回】
+
+> **⚠️ 已召回（2026-12-25）**：发布后用户实锤朋友圈广告仍无法跳过（v15 规则未覆盖真实广告节点/链路）；已回滚 `update/latest.json` 至 v2.1.74，GitHub Release v2.1.75 标记预发布并置顶召回警示，`cdn` 分支恢复 `adshield-v2.1.74.apk`。请勿安装 v2.1.75，修复并入 v2.1.76。
+> 正式发布（versionCode 100700）· 依据 v2.1.74 发布后 5 条意见反馈 + 12 条引擎日志，对照参考实现 v2.6.192 定位整改。
+
+- **手动创建规则 + 强制坐标（#3631/#3633）**：新增原生「手动创建规则」页（规则 → 自定义规则 / 应用详情「+」），支持 GKD 选择器、文案、控件 ID，以及屏幕百分比 0-100 的强制坐标点击（屏幕根节点 `[parent=null]` + `matchRoot`、`clickCenter`、默认最多 1 次 / 冷却 1000ms）；快照提示无法确认归属时明确指向该入口。
+- **微信朋友圈 v14/v15 精准组（#3644，8.0.81 真机修正）**：v14 先按文案直点「广告」+ 关闭该广告/直接关闭/关闭原因弹窗；真机发现弹窗是 `ImproveSnsTimelineUI` 的 PopupWindow、关闭原因弹窗并非 `.ui.widget.dialog.f4`，且「广告 ⌄」标记可能带组合文本，v15 进一步：组级不写死 Activity，仅广告入口限定朋友圈三页，关闭该广告/关闭原因→直接关闭规则不限定 Activity（弹窗窗口可执行），广告入口增加短文案+尺寸兜底；升级基线兼容 v6/v13/v14（含 v6 手动开启态 enable=true 的历史漏升设备），默认开启、用户改动不覆盖；修正朋友圈治理日志“默认关”的过期文案。
+- **微信小程序重复组治理（#3636/#3637）**：本地 v10 小程序组在场时，只默认停用其它订阅的「开屏广告-微信小程序」重复组（667/666/557/825），保留 777「🧩小程序-开屏广告-跳过」作为兜底（该组是 #3637 日志中唯一确认「广告已消失」的干净点击，已有组覆写行尊重不重写），消除 1 秒内多次并发点击。
+- **微信小程序规则 v10（#3636/#3637）**：v9「跳过/关闭广告」档把多个 OR 变体写进 `matches` 数组，而本引擎 `matches` 是 AND（全部命中、最后一个为点击目标），真实跳过钮通常只有 text 或只有 desc，导致本地 v9 规则静默失配、实际全靠 667/777 上游规则。v10 将全部 OR 变体迁入 `anyMatches` 任一命中即点，并补 `desc*="跳过"`、`vid*="skip"`、`跳过此广告`/`关闭此广告` 描述面等变体；新增 `ensureWechatMiniProgramV10` 每次启动幂等升级（兼容 v7/v9 存量、用户改动/删除不覆盖），合成节点匹配测试 `VendorSplashRulesWechatMiniProgramMatchTest` 回归通过。
+- **六档/八档模板 anyMatches 存量迁移（RULES_VERSION 13→14）**：同款 `matches` OR 误用还存在于 10 个本地官方条目——荣耀音乐、荣耀视频、荣耀运动健康、飞鸟听书、今日油价、正气、豆瓣（key 0 安全面 8 档）、支付宝、云马校园、喜马拉雅。全部 OR 变体迁入 `anyMatches`（单规则点击目标自然落到命中节点）；新增 `LEGACY_SPLASH_MATCHES_JSON5` 旧原文冻结基线与 `upgradeSplashMatchesToAnyMatches` 启动迁移（按组名/键保号精确比对旧基线，用户改动/删除不覆盖、已新版幂等；豆瓣旧 v7 组一并在同一迁移内替换），`App.kt` 批次流执行并写 `splash_any_matches_upgraded` 引擎日志；拼多多 key1、朋友圈 V14/V15 的真 AND 锚点规则与 V4/V5/V6 豆瓣、V7/V9 小程序冻结基线保持不动。注意：今日油价/正气/豆瓣的裸「关闭」显式档迁移后会真正生效，仍受 matchTime 10s + actionMaximum 1/3 保护。
+- **重复反馈去重（#3636/#3637）**：`submitFeedbackAsync` 同内容 60 秒内复用上次结果，避免回包超时后用户重点产生重复 Issue。
+- **测试**：全量 `:gkd-app:jvmTest` 773 项：771 通过；2 项 `UpdateDownloaderSlowLaneTest` 为预存并发计时 flaky（本次未改 network 代码，隔离复跑仍受本机调度影响失败）。规则/学习定向套件全部通过：`VendorSplashRulesTest` 24、`VendorSplashRulesV14Test` 6、`VendorSplashRulesWechatMiniProgramMatchTest` 3、`VendorSplashRulesDoubanMatchTest` 7、`VendorSplashRulesLegacyAnyMatchesTest` 4（合计 44/44），`ManualRuleTest` / `SnapshotLearningTest` / `LearnedRuleRuntimeTest` 通过。
+- **兼容性与产物**：versionName 2.1.75 · versionCode 100700（高于全部历史版本，含 v7.15.x 存量段与 v2.1.49/98100）；包名 `com.zai.adshield`；官方签名证书 SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`；无数据库破坏性变更；正式 APK / 双清单 / README 见 dist 提交，完整差异见 [release-diff-v2174-to-v2175.md](release-diff-v2174-to-v2175.md)。
+
 ## v2.1.74（2026-12-24）· 液态玻璃·原生模块与快照学习版
 
 > 正式发布（v2.1.49 正式基线之后的首次正式推送，累计 v2.1.54–v2.1.74 共 51 个提交）· versionCode 100600 · 全用户正式推送 · 逐提交与逐文件差异见 [release-diff-v2149-to-v2174.md](release-diff-v2149-to-v2174.md)

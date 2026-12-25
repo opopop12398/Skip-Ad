@@ -78,6 +78,8 @@ import li.gkd.db.SubscriptionIds
 class RulesActivity : ComponentActivity() {
     /** 快照拍后回流：悬浮球采集完成 → 拉起本页并直达「快照选点」。 */
     private val openSnapshot = mutableStateOf<Long?>(null)
+    /** v2.1.75：应用详情「+」新建规则 → 直达手动创建页（不再只有快照一条路）。 */
+    private val openManual = mutableStateOf<Pair<String, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,10 +87,17 @@ class RulesActivity : ComponentActivity() {
         val dark = resolveModuleDark(this)
         enableModuleEdgeToEdge(dark)
         consumeSnapshot(intent)
+        consumeManual(intent)
         val repo = ModuleRepository(this)
         setContent {
             ModuleTheme(dark = dark) {
-                ModuleBackground { RulesScreen(repo, openSnapshot.value) { openSnapshot.value = null } }
+                ModuleBackground {
+                    RulesScreen(
+                        repo, openSnapshot.value, openManual.value,
+                        { openSnapshot.value = null },
+                        { openManual.value = null },
+                    )
+                }
             }
         }
     }
@@ -103,6 +112,7 @@ class RulesActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         consumeSnapshot(intent)
+        consumeManual(intent)
     }
 
     private fun consumeSnapshot(intent: Intent?) {
@@ -113,9 +123,20 @@ class RulesActivity : ComponentActivity() {
         }
     }
 
+    private fun consumeManual(intent: Intent?) {
+        val pkg = intent?.getStringExtra(EXTRA_OPEN_MANUAL_RULE) ?: return
+        if (pkg.isNotBlank()) {
+            openManual.value = pkg to (intent.getStringExtra(EXTRA_OPEN_MANUAL_APP).orEmpty())
+            intent.removeExtra(EXTRA_OPEN_MANUAL_RULE)
+            intent.removeExtra(EXTRA_OPEN_MANUAL_APP)
+        }
+    }
+
     companion object {
         /** 打开指定快照的选点页（快照 = 拍摄时刻毫秒）。 */
         const val EXTRA_OPEN_LEARNING_SNAPSHOT = "li.gkd.app.extra.OPEN_LEARNING_SNAPSHOT"
+        const val EXTRA_OPEN_MANUAL_RULE = "li.gkd.app.extra.OPEN_MANUAL_RULE"
+        const val EXTRA_OPEN_MANUAL_APP = "li.gkd.app.extra.OPEN_MANUAL_APP"
 
         fun intent(context: Context): Intent = Intent(context, RulesActivity::class.java)
     }
@@ -130,6 +151,9 @@ private sealed interface RulesPage {
     /** 快照选点（拍后自动回到这里）。 */
     data class Snapshot(val savedAt: Long) : RulesPage
 
+    /** 手动创建自定义规则（v2.1.75 #3631/#3633）。 */
+    data class Manual(val pkg: String, val appName: String) : RulesPage
+
     data object Sources : RulesPage
 }
 
@@ -138,17 +162,30 @@ private fun RulesPage.depth(): Int =
     when (this) {
         RulesPage.Main -> 0
         is RulesPage.Snapshot -> 2
+        is RulesPage.Manual -> 2
         else -> 1
     }
 
 @Composable
-private fun RulesScreen(repo: ModuleRepository, openSavedAt: Long?, consumeSnapshot: () -> Unit) {
+private fun RulesScreen(
+    repo: ModuleRepository,
+    openSavedAt: Long?,
+    openManual: Pair<String, String>?,
+    consumeSnapshot: () -> Unit,
+    consumeManual: () -> Unit,
+) {
     var page by remember { mutableStateOf<RulesPage>(RulesPage.Main) }
     // 快照拍后回流：直达该快照的选点页（参考实现 open_learning_snapshot 同语义）
     LaunchedEffect(openSavedAt) {
         if (openSavedAt != null) {
             page = RulesPage.Snapshot(openSavedAt)
             consumeSnapshot()
+        }
+    }
+    LaunchedEffect(openManual) {
+        if (openManual != null) {
+            page = RulesPage.Manual(openManual.first, openManual.second)
+            consumeManual()
         }
     }
     // 随包内置的辅助订阅源：首次进入时加入并同步（只执行一次）；有新增时首页刷新统计
@@ -158,7 +195,7 @@ private fun RulesScreen(repo: ModuleRepository, openSavedAt: Long?, consumeSnaps
         if (added) seededCount++
     }
     BackHandler(enabled = page != RulesPage.Main) {
-        page = if (page is RulesPage.Snapshot) RulesPage.Learning else RulesPage.Main
+        page = if (page is RulesPage.Snapshot || page is RulesPage.Manual) RulesPage.Learning else RulesPage.Main
     }
     ModulePager(page = page, depth = { it.depth() }) { current ->
         when (current) {
@@ -174,10 +211,18 @@ private fun RulesScreen(repo: ModuleRepository, openSavedAt: Long?, consumeSnaps
                     repo,
                     onBack = { page = RulesPage.Main },
                     onOpenSnapshot = { page = RulesPage.Snapshot(it) },
+                    onOpenManual = { pkg, name -> page = RulesPage.Manual(pkg, name) },
                 )
             is RulesPage.Snapshot ->
                 SnapshotLearningPage(
                     savedAt = current.savedAt,
+                    onBack = { page = RulesPage.Learning },
+                    onSaved = { page = RulesPage.Learning },
+                )
+            is RulesPage.Manual ->
+                ManualRulePage(
+                    pkg = current.pkg,
+                    appName = current.appName,
                     onBack = { page = RulesPage.Learning },
                     onSaved = { page = RulesPage.Learning },
                 )

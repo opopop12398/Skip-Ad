@@ -3,6 +3,9 @@ package li.gkd.app.rule
 import li.gkd.app.resources.*
 import li.gkd.app.subscription.RawSubscription
 
+/** 本地学习/自定义规则 order 的判定阈值（实际写入值远低于此，预留足够空间）。 */
+const val LOCAL_PRIORITY_ORDER_THRESHOLD = -100_000
+
 sealed class ResolvedRule(
     val rule: RawSubscription.RawRuleProps,
     val g: ResolvedGroup,
@@ -83,6 +86,15 @@ sealed class ResolvedRule(
 
     val order
         get() = parameters.order
+
+    /**
+     * 本地学习/自定义规则（order 由本地规则层统一设为极低值）。
+     * 评估顺序与中断保护都先于厂商订阅规则（含其 priorityTime 窗口）：
+     * 厂商开屏规则普遍带 priorityTime，若按「priority 优先」排序，慢的厂商规则会把
+     * 本地新规则挤到队尾，根节点 1s 有效期耗尽后本地规则永远轮不到评估。
+     */
+    val isLocalPriority: Boolean
+        get() = order <= LOCAL_PRIORITY_ORDER_THRESHOLD
 
     private val actionCdKey
         get() = parameters.actionCdKey

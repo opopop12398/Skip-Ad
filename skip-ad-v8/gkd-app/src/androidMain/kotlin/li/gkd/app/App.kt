@@ -352,6 +352,39 @@ class App : Application() {
             // 见 VendorSplashRules.ensureUpstreamGroupGovernance 头注释。
             runCatching { VendorSplashRules.ensureUpstreamGroupGovernance() }
                 .onFailure { LogUtils.e("Upstream group governance ensure failed", it) }
+            // v2.1.76：朋友圈规则升级 v16（窗口栈真实树 + 参考实现同款 4 规则 + 本地优先评估），
+            // 兼容 v6/v13/v14/v15 存量；用户改动过/手动停用过的组仍尊重不覆盖。
+            runCatching { VendorSplashRules.ensureWechatMomentsV16() }
+                .onSuccess { result ->
+                    if (result == VendorSplashRules.WechatMomentsUpgradeOutcome.Upgraded) {
+                        EngineEventLogWriter.log(
+                            kind = "wechat_moments_v16_upgraded",
+                            message =
+                                "📦 微信朋友圈广告规则已升级至 v16（8.0.81 窗口适配）：" +
+                                    "广告标记直点 + 关闭该广告 + 直接关闭 + 关闭原因弹窗；规则优先评估，不再被厂商慢规则拖到过期" +
+                                    "——不想跳朋友圈广告可在订阅规则页停用本组",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("WeChat Moments v16 ensure failed", it) }
+            // v2.1.76：微信小程序规则升级 v11（保持 v10 跳过语义，提速：本地优先评估 +
+            // 进入容器短窗快扫 + 首击失败 300ms 重试；兼容 v7/v9/v10 存量）。
+            runCatching { VendorSplashRules.ensureWechatMiniProgramV11() }
+                .onSuccess { result ->
+                    if (result == VendorSplashRules.WechatMiniProgramUpgradeOutcome.Upgraded) {
+                        EngineEventLogWriter.log(
+                            kind = "wechat_miniprogram_v11_upgraded",
+                            message =
+                                "📦 微信小程序广告规则已升级至 v11（提速版）：" +
+                                    "保持跳过/关闭广告/X 钮选择器不变，规则优先评估 + 进入小程序短窗快扫 + " +
+                                    "首击失败 300ms 重试",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("WeChat mini-program v11 ensure failed", it) }
+            // v2.1.75（#3637）：多订阅微信小程序同名组并发抢点治理。
+            runCatching { VendorSplashRules.ensureWechatMiniProgramGovernance() }
+                .onFailure { LogUtils.e("WeChat mini-program governance ensure failed", it) }
         }
         appScope.launchLogged(Dispatchers.IO) {
             while (true) {
@@ -458,6 +491,22 @@ class App : Application() {
                     }
                 }
                 .onFailure { LogUtils.e("Douban v7 group upgrade failed", it) }
+            // v2.1.75 修正：存量六档/八档模板旧规则（matches 误用 AND）→ anyMatches
+            // 迁移（荣耀音乐/视频/运动健康/飞鸟听书/今日油价/正气/豆瓣 v7/支付宝/
+            // 云马校园/喜马拉雅）；旧原文精确比对，用户改动/删除一概不覆盖。
+            runCatching { VendorSplashRules.upgradeSplashMatchesToAnyMatches() }
+                .onSuccess { upgraded ->
+                    if (upgraded.isNotEmpty()) {
+                        EngineEventLogWriter.log(
+                            kind = "splash_any_matches_upgraded",
+                            message =
+                                "📦 开屏补充规则已迁移为 anyMatches（${upgraded.size} 款：${upgraded.joinToString("、")}）：" +
+                                    "修复六档/八档模板 matches 误用 AND 导致跳过/关闭档静默失配的问题" +
+                                    "（荣耀/飞鸟/今日油价/正气/豆瓣/支付宝/云马/喜马拉雅）——可在订阅页查看或停用",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("Splash anyMatches migration failed", it) }
             // v2.1.20 #2302：上游 667 微信朋友圈组一次性默认停用（头像启发式
             // 坐标 + 任意页返回链 = 误触源）；官方精准版组已随本批次合入本地
             // 订阅（默认关）。失败不影响批次标记（见函数头注释）。

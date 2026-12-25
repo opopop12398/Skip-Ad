@@ -110,6 +110,11 @@ suspend fun <N : Any> queryRules(
                 work.ensureCurrent()
                 work.trace(MatchStage.Selector, error.reason.wireValue, rule)
                 observed?.invoke(rule, error.reason.wireValue, false, null)
+                if (error.reason == MatchQueryIncompleteReason.RootUnavailable) {
+                    // 根节点过期/缺失时主动触发一次根读取：source 非空时循环不会走
+                    // nodes.root()，matchRoot/坐标落点规则会静默跳过且无人补读根节点。
+                    nodes.root()
+                }
                 continue
             }
         work.ensureCurrent()
@@ -144,7 +149,13 @@ suspend fun <N : Any> queryRules(
         )
         // Preserve an acknowledged physical result even if it caused a page transition.
         // The host commits counters only while holding its activity-state lock.
-        if (result.result) completed(rule, target, result)
+        if (result.result) {
+            completed(rule, target, result)
+            // 一轮评估只提交一个成功动作（对照参考实现 / GKD）：动作成功后界面可能已切换，
+            // 继续拿同一棵旧树评估后续重叠规则会二次点击（微信朋友圈/小程序多规则同屏
+            // 重叠时「点两下」的根因）。后续步骤交给下一轮事件/跟随扫描。
+            return
+        }
         work.ensureCurrent()
     }
 }

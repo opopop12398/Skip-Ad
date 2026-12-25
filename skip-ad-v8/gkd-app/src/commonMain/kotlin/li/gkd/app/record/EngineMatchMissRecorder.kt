@@ -73,8 +73,8 @@ object EngineMatchMissRecorder {
         /** v2.1.1：窗口内最后一次评估时刻（节流时钟——测试可注入确定性）。 */
         var lastNowMs = 0L
 
-        // v8.2.0：窗口首个 activityId（页面归因：开屏 vs 页内）；窗口跨页面时
-        // 保留首个（广告未命中场景页面通常未切换）。
+        // v8.2.0：窗口首个 activityId（页面归因：开屏 vs 页内）；窗口按应用+页面
+        // 分开聚合后固定为当前页面，不再把开屏与首页的评估混进同一窗口。
         var firstActivityId: String? = null
 
         val statuses = LinkedHashMap<String, Int>()
@@ -86,6 +86,7 @@ object EngineMatchMissRecorder {
         // v8.1.0：首个 not_matched 样本（规则名 + 选择器原文截断）
         var sampleRule: String? = null
         var sampleSelector: String? = null
+        var sampleIsLocal = false
 
         fun reset(now: Long, appId: String?, activityId: String? = null) {
             startMs = now
@@ -98,6 +99,7 @@ object EngineMatchMissRecorder {
             seenRules.clear()
             sampleRule = null
             sampleSelector = null
+            sampleIsLocal = false
         }
     }
 
@@ -132,6 +134,28 @@ object EngineMatchMissRecorder {
     private var lastSubsName: Long = -1
     private var lastSubsNameValue: String = ""
 
+    /**
+     * 非「未命中」状态：规则未参与/已过期/处于冷却或延迟，不是评估后找不到目标。
+     * 这些状态若计入「规则未命中」，开屏规则过期后的首页扫描会被误报成上百轮未命中
+     * （反馈日志里 176 轮里 160 轮其实是 MatchTimeout，掩盖真正信号）。
+     */
+    private val nonMissStatuses = setOf(
+        "MatchTimeout",
+        "ActionLimitReached",
+        "PrerequisitePending",
+        "MatchDelay",
+        "ActionDelay",
+        "Cooldown",
+        "app_scope_excluded",
+        "foreground_conflict",
+        "matched_without_execution",
+        "action_delay",
+        "action_precondition_changed",
+    )
+
+    private fun windowKey(appId: String, activityId: String?) =
+        if (activityId.isNullOrBlank()) appId else "$appId|$activityId"
+
     /** 引擎每轮规则评估结果回传（同步、纯内存、O(1)）。matched=true 表示有规则命中。 */
     fun record(
         ruleSubsId: Long,
@@ -149,25 +173,28 @@ object EngineMatchMissRecorder {
         val now = nowMs
         synchronized(this) {
             if (matched) {
-                // 命中：丢弃该应用窗口，成功由 action 通道记录；
+                // 命中：丢弃该应用（含其各页面窗口）的未命中记录，成功由 action 通道记录；
                 // v2.1.1：节流状态一并清零——成功后重新开始逐窗观察
-                windows.remove(key)
-                quiet.remove(key)
+                val prefix = "$key|"
+                windows.keys.filter { it == key || it.startsWith(prefix) }.forEach { windows.remove(it) }
+                quiet.keys.filter { it == key || it.startsWith(prefix) }.forEach { quiet.remove(it) }
                 return
             }
+            if (status in nonMissStatuses) return
             // v8.1.1 误判根治：跳过成功后的抑制窗内，该应用的未命中轮次一律不记。
             // 「已经匹配并执行动作的事件不能被后续未命中事件覆盖为 match_miss」。
             if (EngineSkipOutcomeTracker.suppressMiss(key, now)) return
-            if (windows.size > MAX_TRACKED_APPS) {
+            val windowKey = windowKey(key, activityId)
+            if (windows.size > MAX_TRACKED_APPS * 2) {
                 val oldest = windows.keys.firstOrNull() ?: return
                 flushLocked(oldest, windows.remove(oldest)!!, force = false)
             }
             val window =
-                windows.getOrPut(key) {
+                windows.getOrPut(windowKey) {
                     Window().also { it.reset(now, key, activityId) }
                 }
             if (now - window.startMs >= WINDOW_MS) {
-                flushLocked(key, window, force = false)
+                flushLocked(windowKey, window, force = false)
                 window.reset(now, key, activityId)
             }
             window.lastNowMs = now
@@ -177,11 +204,15 @@ object EngineMatchMissRecorder {
             val firstSeen = ruleIdentity == null || window.seenRules.add(ruleIdentity)
             if (firstSeen) {
                 window.groups.add("${subsName(ruleSubsId)}·${groupName ?: "?"}")
-                // v8.1.0：首个 not_matched 轮次保留关键样本（规则名+选择器原文）——
-                // 「聚合但保留关键样本」：服务端可据此直接写新规则，不必猜选择器。
-                if (status == "not_matched" && window.sampleRule == null && sampleRuleName != null) {
+                // v8.1.0：not_matched 保留关键样本（规则名+选择器原文）；本地学习/自定义规则
+                // 的样本优先于厂商规则——反馈日志要能直接看出新加规则为何没命中。
+                val local = SubscriptionIds.isLocal(ruleSubsId)
+                if (status == "not_matched" && sampleRuleName != null &&
+                    (window.sampleRule == null || (local && !window.sampleIsLocal))
+                ) {
                     window.sampleRule = sampleRuleName
                     window.sampleSelector = sampleSelector
+                    window.sampleIsLocal = local
                 }
             }
         }
@@ -203,13 +234,14 @@ object EngineMatchMissRecorder {
     private fun shapeKeyOf(w: Window): String =
         "${w.groups.hashCode()}|${w.sampleRule ?: ""}"
 
-    private fun flushLocked(appId: String, w: Window, force: Boolean) {
+    private fun flushLocked(windowKey: String, w: Window, force: Boolean) {
         if (w.scans <= 0) return
+        val appId = w.lastAppId ?: windowKey.substringBefore('|')
         if (quiet.size > MAX_TRACKED_APPS) {
             val oldest = quiet.keys.firstOrNull()
             if (oldest != null) quiet.remove(oldest) // 诊断性状态，淘汰无损
         }
-        val st = quiet.getOrPut(appId) { QuietState() }
+        val st = quiet.getOrPut(windowKey) { QuietState() }
         val shape = shapeKeyOf(w)
         val now = w.lastNowMs
         if (shape != st.shapeKey) {

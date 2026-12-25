@@ -1,5 +1,6 @@
 package li.gkd.app.ui.module
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
@@ -32,11 +33,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -82,6 +87,8 @@ import li.gkd.app.learning.LearningModule
 import li.gkd.app.learning.LearningRuleStore
 import li.gkd.app.learning.LearningSnapshot
 import li.gkd.app.learning.LearningSnapshotStore
+import li.gkd.app.learning.SkipType
+import li.gkd.app.learning.SnapshotLearning
 import li.gkd.app.learning.int
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -204,10 +211,31 @@ private fun LazyListScope.savedLearning(
 
 /** 「自定义规则」页：快照学习开关 + 本机快照 + 已学习规则（与参考实现同结构）。 */
 @Composable
-internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnapshot: (Long) -> Unit) {
+internal fun LearningPage(
+    repo: ModuleRepository,
+    onBack: () -> Unit,
+    onOpenSnapshot: (Long) -> Unit,
+    onOpenManual: (String, String) -> Unit,
+) {
     val c = mc
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var picker by remember { mutableStateOf(false) }
+    var pickerApps by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    var pickerSearch by remember { mutableStateOf("") }
+    LaunchedEffect(picker) {
+        if (picker && pickerApps.isEmpty()) {
+            pickerApps = runCatching {
+                val pm = context.packageManager
+                pm.queryIntentActivities(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+                ).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                    .distinctBy { it.first }
+                    .filter { it.first != context.packageName }
+                    .sortedBy { it.second }
+            }.getOrDefault(emptyList())
+        }
+    }
     val active by LearningModule.active.collectAsState()
     val revision by LearningSnapshotStore.revision.collectAsState()
     val rulesRevision by LearningRuleStore.revision.collectAsState()
@@ -252,7 +280,7 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
             contentPadding = PaddingValues(start = ModuleSpace.page, end = ModuleSpace.page, top = ModuleSpace.card, bottom = ModuleSpace.card),
             verticalArrangement = Arrangement.spacedBy(ModuleSpace.rulesGap),
         ) {
-            item(key = "intro") { SubpageIntro("通过快照选择控件创建规则；确认后立即生效。开启后在目标页面或弹窗上点「快照」，卫士会自动回到这里让你选点。") }
+            item(key = "intro") { SubpageIntro("通过快照选择控件创建规则；确认后立即生效。开启后在目标页面或弹窗上点「快照」，卫士会自动回到这里让你选点。快照无法确认页面归属时，可用下方「手动创建规则」。") }
             item(key = "toggle") {
                 LSCard {
                     SettingRow(title = "快照学习", subtitle = if (active) "已开启 · 关闭开关可停止" else "在目标应用复现窗口后点击快照保存",
@@ -273,6 +301,16 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
                                 }
                             }
                         })
+                }
+            }
+            item(key = "manual-create") {
+                LSCard {
+                    SettingRow(
+                        title = "手动创建规则",
+                        subtitle = "快照提示无法确认页面归属时：直接写 GKD 选择器，或用强制坐标（高级）",
+                        trailing = { Text("新建", color = c.accentText, fontSize = 13.sp, fontWeight = FontWeight.Bold) },
+                        onClick = { picker = true },
+                    )
                 }
             }
             if (notice.isNotBlank()) item(key = "snapshot:notice") { Text(notice, color = c.accentText, fontSize = 12.sp) }
@@ -404,6 +442,50 @@ internal fun LearningPage(repo: ModuleRepository, onBack: () -> Unit, onOpenSnap
         )
     }
 
+    if (picker) {
+        LsAlertDialog(
+            onDismissRequest = { picker = false },
+            onDismissClick = { picker = false },
+            title = { Text("选择目标应用", color = c.textHeading, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.heightIn(max = 480.dp)) {
+                    OutlinedTextField(
+                        pickerSearch,
+                        { pickerSearch = it },
+                        label = { Text("搜索应用") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = c.accent,
+                            unfocusedBorderColor = c.accent.copy(alpha = .35f),
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            cursorColor = c.accent,
+                        ),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(
+                            pickerApps.filter {
+                                it.second.contains(pickerSearch, true) || it.first.contains(pickerSearch, true)
+                            },
+                            key = { it.first },
+                        ) { (pkg, label) ->
+                            SettingRow(
+                                title = label,
+                                subtitle = pkg,
+                                onClick = { picker = false; onOpenManual(pkg, label) },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { Text("关闭", color = Color.White, fontWeight = FontWeight.Bold) },
+            onConfirm = { picker = false },
+        )
+    }
+
     gateMessage?.let { message ->
         LsAlertDialog(
             onDismissRequest = { gateMessage = null },
@@ -477,14 +559,16 @@ internal fun SnapshotLearningPage(savedAt: Long, onBack: () -> Unit, onSaved: ()
                         },
                         windowIndex, { windowIndex = it },
                         onClose = onBack, onSave = { id, candidate, edited ->
-                            withContext(Dispatchers.IO) {
+                            val persisted = withContext(Dispatchers.IO) {
                                 check(archive.load(saved.savedAt) == saved) { "快照已变化，请重新打开" }
                                 require(edited.pkg !in whitelist) { "白名单应用不能学习" }
                                 layer.verify(id, edited)
                                 LearningRuleStore.upsert(edited)
                             }
                             val activeEnabled = withContext(Dispatchers.IO) {
-                                val active = LearningRuleStore.loadRules().firstOrNull { it.pkg == edited.pkg && it.id == edited.id }
+                                val active = LearningRuleStore.loadRules().firstOrNull {
+                                    it.pkg == persisted.pkg && it.id == persisted.id
+                                }
                                 active != null && LearningRuleStore.isEnabled(active)
                             }
                             android.widget.Toast.makeText(
@@ -547,6 +631,8 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
         onDispose { owned?.recycle() }
     }
     val picked = selection
+    // 选中区域后把「规则实际点击落点」画成准星：缩放后再次点选即可像素级微调。
+    val clickMark = remember(picked, frame) { picked?.let { frame.clickPoint(it.first, it.second) } }
     val generated = remember(picked) {
         runCatching {
             val source = LearnedRuleFactory.fromSnapshot(checkNotNull(picked).second, frame.savedAt, background, frame.selectedWindow)
@@ -618,7 +704,7 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
                         Spacer(Modifier.height(ModuleSpace.groupAfter))
                         // 由宽度决定高度，整张图随列表滚动；绘制和点击共享同一个画布坐标系。
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            ControlsCanvas(frame, picked?.first, screenshot) { x, y ->
+                            ControlsCanvas(frame, picked?.first, screenshot, clickMark) { x, y ->
                                 if (frame.tree.activityId != null && !saving && !selecting) {
                                     val previous = if (anchor) selection else null
                                     if (previous == null) selection = null
@@ -635,12 +721,19 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
                                             val item = next.second
                                             val node = frame.tree.nodes.first { it.id == next.first }
                                             val guard = item.region?.evidence ?: item.conditions.firstOrNull()
+                                            // 开屏区域规则以屏幕根节点 + 百分比落点定位：不要求素材文案，
+                                            // 不能再提示「须补选标识」误导用户（保存按钮此时已可用）。
+                                            val rootAnchoredSplash = item.region?.selector == SnapshotLearning.SCREEN_ROOT_SELECTOR &&
+                                                item.skipType == SkipType.SPLASH.key
                                             message = when {
                                                 guard.isNullOrEmpty() && item.region == null -> runCatching { frame.verify(next.first, item) }
                                                     .fold({ "已限定应用、页面和唯一目标；可补选标识进一步限定" },
                                                         { it.message ?: "请补选独立标识" })
+                                                guard.isNullOrEmpty() && rootAnchoredSplash ->
+                                                    "已按屏幕坐标定点击落点（不绑定素材文案，换开屏创意也会触发）；如需更严格可补选独有标识"
                                                 guard.isNullOrEmpty() -> "区域选点须点「补选标识」，再选独有标题"
                                                 previous != null -> "已添加页面标识 · ${guard.take(42)}"
+                                                rootAnchoredSplash -> "已按屏幕坐标定点击落点 · 页面标识：${guard.take(42)}"
                                                 item.region != null -> "已按区域定位 · ${li.gkd.app.learning.directMarkLabel(node)}"
                                                 else -> "已选 · ${li.gkd.app.learning.directMarkLabel(node)}"
                                             }
@@ -750,7 +843,8 @@ private fun clampOffset(x: Float, y: Float, scale: Float, w: Float, h: Float): O
  * 无图片时按面积从小到大放置标签、重叠即跳过，不再堆叠在一起。
  */
 @Composable
-private fun ControlsCanvas(frame: LearningSnapshot, selected: Int?, screenshot: Bitmap?, onPoint: (Int, Int) -> Unit) {
+private fun ControlsCanvas(frame: LearningSnapshot, selected: Int?, screenshot: Bitmap?,
+    mark: Pair<Float, Float>?, onPoint: (Int, Int) -> Unit) {
     val c = mc
     val latest by rememberUpdatedState(onPoint)
     val visible = remember(frame) {
@@ -876,6 +970,19 @@ private fun ControlsCanvas(frame: LearningSnapshot, selected: Int?, screenshot: 
                 paint.color = c.textPrimary.toArgb()
                 paint.textSize = minOf(labelSp.toPx(), (b - t) * .7f)
                 canvas.drawText(label, (l + r) / 2f, (t + b - paint.ascent() - paint.descent()) / 2f, paint)
+            }
+            // 落点准星（与规则 position 求值同一坐标）：对准它就能看到实际点击位置。
+            if (mark != null) {
+                val mx = mark.first * sx
+                val my = mark.second * sy
+                paint.style = Paint.Style.STROKE
+                paint.color = c.accentText.toArgb()
+                paint.strokeWidth = 1.6.dp.toPx()
+                val radius = 7.dp.toPx()
+                val arm = radius * 1.7f
+                canvas.drawCircle(mx, my, radius, paint)
+                canvas.drawLine(mx - arm, my, mx + arm, my, paint)
+                canvas.drawLine(mx, my - arm, mx, my + arm, paint)
             }
             canvas.restore()
         }

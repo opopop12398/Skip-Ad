@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,7 +99,7 @@ internal fun customRuleTitle(note: String): String {
 /** 手动创建、快照确认和已保存规则编辑共用字段（全字段表单）。 */
 @Composable
 internal fun CustomRuleFields(original: LearnedRule, edit: GkdRuleDocument.CustomEdit, enabled: Boolean,
-    onChange: (GkdRuleDocument.CustomEdit) -> Unit) {
+    allowCoordinate: Boolean = false, onChange: (GkdRuleDocument.CustomEdit) -> Unit) {
     val c = mc
     val saving = !enabled
     val targets = edit.targets
@@ -141,10 +143,14 @@ internal fun CustomRuleFields(original: LearnedRule, edit: GkdRuleDocument.Custo
         }
 
         Text("匹配条件", color = c.accentText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        val coordinateMode = allowCoordinate && (!edit.positionX.isNullOrBlank() || !edit.positionY.isNullOrBlank())
         OutlinedTextField(targets, { onChange(edit.copy(targets = it)) }, label = { Text("匹配目标（GKD 选择器）") },
-            shape = fieldShape, colors = fieldColors, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5, enabled = !saving, readOnly = original.learnedRegion)
-        Text(if (original.learnedRegion) "快照已固定页面、标识和目标；次数与重置方式可在下方修改。页面标识：${original.contextSelectors.joinToString()}"
-            else "备选目标每行一个。原有前置条件保留；只能编辑最终目标。", color = c.textSecondary, fontSize = 11.sp)
+            shape = fieldShape, colors = fieldColors, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5,
+            enabled = !saving, readOnly = original.learnedRegion || coordinateMode)
+        Text(if (original.learnedRegion) {
+            if (original.contextSelectors.isEmpty()) "快照已固定页面与屏幕坐标落点（不绑定素材文案，换开屏创意也会触发；默认延迟 300ms、最多 3 次重试）；次数与重置方式可在下方修改。"
+            else "快照已固定页面、标识和目标；次数与重置方式可在下方修改。页面标识：${original.contextSelectors.joinToString()}"
+        } else "备选目标每行一个。原有前置条件保留；只能编辑最终目标。", color = c.textSecondary, fontSize = 11.sp)
         OutlinedTextField(excludeMatches, { onChange(edit.copy(excludeMatches = it)) }, label = { Text("排除目标 excludeMatches（可选）") },
             shape = fieldShape, colors = fieldColors, modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3, enabled = !saving)
         OutlinedTextField(excludeAllMatches, { onChange(edit.copy(excludeAllMatches = it)) }, label = { Text("排除规则 excludeAllMatches（可选）") },
@@ -180,6 +186,44 @@ internal fun CustomRuleFields(original: LearnedRule, edit: GkdRuleDocument.Custo
             OutlinedTextField(swipeDuration, { onChange(edit.copy(swipeDuration = it.filter(Char::isDigit))) },
                 label = { Text("滑动时长（毫秒）") }, shape = fieldShape, colors = fieldColors,
                 modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !saving)
+        }
+
+        if (allowCoordinate) {
+            val positionX = edit.positionX.orEmpty()
+            val positionY = edit.positionY.orEmpty()
+            fun updateCoordinate(x: String, y: String) {
+                val hasCoordinate = x.isNotBlank() || y.isNotBlank()
+                onChange(edit.copy(
+                    positionX = x,
+                    positionY = y,
+                    action = if (hasCoordinate) "clickCenter" else edit.action,
+                    actionMaximum = if (hasCoordinate && actionMaximum.isBlank()) "1" else edit.actionMaximum,
+                    actionCd = if (hasCoordinate && actionCd.isBlank()) "1500" else edit.actionCd,
+                    resetMatch = if (hasCoordinate) "activity" else edit.resetMatch,
+                ))
+            }
+            Text("强制坐标点击（高级）", modifier = Modifier.padding(top = ModuleSpace.groupAfter),
+                lineHeight = 18.sp, color = c.accentText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    positionX,
+                    { raw -> updateCoordinate(raw.filter { it.isDigit() || it == '.' }.take(5), positionY) },
+                    label = { Text("横坐标 %（0-100）") }, placeholder = { Text("留空关闭") },
+                    shape = fieldShape, colors = fieldColors, modifier = Modifier.weight(1f),
+                    singleLine = true, enabled = !saving,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(
+                    positionY,
+                    { raw -> updateCoordinate(positionX, raw.filter { it.isDigit() || it == '.' }.take(5)) },
+                    label = { Text("纵坐标 %（0-100）") }, placeholder = { Text("留空关闭") },
+                    shape = fieldShape, colors = fieldColors, modifier = Modifier.weight(1f),
+                    singleLine = true, enabled = !saving,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+            }
+            Text("留空 = 按上方匹配目标正常点击。填写后以屏幕根节点为基准固定点击屏幕百分比位置（例如 92 / 50 = 右侧中间），自动使用「中心点击」，默认最多次数 1、冷却 1500ms、页面切换重置；建议同时填写「限定页面 ActivityId」缩小作用范围，避免同应用其它页面误点。",
+                color = c.textSecondary, fontSize = 11.sp, lineHeight = 16.sp)
         }
 
         Text("生效条件与次数", modifier = Modifier.padding(top = ModuleSpace.groupAfter),

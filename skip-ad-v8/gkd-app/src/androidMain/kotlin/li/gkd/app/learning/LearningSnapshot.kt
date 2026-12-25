@@ -133,6 +133,28 @@ internal data class LearningSnapshot(val tree: AiSnapshot, val width: Int, val h
         return (x * width / viewWidth).toInt() to (y * height / viewHeight).toInt()
     }
 
+    /**
+     * 规则实际点击落点（快照像素坐标，与快照画布同坐标系）：
+     * 开屏区域规则 = 屏幕根节点 + 百分比；其它区域规则 = 命中节点/根节点百分比；
+     * 无坐标落点（直接点控件中心）返回 null，由选中高亮框表达。
+     */
+    fun clickPoint(selectedId: Int, item: LearnCandidate): Pair<Float, Float>? {
+        val region = item.region ?: return null
+        val node = tree.nodes.firstOrNull { it.id == selectedId } ?: return null
+        val x = region.x
+        val y = region.y
+        if (x == null || y == null) {
+            return ((node.attr.int("left") + node.attr.int("right")) / 2f) to
+                ((node.attr.int("top") + node.attr.int("bottom")) / 2f)
+        }
+        val base = if (region.selector == SnapshotLearning.SCREEN_ROOT_SELECTOR) tree.nodes.first() else node
+        val width = base.attr.int("width")
+        val height = base.attr.int("height")
+        if (width <= 0 || height <= 0) return null
+        return (base.attr.int("left") + width * x / 100000f) to
+            (base.attr.int("top") + height * y / 100000f)
+    }
+
     fun select(x: Int, y: Int, now: Long): Pair<Int, LearnCandidate> {
         val candidate = SnapshotLearning.draft(tree,x,y,width,height,false,now,controlsOnly = !hasPicture)
         val id = checkNotNull(SnapshotLearning.pick(tree,x,y,width,height,false)).id

@@ -26,6 +26,12 @@ import li.songe.json5.Json5
  */
 internal object GkdRuleDocument {
     const val LOCAL_ID = -2L
+    /**
+     * 本地学习/自定义规则的评估排序：低于厂商订阅的常规 order（开屏组典型 -10..0）。
+     * 规则按 order 升序评估，慢规则多时默认 0 的学习规则排在队尾——单轮评估超过
+     * 根节点 1s 有效期后永远轮不到 matchRoot/坐标落点规则，表现为「开了没反应」。
+     */
+    const val LEARNED_RULE_ORDER = -1_000_000
     private const val META = "_learned"
     data class Loaded(val document: JsonObject, val models: List<LearnedRule>)
 
@@ -172,7 +178,10 @@ internal object GkdRuleDocument {
         val swipeDuration: String? = null,
         val resetMatch: String? = null,
         val learnedTap: LearnedTap? = null,
-        val contextMatches: String? = null
+        val contextMatches: String? = null,
+        /** 手动「强制坐标点击」：屏幕宽高百分比 0-100（留空 = 普通节点点击）。 */
+        val positionX: String? = null,
+        val positionY: String? = null
     )
 
     fun changeType(edit: CustomEdit, originalType: String, type: SkipType): CustomEdit {
@@ -221,8 +230,25 @@ internal object GkdRuleDocument {
             swipeDuration = rule.swipeDurationMs.toString(),
             learnedTap = rule.learnedTap,
             resetMatch = raw["resetMatch"]?.jsonPrimitive?.contentOrNull ?: rule.resetMatch,
-            contextMatches = list(raw["matches"]).dropLast(1).joinToString("\n") { it.jsonPrimitive.content }
+            contextMatches = list(raw["matches"]).dropLast(1).joinToString("\n") { it.jsonPrimitive.content },
+            positionX = positionPercent((raw["position"] as? JsonObject)?.get("left")?.jsonPrimitive?.contentOrNull
+                ?: rule.position?.left),
+            positionY = positionPercent((raw["position"] as? JsonObject)?.get("top")?.jsonPrimitive?.contentOrNull
+                ?: rule.position?.top),
         )
+    }
+
+    private fun positionPercent(expr: String?): String {
+        val compact = expr?.replace(" ", "") ?: return ""
+        val match = Regex("^(?:width|height)\\*([0-9]*\\.?[0-9]+)$").find(compact) ?: return ""
+        val ratio = match.groupValues[1].toDoubleOrNull() ?: return ""
+        val percent = kotlin.math.round(ratio * 10000.0) / 100.0
+        return if (percent == percent.toLong().toDouble()) percent.toLong().toString() else percent.toString()
+    }
+
+    private fun positionRatio(percent: Double): String {
+        val ratio = kotlin.math.round(percent * 100.0) / 10000.0
+        return if (ratio == ratio.toLong().toDouble()) "${ratio.toLong()}.0" else ratio.toString()
     }
 
     private fun swipeDirection(sx: String, sy: String, ex: String, ey: String): String = when {
@@ -254,6 +280,7 @@ internal object GkdRuleDocument {
     /** 学习规则 → 原生 GKD 规则对象（与原生订阅字段一一对应）。 */
     private fun rawRule(rule: LearnedRule): JsonObject = buildJsonObject {
         put("key", rule.key ?: rule.id.hashCode())
+        put("order", LEARNED_RULE_ORDER)
         put("name", rule.id)
         put("matches", JsonArray((rule.contextSelectors + rule.matchSelector).map(::JsonPrimitive)))
         if (rule.anyContextSelectors.isNotEmpty()) put("anyMatches", JsonArray(rule.anyContextSelectors.map(::JsonPrimitive)))
@@ -340,13 +367,23 @@ internal object GkdRuleDocument {
             current.nativeGroupJson == original.nativeGroupJson) { "规则已发生变化，请重新打开后操作" }
         if (edit == null) return replace(root, emptyList(), ::same)
         val before = customEdit(current)
+        val positionX = edit.positionX ?: before.positionX.orEmpty()
+        val positionY = edit.positionY ?: before.positionY.orEmpty()
         if (current.learnedRegion) {
+            // v2.1.76：开屏区域规则（屏幕根节点 + 百分比坐标）可以没有素材标识文案，
+            // 纯改次数/延迟等参数不应被拦截。
+            val rootAnchoredSplash = current.matchSelector == SnapshotLearning.SCREEN_ROOT_SELECTOR &&
+                SkipType.of(current.skipType) == SkipType.SPLASH
             require(edit.targets == before.targets && (edit.activityIds ?: before.activityIds) == before.activityIds &&
-                !before.activityIds.isNullOrBlank() && current.contextSelectors.isNotEmpty()) {
+                positionX == before.positionX.orEmpty() && positionY == before.positionY.orEmpty() &&
+                !before.activityIds.isNullOrBlank() &&
+                (current.contextSelectors.isNotEmpty() || rootAnchoredSplash)) {
                 "快照的页面、标识和目标不能分开修改，请重新选点"
             }
         }
         val raw = parse(requireNotNull(current.nativeRuleJson)).toMutableMap()
+        // 历史规则原生载荷可能没有 order：编辑保存时补齐，避免重新落库后又排回队尾。
+        if (raw["order"] == null) raw["order"] = JsonPrimitive(LEARNED_RULE_ORDER)
         if (edit.contextMatches != null && edit.contextMatches != before.contextMatches) {
             require(current.groupName.startsWith("多步录制-") && !current.learnedRegion) { "页面标识请在快照中重新选点" }
             val matches = list(raw["matches"])
@@ -388,6 +425,27 @@ internal object GkdRuleDocument {
         require(action in setOf("click", "clickNode", "clickCenter", "longClick", "longClickNode",
             "longClickCenter", "back", "swipe")) { "不支持的动作类型" }
         if (edit.action != null && action != before.action) raw["action"] = JsonPrimitive(action)
+        if (positionX != before.positionX.orEmpty() || positionY != before.positionY.orEmpty()) {
+            if (positionX.isBlank() && positionY.isBlank()) {
+                raw.remove("position")
+            } else {
+                require(!current.learnedRegion) { "快照的坐标不能单独移除，请重新选点" }
+                val x = positionX.trim().toDoubleOrNull()
+                val y = positionY.trim().toDoubleOrNull()
+                require(x != null && y != null && x in 0.0..100.0 && y in 0.0..100.0) {
+                    "强制坐标百分比应为 0 到 100 的数字"
+                }
+                require(action == "clickCenter") { "强制坐标点击需选择「中心点击」动作" }
+                // GKD position 相对「命中节点」的宽高：强制坐标必须命中屏幕根节点
+                // （[parent=null] + matchRoot=true），此时 width/height 即整屏尺寸。
+                raw["matches"] = JsonArray(listOf(JsonPrimitive("[parent=null]")))
+                raw["matchRoot"] = JsonPrimitive(true)
+                raw["position"] = buildJsonObject {
+                    put("left", "width * ${positionRatio(x)}")
+                    put("top", "height * ${positionRatio(y)}")
+                }
+            }
+        }
         if (action == "swipe") {
             val direction = edit.swipeDirection ?: before.swipeDirection ?: "left"
             val durationText = edit.swipeDuration ?: before.swipeDuration ?: "300"
@@ -431,12 +489,84 @@ internal object GkdRuleDocument {
         return replace(root, listOf(updated), ::same)
     }
 
+    /**
+     * 手动创建一条自定义规则（v2.1.75 #3631/#3633）：不依赖快照采集，
+     * 用户可直接填写 GKD 选择器 / 文案 / 控件 ID，或用「强制坐标点击」
+     * 填屏幕百分比（此时 targets 留空会自动填任意可见控件作为触发条件）。
+     * 仍走同一校验链（GKD 原生字段 / 选择器可编译 / 坐标 0-100 / 中心点击）。
+     */
+    fun newManualRule(pkg: String, appName: String, edit: CustomEdit, now: Long): LearnedRule {
+        require(pkg.isNotBlank()) { "请选择目标应用" }
+        val hasCoordinate = !edit.positionX.isNullOrBlank() || !edit.positionY.isNullOrBlank()
+        val normalized = edit.copy(
+            note = edit.note.ifBlank { "自定义规则" },
+            targets = if (hasCoordinate) "[parent=null]" else edit.targets,
+        )
+        require(normalized.targets.isNotBlank()) { "匹配目标不能为空（强制坐标可留空自动使用屏幕根节点）" }
+        val base = LearnedRule(
+            id = "manual:$pkg:$now", source = RuleSource.USER, category = RuleCategory.INAPP,
+            pkg = pkg, appName = appName, matchSelector = "[visibleToUser=true]",
+            skipType = normalized.skipType ?: SkipType.OTHER.key, note = normalized.note,
+            actionKind = ActionKind.CLICK, resetMatch = "activity",
+            matchRoot = if (hasCoordinate) true else null,
+            nativeActionMaximum = 1, nativeActionCdMs = 1000, createdAt = now,
+        )
+        val doc = fromModels(listOf(base))
+        val loaded = load(doc).models.single()
+        val updated = changeCustom(doc, loaded, normalized)
+        return load(updated).models.single()
+    }
+
+    /** 同一应用 + 同一语义目标（选择器/动作/落点/页面限定）视为同一条快照规则。 */
+    internal fun snapshotTargetKey(rule: LearnedRule): String? {
+        if (rule.source != RuleSource.LEARNED || ":snapshot:" !in rule.id ||
+            rule.groupName.startsWith("多步录制-")) return null
+        val raw = rule.nativeRuleJson?.let(::parse) ?: runCatching {
+            parse(load(fromModels(listOf(rule))).models.single().nativeRuleJson!!)
+        }.getOrNull() ?: return null
+        fun canonical(value: JsonElement): JsonElement = when (value) {
+            is JsonObject -> JsonObject(value.toSortedMap().mapValues { canonical(it.value) })
+            is JsonArray -> JsonArray(value.map(::canonical))
+            else -> value
+        }
+        // 根节点开屏落点规则（[parent=null]）在同一页面一旦出现就会命中，换落点重拍
+        // 应当更新旧规则（否则新旧两条同时触发会各点一次）；因此 key 不含 position。
+        val rootAnchoredSplash = rule.learnedRegion &&
+            SkipType.of(rule.skipType) == SkipType.SPLASH &&
+            raw["matches"]?.toString()?.contains(SnapshotLearning.SCREEN_ROOT_SELECTOR) == true
+        val fields = if (rootAnchoredSplash) {
+            listOf("matches", "anyMatches", "excludeMatches", "excludeAllMatches",
+                "activityIds", "excludeActivityIds", "action", "matchRoot")
+        } else {
+            listOf("matches", "anyMatches", "excludeMatches", "excludeAllMatches",
+                "activityIds", "excludeActivityIds", "action", "position", "swipeArg", "matchRoot")
+        }
+        return canonical(buildJsonObject {
+            put("pkg", rule.pkg)
+            for (field in fields) raw[field]?.let { put(field, it) }
+        }).toString()
+    }
+
     fun upsertLocal(root: JsonObject, rule: LearnedRule, now: Long): JsonObject {
         require(rule.source == RuleSource.USER || rule.source == RuleSource.LEARNED)
+        val all = load(root).models
         fun same(old: LearnedRule) = old.pkg == rule.pkg && old.id == rule.id && old.source == rule.source
-        val old = load(root).models.firstOrNull(::same)
-        val created = if (old == null) now else old.creationTime
-        return replace(root, listOf(rule.copy(createdAt = created)), ::same)
+        val old = all.firstOrNull(::same)
+        // 同一目标的快照重拍：沿用旧规则身份原地更新，不叠出重复规则（重复规则会并发点击/互相耗尽配额）。
+        val duplicate = if (old == null && rule.source == RuleSource.LEARNED) {
+            snapshotTargetKey(rule)?.let { key ->
+                all.firstOrNull {
+                    it.pkg == rule.pkg && it.source == RuleSource.LEARNED &&
+                        it.id != rule.id && snapshotTargetKey(it) == key
+                }
+            }
+        } else null
+        val identity = old ?: duplicate
+        val target = if (identity != null && identity.id != rule.id) rule.copy(id = identity.id) else rule
+        val created = identity?.creationTime ?: now
+        return replace(root, listOf(target.copy(createdAt = created))) {
+            it.pkg == target.pkg && it.id == target.id && it.source == target.source
+        }
     }
 
     /** Only addressed entries change; untouched JSON, order and unknown fields survive. */

@@ -34,8 +34,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "
 var fbInited = false;
 var fbSubmitting = false;
 var fbAppListDone = false;
-function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.74"; }
-function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "100600"; }
+function appVer() { if (HAS_BRIDGE) { try { return AndroidApp.versionName(); } catch (e) {} } return "2.1.76"; }
+function appCode() { if (HAS_BRIDGE) { try { return String(AndroidApp.versionCode()); } catch (e) {} } return "100800"; }
 
 /* ══════════ 吉祥物（v4.1.0 全新形象：白机器人小侠 + 绿披风跳跃） ══════════
  * 与启动器图标同源；state: on（跳跃浮动）/ off（灰度待命） */
@@ -996,23 +996,25 @@ injectSwitchFx();
  * 更新，不要嘟嘟拉拉一大串字显示在记录里」）：功能条目改为一句话短条目
  * （每条 ≤ 20 字）；详细证据与发布核验一律不入记录（在 docs/release-evidence-v816.md）。 */
 const CURRENT_RELEASE = {
-  version: "2.1.74",
-  versionCode: 100600,
-  date: "2026-12-24",
-  title: "液态玻璃·原生模块与快照学习版",
-  /* v2.1.74（100600 · 正式发布）：v2.1.49 正式基线之后的首次正式推送，累计
-  * v2.1.54–v2.1.74 迭代——规则 / 应用 / 白名单改为原生液态玻璃模块，
-  * 自定义规则改走「快照学习」链路，双端设计系统统一，更新链安装前四重
-  * 校验，以及特权页 / 深色模式 / 失败文案等本期复验修复。 */
+  version: "2.1.76",
+  versionCode: 100800,
+  date: "2026-12-25",
+  title: "快照规则与微信适配修复版",
+  /* v2.1.76（100800 · 正式版）：合并 v2.1.75 全部内容（该版已召回）与本版修复——
+  *  ① 快照学习规则优先评估并即时生效（同目标重拍更新、根节点/空窗口补读、点选精度提升）；
+  *  ② 修复手动启用无障碍后被服务自动禁用（小米等机型开关回弹）；
+  *  ③ 微信朋友圈：窗口栈真实树 + v16 四规则（广告/关闭该广告/直接关闭/原因弹窗）优先评估；
+  *  ④ 微信小程序 v11 跳过提速（本地优先评估 + 短窗快扫 + 300ms 重试 + 单轮单动作防双点）；
+  *  ⑤ 匹配反馈日志降噪（超时/冷却不计未命中、按页面分窗、本地规则样本优先）。 */
   features: [
-    "规则 / 应用 / 白名单改为原生模块",
-    "新增快照学习：拍屏选点生成规则",
-    "液态玻璃设计系统双端统一",
-    "更新安装前四重安全校验",
-    "修复特权页与深色模式同步",
+    "快照规则优先评估并即时生效",
+    "无障碍开关自动弹关修复",
+    "微信朋友圈窗口适配与规则重做",
+    "微信小程序跳过提速",
+    "未命中日志降噪与页面归因",
   ],
-  summary: "v2.1.74（正式发布）：规则 / 应用 / 白名单改为原生液态玻璃模块，自定义规则切到快照学习链路，双端设计体系统一，并补强更新安装前四重校验与本期复验修复。",
-  notes: "【规则 / 应用】功能页的规则、应用、白名单改为原生液态玻璃模块：订阅源管理、开屏跳过文案、局部关闭、按应用分组与跳过类型开关保持原地升级。【自定义规则】快照学习：悬浮球拍屏后直接进入选点页，点选跳过 / 关闭按钮即可校验并保存规则。【更新】安装前四重校验（大小 / SHA-256 / 包名与版本 / 签名证书）。",
+  summary: "v2.1.76 正式版：合并 v2.1.75 全部整改与本版修复——快照学习规则优先评估并即时生效；修复无障碍开关自动弹关；微信朋友圈窗口适配与 v16 规则；微信小程序跳过提速；反馈日志降噪。",
+  notes: "【快照学习】新增/自建规则优先于厂商慢规则评估，根节点/空窗口自动补读，同目标重拍原地更新，选点更准（唯一身份优先、弹窗内标识、版本标题前缀、无截图模式可选大按钮，落点准星）。【无障碍】修复手动启用后被服务自动关闭。【微信】朋友圈改读隐藏窗口栈真实树 + v16 四规则（广告入口/关闭该广告/直接关闭/关闭原因弹窗）；小程序 v11 跳过提速（短窗快扫 + 300ms 重试）。【日志】超时/冷却不再计未命中，按页面分窗。",
 };
 
 
@@ -3209,9 +3211,9 @@ window.__editCustomRule = function (scope, appId, groupKey) {
     if (document.querySelector(".dlg-mask")) return;
     var key = parseInt(groupKey, 10);
     if (!(key >= 0)) {
-      /* 新建：引导走快照学习（不再有手动表单） */
+      /* 新建：原生页已提供「自定义规则 → 手动创建规则」入口；H5 旧入口仍引导快照学习 */
       if (featStack[featStack.length - 1] !== "page-feat-crules") navFeat("page-feat-crules");
-      toast("开启「快照学习」，去目标页面点一下「快照」即可建规则");
+      toast("请在「自定义规则」里开启「快照学习」拍屏选点，或用「手动创建规则」自己写选择器 / 强制坐标");
       return;
     }
     openSnapEdit({ mode: "edit", editing: { scope: scope, appId: appId, groupKey: key, selector: "" } });

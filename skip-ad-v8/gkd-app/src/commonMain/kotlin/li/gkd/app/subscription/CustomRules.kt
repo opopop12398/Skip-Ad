@@ -129,6 +129,8 @@ object CustomRules {
             actionCd = clampActionCd(g.actionCd),
             actionMaximum = clampActionMaximum(g.actionMaximum),
             fastQuery = g.fastQuery ?: true,
+            // 用户自建规则与学习规则同等优先评估（不被厂商 priorityTime 慢规则挤出）。
+            rules = g.rules.map { it.copy(order = it.order ?: li.gkd.app.learning.GkdRuleDocument.LEARNED_RULE_ORDER) },
         )
 
     private fun clampGlobalGroup(
@@ -141,6 +143,7 @@ object CustomRules {
             actionCd = clampActionCd(g.actionCd),
             actionMaximum = clampActionMaximum(g.actionMaximum),
             fastQuery = g.fastQuery ?: true,
+            rules = g.rules.map { it.copy(order = it.order ?: li.gkd.app.learning.GkdRuleDocument.LEARNED_RULE_ORDER) },
         )
 
     internal fun clampActionCd(raw: Long?): Long =

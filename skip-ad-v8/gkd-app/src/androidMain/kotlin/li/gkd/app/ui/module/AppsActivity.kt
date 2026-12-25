@@ -1010,7 +1010,7 @@ private fun HitHistory(count: Long, lastTime: Long) {
     )
 }
 
-/** 原生页 → H5 自定义规则编辑器（-1 = 为该应用新建）。 */
+/** 原生页 → 自定义规则编辑器：新建走原生手动规则页（v2.1.75），编辑仍走既有链路。 */
 private fun openRuleEditor(
     context: Context,
     scope: String,
@@ -1018,6 +1018,14 @@ private fun openRuleEditor(
     groupKey: Int,
 ) {
     runCatching {
+        if (groupKey < 0) {
+            context.startActivity(
+                Intent(context, RulesActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(RulesActivity.EXTRA_OPEN_MANUAL_RULE, appId),
+            )
+            return
+        }
         context.startActivity(
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

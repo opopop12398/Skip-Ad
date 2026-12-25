@@ -56,8 +56,23 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     override val windowNodeInfo: AccessibilityNodeInfo?
         get() = rootInActiveWindow
 
+    /**
+     * 窗口列表优先走 @hide 的 `getWindowInfos()`（App 已注入 HiddenApiBypass）。
+     *
+     * 对照参考实现/GKD 定位：公开 `getWindows()` 会过滤掉应用主动屏蔽的窗口，
+     * 微信朋友圈（ImproveSnsTimelineUI）与小程序广告层正是被屏蔽的那一层——
+     * 公开通道只拿到空壳根节点，任何文本选择器都无从命中；隐藏通道能看到真实窗口层。
+     * 反射不可用或被 ROM 拒绝时退回公开 `windows`，行为与旧版一致。
+     */
     override val windowInfos: List<AccessibilityWindowInfo>
-        get() = windows
+        get() {
+            val hidden = runCatching {
+                @Suppress("UNCHECKED_CAST")
+                hiddenWindowInfosMethod?.invoke(this) as? List<AccessibilityWindowInfo>
+            }.getOrNull()
+            if (!hidden.isNullOrEmpty()) return hidden
+            return runCatching { windows }.getOrDefault(emptyList())
+        }
 
     override suspend fun screenshot(): Bitmap? = suspendCancellableCoroutine { cont ->
         if (!AndroidTarget.R) {
@@ -112,6 +127,9 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     /** 快照学习会话与悬浮球（服务持有的短生命周期对象，与 matchHost 同生命周期）。 */
     internal val learning by lazy { li.gkd.app.learning.LearningSession(this) }
     internal val learningOverlay by lazy { li.gkd.app.learning.LearningOverlay(this) }
+
+    /** 微信朋友圈「广告 ⌄」截图识别跳过（空节点树兜底；见 WechatMomentsVisionSkipper）。 */
+    private var momentsVision: li.gkd.app.matching.moments.WechatMomentsVisionSkipper? = null
 
     /** 快照学习只读取事件元数据；快照采集要求服务已连接。 */
     val isConnectedForLearning: Boolean
@@ -198,6 +216,8 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
             }
             CompanionServiceController.update()
             // 服务断开：悬浮窗已被系统摘除，这里同步复位快照学习状态与采集通道
+            momentsVision?.stop()
+            momentsVision = null
             li.gkd.app.learning.LearningModule.onServiceLost()
             learning.shutdown()
             KeepAliveOverlayCoordinator.releaseAccessibilityAfterHandoff(
@@ -258,14 +278,33 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     override fun onServiceConnected() {
         super.onServiceConnected()
         LogUtils.i("onA11yConnected -> ${this::class.simpleName}")
-        val useA11y = SettingsRepository.settings.value.useA11y
-        if (!useA11y || this::class.componentName != preferredComponent) {
-            if (!useA11y) {
-                ToastUtils.show(Res.string.a11y_automation_mode_notice.getSync(), forced = true)
-            }
-            shutdownForReplacement()
-            scope.cancel()
-            return
+        val selfComponent = this::class.componentName
+        val preferred = preferredComponent
+        if (!SettingsRepository.settings.value.useA11y) {
+            // v2.1.76（小米 18 Pro 反馈「设置里启用开屏卫士点开就立马自动弹关闭」）：
+            // 旧实现在自动化（特权）模式下直接 disableSelf——用户手动启用无障碍后开关
+            // 立即弹回，体感「怎么都打不开」，且 MIUI 上提示 Toast 也常看不到。
+            // 用户手动开无障碍 = 明确想用无障碍模式：自动切回无障碍模式并继续运行，
+            // 同时关掉特权点击通道避免双通道并存。
+            runCatching { SettingsRepository.updateAutomatorMode(AutomatorMode.A11y.value) }
+            runCatching { li.gkd.app.priv.uiAutomationFlow.value?.shutdown() }
+            EngineEventLogWriter.log(
+                kind = "service_mode_adapted",
+                level = 1,
+                message = "🔧 检测到系统设置手动启用无障碍服务（当前为自动化模式）——已自动切回无障碍模式并继续运行",
+            )
+        }
+        if (selfComponent != preferred) {
+            // 系统实际绑定/用户启用的组件与首选组件不同（如特权连接后首选变成特权版，
+            // 但用户在系统设置开的是「开屏卫士」标准版）：旧实现直接 disableSelf →
+            // 点开就关。两个服务类是同一实现，按实际启用的组件继续运行即可，
+            // 迁移交给切换逻辑（enableA11yService 等）。
+            EngineEventLogWriter.log(
+                kind = "service_component_adopted",
+                level = 1,
+                message = "🔧 系统启用的无障碍组件与首选组件不一致——已按实际启用组件继续运行",
+                detail = "enabled=$selfComponent,preferred=$preferred",
+            )
         }
         instance?.takeIf { it !== this }?.shutdownForReplacement()
         connected = true
@@ -278,11 +317,13 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
         attachKeepAliveOverlay()
         ToastUtils.show(Res.string.a11y_started.getSync())
         AndroidAutomationSessions.onA11yConnected(this)
+        momentsVision = li.gkd.app.matching.moments.WechatMomentsVisionSkipper(this).also { it.start() }
         CompanionServiceController.update()
         EngineEventLogWriter.log(
             kind = "service_connected",
             message = "🔌 无障碍服务已连接（${this::class.simpleName}）· 引擎开始监听",
-            detail = "enableMatch=${SettingsRepository.settings.value.enableMatch},automator=${SettingsRepository.settings.value.enableAutomator}",
+            detail = "component=$selfComponent,preferred=$preferred," +
+                "enableMatch=${SettingsRepository.settings.value.enableMatch},automator=${SettingsRepository.settings.value.enableAutomator}",
         )
     }
 
@@ -300,6 +341,15 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     }
 
     companion object {
+        /** AccessibilityService.getWindowInfos()（@hide）——不过滤被应用屏蔽的窗口（微信朋友圈/小程序层）。 */
+        private val hiddenWindowInfosMethod: java.lang.reflect.Method? by lazy {
+            try {
+                AccessibilityService::class.java.getMethod("getWindowInfos")
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
         val standardComponent by lazy { SelectToSpeakService::class.componentName }
         val privilegedComponent by lazy { SelectToSpeakServicePrivileged::class.componentName }
         val preferredComponent

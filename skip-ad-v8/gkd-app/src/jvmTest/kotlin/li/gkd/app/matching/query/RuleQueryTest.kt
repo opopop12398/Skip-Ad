@@ -395,10 +395,60 @@ class RuleQueryTest {
             return refreshes
         }
 
-        // v34 语义：三条规则、source 传入 → 第 2/3 条各 refresh 一次 = N-1 = 2
-        //（与是否执行动作无关——树新鲜度不依赖上一规则的动作侧写）
+        // 三条规则、source 传入：
+        // · 纯浏览态（无规则动作）→ 第 2/3 条各 refresh 一次 = N-1 = 2；
+        // · 首规则动作成功后本轮立即结束（对照参考实现/GKD：动作后界面可能已变，
+        //   不再拿旧树评估后续规则——微信朋友圈/小程序重叠规则同轮双点根因）→ 0 次。
         assertEquals(2, countRefreshes(matchFirst = false), "纯浏览态每规则刷新（N-1）")
-        assertEquals(2, countRefreshes(matchFirst = true), "动作态同样每规则刷新（N-1）")
+        assertEquals(0, countRefreshes(matchFirst = true), "动作成功后本轮停止，不再评估后续规则")
+    }
+
+    /**
+     * 根节点过期/缺失（RootUnavailable）时必须主动触发一次根读取：事件通道 source 非空
+     * 时循环不会走 nodes.root()，matchRoot/坐标落点规则会整轮静默跳过（真机开屏
+     * 慢规则把根节点 1s 有效期耗尽后「开了没反应」的根因之一）。
+     */
+    @Test
+    fun rootUnavailableTriggersRootReadForRootAnchoredRules() = runTest {
+        val rule = rule({ 10_000 }, "matchRoot:true")
+        var rootReads = 0
+        val observed = mutableListOf<String>()
+        val nodes =
+            object : RuleQueryNodes<Int> {
+                override suspend fun root(): Int {
+                    rootReads++
+                    return 1
+                }
+
+                override fun appId(node: Int) = "app.test"
+
+                override suspend fun refresh(node: Int) = node
+
+                override suspend fun match(rule: ResolvedRule, node: Int): Int? =
+                    throw MatchQueryIncomplete(MatchQueryIncompleteReason.RootUnavailable)
+
+                override suspend fun perform(rule: ResolvedRule, node: Int): ActionResult {
+                    error("root unavailable must never perform")
+                }
+            }
+        queryRules(
+            MatchWork(1, MatchTimingPolicy(), MatchDiagnostics()) { true },
+            ForegroundRuleSnapshot(
+                TopActivity("app.test", null),
+                false,
+                RuleSummary(appIdToRules = mapOf("app.test" to listOf(rule))),
+            ),
+            nodes,
+            /* source = */ 1,
+            false,
+            { true },
+            { _, _, _ -> },
+            {},
+            { _, _, _ -> },
+            observed = { _, status, _, _ -> observed.add(status) },
+        )
+        assertEquals(listOf("query_root_unavailable"), observed)
+        assertEquals(1, rootReads, "根不可用应补发一次根读取，而不是静默跳过")
     }
 
     private fun rule(now: () -> Long, extra: String = ""): AppRule {

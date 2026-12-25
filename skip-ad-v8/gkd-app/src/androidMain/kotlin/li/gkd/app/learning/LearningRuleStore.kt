@@ -17,6 +17,7 @@ import li.gkd.db.SubscriptionIds
 import li.gkd.db.SubscriptionConfigStore
 import li.gkd.app.app
 import li.gkd.app.logging.LogUtils
+import li.gkd.app.settings.SettingsRepository
 import li.gkd.app.record.EngineEventLogWriter
 import li.gkd.app.state.Loadable
 import li.gkd.app.subscription.SubscriptionEditResult
@@ -162,12 +163,19 @@ internal object LearningRuleStore {
         context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg)
 
-    /** 规则是否处于启用状态（组开关 + 用户覆写，与引擎消费侧同一口径）。 */
+    /** 规则是否处于启用状态（订阅项 + 应用级 + 组开关 + 用户覆写 + 白名单，与引擎消费侧同一口径）。 */
     suspend fun isEnabled(rule: LearnedRule): Boolean {
+        if (rule.pkg in SettingsRepository.blockMatchAppList.value) return false
         val snapshot = localSnapshot() ?: return false
         val group = snapshot.getApp(rule.pkg).groups.firstOrNull { it.key == rule.groupKey } ?: return false
-        val config = runCatching { SubscriptionConfigStore.capture() }.getOrNull()
-        val override = config?.appGroupConfigs.orEmpty()
+        if (!group.valid) return false
+        val config = runCatching { SubscriptionConfigStore.capture() }.getOrNull() ?: return false
+        val local = config.subsItems.firstOrNull { it.id == SubscriptionIds.LOCAL } ?: return false
+        if (!local.enable) return false
+        if (config.appConfigs.any {
+                it.subsId == SubscriptionIds.LOCAL && it.appId == rule.pkg && !it.enable
+            }) return false
+        val override = config.appGroupConfigs
             .firstOrNull { it.subsId == SubscriptionIds.LOCAL && it.appId == rule.pkg && it.groupKey == rule.groupKey }?.enable
         return override ?: group.enable ?: true
     }
@@ -181,7 +189,18 @@ internal object LearningRuleStore {
         mutex.withLock {
             val doc = document()
             val loaded = GkdRuleDocument.load(doc).models
-            val existing = loaded.firstOrNull { it.pkg == input.pkg && it.id == input.id && it.source == input.source }
+            val sameId = loaded.firstOrNull { it.pkg == input.pkg && it.id == input.id && it.source == input.source }
+            // 快照重拍同一目标：更新旧规则而不是叠出第二条（重复规则会并发点击/互相耗尽配额）。
+            val sameTarget = if (sameId == null && input.source == RuleSource.LEARNED) {
+                GkdRuleDocument.snapshotTargetKey(input)?.let { key ->
+                    loaded.firstOrNull {
+                        it.pkg == input.pkg && it.source == RuleSource.LEARNED &&
+                            GkdRuleDocument.snapshotTargetKey(it) == key
+                    }
+                }
+            } else null
+            val existing = sameId ?: sameTarget
+            val updatingTarget = existing != null && existing.id != input.id
             val groups = localOrThrow().getApp(input.pkg).groups
             val learned = loaded.filter { it.pkg == input.pkg }
             val key = existing?.groupKey ?: ((groups.maxOfOrNull { it.key } ?: 0) + 1)
@@ -197,7 +216,9 @@ internal object LearningRuleStore {
             val groupJson = existing?.nativeGroupJson ?: kotlinx.serialization.json.JsonObject(
                 mapOf("key" to JsonPrimitive(key), "name" to JsonPrimitive(name), "enable" to JsonPrimitive(true))
             ).toString()
+            // 快照学习规则与手动规则共用同一套落库/校验链（v2.1.75 #3631）。
             val rule = input.copy(
+                id = existing?.id ?: input.id,
                 groupKey = existing?.groupKey ?: key, groupName = existing?.groupName ?: name,
                 nativeGroupJson = groupJson, nativeGroupIndex = existing?.nativeGroupIndex ?: 0, nativeRuleIndex = existing?.nativeRuleIndex ?: 0,
                 appName = input.appName.ifBlank { appNameOf(input.pkg) },
@@ -207,13 +228,40 @@ internal object LearningRuleStore {
             val saved = GkdRuleDocument.load(document()).models.firstOrNull {
                 it.pkg == rule.pkg && it.id == rule.id && it.source == rule.source
             } ?: throw IllegalStateException("规则已写入，但读回失败，请到自定义名单检查")
+            if (existing == null || updatingTarget) {
+                // v2.1.76：新增规则首次落库即生效——组 key 可能复用已删除旧规则的 key，
+                // 或该应用曾批量关闭过本地订阅规则；历史禁用覆写若不清掉，引擎会把
+                // 新快照规则静默过滤（界面/日志显示已保存，实际永不执行）。
+                // 与参考实现「确认规则即授权」对齐：显式开启该应用在本订阅下的匹配；
+                // 白名单（SettingsRepository.blockMatchAppList）仍独立，不在此解除。
+                runCatching {
+                    SubscriptionConfigStore.updateAppGroupConfig(SubscriptionIds.LOCAL, saved.pkg, saved.groupKey) {
+                        it.copy(enable = null)
+                    }
+                    SubscriptionConfigStore.setAppEnabled(SubscriptionIds.LOCAL, saved.pkg, true)
+                }.onFailure { LogUtils.w("learning_rule_override_cleanup_failed: ${it.message}") }
+            }
             revision.value += 1
             EngineEventLogWriter.log(
                 kind = "learned_rule_saved",
-                message = "🧠 快照学习规则已保存：${saved.groupName}（${saved.pkg} · ${saved.skipType.ifBlank { "未分类" }} · 保险丝 ${saved.nativeActionCdMs ?: 1000}ms/${saved.nativeActionMaximum ?: "不限"}）——GKD 组直接入本地订阅，引擎统一调度",
+                message = "${if (saved.source == RuleSource.LEARNED) "🧠 快照学习规则已保存" else "🧠 自定义规则已保存（手动）"}：${saved.groupName}（${saved.pkg} · ${saved.skipType.ifBlank { "未分类" }} · 保险丝 ${saved.nativeActionCdMs ?: 1000}ms/${saved.nativeActionMaximum ?: "不限"}）——GKD 组直接入本地订阅，引擎统一调度",
             )
             saved
         }
+    }
+
+    /**
+     * 手动创建自定义规则（v2.1.75 #3631/#3633）：不依赖快照采集，支持
+     * 选择器 / 文案 / 控件 ID 或「强制坐标点击」屏幕百分比（0-100）。
+     * 复用同一 GKD 原生校验链并立即生效。
+     */
+    suspend fun createManual(
+        pkg: String,
+        appName: String,
+        edit: GkdRuleDocument.CustomEdit,
+    ): LearnedRule {
+        val rule = GkdRuleDocument.newManualRule(pkg, appName.ifBlank { appNameOf(pkg) }, edit, System.currentTimeMillis())
+        return upsert(rule)
     }
 
     /** 编辑（[edit] = null 表示删除）一条本机规则；原生载荷冲突时拒绝。 */
@@ -222,8 +270,16 @@ internal object LearningRuleStore {
             val doc = document()
             val next = GkdRuleDocument.changeCustom(doc, original, edit)
             applyDocument(next, original.pkg)
+            if (edit == null) {
+                // 删除后清掉该组的历史启停覆写，避免复用同一组 key 的新规则继承旧禁用态。
+                runCatching {
+                    SubscriptionConfigStore.updateAppGroupConfig(SubscriptionIds.LOCAL, original.pkg, original.groupKey) {
+                        it.copy(enable = null)
+                    }
+                }.onFailure { LogUtils.w("learning_rule_override_cleanup_failed: ${it.message}") }
+                LogUtils.i("learning_rule_deleted id=${original.id}")
+            }
             revision.value += 1
-            if (edit == null) LogUtils.i("learning_rule_deleted id=${original.id}")
             true
         }
     }

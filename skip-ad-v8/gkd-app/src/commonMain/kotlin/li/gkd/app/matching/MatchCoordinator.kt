@@ -85,7 +85,7 @@ class MatchCoordinator(
                     identity(rule),
                     execution,
                     rule.matchIdentity(),
-                    rule.priorityEnabled,
+                    rule.priorityEnabled || rule.isLocalPriority,
                 )
                 .also { ruleDescriptions[rule] = it }
     }

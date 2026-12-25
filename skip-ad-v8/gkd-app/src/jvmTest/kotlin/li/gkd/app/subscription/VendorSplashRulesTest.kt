@@ -91,8 +91,8 @@ class VendorSplashRulesTest {
             assertEquals("app", group.resetMatch, "切应用重置")
             assertTrue(group.rules.isNotEmpty(), "规则非空")
             assertTrue(
-                group.rules.all { !it.matches.isNullOrEmpty() },
-                "每条规则都有 matches 选择器",
+                group.rules.all { !it.matches.isNullOrEmpty() || !it.anyMatches.isNullOrEmpty() },
+                "每条规则都有 matches 或 anyMatches 选择器",
             )
         }
     }
@@ -133,8 +133,9 @@ class VendorSplashRulesTest {
                 .filter { it.id in setOf("com.chuange.youjia", "com.yxl.medicinemanager") }
         assertEquals(2, v2Apps.size, "v2 批次两款")
         for (app in v2Apps) {
-            val group = app.groups.single()
-            val matches = group.rules.single().matches!!
+            val rule = app.groups.single().rules.single()
+            assertTrue(rule.matches.isNullOrEmpty(), "六档 OR 变体必须全部在 anyMatches（matches AND 会静默失配）")
+            val matches = rule.anyMatches!!
             assertEquals(6, matches.size, "v2 批次六档选择器")
             assertTrue(matches.any { it.contains("vid*=\"close\"") }, "vid close 档在场（#2154 左下角图标钮）")
             assertTrue(matches.any { it.contains("desc*=\"关闭\"") }, "desc 关闭档在场（图标关闭钮描述）")
@@ -150,7 +151,7 @@ class VendorSplashRulesTest {
      * 面原样，坐标档/preKeys 全部剪除，宁可不跳绝不点进广告。 */
     @Test
     fun v12DoubanBatchRemovesBlindCoordinateLadder() {
-        assertEquals(13, VendorSplashRules.RULES_VERSION, "批次版本 = v13（App.kt 守卫键联动；v12 豆瓣盲坐标级联剪除 + v13 朋友圈精准组默认开启——#3030/#2969/#2967）")
+        assertEquals(14, VendorSplashRules.RULES_VERSION, "批次版本 = v14（App.kt 守卫键联动；v14 六档/八档模板 matches→anyMatches 存量迁移）")
         val doubanSource =
             VendorSplashRules.APPS_JSON5.single { it.contains("com.douban.frodo") }
         val app = assertNotNull(VendorSplashRules.parseApp(doubanSource))
@@ -169,8 +170,10 @@ class VendorSplashRulesTest {
         // 误触红线主断言：组内永不携带 position（盲坐标 = 点进广告的事故源）
         assertTrue(rules.none { it.position != null }, "零坐标规则（#3018 点进广告根治——盲坐标永不回流）")
         assertTrue(rules.none { it.preKeys != null }, "零 preKeys 级联（级联自愈语义随坐标档退役）")
-        // ① 安全面（v4/v5/v6 key0 原样 8 档）
-        val safe = rules.single { it.key == 0 }.matches!!
+        // ① 安全面（v4/v5/v6 8 档迁移 anyMatches——OR 变体不得再放 matches）
+        val safeRule = rules.single { it.key == 0 }
+        assertTrue(safeRule.matches.isNullOrEmpty(), "豆瓣安全面 8 档必须迁入 anyMatches")
+        val safe = safeRule.anyMatches!!
         assertEquals(8, safe.size, "安全面 8 档原样保留")
         assertTrue(safe.any { it.contains("vid*=\"skip\"") }, "vid skip 档在场")
         assertTrue(safe.any { it.contains("vid*=\"close\"") }, "vid close 档在场")
@@ -590,8 +593,7 @@ class VendorSplashRulesTest {
      *  组停用即引擎不评估），规则内容/误触三收紧契约原样钉死。 */
     @Test
     fun v6BatchWechatMomentsAccuracyFirstContract() {
-        val wechatSource =
-            VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") }
+        val wechatSource = VendorSplashRules.V13_WECHAT_MOMENTS_JSON5
         val app = assertNotNull(VendorSplashRules.parseApp(wechatSource))
         assertEquals("微信", app.name)
         assertEquals(1, app.groups.size, "一组（分段广告-朋友圈广告）")
@@ -659,8 +661,7 @@ class VendorSplashRulesTest {
      *  裸「关闭」——胶囊钮 desc="关闭" 点它 = 退出小程序。 */
     @Test
     fun v7BatchWechatMiniProgramAdsContract() {
-        val miniSource =
-            VendorSplashRules.APPS_JSON5.single { it.contains(wechatMiniProgramEntryMarker) }
+        val miniSource = VendorSplashRules.WECHAT_MINIPROGRAM_V10_JSON5
         val app = assertNotNull(VendorSplashRules.parseApp(miniSource))
         assertEquals("com.tencent.mm", app.id)
         assertEquals(2, app.groups.size, "两组（插屏 + 激励视频）")
@@ -683,12 +684,27 @@ class VendorSplashRulesTest {
             "三类 AppBrand 容器（前缀匹配覆盖 AppBrandUI00/01 序号窗——与 667 组10 同源）+ WebViewUI（v9 #2817 网页小程序）",
         )
         val iRules = interstitial.rules.associateBy { it.key!! }
-        assertEquals(setOf(0, 1, 2, 3), iRules.keys, "四规则（v9）：跳过文案 + 关闭广告文案 + GDT 结构 X 钮 + vid close 变体")
-        // ①跳过文案：长度闸防误吃正文
+        assertEquals(setOf(0, 1, 2, 3), iRules.keys, "四规则（v10）：跳过文案 + 关闭广告文案 + GDT 结构 X 钮 + vid close 变体")
+        // ①跳过文案：长度闸防误吃正文；OR 变体必须在 anyMatches（matches 是 AND）
         val skip = iRules.getValue(0)
+        assertTrue(skip.matches.isNullOrEmpty(), "跳过档不得再用 matches 数组承载 OR 变体（AND 语义会静默失配）")
+        val skipAny = skip.anyMatches.orEmpty()
         assertTrue(
-            skip.matches!!.any { it.contains("text*=\"跳过\"") && it.contains("text.length<10") },
+            skipAny.any { it.contains("text*=\"跳过\"") && it.contains("text.length<10") },
             "跳过文案档必须带长度闸（<10）",
+        )
+        assertTrue(skipAny.any { it.contains("desc*=\"跳过\"") && it.contains("desc.length<10") }, "跳过描述档（desc-only 跳过钮）")
+        assertTrue(skipAny.any { it.contains("vid*=\"skip\"") && it.contains("clickable=true") }, "vid skip 控件面变体")
+        // ②关闭广告：OR 变体同样必须在 anyMatches
+        val close = iRules.getValue(1)
+        assertTrue(close.matches.isNullOrEmpty(), "关闭广告档不得用 matches 数组承载 OR 变体")
+        assertTrue(
+            close.anyMatches.orEmpty().any { it.contains("text=\"关闭广告\"") && it.contains("text=\"跳过广告\"") },
+            "关闭广告文字面（含跳过广告/关闭此广告）",
+        )
+        assertTrue(
+            close.anyMatches.orEmpty().any { it.contains("desc=\"关闭广告\"") && it.contains("desc=\"跳过广告\"") },
+            "关闭广告描述面",
         )
         // ③GDT 结构 X 钮：与 667 组37 逐字节同源（广告标记锚定）
         val gdt = iRules.getValue(2)
@@ -708,11 +724,18 @@ class VendorSplashRulesTest {
             rewarded.activityIds,
             "v9 #2817：网页小程序内的激励视频也在射程",
         )
+        val rewardedClose = rewarded.rules.first { it.key == 0 }
+        assertTrue(rewardedClose.matches.isNullOrEmpty(), "激励视频关闭档不得用 matches 数组承载 OR 变体")
+        assertEquals(2, rewardedClose.anyMatches.orEmpty().size, "关闭广告文字+描述两分支 anyMatches")
+        assertTrue(
+            rewardedClose.anyMatches.orEmpty().any { it.contains("text=\"关闭广告\"") },
+            "激励视频关闭文案面",
+        )
 
-        // ── 误触红线（全组全规则）：matches 里任何含「关闭」的选择器必须广告上下文
-        //    锚定；excludeMatches 里的「关闭」是胶囊排除闸（保护性——v9 vid close
-        //    档用它防误点胶囊），不属于点击目标，豁免本红线。 ──
-        val matchSelectors = app.groups.flatMap { g -> g.rules.flatMap { it.matches.orEmpty() } }
+        // ── 误触红线（全组全规则）：matches/anyMatches 里任何含「关闭」的选择器
+        //    必须广告上下文锚定；excludeMatches 里的「关闭」是胶囊排除闸（保护性
+        //    ——vid close 档用它防误点胶囊），不属于点击目标，豁免本红线。 ──
+        val matchSelectors = app.groups.flatMap { g -> g.rules.flatMap { it.matches.orEmpty() + it.anyMatches.orEmpty() } }
         for (sel in matchSelectors) {
             if (sel.contains("关闭")) {
                 assertTrue(
@@ -746,7 +769,8 @@ class VendorSplashRulesTest {
         assertEquals("云马校园", yunma.name)
         val yunmaGroup = yunma.groups.single()
         assertEquals("开屏广告", yunmaGroup.name)
-        val ym = yunmaGroup.rules.single().matches!!
+        assertTrue(yunmaGroup.rules.single().matches.isNullOrEmpty(), "云马六档 OR 变体必须在 anyMatches")
+        val ym = yunmaGroup.rules.single().anyMatches!!
         assertEquals(6, ym.size, "六档选择器")
         assertTrue(ym.any { it.contains("vid*=\"skip\"") }, "vid skip 档（图标钮控件面）")
         assertTrue(ym.any { it.contains("vid*=\"close\"") && it.contains("vid.length<24") }, "vid close 档带长度闸")
@@ -799,7 +823,8 @@ class VendorSplashRulesTest {
         assertEquals(10000L, group.matchTime, "冷启动 10s 窗口")
         assertEquals(1, group.actionMaximum, "单窗一次")
         assertEquals("app", group.resetMatch, "app 锚——窗口外语义（首页/支付页零风险）")
-        val matches = group.rules.single().matches!!
+        assertTrue(group.rules.single().matches.isNullOrEmpty(), "支付宝六档 OR 变体必须在 anyMatches")
+        val matches = group.rules.single().anyMatches!!
         assertTrue(matches.any { it.contains("text*=\"跳过\"") && it.contains("text.length<10") }, "text 跳过档带长度闸")
         assertTrue(matches.any { it.contains("desc*=\"跳过\"") && it.contains("desc.length<10") }, "desc 跳过档带长度闸")
         assertTrue(matches.any { it.contains("vid*=\"skip\"") && it.contains("clickable=true") }, "vid skip 档")
@@ -823,7 +848,8 @@ class VendorSplashRulesTest {
         assertEquals(10000L, group.matchTime, "matchTime 10s 误触红线")
         assertEquals(1, group.actionMaximum, "actionMaximum 1 误触红线")
         assertEquals("app", group.resetMatch, "resetMatch app")
-        val matches = group.rules.single().matches!!
+        assertTrue(group.rules.single().matches.isNullOrEmpty(), "喜马拉雅六档 OR 变体必须在 anyMatches")
+        val matches = group.rules.single().anyMatches!!
         assertEquals(6, matches.size, "六档全铺（text/desc 跳过 + 精确文案×2 + vid skip/close）")
         assertTrue(matches.any { it.contains("text*=\"跳过\"") && it.contains("text.length<10") }, "text 跳过档带长度闸")
         assertTrue(matches.any { it.contains("desc*=\"跳过\"") && it.contains("desc.length<10") }, "desc 跳过档带长度闸")
@@ -998,7 +1024,7 @@ class VendorSplashRulesTest {
 
         // 复刻 upgradeWechatMomentsGroupToV13 的事务体（纯函数部分）
         val v6Group = VendorSplashRules.parseApp(VendorSplashRules.V6_WECHAT_MOMENTS_JSON5)!!.groups.single()
-        val v13Group = VendorSplashRules.parseApp(VendorSplashRules.APPS_JSON5.single { it.contains("分段广告-朋友圈广告") })!!.groups.single()
+        val v13Group = VendorSplashRules.parseApp(VendorSplashRules.V13_WECHAT_MOMENTS_JSON5)!!.groups.single()
         val app = sub.apps.single { it.id == "com.tencent.mm" }
         val stored = app.groups.single { it.name == v6Group.name }
         assertEquals(stored, v6Group.copy(key = stored.key), "v6 原样在场——比对基准成立")
