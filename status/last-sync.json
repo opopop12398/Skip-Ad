@@ -1,15 +1,15 @@
 {
-  "checked_at": "2026-12-25T06:43:24Z",
+  "checked_at": "2026-12-25T20:40:11Z",
   "result": "released",
-  "message": "手动强制构建并发版 v2.1.74 / 100603",
+  "message": "已合并上游 2.1.76（versionCode 100800）并发版 v2.1.76 / 100801",
   "upstream": {
-    "name": "",
-    "versionCode": ""
+    "name": "2.1.76",
+    "versionCode": "100800"
   },
   "local": {
-    "name": "2.1.74",
-    "versionCode": "100603",
+    "name": "2.1.76",
+    "versionCode": "100801",
     "branch": "dns-integration"
   },
-  "run_url": "https://github.com/opopop12398/Skip-Ad/actions/runs/51740929742"
+  "run_url": "https://github.com/opopop12398/Skip-Ad/actions/runs/51844131182"
 }
