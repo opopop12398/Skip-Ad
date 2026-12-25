@@ -74,10 +74,17 @@ internal object LearnedRuleFactory {
             ?.substringAfter(":id/")?.let(::stableVid)
         val id = qualifiedVid ?: if (resourceId == null) stableVid(candidate.vid) else null
         val exactId = resourceId?.takeIf { id == null }
+        val type = SkipType.of(candidate.skipType) ?: error("请选择规则分类")
         val region = candidate.region
         if (region != null) {
             require(candidate.strategy == LearnStrategy.REGION) { "区域规则不能移除页面标识或选点" }
-            require(region.activity == activity && region.selector.isNotEmpty() && region.evidence.isNotEmpty()) {
+            require(region.activity == activity && region.selector.isNotEmpty()) {
+                "请补选页面或弹窗独有的标识，不能只凭坐标点击"
+            }
+            // v2.1.76：开屏区域规则以「屏幕根节点 + 屏幕百分比坐标」定位，页面由 Activity
+            // 限定（matchTime 10s / 单次）——不要求再绑定某一帧素材的标识文案。
+            val screenRoot = region.selector == SnapshotLearning.SCREEN_ROOT_SELECTOR
+            require(region.evidence.isNotEmpty() || (screenRoot && type == SkipType.SPLASH)) {
                 "请补选页面或弹窗独有的标识，不能只凭坐标点击"
             }
             require(candidate.maximum == 1) { "区域规则每次只允许执行一次" }
@@ -102,7 +109,6 @@ internal object LearnedRuleFactory {
             ActionKind.BACK, ActionKind.SWIPE_LEFT, ActionKind.SWIPE_ARG)) {
             "动作缺少演示证据，未生成规则"
         }
-        val type = SkipType.of(candidate.skipType) ?: error("请选择规则分类")
         require(candidate.maximum >= 0 && candidate.delayMs >= 0 && candidate.matchSeconds >= -1) { "次数和延迟不能为负数" }
         val swipe = swipeCoordinates(candidate.swipeDirection)
         return LearnedRule(
@@ -114,7 +120,7 @@ internal object LearnedRuleFactory {
                 else -> RuleCategory.POPUP
             },
             skipType = type.key, matchSelector = selector, actionKind = candidate.actionKind,
-            contextSelectors = (candidate.conditions + listOfNotNull(region?.evidence)).distinct(),
+            contextSelectors = (candidate.conditions + listOfNotNull(region?.evidence?.takeIf { it.isNotEmpty() })).distinct(),
             // Keep a chosen offset even when switching to Back and later editing back to tap.
             position = region?.position(),
             matchRoot = if (region != null) true else null,

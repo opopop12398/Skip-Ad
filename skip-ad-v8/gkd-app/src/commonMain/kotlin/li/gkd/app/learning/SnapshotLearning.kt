@@ -255,6 +255,13 @@ internal object SnapshotLearning {
         value("text") != null || value("desc") != null
     private val adId = Regex("(?i)(?:^|_)(?:ad|ads|advert|splash|interstitial|promotion)(?:_|$)|splashad|adcontainer|adlayout")
     private val clues = listOf("扭一扭", "扭动手机", "摇一摇", "点击或上滑", "第三方应用", "跳过广告", "滑动查看详情", "广告剩余", "Shake")
+    /**
+     * v2.1.76：创意专属互动文案——只描述当前这一帧广告素材（换素材就不存在）。
+     * 旧行为把它们写进 rules 的页面标识硬条件（如 [text*="摇一摇"]），换一个开屏
+     * 创意整条规则就不触发（用户反馈：易校园快照「规则生成了不触发」）。现在只用
+     * 它们判定「这是开屏广告」，不再作为硬性条件。
+     */
+    private val creativeClues = setOf("扭一扭", "扭动手机", "摇一摇", "点击或上滑", "滑动查看详情", "Shake")
     private val prompts = listOf(
         SkipType.UPDATE to Regex("发现新版本|有新版本|版本更新|更新提示|版本升级|立即更新|立即升级|检查到更新|升级提示"),
         SkipType.REVIEW to Regex("去评价|去评分|给个好评|给我们评分|给我们评价|评价一下|满意度调查|邀请您评价"),
@@ -305,24 +312,29 @@ internal object SnapshotLearning {
         }
         return null
     }
-    private fun evidence(tree: AiSnapshot, excluding: Int, panel: List<AiSnapshotNode>): Pair<String, Boolean>? {
+    /** marker=可写进规则的通用页面标识（null=没有不绑定素材的标识）；splash=判定为开屏广告。 */
+    private data class AdEvidence(val marker: String?, val splash: Boolean)
+
+    private fun evidence(tree: AiSnapshot, excluding: Int, panel: List<AiSnapshotNode>): AdEvidence? {
         val visible = panel.filter { it.id != excluding && it.usable() }
         for (node in visible) for (key in listOf("text", "desc")) {
             val text = node.value(key) ?: continue
             if (text == "广告" && tree.nodes.count { it.usable() && it.value(key) == text } == 1)
-                return "[$key=${JsonPrimitive(text)}][visibleToUser=true]" to false
+                return AdEvidence("[$key=${JsonPrimitive(text)}][visibleToUser=true]", false)
         }
         for (node in visible) {
             val id = node.value("vid") ?: continue
             if (adId.containsMatchIn(id) && tree.nodes.count { it.usable() && it.value("vid") == id } == 1)
-                return "[vid=${JsonPrimitive(id)}][visibleToUser=true]" to
-                    (id.contains("splash", true) || tree.activityId.orEmpty().contains("splash", true))
+                return AdEvidence("[vid=${JsonPrimitive(id)}][visibleToUser=true]",
+                    id.contains("splash", true) || tree.activityId.orEmpty().contains("splash", true))
         }
         for (node in visible) for (key in listOf("text", "desc")) {
             val text = node.value(key) ?: continue
             val clue = clues.firstOrNull { it in text } ?: continue
-            if (tree.nodes.count { it.usable() && it.value(key)?.contains(clue) == true } == 1)
-                return "[$key*=${JsonPrimitive(clue)}][visibleToUser=true]" to true
+            if (tree.nodes.count { it.usable() && it.value(key)?.contains(clue) == true } == 1) {
+                val marker = if (clue in creativeClues) null else "[$key*=${JsonPrimitive(clue)}][visibleToUser=true]"
+                return AdEvidence(marker, true)
+            }
         }
         return null
     }
@@ -362,10 +374,14 @@ internal object SnapshotLearning {
     fun verify(tree: AiSnapshot, targetId: Int, rule: LearnedRule) {
         require(tree.appId == rule.pkg && rule.activityIds == listOf(tree.activityId)) { "请保留快照限定页面" }
         require(tree.complete) { "控件树不完整，请重新采集" }
-        if (rule.contextSelectors.isEmpty()) {
+        val adapter = AiSnapshotAdapter(tree)
+        // v2.1.76：开屏区域规则以屏幕根节点 + 百分比坐标定位（不写死素材几何），
+        // 回放时目标即根节点；其它规则仍要求命中选中的那个控件。
+        val rootAnchored = rule.learnedRegion && rule.matchSelector == SCREEN_ROOT_SELECTOR &&
+            SkipType.of(rule.skipType) == SkipType.SPLASH
+        if (rule.contextSelectors.isEmpty() && !rootAnchored) {
             val target = tree.nodes.singleOrNull { it.id == targetId }
                 ?: error("目标控件不存在")
-            val adapter = AiSnapshotAdapter(tree)
             require(!rule.learnedRegion && rule.position == null && target.stable() &&
                 (LearnedRuleFactory.stableVid(target.value("vid")) != null ||
                     target.value("id")?.let { LearnedRuleFactory.stableVid(it.substringAfterLast('/')) } != null ||
@@ -384,8 +400,12 @@ internal object SnapshotLearning {
                 }) { "区域、通用目标或非点击动作仍须独立页面标识" }
         }
         val document = GkdRuleDocument.fromModels(listOf(rule))
-        val hit = reviewAiCandidate(tree, setOf(targetId), document.toString(),
-            requireUniqueLearningTarget = true).single()
+        val hit = reviewAiCandidate(
+            tree,
+            setOf(if (rootAnchored) adapter.root.id else targetId),
+            document.toString(),
+            requireUniqueLearningTarget = true,
+        ).single()
         require(hit.selected && !hit.incomplete) { "规则没有完整且唯一地命中选定目标，请重选或重拍" }
     }
 
@@ -401,9 +421,10 @@ internal object SnapshotLearning {
         val panel = panelNodes(tree, node)
         val prompt = prompt(tree, node, panel)
         val ad = if (prompt == null) evidence(tree, node.id, panel) else null
-        val marker = prompt?.first ?: ad?.first
+        val marker = prompt?.first ?: ad?.marker
+        val adInSkipCorner = ad != null && y < h / 5 && x > w / 2
         val fallback = when {
-            activity.contains("splash",true) || ad?.second == true || (y < h/5 && x > w/2 && ad != null) -> SkipType.SPLASH.key
+            activity.contains("splash",true) || ad?.splash == true || adInSkipCorner -> SkipType.SPLASH.key
             ad != null -> SkipType.FULL_AD.key
             else -> SkipType.OTHER.key
         }
@@ -456,23 +477,43 @@ internal object SnapshotLearning {
             require(tree.complete) { "控件树不完整，无法核对区域，请重拍或选择有文字的控件" }
             require(bounds[0] >= 0 && bounds[1] >= 0 && bounds[2] <= w && bounds[3] <= h) { "区域超出画面，请重新选择" }
             val name = node.value("name") ?: error("缺少控件类型")
-            val selector = buildString {
-                // enabled is available during capture, not in GKD's native selector schema.
-                append(predicate ?: "[name=${JsonPrimitive(name)}][visibleToUser=true]")
-                if (predicate == null) LearnedRuleFactory.stableVid(node.value("vid"))?.let { append("[vid=${JsonPrimitive(it)}]") }
-                for (key in listOf("left", "top", "width", "height", "childCount")) append("[$key=${a.int(key)}]")
-                if (predicate == null) append("[index=${base.index}]")
-            }
             // A splash activity and the target's own dimensions are not independent ad evidence.
             val guard = marker.orEmpty()
             fun fraction(v: Int, start: Int, size: Int) = ((v-start)*100000L/size).toInt().coerceIn(1,99999)
-            if (small && !pointOnly) MarkedRegion(selector, guard, activity)
-            else MarkedRegion(selector, guard, activity, fraction(x,bounds[0],a.int("width")), fraction(y,bounds[1],a.int("height")))
+            if (base.skipType == SkipType.SPLASH.key) {
+                // v2.1.76：开屏区域规则改为「屏幕根节点 + 屏幕百分比坐标」——不写死这一帧素材的
+                // 控件几何（旧规则把 [left=…][width=…][childCount=…] 抄进选择器：换一个广告
+                // 创意 / 分辨率就永远匹配不上，规则形同不存在）。
+                val root = adapter.root
+                val rootLeft = root.attr.int("left")
+                val rootTop = root.attr.int("top")
+                val rootWidth = root.attr.int("width")
+                val rootHeight = root.attr.int("height")
+                require(rootWidth > 0 && rootHeight > 0) { "屏幕根节点尺寸无效，请重新拍摄" }
+                MarkedRegion("[parent=null]", guard, activity,
+                    fraction(x, rootLeft, rootWidth), fraction(y, rootTop, rootHeight))
+            } else {
+                val selector = buildString {
+                    // enabled is available during capture, not in GKD's native selector schema.
+                    append(predicate ?: "[name=${JsonPrimitive(name)}][visibleToUser=true]")
+                    if (predicate == null) LearnedRuleFactory.stableVid(node.value("vid"))?.let { append("[vid=${JsonPrimitive(it)}]") }
+                    for (key in listOf("left", "top", "width", "height", "childCount")) append("[$key=${a.int(key)}]")
+                    if (predicate == null) append("[index=${base.index}]")
+                }
+                if (small && !pointOnly) MarkedRegion(selector, guard, activity)
+                else MarkedRegion(selector, guard, activity, fraction(x,bounds[0],a.int("width")), fraction(y,bounds[1],a.int("height")))
+            }
         }
-        require(unique(checkNotNull(SelectorCache.compile(region.selector)))) {
-            "多个控件的特征和区域重叠，无法区分。请在快照上重新选点或重新采集"
+        // 根节点定位的开屏区域规则只依赖整棵树唯一的屏幕根，不再对选中节点做几何唯一性回放。
+        if (region.selector != SCREEN_ROOT_SELECTOR) {
+            require(unique(checkNotNull(SelectorCache.compile(region.selector)))) {
+                "多个控件的特征和区域重叠，无法区分。请在快照上重新选点或重新采集"
+            }
         }
         return base.copy(strategy = LearnStrategy.REGION, actionKind = ActionKind.CLICK_CENTER,
             region = region, conditions = emptyList())
     }
+
+    /** 开屏区域定位的根节点选择器（与「手动创建规则 → 强制坐标」同一基准）。 */
+    internal const val SCREEN_ROOT_SELECTOR = "[parent=null]"
 }

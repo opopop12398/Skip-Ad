@@ -182,6 +182,71 @@ class SnapshotLearningTest {
     }
 
     @Test
+    fun splashCreativeClueIsNotBoundAndRegionUsesScreenPercent() {
+        // 仿易校园开屏快照：素材带「摇一摇」创意文案 + 无文字的 ImageView 跳过钮。
+        val snap = AiSnapshot(
+            appId = "cn.com.yunma.school.app",
+            activityId = "cn.com.yunma.school.app.ui.SplashAdActivity",
+            nodes = listOf(
+                AiSnapshotNode(0, -1, attrs(name = "android.widget.FrameLayout", l = 0, t = 0, r = 1080, b = 2400, childCount = 2, index = 0, depth = 0)),
+                AiSnapshotNode(1, 0, attrs(text = "摇一摇了解更多内容", name = "android.widget.TextView", l = 100, t = 1800, r = 980, b = 1960, index = 0, depth = 1)),
+                AiSnapshotNode(2, 0, attrs(name = "android.widget.ImageView", l = 880, t = 120, r = 1040, b = 180, index = 1, depth = 1)),
+            ),
+            complete = true,
+        )
+        val draft = SnapshotLearning.draft(snap, 960, 150, 1080, 2400, false, now)
+        assertEquals(LearnStrategy.REGION, draft.strategy)
+        assertEquals(SkipType.SPLASH.key, draft.skipType)
+        assertTrue(draft.conditions.isEmpty(), "创意文案不能写进规则当硬条件")
+        val region = assertNotNull(draft.region)
+        assertEquals("[parent=null]", region.selector, "开屏区域规则以屏幕根节点定位，不写死素材几何")
+        assertEquals("", region.evidence)
+        // 落点按屏幕百分比：960/1080、150/2400
+        assertEquals(88888, region.x)
+        assertEquals(6250, region.y)
+        SnapshotLearning.verify(snap, 2, draft)
+        val rule = LearnedRuleFactory.fromSnapshot(draft, now)
+        assertEquals(RuleCategory.SPLASH, rule.category)
+        assertEquals("[parent=null]", rule.matchSelector)
+        assertTrue(rule.contextSelectors.isEmpty(), "不再依赖「摇一摇」文案——换素材也能触发")
+        assertEquals("width * 88888 / 100000", rule.position?.left)
+        assertEquals("height * 6250 / 100000", rule.position?.top)
+        assertTrue(rule.learnedRegion)
+        assertEquals("app", rule.resetMatch)
+        val document = GkdRuleDocument.fromModels(listOf(rule))
+        assertFalse(document.toString().contains("摇一摇"), "生成的原生规则不得绑定创意文案")
+        assertTrue(reviewAiCandidate(snap, setOf(0), document.toString(), requireUniqueLearningTarget = true).single().selected)
+        // 空标识的开屏区域规则仍可编辑参数（次数/延迟）。
+        val root = GkdRuleDocument.fromModels(listOf(rule))
+        val loaded = GkdRuleDocument.load(root).models.single()
+        val edited = GkdRuleDocument.changeCustom(root, loaded, GkdRuleDocument.customEdit(loaded).copy(delay = "300"))
+        assertEquals(300L, GkdRuleDocument.load(edited).models.single().actionDelayMs)
+    }
+
+    @Test
+    fun splashRegionKeepsGenericAdTextMarkerAsCondition() {
+        val snap = AiSnapshot(
+            appId = "com.demo.adapp", activityId = "com.demo.adapp.SplashAdActivity",
+            nodes = listOf(
+                AiSnapshotNode(0, -1, attrs(name = "android.widget.FrameLayout", l = 0, t = 0, r = 1080, b = 2400, childCount = 3, index = 0, depth = 0)),
+                AiSnapshotNode(1, 0, attrs(text = "广告", name = "android.widget.TextView", l = 40, t = 120, r = 160, b = 190, index = 0, depth = 1)),
+                AiSnapshotNode(2, 0, attrs(text = "摇一摇", name = "android.widget.TextView", l = 300, t = 1500, r = 700, b = 1620, index = 1, depth = 1)),
+                AiSnapshotNode(3, 0, attrs(name = "android.widget.ImageView", l = 880, t = 120, r = 1040, b = 180, index = 2, depth = 1)),
+            ),
+            complete = true,
+        )
+        val draft = SnapshotLearning.draft(snap, 960, 150, 1080, 2400, false, now)
+        assertEquals(LearnStrategy.REGION, draft.strategy)
+        val region = assertNotNull(draft.region)
+        assertEquals("[parent=null]", region.selector)
+        assertEquals("[text=\"广告\"][visibleToUser=true]", region.evidence, "通用「广告」角标仍是页面标识")
+        assertFalse(region.evidence.contains("摇一摇"))
+        SnapshotLearning.verify(snap, 3, draft)
+        val rule = LearnedRuleFactory.fromSnapshot(draft, now)
+        assertEquals(listOf("[text=\"广告\"][visibleToUser=true]"), rule.contextSelectors)
+    }
+
+    @Test
     fun documentRoundTripAndEdit() {
         val snap = snapshot()
         val draft = SnapshotLearning.draft(snap, 960, 150, 1080, 2400, false, now)

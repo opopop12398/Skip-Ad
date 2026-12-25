@@ -363,9 +363,14 @@ internal object GkdRuleDocument {
         val positionX = edit.positionX ?: before.positionX.orEmpty()
         val positionY = edit.positionY ?: before.positionY.orEmpty()
         if (current.learnedRegion) {
+            // v2.1.76：开屏区域规则（屏幕根节点 + 百分比坐标）可以没有素材标识文案，
+            // 纯改次数/延迟等参数不应被拦截。
+            val rootAnchoredSplash = current.matchSelector == SnapshotLearning.SCREEN_ROOT_SELECTOR &&
+                SkipType.of(current.skipType) == SkipType.SPLASH
             require(edit.targets == before.targets && (edit.activityIds ?: before.activityIds) == before.activityIds &&
                 positionX == before.positionX.orEmpty() && positionY == before.positionY.orEmpty() &&
-                !before.activityIds.isNullOrBlank() && current.contextSelectors.isNotEmpty()) {
+                !before.activityIds.isNullOrBlank() &&
+                (current.contextSelectors.isNotEmpty() || rootAnchoredSplash)) {
                 "快照的页面、标识和目标不能分开修改，请重新选点"
             }
         }
