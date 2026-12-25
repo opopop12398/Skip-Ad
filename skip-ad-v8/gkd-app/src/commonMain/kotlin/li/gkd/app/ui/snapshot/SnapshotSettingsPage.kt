@@ -147,16 +147,6 @@ fun SnapshotSettingsPage(
                 onCheckedChange = host::setSnapshotButtonEnabled,
             )
             GkTextSwitch(
-                title = stringResource(Res.string.snapshot_volume_trigger),
-                subtitle = stringResource(Res.string.snapshot_volume_trigger_description),
-                checked = store.captureVolumeChange,
-                onCheckedChange = { enabled ->
-                    SettingsRepository.updateSettings {
-                        it.copy(captureVolumeChange = enabled)
-                    }
-                },
-            )
-            GkTextSwitch(
                 title = stringResource(Res.string.snapshot_screenshot_trigger),
                 subtitle = stringResource(Res.string.snapshot_screenshot_trigger_description),
                 checked = store.captureScreenshot,

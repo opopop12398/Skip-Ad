@@ -92,6 +92,23 @@
             android:exported="false"
             android:label="@string/privilege_service_page"
             android:theme="@style/AppTheme" />
+        <!-- v2.1.55 规则 / 应用原生页（由 H5 桥 openRules / openApps 打开，不对外导出） -->
+        <activity
+            android:name="li.gkd.app.ui.module.RulesActivity"
+            android:exported="false"
+            android:label="@string/module_rules_page"
+            android:theme="@style/ModulePageTheme" />
+        <activity
+            android:name="li.gkd.app.ui.module.AppsActivity"
+            android:exported="false"
+            android:label="@string/module_apps_page"
+            android:theme="@style/ModulePageTheme" />
+        <!-- v2.1.67 白名单应用原生页（由 H5 桥 openWhitelist 打开，不对外导出） -->
+        <activity
+            android:name="li.gkd.app.ui.module.WhitelistActivity"
+            android:exported="false"
+            android:label="@string/module_whitelist_page"
+            android:theme="@style/ModulePageTheme" />
         <activity
             android:name="li.gkd.app.entry.OpenSchemeActivity"
             android:exported="true"
@@ -316,6 +333,17 @@
             <meta-data
                 android:name="QS_TILE_URI"
                 android:value="gkd://page/2" />
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <!-- v2.1.57 快照学习磁贴：一键开/关「快照」悬浮球（建规则专用入口） -->
+        <service
+            android:name="li.gkd.app.service.LearningTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_capture"
+            android:label="@string/learning_snapshot_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>

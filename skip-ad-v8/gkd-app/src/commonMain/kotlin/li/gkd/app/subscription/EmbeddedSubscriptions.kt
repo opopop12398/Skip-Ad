@@ -82,6 +82,57 @@ object EmbeddedSubscriptions {
                         "https://testingcf.jsdelivr.net/gh/Lin-arm/GKD_subscription@main/dist/gkd.json5",
                     ),
             ),
+            /* v2.1.59 辅助订阅离线内置（七源 · 内容随包分发，开箱即用）：
+             * 旧方案首启仅种 URL、内容全靠联网同步——网络不可达的设备上
+             * 「辅助订阅源没有任何内容」。现与参考实现同路线：包内即带
+             * 规则内容（assets/subscriptions/<id>.json5），首启种子直接
+             * 离线入库；网络同步降级为后续可选刷新（失败保留内置内容）。
+             * URL 与 AUX_SEED_SOURCES 一致（按 id upsert 收敛，无双行）。 */
+            Seed(
+                id = 557L,
+                updateUrl = "https://fastly.jsdelivr.net/gh/VolcanoSAhrimp/gkd-rule@main/dist/gkd.json5",
+                updateUrlMirrors = listOf(
+                    "https://cdn.jsdelivr.net/gh/VolcanoSAhrimp/gkd-rule@main/dist/gkd.json5",
+                ),
+            ),
+            Seed(
+                id = 777L,
+                updateUrl = "https://gkd-rules-777.pages.dev/gkd.json5",
+                updateUrlMirrors = listOf(
+                    "https://fastly.jsdelivr.net/gh/Lin-arm/gkd-Rules@main/dist/gkd.json5",
+                ),
+            ),
+            Seed(
+                id = 1L,
+                updateUrl = "https://registry.npmmirror.com/gkd-subscription/latest/files/dist/gkd.json5",
+            ),
+            Seed(
+                id = 233L,
+                updateUrl = "https://cdn.jsdelivr.net/gh/ganlinte/GKD-subscription@main/dist/ganlin_gkd.json5",
+                legacyUpdateUrls = setOf(
+                    // v8.1.8 时代旧通道（存量行迁移到现行通道）
+                    "https://registry.npmmirror.com/@ganlinte/gkd-subscription/latest/files/dist/ganlin_gkd.json5",
+                ),
+            ),
+            Seed(
+                id = 825L,
+                updateUrl = "https://cdn.jsdelivr.net/gh/Adpro-Team/GKD_subscription@main/dist/Adpro_gkd.json5",
+            ),
+            Seed(
+                id = 666L,
+                updateUrl = "https://cdn.jsdelivr.net/gh/AIsouler/GKD_subscription@main/dist/AIsouler_gkd.json5",
+            ),
+            Seed(
+                id = 5506L,
+                // v2.1.68：上游把发布文件从 dist/gkd.json5 改名为 dist/cky-gkd-rules.json
+                // （旧地址 404，订阅源同步恒失败；内容与随包内置的 v26 相同）。旧地址进
+                // legacyUpdateUrls，存量行由迁移裁决自动换到新地址。
+                updateUrl = "https://cdn.jsdelivr.net/gh/CKylinMC/gkd-rule-extras@main/dist/cky-gkd-rules.json",
+                legacyUpdateUrls =
+                    setOf(
+                        "https://cdn.jsdelivr.net/gh/CKylinMC/gkd-rule-extras@main/dist/gkd.json5",
+                    ),
+            ),
         )
 
     /**
@@ -99,13 +150,8 @@ object EmbeddedSubscriptions {
      */
     val removedSeeds =
         listOf(
-            RemovedSeed(
-                id = 233L,
-                knownUpdateUrls =
-                    setOf(
-                        "https://registry.npmmirror.com/@ganlinte/gkd-subscription/latest/files/dist/ganlin_gkd.json5",
-                    ),
-            ),
+            // v2.1.59：233 移除条目下架（按最新指令回归内置七源；其存量行
+            // 由上方 233 Seed 的 legacyUpdateUrls 迁移到现行通道）。
             RemovedSeed(
                 id = 86L,
                 knownUpdateUrls =

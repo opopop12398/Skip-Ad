@@ -82,7 +82,7 @@ object SnapshotStore {
 
     /* v2.1.28 #2370：本地快照保留上限（GKD 同量级——拍屏建规则只需最近
      * 几张；诊断上传走 markUploaded 的存量记录清掉不影响 GitHub 侧附件）。 */
-    const val MAX_SNAPSHOTS = 12
+    const val MAX_SNAPSHOTS = 50
 
     private suspend fun pruneOverCapacity() {
         val all = Db.snapshotDao.queryAll() // id DESC——最新在前

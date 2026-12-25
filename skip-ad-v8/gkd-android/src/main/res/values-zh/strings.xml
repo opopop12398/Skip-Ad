@@ -8,10 +8,14 @@
     <string name="a11y_desc">基于内置订阅规则，自动点击应用自身展示的「跳过 / 关闭」等按钮\n\n屏幕内容仅在内存中读取，绝不上传；数据只保存在本机</string>
     <string name="import_backup">导入备份</string>
     <string name="capture_snapshot">捕获快照</string>
+    <string name="learning_snapshot_tile">快照学习</string>
     <string name="debug_service">调试服务</string>
     <string name="snapshot_button">快照按钮</string>
     <string name="rule_match">规则匹配</string>
     <string name="record_activity">界面服务</string>
     <string name="record_a11y_event">事件服务</string>
     <string name="privilege_service_page">特权服务</string>
+    <string name="module_rules_page">规则</string>
+    <string name="module_apps_page">应用</string>
+    <string name="module_whitelist_page">白名单应用</string>
 </resources>

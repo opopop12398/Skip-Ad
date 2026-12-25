@@ -8,10 +8,14 @@
     <string name="a11y_desc">Automatically taps the skip or close buttons shown by apps based on built-in subscription rules.\n\nScreen content is read in memory only and never uploaded; data stays on this device.</string>
     <string name="import_backup">Import backup</string>
     <string name="capture_snapshot">Capture snapshot</string>
+    <string name="learning_snapshot_tile">Snapshot learning</string>
     <string name="debug_service">Debug service</string>
     <string name="snapshot_button">Snapshot button</string>
     <string name="rule_match">Rule matching</string>
     <string name="record_activity">Activity service</string>
     <string name="record_a11y_event">Event service</string>
     <string name="privilege_service_page">Privileged service</string>
+    <string name="module_rules_page">Rules</string>
+    <string name="module_apps_page">Apps</string>
+    <string name="module_whitelist_page">Whitelisted apps</string>
 </resources>

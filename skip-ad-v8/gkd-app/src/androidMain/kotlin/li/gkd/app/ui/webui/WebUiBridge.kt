@@ -28,7 +28,7 @@ import li.gkd.app.MainActivity
 import li.gkd.app.META
 import li.gkd.app.app
 import li.gkd.app.appScope
-import li.gkd.app.ui.dns.DnsActivity
+import li.gkd.app.learning.LearningModule
 import li.gkd.app.network.DownloadFailures
 import li.gkd.app.network.DownloadIntegrityException
 import li.gkd.app.network.FeedbackUploader
@@ -40,11 +40,13 @@ import li.gkd.app.network.SettingsRouteScoreStore
 import li.gkd.app.network.UpdateCheckFailures
 import li.gkd.app.network.UpdateClient
 import li.gkd.app.network.UpdateDownloader
+import li.gkd.app.network.UpdateErrorTexts
 import li.gkd.app.network.logNetworkFailure
 import li.gkd.app.upload.FeedbackRecord
 import li.gkd.app.upload.FeedbackReport
 import li.gkd.app.upload.UserFeedback
 import li.gkd.app.record.EngineEventLogWriter
+import li.gkd.app.platform.UpdateApkVerifier
 import li.gkd.app.platform.requestAutomatorRestart
 import li.gkd.app.service.A11yService
 import li.gkd.app.settings.FileSettingsStorage
@@ -56,9 +58,8 @@ import li.gkd.app.storage.appStorage
 import li.gkd.app.logging.LogUtils
 import li.gkd.app.notif.UpdateDownloadNotifier
 import li.gkd.app.subscription.CustomRules
-import li.gkd.app.subscription.CustomRuleTester
-import li.gkd.app.subscription.SnapshotRulePicks
 import li.gkd.app.ui.androidState
+import li.gkd.app.ui.dns.DnsActivity
 import li.gkd.app.util.tryStartActivity
 import li.gkd.db.Db
 
@@ -1221,50 +1222,7 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    /**
-     * v2.1.11 自定义规则「试一试」（#2156 实锤驱动）：对最近一张快照（或指定
-     * snapshotId——快照选点入口带入）逐规则求值，返回命中报告 + 病灶指认。
-     * payload：{scope:"app"|"global", appId, json5, snapshotId?}。
-     */
-    @JavascriptInterface
-    fun customRuleTestAsync(payloadJson: String?, cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    withContext(Dispatchers.IO) { runCustomRuleTest(payloadJson) }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "测试异常")}}"
-                }
-            netCb(cbName, json)
-        }
-    }
-
-    private suspend fun runCustomRuleTest(payloadJson: String?): String {
-        val obj =
-            try {
-                org.json.JSONObject(payloadJson ?: return "{\"ok\":false,\"error\":\"参数解析失败\"}")
-            } catch (e: Throwable) {
-                return "{\"ok\":false,\"error\":\"参数解析失败\"}"
-            }
-        val json5 = obj.optString("json5")
-        if (json5.isBlank()) return "{\"ok\":false,\"error\":\"规则内容为空——先在表单里填好再试\"}"
-        val scope = if (obj.optString("scope") == "global") "global" else "app"
-        val appId = obj.optString("appId")
-        val requested = obj.optLong("snapshotId", 0L)
-        val snapId =
-            if (requested > 0) {
-                requested
-            } else {
-                Db.snapshotDao.queryAll().firstOrNull()?.id
-                    ?: return "{\"ok\":false,\"error\":\"还没有快照——去广告页按【音量下键】拍一张（音量不会减小），回来再试\"}"
-            }
-        val snap =
-            li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(snapId)
-                ?: return "{\"ok\":false,\"error\":\"快照不存在或已清理——去广告页重新拍一张\"}"
-        return CustomRuleTester.testGroupJson5(scope, appId, json5, snap)
-    }
-
+    /** 规则定位（开关/删除共用的 target 解析）。 */
     private fun parseRuleTarget(targetJson: String?): Triple<String, String, Int>? =
         parseRuleTargetWithEnable(targetJson)?.first
 
@@ -1575,63 +1533,60 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    // ───────── v2.1.5 从屏幕快照新增规则（GKD 快照路线——用户指令「参考GKD
-    // 新增规则的功能怎么把它引入我们项目的模块」）─────────
-    // GKD 的建规则主路线 = 快照选点：广告页按音量键拍屏（captureVolumeChange，
-    // App 启动即注册）→ 快照入库（SnapshotStore）→ 本组桥方法把「快照列表 +
-    // 可点选文字清单」交给 H5 → 用户点一下目标按钮文字 → 预填规则表单
-    // （[text="…"] 与 GKD 生成形态一致）→ 既有 upsert 链路入本地订阅。
-    // 读文件/DB 一律异步 netCb（v7.15.0 桥线程纪律），开关读写走 TTL 缓存语义。
+    // ───────── 快照学习（自定义规则）─────────
+    // 入口 = 「快照」悬浮球（LearningOverlay，可拖动）：轻点冻结当前页面并落盘
+    // 快照（节点 + 截图并行）→ 自动回到卫士原生「快照选点」页（RulesActivity）→
+    // 在保存的画面上点目标 → 原生规则生成与全字段表单 → 确认保存即生效。
+    // 本组桥方法只保留开关三件套（H5 教程页与磁贴共用同一入口）。
 
-    /** 音量键拍屏开关状态（快照选点入口的前置闸——GKD 同名设置）。 */
+    /** 快照学习悬浮球是否开启。 */
     @JavascriptInterface
-    fun snapshotCaptureEnabled(): Boolean = settings.value.captureVolumeChange
+    fun learningState(): Boolean = LearningModule.active.value
 
-    /** 音量键拍屏开关（规则页快照流程一键开/关——写设置，服务监听自动生效）。 */
+    /** 开启快照学习（显示「快照」悬浮球）。返回给用户的失败原因（null=成功）。 */
     @JavascriptInterface
-    fun setSnapshotCaptureEnabled(on: Boolean) {
-        appScope.launch(Dispatchers.IO) {
-            SettingsRepository.updateSettings { it.copy(captureVolumeChange = on) }
-        }
+    fun learningStart(): String? = LearningModule.start()
+
+    /** 关闭快照学习（移除悬浮球；幂等强制清理——异常态也能关掉）。 */
+    @JavascriptInterface
+    fun learningStop() {
+        LearningModule.stop("已退出快照学习")
     }
 
-    /** v2.1.43 快照常开模式（#2904「最好把原来的常开加回来，默认30s关」）：
-     * true = 不自动关（长期拍屏场景），false（默认）= 30s 自动关。 */
-    @JavascriptInterface
-    fun snapshotCaptureKeepOn(): Boolean = settings.value.captureVolumeKeepOn
-
-    /** v2.1.43 常开开关（H5 快照面板切换——写设置，触发器侧自动清窗/起窗）。 */
-    @JavascriptInterface
-    fun setSnapshotCaptureKeepOn(on: Boolean) {
-        appScope.launch(Dispatchers.IO) {
-            SettingsRepository.updateSettings { it.copy(captureVolumeKeepOn = on) }
-        }
+    /** 已迁移到原生快照选点页的旧 H5 点选接口：如实回错，不静默挂起。 */
+    private fun learningMovedAsync(cb: String?) {
+        val cbName = cb ?: return
+        netCb(cbName, "{\"ok\":false,\"error\":\"请在卫士「规则 → 自定义规则」中使用快照学习\"}")
     }
 
-    /**
-     * v2.1.44 拍后回流开关（#2927「截图之后马上跳转到 App 里，想连拍另一张
-     * 都不行」）：true = 拍后自动回卫士直达规则页（v2.1.30 原语义）；
-     * false（默认）= 拍后留在当前应用（连拍不被打断）。
-     */
     @JavascriptInterface
-    fun snapshotCaptureAutoReturn(): Boolean = settings.value.captureAutoReturn
+    fun learningDraftAsync(payloadJson: String?, cb: String?) = learningMovedAsync(cb)
 
-    /** v2.1.44 拍后回流开关（H5 快照面板三态钮切换——写设置即刻生效）。 */
     @JavascriptInterface
-    fun setSnapshotCaptureAutoReturn(on: Boolean) {
-        appScope.launch(Dispatchers.IO) {
-            SettingsRepository.updateSettings { it.copy(captureAutoReturn = on) }
+    fun learningVerifyAsync(payloadJson: String?, cb: String?) = learningMovedAsync(cb)
+
+    @JavascriptInterface
+    fun learningNodesAsync(id: Long, cb: String?) = learningMovedAsync(cb)
+
+    @JavascriptInterface
+    fun learningAnchorAsync(payloadJson: String?, cb: String?) = learningMovedAsync(cb)
+
+    /** v2.1.59 单色图判定：16px 网格采样，distinct 颜色 ≤2 即视为空白。 */
+    private fun isMostlyBlank(bmp: android.graphics.Bitmap): Boolean {
+        val step = maxOf(16, minOf(bmp.width, bmp.height) / 32)
+        val colors = HashSet<Int>(64)
+        var y = 0
+        while (y < bmp.height) {
+            var x = 0
+            while (x < bmp.width) {
+                colors.add(bmp.getPixel(x, y))
+                if (colors.size > 2) return false
+                x += step
+            }
+            y += step
         }
+        return true
     }
-
-    /**
-     * v2.1.43 拍屏自动关截止时刻（epoch ms；0 = 无计时窗——未开启/常开）。
-     * H5 快照面板实时倒计时数据源（每秒一次轻量同步读，无 DB 无 IO）。
-     */
-    @JavascriptInterface
-    fun snapshotCaptureAutoOffAt(): Long =
-        if (settings.value.captureVolumeKeepOn) 0L
-        else li.gkd.app.snapshot.VolumeCaptureFlow.autoOffDeadline()
 
     /** 快照列表（最近 20 条：id/appId/appLabel/at——id 为捕获时刻毫秒）。 */
     @JavascriptInterface
@@ -1662,86 +1617,6 @@ class WebUiBridge(activity: MainActivity) {
         }
         sb.append("]}")
         return sb.toString()
-    }
-
-    /** 单条快照的可点选文字清单（去重、面积升序——点一下即预填规则表单）。 */
-    @JavascriptInterface
-    fun snapshotNodesAsync(id: Long, cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
-                    if (snap == null) {
-                        "{\"ok\":false,\"error\":\"快照不存在或已清理——去广告页按音量下键重新拍一张\"}"
-                    } else {
-                        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
-                        val picks = SnapshotRulePicks.picksOf(snap.nodes)
-                        val sb = StringBuilder("{\"ok\":true")
-                        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
-                        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
-                        sb.append(",\"captureAt\":").append(if (snap.id > 1_000_000_000_000L) snap.id else 0L)
-                        sb.append(",\"nodes\":[")
-                        picks.forEachIndexed { i, p ->
-                            if (i > 0) sb.append(',')
-                            sb.append("{\"text\":").append(WebUiState.jsonStr(p.text))
-                            sb.append(",\"desc\":").append(p.fromDesc)
-                            sb.append(",\"clickable\":").append(p.clickable)
-                            sb.append(",\"w\":").append(p.width)
-                            sb.append(",\"h\":").append(p.height)
-                            /* v2.1.40 图标候选三字段：iconOnly（无文字/描述的
-                             * 可点小图标钮——快照选点列表「图标」区数据源）、
-                             * vid（有控件 id 时 H5 生成 [vid=…] 图标控件钮规则）、
-                             * name（类名末段——H5 展示 + 无 vid 源码模式兜底）。 */
-                            if (p.iconOnly) sb.append(",\"iconOnly\":true")
-                            if (p.vid != null) sb.append(",\"vid\":").append(WebUiState.jsonStr(p.vid))
-                            if (p.name != null) sb.append(",\"name\":").append(WebUiState.jsonStr(p.name))
-                            sb.append('}')
-                        }
-                        sb.append("]}")
-                        sb.toString()
-                    }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "读取节点失败")}}"
-                }
-            netCb(cbName, json)
-        }
-    }
-
-    /**
-     * v2.1.40 快照节点树浏览（GKD 快照模块引入 + 原生 UI 美化——用户指令
-     * 「可以根据 GKD 源码进行新增功能模块，但是要对其原生 UI 进行美化」）。
-     * GKD 上游快照页的核心能力是整棵节点树检查器；本项目 H5 化为「快照选点
-     * → 浏览整棵树」折叠区。输出按 NodeInfo.id/pid 重建的树（形态闸：深度
-     * ≤4 / 每层子节点≤12 / 总量≤200——防 H5 渲染超大树掉帧），每节点带
-     * vid/text/desc/name/尺寸/clickable——文字档、描述档、图标控件档三路
-     * 预填与 picks 清单同源。netCb 异步回调（与 snapshotNodesAsync 同签名
-     * 纪律：数据参数在前、回调名殿后）。
-     */
-    @JavascriptInterface
-    fun snapshotTreeAsync(id: Long, cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
-                    if (snap == null) {
-                        "{\"ok\":false,\"error\":\"快照不存在或已清理\"}"
-                    } else {
-                        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
-                        val sb = StringBuilder("{\"ok\":true")
-                        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
-                        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
-                        sb.append(",\"tree\":[")
-                        li.gkd.app.snapshot.SnapshotTreeRender.appendNodes(sb, snap.nodes)
-                        sb.append("]}")
-                        sb.toString()
-                    }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "读取节点树失败")}}"
-                }
-            netCb(cbName, json)
-        }
     }
 
     /**
@@ -1777,84 +1652,34 @@ class WebUiBridge(activity: MainActivity) {
                                 if (bmp == null) {
                                     "{\"ok\":false,\"error\":\"截图解码失败\"}"
                                 } else {
-                                    val bos = java.io.ByteArrayOutputStream()
-                                    bmp.compress(Bitmap.CompressFormat.JPEG, 80, bos)
-                                    bmp.recycle()
-                                    val b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
-                                    val sbImg = StringBuilder("{\"ok\":true,\"img\":\"data:image/jpeg;base64,")
-                                    sbImg.append(b64).append("\",\"w\":").append(bounds.outWidth)
-                                    sbImg.append(",\"h\":").append(bounds.outHeight).append("}")
-                                    sbImg.toString()
+                                    // v2.1.60 有图必显：单色图不再整体降级布局——返回
+                                    // 真图 + blank:true（上游 takeScreenshot 被
+                                    // looksLikeBlank 误判的正常截图也能显示；真黑图
+                                    // 用户一眼可辨）。仅文件缺失/解码失败才 layout 回退。
+                                    if (isMostlyBlank(bmp)) {
+                                        val bos = java.io.ByteArrayOutputStream()
+                                        bmp.compress(Bitmap.CompressFormat.JPEG, 80, bos)
+                                        bmp.recycle()
+                                        val b64b = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                                        "{\"ok\":true,\"blank\":true," +
+                                            "\"img\":\"data:image/jpeg;base64," + b64b + "\"," +
+                                            "\"w\":" + bounds.outWidth + ",\"h\":" + bounds.outHeight + "}"
+                                    } else {
+                                        val bos = java.io.ByteArrayOutputStream()
+                                        bmp.compress(Bitmap.CompressFormat.JPEG, 80, bos)
+                                        bmp.recycle()
+                                        val b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                                        val sbImg = StringBuilder("{\"ok\":true,\"img\":\"data:image/jpeg;base64,")
+                                        sbImg.append(b64).append("\",\"w\":").append(bounds.outWidth)
+                                        sbImg.append(",\"h\":").append(bounds.outHeight).append("}")
+                                        sbImg.toString()
+                                    }
                                 }
                             }
                         }
                     }
                 } catch (e: Throwable) {
                     "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "读取截图失败") + "}"
-                }
-            netCb(cbName, json)
-        }
-    }
-
-    /**
-     * v2.1.41 快照点选·点位查节点（GKD 快照检查器核心交互 H5 化）。H5 在
-     * 截图上点一下 → 相对坐标（0..1，除以显示尺寸——与缩放/分辨率解耦）
-     * → SnapshotPickSupport.hitPicks（SnapshotNodeTree.hit 同源命中算法：
-     * 含该点节点集合 → 剔除祖先容器 → 面积升序；落空时近邻兜底）→
-     * 候选链 JSON（每项带 mode 建规则属性面：text/desc/vid/shape——shape
-     * 为三面全无的结构选择器（类名+尺寸±24px+可锚定带 vid 祖先），
-     * 任何截图上看得见、无障碍树里摸得着的按钮都能选）。
-     */
-    @JavascriptInterface
-    fun snapshotHitAsync(
-        id: Long,
-        relX: Double,
-        relY: Double,
-        cb: String?,
-    ) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    val snap = li.gkd.app.snapshot.SnapshotStore.getComplexSnapshot(id)
-                    if (snap == null) {
-                        "{\"ok\":false,\"error\":\"快照不存在或已清理——去广告页按音量下键重新拍一张\"}"
-                    } else {
-                        val result = li.gkd.app.snapshot.SnapshotPickSupport.hitPicks(snap, relX, relY)
-                        val apps = li.gkd.app.app.AppInfoRepository.snapshot?.apps ?: emptyMap()
-                        val sb = StringBuilder("{\"ok\":true")
-                        sb.append(",\"kind\":").append(WebUiState.jsonStr(result.kind))
-                        sb.append(",\"appId\":").append(WebUiState.jsonStr(snap.appId))
-                        sb.append(",\"appLabel\":").append(WebUiState.jsonStr(apps[snap.appId]?.name ?: snap.appId))
-                        sb.append(",\"screenW\":").append(result.screenW)
-                        sb.append(",\"screenH\":").append(result.screenH)
-                        sb.append(",\"picks\":[")
-                        result.picks.forEachIndexed { i, p ->
-                            if (i > 0) sb.append(',')
-                            sb.append("{\"mode\":").append(WebUiState.jsonStr(p.mode))
-                            if (p.text != null) sb.append(",\"text\":").append(WebUiState.jsonStr(p.text))
-                            if (p.desc != null) sb.append(",\"desc\":").append(WebUiState.jsonStr(p.desc))
-                            if (p.vid != null) sb.append(",\"vid\":").append(WebUiState.jsonStr(p.vid))
-                            if (p.name != null) sb.append(",\"name\":").append(WebUiState.jsonStr(p.name))
-                            if (p.shapeSelector != null) sb.append(",\"shapeSelector\":").append(WebUiState.jsonStr(p.shapeSelector))
-                            if (p.anchorVid != null) sb.append(",\"anchorVid\":").append(WebUiState.jsonStr(p.anchorVid))
-                            sb.append(",\"clickable\":").append(p.clickable)
-                            sb.append(",\"visible\":").append(p.visibleToUser)
-                            sb.append(",\"left\":").append(p.left)
-                            sb.append(",\"top\":").append(p.top)
-                            sb.append(",\"right\":").append(p.right)
-                            sb.append(",\"bottom\":").append(p.bottom)
-                            sb.append(",\"w\":").append(p.width)
-                            sb.append(",\"h\":").append(p.height)
-                            sb.append(",\"childCount\":").append(p.childCount)
-                            sb.append(",\"depth\":").append(p.depth)
-                            sb.append('}')
-                        }
-                        sb.append("]}")
-                        sb.toString()
-                    }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "点选查询失败") + "}"
                 }
             netCb(cbName, json)
         }
@@ -1892,45 +1717,6 @@ class WebUiBridge(activity: MainActivity) {
         }
     }
 
-    /**
-     * v2.1.15 删除快照的契约字面重载（cb 前 id 后）。H5 既有 netCall 约定
-     * 数据参数在前、回调名殿后（上方主签名），本重载兜底「回调名在前」的
-     * 直调形态——JavaBridge 按参数类型精确解析（回调名恒为非数字字符串，
-     * 两形态互不歧义）。
-     */
-    @JavascriptInterface
-    fun snapshotDeleteAsync(cb: String?, id: Long) {
-        snapshotDeleteAsync(id, cb)
-    }
-
-    /**
-     * v2.1.19 清空全部快照（反馈 #2254「希望能增加快照一键删除功能」——
-     * 逐张左滑删除对快照攒多的用户太累，一键清空收尾）。与
-     * [snapshotDeleteAsync] 同语义：文件 + DB 行同事务清理；正被自定义
-     * 规则引用不阻断（快照仅是建规则的原材料，规则入库时已拷贝选择器
-     * 文本）。返回 `{"ok":true,"count":N}`；失败 `{"ok":false,"error":"…"}`。
-     */
-    @JavascriptInterface
-    fun snapshotClearAsync(cb: String?) {
-        val cbName = cb ?: return
-        appScope.launch {
-            val json =
-                try {
-                    withContext(Dispatchers.IO) {
-                        val snapshots = Db.snapshotDao.queryAll()
-                        var count = 0
-                        for (snapshot in snapshots) {
-                            li.gkd.app.snapshot.SnapshotStore.delete(snapshot)
-                            count++
-                        }
-                        "{\"ok\":true,\"count\":$count}"
-                    }
-                } catch (e: Throwable) {
-                    "{\"ok\":false,\"error\":${WebUiState.jsonStr(e.message ?: "清空快照失败")}}"
-                }
-            netCb(cbName, json)
-        }
-    }
 
     // ───────── v2.1.23 订阅手动同步（反馈 #2363「订阅更新说会自动更新，
     // 但是不知道什么时候更新，希望增加手动更新按钮」）─────────
@@ -1989,6 +1775,10 @@ class WebUiBridge(activity: MainActivity) {
                  * 事件日志，随该设备的归并总日志 Issue（72h 自动/手动上传）
                  * 送达；每版本每安装只记一次（kv updLogVer 钉，防日志膨胀）。 */
                 runCatching { logUpdateFoundOnce(v) }
+                /* v2.1.54：记住清单对安装包的声明（版本号/大小/哈希）——
+                 * 下载完成后的四重校验与安装闸据此核对包身份；跨进程死亡
+                 * 持久化（已下载未安装的包重启后仍可被校验）。 */
+                runCatching { UpdateDownload.rememberVersion(v) }
                 val mirrors =
                     if (v.apkMirrors.isNotEmpty()) {
                         buildList {
@@ -2090,6 +1880,13 @@ class WebUiBridge(activity: MainActivity) {
     fun installUpdate(): String {
         val file = UpdateDownload.targetFile()
         if (!file.exists()) return "{\"ok\":false,\"error\":\"安装包不存在，请重新下载\"}"
+        /* v2.1.54 安装闸：只安装「四重校验通过且文件戳一致」的包（大小/SHA-256/
+         * 包名版本/签名信任链）。桥线程只核对文件戳——无戳（如进程重启后遗留的
+         * 已下载包）则转异步校验，H5 轮询到 done 后再点安装。 */
+        if (!UpdateDownload.isVerified(file)) {
+            UpdateDownload.verifyAsync()
+            return "{\"ok\":false,\"reason\":\"verifying\",\"error\":\"正在校验安装包，请稍候再点安装\"}"
+        }
         // v8.2.4：安装授权预检（12h 反馈 #1227「无法弹出安装」——HONOR Android 10
         // 实锤。此前仅靠 tryStartActivity 的异常回退：权限未授予时多数 ROM
         // 静默不弹安装器或抛 ActivityNotFoundException，用户只看到「拉起失败」
@@ -2132,6 +1929,22 @@ class WebUiBridge(activity: MainActivity) {
             false
         }
         return if (fallback) "{\"ok\":true,\"fallback\":true}" else "{\"ok\":false}"
+    }
+
+    /**
+     * v2.1.54 原生 Toast 桥：H5 操作反馈直通系统 Toast（android.widget.Toast）。
+     * 系统 Toast 由 system_server 进程渲染，不占 WebView 的 JS 线程与渲染
+     * 管线——页内 H5 toast 在列表重渲染、大段 HTML 拼接、样式重算阻塞时会
+     * 迟到甚至丢失，这正是「提示不如别人快」的直接原因。桥线程只做参数
+     * 整理，展示切主线程；无桥环境（浏览器预览）由 H5 回退页内实现。
+     */
+    @JavascriptInterface
+    fun showToast(text: String?) {
+        val msg = text?.trim().orEmpty()
+        if (msg.isEmpty()) return
+        appScope.launch {
+            android.widget.Toast.makeText(app, msg.take(120), android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     @JavascriptInterface
@@ -2195,6 +2008,37 @@ class WebUiBridge(activity: MainActivity) {
             "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "拉起失败") + "}"
         }
     }
+
+    /** v2.1.55 规则 / 应用两个原生页的入口（H5 功能页「规则」「应用」两行）；v2.1.67 增加白名单应用页。 */
+    @JavascriptInterface
+    fun openRules(): String = openModuleActivity("规则") { Intent(app, li.gkd.app.ui.module.RulesActivity::class.java) }
+
+    @JavascriptInterface
+    fun openApps(): String = openModuleActivity("应用") { Intent(app, li.gkd.app.ui.module.AppsActivity::class.java) }
+
+    /** v2.1.67 白名单应用页入口（功能页「白名单应用」行，位于「应用」行下方；原为规则页里的弹窗）。 */
+    @JavascriptInterface
+    fun openWhitelist(): String = openModuleActivity("白名单应用") { Intent(app, li.gkd.app.ui.module.WhitelistActivity::class.java) }
+
+    private fun openModuleActivity(label: String, build: () -> Intent): String {
+        return try {
+            val ok = tryStartActivitySafe(build().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (ok) "{\"ok\":true}" else "{\"ok\":false,\"error\":\"拉起${label}页失败\"}"
+        } catch (e: Throwable) {
+            LogUtils.e("open $label page failed", e)
+            "{\"ok\":false,\"error\":" + WebUiState.jsonStr(e.message ?: "拉起失败") + "}"
+        }
+    }
+
+    /**
+     * v2.1.55 系统当前是否为夜间模式——H5「跟随系统」的数据源（与原生页
+     * 同一口径：Configuration.uiMode）。WebView 不支持 prefers-color-scheme
+     * 或其取值与系统不一致时，以这里为准。只读一次配置，不在桥线程做 IO。
+     */
+    @JavascriptInterface
+    fun systemNightMode(): Boolean =
+        (app.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     /** v2.1.41 停止特权服务（priv.kit Privilege.shutdownServer——serverState
      * 转 null 后 privilegeServiceStatusFlow 即回落未连接态；恢复链随
@@ -2317,6 +2161,119 @@ private object UpdateDownload {
     @Volatile var switching: String = ""
     @Volatile var err: String = ""
 
+    /** v2.1.54：致命失败（完整性/身份/签名校验未通过——安装包已删除，
+     * 「断点已保留」类文案不适用）。 */
+    @Volatile var fatal: Boolean = false
+
+    /** v2.1.54：四重校验通过时的文件戳（长度:修改时间）——安装闸只认戳一致的文件。 */
+    @Volatile private var verifiedStamp: String? = null
+
+    /** v2.1.54：在途异步校验句柄（无戳文件转校验时防重入）。 */
+    @Volatile private var verifyJob: Job? = null
+
+    /** v2.1.54：清单对安装包的声明（版本号；大小/哈希随下载任务传入）。 */
+    @Volatile private var expectedVersionCode: Int = 0
+
+    fun stampOf(file: File): String = file.length().toString() + ":" + file.lastModified()
+
+    private fun kvPrefs(): android.content.SharedPreferences =
+        app.getSharedPreferences("webui_kv", Context.MODE_PRIVATE)
+
+    /** 安装闸：文件存在、戳一致即视为已通过四重校验（目录为应用私有，仅本应用可写）。 */
+    fun isVerified(file: File): Boolean = verifiedStamp?.let { it == stampOf(file) } == true
+
+    /** v2.1.54：清单声明记忆（跨进程持久化，供下载完成校验与重启后补校验）。 */
+    fun rememberVersion(v: li.gkd.app.network.NewVersion) {
+        expectedVersionCode = v.versionCode
+        appScope.launch(Dispatchers.IO) {
+            runCatching { kvPrefs().edit().putInt("updExpCode", v.versionCode).apply() }
+        }
+    }
+
+    /** 下载任务声明（哈希/大小）持久化——进程重启后补校验仍有清单口径可比。 */
+    private fun rememberDownload(sha: String?, sizeBytes: Long) {
+        runCatching {
+            kvPrefs().edit().putString("updExpSha", sha ?: "").putLong("updExpSize", sizeBytes).apply()
+        }
+    }
+
+    /** 进程重启后恢复清单声明（kv 持久化的期望版本号）。 */
+    private fun expectedCode(): Int {
+        if (expectedVersionCode == 0) {
+            expectedVersionCode = runCatching { kvPrefs().getInt("updExpCode", 0) }.getOrDefault(0)
+        }
+        return expectedVersionCode
+    }
+
+    /**
+     * v2.1.54 安装前四重校验（IO 线程；见 [UpdateApkVerifier]）。
+     * 通过 → 记文件戳；不通过 → 安装包已删除、state=failed（fatal）。
+     */
+    private fun verifyDownloaded(file: File, sha: String?, sizeBytes: Long): Boolean {
+        state = "verifying"
+        UpdateDownloadNotifier.verifying()
+        val decision =
+            UpdateApkVerifier.verifyBlocking(
+                file,
+                UpdateApkVerifier.Expectation(sha256 = sha, size = sizeBytes, versionCode = expectedCode()),
+            )
+        return when (decision) {
+            UpdateApkVerifier.Decision.Accepted -> {
+                verifiedStamp = stampOf(file)
+                true
+            }
+            is UpdateApkVerifier.Decision.Rejected -> {
+                verifiedStamp = null
+                state = "failed"
+                fatal = true
+                err = decision.reason
+                UpdateDownloadNotifier.clear()
+                false
+            }
+        }
+    }
+
+    /** 无戳文件（进程重启后遗留的已下载包）→ 后台补校验；结果经 updateProgress 可见。 */
+    fun verifyAsync() {
+        synchronized(this) {
+            if (verifyJob?.isActive == true) return
+            val file = targetFile()
+            state = "verifying"
+            err = ""
+            fatal = false
+            UpdateDownloadNotifier.verifying()
+            verifyJob =
+                appScope.launch(Dispatchers.IO) {
+                    try {
+                        val prefs = runCatching { kvPrefs() }.getOrNull()
+                        val expSha = prefs?.getString("updExpSha", null)?.takeIf { it.isNotBlank() }
+                        val expSize = prefs?.getLong("updExpSize", 0L) ?: 0L
+                        val ok = verifyDownloaded(file, expSha, expSize.takeIf { it > 0 } ?: file.length())
+                        if (ok) {
+                            state = "done"
+                            bytes = file.length()
+                            total = file.length()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        verifiedStamp = null
+                        state = "failed"
+                        fatal = true
+                        err = "安装包校验失败，请重新下载"
+                        file.delete()
+                        UpdateDownloadNotifier.clear()
+                    }
+                }
+        }
+    }
+
+    /** v2.1.54 装后清理（启动时调用——清掉已安装版本及更早版本的安装包）。 */
+    fun housekeeping() {
+        val dir = targetFile().parentFile ?: return
+        UpdateApkVerifier.cleanupInstalledApks(dir)
+    }
+
     /** v2.1.2：下载协程句柄（看门狗/用户取消的取消目标）。 */
     @Volatile private var job: Job? = null
 
@@ -2363,6 +2320,8 @@ private object UpdateDownload {
         resuming = false
         switching = ""
         err = ""
+        fatal = false
+        verifiedStamp = null
         cancelReason = ""
         lastAdvanceAt = System.currentTimeMillis()
         /* v2.1.22：通知栏进度通知（AutoUpdateProject 式）——新任务开始前
@@ -2374,6 +2333,7 @@ private object UpdateDownload {
         /* v2.1.2：排序（含记分卡文件读）+ 下载全程都在 IO 线程——桥线程只做
          * 参数校验与状态复位（瞬时返回；JavaBridge 线程零文件 IO）。 */
         job = scope.launch(Dispatchers.IO) {
+            rememberDownload(sha, sizeBytes)
             /* v2.1.23 全链自动重试轮（用户实锤「最新版本首次下载必失败、第二次
              * 才成功」根因二）：一轮全链（探测竞速→多源会话×3→顺序单流兜底）
              * 失败不再直接报「下载失败」——非完整性失败（网络抖动/镜像瞬断，
@@ -2472,10 +2432,14 @@ private object UpdateDownload {
             if (!downloaded) {
                 throw retryError ?: IllegalStateException("download failed")
             }
-                state = "done"
-                bytes = total.takeIf { it > 0 } ?: file.length()
-                // v2.1.22：下载完成——通知栏进度收场 + 完成通知（点击直接安装）
-                UpdateDownloadNotifier.done(file)
+            /* v2.1.54 安装前四重校验：大小/SHA-256/包名版本/签名信任链——
+             * 不通过即删档并报错（fatal：断点已作废，必须重新下载）；
+             * 通过才落 done、发完成通知（通知栏安装入口只指向校验过的包）。 */
+            if (!verifyDownloaded(file, sha, sizeBytes)) return@launch
+            state = "done"
+            bytes = total.takeIf { it > 0 } ?: file.length()
+            // v2.1.22：下载完成——通知栏进度收场 + 完成通知（点击直接安装）
+            UpdateDownloadNotifier.done(file)
             } catch (e: CancellationException) {
                 // v2.1.2：取消（用户取消 / 连接看门狗超时）——断点已由下载器
                 // preserveFrontier 保留；状态落 failed + 明确原因（UI 恢复
@@ -2498,6 +2462,10 @@ private object UpdateDownload {
                 // v2.1.22：失败——通知栏进度通知收场。
                 UpdateDownloadNotifier.clear()
                 state = "failed"
+                // v2.1.54：完整性失败（SHA/大小不符）安装包已删——断点作废，
+                // 「已保留断点」文案不适用（fatal 标记供 H5 区分文案）
+                fatal = e is DownloadIntegrityException
+                verifiedStamp = null
                 err = DownloadFailures.classify(e)
                 logNetworkFailure(
                     "Update download failed",
@@ -2553,7 +2521,9 @@ private object UpdateDownload {
             append(",\"sourceCount\":").append(sourceCount)
             append(",\"resuming\":").append(resuming)
             append(",\"switching\":").append(WebUiState.jsonStr(switching))
-            append(",\"err\":").append(WebUiState.jsonStr(err))
+            append(",\"err\":").append(WebUiState.jsonStr(UpdateErrorTexts.sanitize(err)))
+            append(",\"fatal\":").append(fatal)
+            append(",\"verified\":").append(isVerified(targetFile()))
             append("}")
         }
     }

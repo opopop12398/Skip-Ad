@@ -51,7 +51,6 @@ import li.gkd.app.ui.share.ActivityImeController
 import li.gkd.app.ui.share.ActivityResultRequests
 import li.gkd.app.ui.theme.installThemedSplashScreen
 import li.gkd.app.ui.webui.WebUiPush
-import li.gkd.app.snapshot.VolumeCaptureFlow
 import li.gkd.app.ui.webui.WebUiBoot
 import li.gkd.app.ui.webui.WebUiBridge
 import li.gkd.app.ui.webui.WebViewRelease
@@ -77,6 +76,14 @@ import org.jetbrains.compose.resources.getString
  *   白名单 memo 提前暖机（页面装载窗口内完成冷 IO，JS 首问即命中）。
  */
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** 原生页（规则 / 应用）请求 H5 直达某个功能子页的 Intent extra（页面 id）。 */
+        const val EXTRA_OPEN_PAGE = "li.gkd.app.extra.OPEN_PAGE"
+
+        /** 可选：直达某一条自定义规则的编辑器（"scope\u0001appId\u0001groupKey"，groupKey<0 = 新建）。 */
+        const val EXTRA_OPEN_RULE = "li.gkd.app.extra.OPEN_RULE"
+    }
+
     val mainVm by
         viewModels<MainViewModel> {
             androidx.lifecycle.viewmodel.viewModelFactory {
@@ -116,41 +123,39 @@ class MainActivity : ComponentActivity() {
         h5BackCallback.isEnabled = can
     }
 
-    /* ═══ v2.1.30 拍屏自动回流（用户指令「音量下键拍照成功之后，自动切回
-     * 卫士的新增规则这里」）═══
-     * VolumeCaptureFlow.onCaptured（音量键拍屏成功）拉起本活动（singleTask
-     * → onNewIntent）带 EXTRA_SNAP_TO_RULES → 本方法把「回新增规则页」
-     * 指令推给 H5（WebUiPush → window.__snapToRules，幂等导航自定义规则页
-     * + 自动展开快照选择器）。双发（即时 + 800ms 重试）——WebView 恰在
-     * 重建窗口时首推可能被旧实例吞掉；H5 侧幂等闸保证重发不叠加导航。
-     *
-     * v2.1.46（#3011）双修复：
-     * ① 类型不匹配根治——v2.1.30 起 putExtra 传 Long 时间戳、本方法用
-     *    getBooleanExtra 读（Bundle 按 Long 存、Boolean 读永远落默认 false），
-     *    「拍屏回流直达规则页」从未生效过（回流只是拉起卫士落在首页，用户
-     *    还得自己找规则页）。改按 getLongExtra 读取；
-     * ② 留原地可发现性——v2.1.44 #2927 起默认 captureAutoReturn=false 拍后
-     *    不再拉起卫士，用户按 toast 指引「打开卫士即可选按钮建规则」手动
-     *    回来时无任何直达（#3011 实锤「加了不跳转卫士，也不会生成规则」）。
-     *    60s 内拍过屏（VolumeCaptureFlow.isRecentCaptureWithin，窗口与 H5
-     *    __snapToRules「仅 60s 内新快照直达展开」一致）的任意打开同样直达
-     *    点选流——不恢复强制跳转，#2927 的留原地默认不动。 */
-    private fun handleSnapToRules(intent: Intent?) {
-        val snapToRulesAt = intent?.getLongExtra(VolumeCaptureFlow.EXTRA_SNAP_TO_RULES, 0L) ?: 0L
-        val recentManualOpen = VolumeCaptureFlow.isRecentCaptureWithin(60_000)
-        if (snapToRulesAt <= 0L && !recentManualOpen) return
+    /* ═══ v2.1.55 原生页 → H5 子页直达 ═══
+     * 规则 / 应用原生页里的「拍屏选点创建」「编辑自定义规则」仍由 H5 的
+     * 自定义规则页完成：原生页带 EXTRA_OPEN_PAGE 拉起本活动（singleTask →
+     * onNewIntent），这里把页面 id 推给 H5（WebUiPush → window.__openPage）。
+     * 双发（即时 + 800ms 重试）同拍屏回流：WebView 恰在重建窗口时首推可能
+     * 被旧实例吞掉，H5 侧 __openPage 幂等。页面 id 只允许字母数字与 -_。 */
+    private fun handleOpenPage(intent: Intent?) {
+        val pageId = intent?.getStringExtra(EXTRA_OPEN_PAGE) ?: return
         try {
-            intent?.removeExtra(VolumeCaptureFlow.EXTRA_SNAP_TO_RULES)
+            intent.removeExtra(EXTRA_OPEN_PAGE)
         } catch (_: Throwable) {
         }
+        val safe = pageId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+        val rule = intent.getStringExtra(EXTRA_OPEN_RULE)
+        try {
+            intent.removeExtra(EXTRA_OPEN_RULE)
+        } catch (_: Throwable) {
+        }
+        // 三段都只放行字母数字与 . _ -（scope / 包名 / key），其余字符一律丢弃
+        val ruleJs =
+            rule?.split('\u0001')?.takeIf { it.size == 3 }?.let { parts ->
+                val clean = parts.joinToString("','") { p -> p.filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }.take(128) }
+                "window.__editCustomRule && window.__editCustomRule('$clean');"
+            }
         fun push() =
             try {
-                WebUiPush.push("window.__snapToRules && window.__snapToRules()")
+                WebUiPush.push("window.__openPage && window.__openPage('$safe');" + (ruleJs ?: ""))
             } catch (_: Throwable) {
             }
-        push()
-        android.os.Handler(mainLooper).postDelayed({ push() }, 800)
+        if (safe.isNotEmpty()) push()
+        android.os.Handler(mainLooper).postDelayed({ if (safe.isNotEmpty()) push() }, 800)
     }
+
 
     init {
         useMainActivityLifecycle()
@@ -219,7 +224,7 @@ class MainActivity : ComponentActivity() {
         addOnNewIntentListener {
             if (!DesktopProfileExport.handle(this@MainActivity, it))
                 mainVm.androidState.handleIntent(it)
-            handleSnapToRules(it) // v2.1.30 拍屏自动回流
+            handleOpenPage(it) // v2.1.55 原生页直达 H5 子页
             MainActivityIntents.consume(this)
         }
         StatusService.autoStart()
@@ -238,6 +243,12 @@ class MainActivity : ComponentActivity() {
             }
             try {
                 UpdateClient.prewarm(appScope)
+            } catch (_: Throwable) {
+            }
+            /* v2.1.54 装后清理：私有更新目录里「已安装版本及更早版本」的
+             * 安装包开机即清（不留垃圾；未安装的新包保留）。失败只记日志。 */
+            try {
+                li.gkd.app.platform.UpdateApkVerifier.cleanupInstalledApks(li.gkd.app.storage.appStorage().sharedCache)
             } catch (_: Throwable) {
             }
         }, "boot-warmup").start()
@@ -486,7 +497,7 @@ class MainActivity : ComponentActivity() {
                 MainActivityIntents.pending(intent)?.let {
                     if (!DesktopProfileExport.handle(this@MainActivity, it))
                         mainVm.androidState.handleIntent(it)
-                    handleSnapToRules(it) // v2.1.30 拍屏自动回流（冷启动路径）
+                    handleOpenPage(it) // v2.1.55 原生页直达 H5 子页（冷启动路径）
                     MainActivityIntents.consume(this@MainActivity)
                 }
             }

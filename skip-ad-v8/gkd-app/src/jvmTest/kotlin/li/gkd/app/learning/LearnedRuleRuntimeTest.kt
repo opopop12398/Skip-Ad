@@ -1,0 +1,124 @@
+package li.gkd.app.learning
+
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import li.gkd.app.matching.query.matchRuleSelectors
+import li.gkd.app.matching.query.querySingleSelector
+import li.gkd.app.rule.AppRule
+import li.gkd.app.rule.ResolvedAppGroup
+import li.gkd.app.rule.ResetMatchType
+import li.gkd.app.rule.RuleRuntime
+import li.gkd.app.subscription.RawSubscriptionParser
+import li.gkd.app.subscription.SubscriptionEditResult
+import li.gkd.app.subscription.SubscriptionJson
+import li.gkd.db.SubsItem
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * 学习规则「保存 → 生效」端到端回归：原生组文档 → 本地订阅编辑 DSL（与持久层同款）
+ * → 序列化回环（订阅文件的真实读入路径）→ 引擎解析编译（AppRule）→ 活动门控
+ * → 与生产 queryRule 同一函数的选择器求值。
+ */
+class LearnedRuleRuntimeTest {
+    private val now = 1_700_000_000_000L
+
+    private fun node(id: Int, pid: Int, name: String, text: String?, vid: String? = null,
+        clickable: Boolean = false, childCount: Int = 0, index: Int = 0, depth: Int = 0,
+        l: Int = 0, t: Int = 0, r: Int = 1080, b: Int = 2400) =
+        AiSnapshotNode(id, pid, buildJsonObject {
+            put("id", vid?.let { JsonPrimitive("com.demo.adapp:id/$it") } ?: JsonNull)
+            put("vid", vid?.let(::JsonPrimitive) ?: JsonNull)
+            put("name", JsonPrimitive(name))
+            put("text", text?.let(::JsonPrimitive) ?: JsonNull)
+            put("desc", JsonNull)
+            put("clickable", clickable)
+            put("enabled", true); put("editable", false); put("visibleToUser", true)
+            put("left", l); put("top", t); put("right", r); put("bottom", b)
+            put("width", r - l); put("height", b - t)
+            put("childCount", childCount); put("index", index); put("depth", depth)
+        })
+
+    /** 开屏页：同屏唯一的广告标识 + 跳过按钮；adLabel=false 时标识换成普通文案。 */
+    private fun page(adLabel: Boolean) = AiSnapshot(
+        appId = "com.demo.adapp", activityId = "com.demo.adapp.SplashActivity",
+        nodes = listOf(
+            node(0, -1, "android.widget.FrameLayout", null, childCount = 2),
+            node(1, 0, "android.widget.TextView", "跳过", vid = "btn_skip", clickable = true,
+                index = 0, depth = 1, l = 880, t = 120, r = 1040, b = 180),
+            node(2, 0, "android.widget.TextView", if (adLabel) "广告" else "推荐",
+                index = 1, depth = 1, l = 40, t = 120, r = 300, b = 200),
+        ),
+        complete = true,
+    )
+
+    @Test
+    fun savedRuleRoundTripsThroughLocalSubscriptionAndMatchesInEngine() {
+        val snapshot = page(adLabel = true)
+        val draft = SnapshotLearning.draft(snapshot, 960, 150, 1080, 2400, false, now)
+        val rule = LearnedRuleFactory.fromSnapshot(draft, now)
+
+        // 1) 保存形态：原生组文档 → 应用 JSON
+        val document = GkdRuleDocument.upsertLocal(GkdRuleDocument.empty(), rule, now + 5)
+        val appJson = document["apps"]!!.jsonArray.single().jsonObject
+
+        // 2) 本地订阅入库：已有其他应用的组，编辑 DSL 只合入学习组（LearningRuleStore.applyDocument 同款）
+        val local = RawSubscriptionParser.parse(
+            """{id:-2,name:'local',version:1,apps:[{id:'com.other',groups:[{key:1,name:'g',rules:[{matches:['[text="x"]']}]}]}]}""",
+        )
+        val merged = when (val result = local.editResult { mergeApp(RawSubscriptionParser.parseApp(appJson)) }) {
+            is SubscriptionEditResult.Success -> result.value
+            is SubscriptionEditResult.Rejected -> error("edit rejected: ${result.reason}")
+        }
+        assertEquals(2, merged.apps.size)
+
+        // 3) 序列化回环：引擎按订阅文件的真实读入路径重新解析
+        val reloaded = RawSubscriptionParser.parse(SubscriptionJson.toJson5String(merged))
+        val app = reloaded.apps.first { it.id == "com.demo.adapp" }
+        val group = app.groups.single()
+        assertTrue(group.valid, "${group.validationError}")
+        // 页面限定写在规则层（引擎取 rule.activityIds ?: group.activityIds）
+        assertEquals(listOf("com.demo.adapp.SplashActivity"), group.rules.single().activityIds)
+        assertFalse(group.enable == false)
+
+        // 4) 引擎编译：解析后的组 → 可执行规则（选择器已编译）
+        val appRule = AppRule(
+            group.rules.single(),
+            ResolvedAppGroup(group, reloaded, SubsItem(-2, enable = true, order = 0), null, app, true),
+            null,
+            RuleRuntime(),
+        )
+        assertEquals("click", appRule.parameters.action)
+        assertEquals(10_000L, appRule.parameters.matchTime)
+        assertEquals(1_000L, appRule.parameters.actionCd)
+        assertEquals(1, appRule.parameters.actionMaximum)
+        assertEquals(ResetMatchType.Activity, appRule.parameters.resetMatchType)
+        assertTrue(appRule.parameters.preKeys.isEmpty())
+
+        // 5) 活动门控：只在拍快照的那个页面生效
+        assertTrue(appRule.matchActivity("com.demo.adapp", "com.demo.adapp.SplashActivity"))
+        assertFalse(appRule.matchActivity("com.demo.adapp", "com.demo.adapp.MainActivity"))
+        assertFalse(appRule.matchActivity("com.other", "com.demo.adapp.SplashActivity"))
+
+        // 6) 选择器求值（与生产 queryRule 同一函数）：命中的正是所选目标；无广告标识的页面不命中
+        assertEquals(1, evaluate(appRule, snapshot)?.id)
+        assertNull(evaluate(appRule, page(adLabel = false)))
+    }
+
+    private fun evaluate(appRule: AppRule, snapshot: AiSnapshot): AiSnapshotNode? {
+        val adapter = AiSnapshotAdapter(snapshot)
+        return matchRuleSelectors(
+            appRule, adapter.root, { adapter.root },
+            { target, selector ->
+                querySingleSelector(target, selector, { adapter.root }, adapter, appRule.matchOptions, true)
+            },
+        )
+    }
+}

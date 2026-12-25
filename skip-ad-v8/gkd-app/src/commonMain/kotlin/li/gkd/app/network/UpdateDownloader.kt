@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import li.gkd.app.logging.LogUtils
 
 /** 下载源返回异常 HTTP 状态（4xx/5xx）——独立类型便于日志摘要（HTTP N）与 UI 分类。 */
 class DownloadHttpStatusException(val code: Int) : IOException("HTTP $code（下载源返回异常状态）")
@@ -42,11 +43,18 @@ class DownloadStallException(
  * 「慢而未停滞」线路会拖完全程（3.7MB 要 1–3 分钟）而不触发任何治理——
  * 这正是用户感知「测速优化没生效」的主场景。慢速道：30s 窗口均值低于
  * 64KB/s 且仍有更优候选时主动换道（断点不丢，下一线路 Range 续传）。
+ * v2.1.54：新增可选 [detail]——多源会话「兄弟工人已被判定慢线」时让段用，
+ * 文案不带窗口数字（让段的工人没有自己的观测值）。
  */
 class DownloadSlowException(
     val windowMs: Long,
     val receivedInWindow: Long,
-) : IOException("下载速度不理想（${windowMs / 1000}s 仅 ${receivedInWindow / 1024}KB，已自动切换更优线路）") {
+    private val detail: String? = null,
+    /** v2.1.54：true = 本线路被判慢的第一位工人（负责发事件与换道文案）；false = 兄弟工人随之让段（静默）。 */
+    val evictor: Boolean = true,
+) : IOException(
+        detail ?: "下载速度不理想（${windowMs / 1000}s 仅 ${receivedInWindow / 1024}KB，已自动切换更优线路）",
+    ) {
     override val message: String
         get() = super.message ?: ""
 }
@@ -62,11 +70,12 @@ object DownloadFailures {
         var t: Throwable? = e
         var depth = 0
         while (t != null && depth < 6) {
-            labelFor(t)?.let { return it }
+            labelFor(t)?.let { return UpdateErrorTexts.sanitize(it) }
             t = t.cause
             depth++
         }
-        return "网络异常（${e.javaClass.simpleName}）"
+        // v2.1.54：出口统一脱敏——任何分支（含自有异常的自由文本）都不携带地址
+        return UpdateErrorTexts.sanitize("网络异常（${e.javaClass.simpleName}）")
     }
 
     private fun labelFor(t: Throwable): String? {
@@ -860,6 +869,29 @@ object UpdateDownloader {
     /** 多源会话段数上限。 */
     private const val MULTI_SEGMENTS_CAP = 12
 
+    /* ───────── v2.1.54 多源会话慢线让段（「连得上但太慢」的治理）─────────
+     * 探测竞速只淘汰「连不上/不应答」的线路；连得上但长期低速的线路
+     * （高于停滞闸 ≈4.3KB/s、远低于可用速度）会一直占着段：健康线路的
+     * 工人把队列干空后只能退场闲等，下载尾程被最慢的线路拖住——这正是
+     * 「盯着一条慢线干等」的场景。规则：工人跨段累计观测窗 10s 内均值
+     * 低于 16KB/s，且池内仍有未退场线路 → 本线路整源退场（在途段回队尾，
+     * 由其他线路工人接手；已完成段位图不丢）。末路豁免：池内只剩一条
+     * 线路时永不触发——全网都慢时慢而完成，绝不断下载。线路质量认知
+     * 只来自真实下载结果（零预探测铁律不破）。 */
+    internal const val MULTI_SLOW_WINDOW_MS = 10_000L
+
+    /** 慢线下限（KB/s）：观测窗均值低于此值且仍有其他线路 → 让段退场。 */
+    internal const val MULTI_SLOW_FLOOR_KBPS = 16L
+
+    /** 慢线窗口最低字节数 = 16KB/s × 10s（163,840B）。 */
+    internal val MULTI_SLOW_MIN_BYTES = MULTI_SLOW_FLOOR_KBPS * 1024 * MULTI_SLOW_WINDOW_MS / 1000
+
+    /** 工人抢到空队列但仍有段在途时的等待步长（ms）。 */
+    private const val MULTI_IDLE_POLL_MS = 20L
+
+    /** 上述等待的真实时间上限（ms）——用真实时间而非可注入时钟，防假时钟下永不超时。 */
+    private const val MULTI_IDLE_WAIT_MAX_MS = 30_000L
+
     /* ───────── v2.1.14 会话级自动重试（用户实锤「每次下载中途都会失败一次，
      * 还要点击重新下载才可以完成，几乎每次都需要两次」根治）─────────
      *
@@ -1063,6 +1095,11 @@ object UpdateDownloader {
         val failedBy = java.util.concurrent.ConcurrentHashMap<Int, MutableSet<String>>()
         val sourceBytes = java.util.concurrent.ConcurrentHashMap<String, Long>()
         val lastErrorRef = java.util.concurrent.atomic.AtomicReference<Exception?>(null)
+        /* v2.1.54 慢线让段状态：evicted = 本会话已因过慢整源退场的线路；
+         * inFlight = 正被工人传输的段数（队列空但在途段可能回队——健康
+         * 工人有界等待而不是提前退场，否则让回的段无人接手）。 */
+        val evicted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val inFlight = java.util.concurrent.atomic.AtomicInteger(0)
         bounds.indices.filterNot { segDone[it] }.forEach { queue.addLast(it) }
         val srcLabel = "${pool.size}源×${segCount}段"
 
@@ -1074,8 +1111,26 @@ object UpdateDownloader {
                         launch(Dispatchers.IO) {
                             var consecutiveFailures = 0
                             var cycled = mutableSetOf<Int>()
+                            // v2.1.54：慢线观测窗（工人级——跨段累计，不因段边界清零）
+                            var slowWindowStart = clock()
+                            var slowWindowBytes = 0L
+                            var idleSince = -1L
                             while (true) {
-                                val seg = queue.pollFirst() ?: break
+                                val seg = queue.pollFirst()
+                                if (seg == null) {
+                                    if (ps.url in evicted) break
+                                    if (inFlight.get() > 0) {
+                                        // 队列空但有段在途：慢线让段/停滞/失败都可能把它送回
+                                        // 队列——有界等待后再抢，不让健康工人在段回队前退场
+                                        if (idleSince < 0) idleSince = System.nanoTime()
+                                        if (System.nanoTime() - idleSince < MULTI_IDLE_WAIT_MAX_MS * 1_000_000L) {
+                                            delay(MULTI_IDLE_POLL_MS)
+                                            continue
+                                        }
+                                    }
+                                    break
+                                }
+                                idleSince = -1L
                                 if (segDone[seg]) continue
                                 val failedSources = failedBy[seg]
                                 if (failedSources != null && ps.url in failedSources) {
@@ -1089,6 +1144,7 @@ object UpdateDownloader {
                                 cycled = mutableSetOf()
                                 val a = bounds[seg][0]
                                 val b = bounds[seg][1]
+                                inFlight.incrementAndGet()
                                 try {
                                     var segWindowStart = clock()
                                     var segWindowBytes = 0L
@@ -1110,6 +1166,15 @@ object UpdateDownloader {
                                                 segWindowBytes += n
                                                 sourceBytes.merge(ps.url, n.toLong(), Long::plus)
                                                 val now = clock()
+                                                // v2.1.54：兄弟工人已判定本线路过慢 → 让出当前段
+                                                if (ps.url in evicted) {
+                                                    throw DownloadSlowException(
+                                                        0L,
+                                                        0L,
+                                                        "该线路速度过慢，已自动切换更优线路",
+                                                        evictor = false,
+                                                    )
+                                                }
                                                 if (now - segWindowStart >= STALL_WINDOW_MS) {
                                                     if (segWindowBytes < STALL_MIN_BYTES) {
                                                         throw DownloadStallException(
@@ -1119,6 +1184,21 @@ object UpdateDownloader {
                                                     }
                                                     segWindowStart = now
                                                     segWindowBytes = 0
+                                                }
+                                                // v2.1.54 慢线让段：跨段累计 10s 窗口均值 < 16KB/s 且
+                                                // 池内仍有其他未退场线路 → 本线路整源退场（末路豁免）
+                                                slowWindowBytes += n
+                                                if (now - slowWindowStart >= MULTI_SLOW_WINDOW_MS) {
+                                                    if (slowWindowBytes < MULTI_SLOW_MIN_BYTES &&
+                                                        tryEvictSlow(ps.url, evicted, pool.size, lock)
+                                                    ) {
+                                                        throw DownloadSlowException(
+                                                            now - slowWindowStart,
+                                                            slowWindowBytes,
+                                                        )
+                                                    }
+                                                    slowWindowStart = now
+                                                    slowWindowBytes = 0
                                                 }
                                                 synchronized(lock) {
                                                     sessionBytes += n
@@ -1164,12 +1244,43 @@ object UpdateDownloader {
                                     // 本源连续 2 败 → 本工人退场（死源退场，其他源工人接管）
                                     failedBy.computeIfAbsent(seg) { java.util.concurrent.ConcurrentHashMap.newKeySet() }.add(ps.url)
                                     queue.addLast(seg)
+                                    if (e is DownloadSlowException) {
+                                        // v2.1.54 慢线让段：不计连败（线路没死，只是慢）——
+                                        // 本源整源退场；段由其他线路工人接手。事件与 UI 换道
+                                        // 文案只由判慢的第一位工人发一次（兄弟工人静默让段，
+                                        // 不重复刷「已切换」）
+                                        if (e.evictor) {
+                                            logEvent(
+                                                "download_route_slow_evicted: ${label(ps.url)} " +
+                                                    "(${DownloadFailures.classify(e)})",
+                                            )
+                                            synchronized(lock) {
+                                                progress(
+                                                    DownloadProgress(
+                                                        received = doneBytesAtStart + sessionBytes,
+                                                        total = total,
+                                                        bytesPerSecond = 0,
+                                                        sourceIndex = 0,
+                                                        sourceCount = pool.size,
+                                                        sourceLabel = srcLabel,
+                                                        resuming = resuming,
+                                                        switchingFrom = label(ps.url),
+                                                        switchingTo = "更快线路",
+                                                        switchingReason = "线路速度过慢，已自动切换",
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        return@launch
+                                    }
                                     consecutiveFailures++
                                     if (consecutiveFailures >= 2) return@launch
                                     // v2.1.14 段失败微退避：瞬时抖动（代理并发
                                     // 限流/网络切换）不瞬间烧穿连败预算——小憩
                                     // 再抢下一段，给线路恢复窗口。
                                     if (workerFailureBackoffMs > 0) delay(workerFailureBackoffMs)
+                                } finally {
+                                    inFlight.decrementAndGet()
                                 }
                             }
                         }
@@ -1215,6 +1326,18 @@ object UpdateDownloader {
             ),
         )
     }
+
+    /**
+     * v2.1.54 慢线整源退场的原子裁决：仅当退场后池内仍至少剩一条线路时才允许
+     * （末路豁免）。两条线路同时判定自己过慢时，只有先到者退场——后到者
+     * 成为最后一条线路，豁免继续（否则会双双退场、全员无段可接）。
+     */
+    private fun tryEvictSlow(url: String, evicted: MutableSet<String>, poolSize: Int, lock: Any): Boolean =
+        synchronized(lock) {
+            if (poolSize - evicted.size <= 1) return false
+            evicted.add(url)
+            true
+        }
 
     /** 中止后把断点前沿写入 .meta（responseEtag 为本次已验证响应的证据）。 */
     private fun preserveFrontier(
@@ -1336,7 +1459,14 @@ object UpdateDownloader {
                 "文件大小不符（期望 ${expectedSize / 1024}KB，实收 ${part.length() / 1024}KB）",
             )
         }
-        val expected = expectedSha256?.takeIf { it.isNotBlank() } ?: return
+        val expected =
+            expectedSha256?.takeIf { it.isNotBlank() } ?: run {
+                // v2.1.54：清单无 SHA-256（如 GitHub API 兜底渠道的资产无 digest）
+                // ——本闸只剩大小校验，如实记日志不再静默放行；安装前的签名
+                // 信任闸（UpdateApkVerifier）是不依赖远端哈希的最终防线。
+                LogUtils.w("UpdateDownloader: manifest has no sha256, size gate only")
+                return
+            }
         progress(
             DownloadProgress(
                 received = part.length(),

@@ -56,7 +56,6 @@ import li.gkd.app.priv.requestPrivilegeRecovery
 import li.gkd.app.service.A11yService
 import li.gkd.app.service.clearDebugSubscription
 import li.gkd.app.settings.syncSystemLanguage
-import li.gkd.app.snapshot.initVolumeSnapshotTrigger
 import li.gkd.app.subscription.EmbeddedSubscriptions
 import li.gkd.app.subscription.SubscriptionDefaults
 import li.gkd.app.subscription.SubscriptionRepository
@@ -326,7 +325,6 @@ class App : Application() {
         // 零规则态自动重建（订阅解析失败/行丢失/内容空壳 → refresh 远程
         // 重建；纯用户开关面只告警不越权）。纯观察者，不碰引擎热路径。
         li.gkd.app.matching.RuleStateSelfHeal.start()
-        initVolumeSnapshotTrigger()
         initScreenEvents()
         initPrivilege()
         // v8.0.8：统一反馈报告的平台状态注入（引擎运行态/前台应用，见 FeedbackReport.Hooks）

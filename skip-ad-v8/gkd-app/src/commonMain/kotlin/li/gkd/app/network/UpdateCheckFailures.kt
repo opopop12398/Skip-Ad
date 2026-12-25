@@ -48,13 +48,14 @@ object UpdateCheckFailures {
         var t: Throwable? = e
         var depth = 0
         while (t != null && depth < 6) {
-            kindFor(t)?.let { return UpdateCheckFailure(it, labelFor(t, it)) }
+            kindFor(t)?.let { return UpdateCheckFailure(it, UpdateErrorTexts.sanitize(labelFor(t, it))) }
             t = t.cause
             depth++
         }
         return UpdateCheckFailure(
             UpdateCheckFailureKind.UNKNOWN,
-            "网络异常（${e.javaClass.simpleName}）",
+            // v2.1.54：出口统一脱敏（兜底分支同样不得携带地址）
+            UpdateErrorTexts.sanitize("网络异常（${e.javaClass.simpleName}）"),
         )
     }
 

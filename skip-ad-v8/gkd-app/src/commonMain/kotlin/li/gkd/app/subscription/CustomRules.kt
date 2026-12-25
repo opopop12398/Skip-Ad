@@ -367,6 +367,12 @@ object CustomRules {
         val preKeys: List<Int>?,
         val matches: List<String>?,
         val swipeArgJson: String?,
+        /* v2.1.57 快照学习编辑器全保真回填：执行参数原样往返（编辑不丢值）。 */
+        val actionDelay: Long?,
+        val matchDelay: Long?,
+        val matchTime: Long?,
+        val resetMatch: String?,
+        val positionJson: String?,
     )
 
     private fun swipeArgJson(arg: RawSubscription.SwipeArg?): String? =
@@ -425,7 +431,7 @@ object CustomRules {
                             fastQuery = group.fastQuery,
                             matchAnyApp = null,
                             rules = group.rules.map { r ->
-                                RuleJson(r.key, r.name, r.action, r.preKeys, r.matches, swipeArgJson(r.swipeArg))
+                                ruleJson(r)
                             },
                         )
                     }
@@ -448,7 +454,7 @@ object CustomRules {
                         fastQuery = group.fastQuery,
                         matchAnyApp = group.matchAnyApp,
                         rules = group.rules.map { r ->
-                            RuleJson(r.key, r.name, r.action, r.preKeys, r.matches, swipeArgJson(r.swipeArg))
+                            ruleJson(r)
                         },
                     )
                 }
@@ -468,6 +474,15 @@ object CustomRules {
                 append("]}")
             }
         }
+
+    /** v2.1.57 单规则 JSON（执行参数全量——编辑器回填/保存零漂移）。 */
+    private fun ruleJson(r: RawSubscription.RawRuleProps): RuleJson =
+        RuleJson(
+            key = r.key, name = r.name, action = r.action, preKeys = r.preKeys,
+            matches = r.matches, swipeArgJson = swipeArgJson(r.swipeArg),
+            actionDelay = r.actionDelay, matchDelay = r.matchDelay, matchTime = r.matchTime,
+            resetMatch = r.resetMatch, positionJson = r.position?.let { positionJson(it) },
+        )
 
     private fun entryJson(
         scope: String,
@@ -512,6 +527,11 @@ object CustomRules {
                 append(",\"preKeys\":")
                 append(r.preKeys?.joinToString(",", "[", "]") ?: "null")
                 if (r.swipeArgJson != null) append(",\"swipeArg\":").append(r.swipeArgJson)
+                if (r.actionDelay != null) append(",\"actionDelay\":").append(r.actionDelay)
+                if (r.matchDelay != null) append(",\"matchDelay\":").append(r.matchDelay)
+                if (r.matchTime != null) append(",\"matchTime\":").append(r.matchTime)
+                if (r.resetMatch != null) append(",\"resetMatch\":").append(jsonStr(r.resetMatch))
+                if (r.positionJson != null) append(",\"position\":").append(r.positionJson)
                 append(",\"matches\":[")
                 r.matches.orEmpty().forEachIndexed { j, m ->
                     if (j > 0) append(",")
