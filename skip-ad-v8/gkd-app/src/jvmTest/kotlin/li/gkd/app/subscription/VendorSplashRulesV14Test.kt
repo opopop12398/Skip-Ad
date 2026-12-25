@@ -153,7 +153,7 @@ class VendorSplashRulesV14Test {
     @Test
     fun miniProgramGovernanceDisablesOnlyDuplicateUpstreamGroupsWhenLocalMiniRulesPresent() {
         val local = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0).editResult {
-            mergeApp(VendorSplashRules.parseApp(VendorSplashRules.WECHAT_MINIPROGRAM_V9_JSON5)!!)
+            mergeApp(VendorSplashRules.parseApp(VendorSplashRules.WECHAT_MINIPROGRAM_V10_JSON5)!!)
         }.let { (it as SubscriptionEditResult.Success).value }
         val upstream667 = RawSubscription(id = 667L, name = "667", version = 0).editResult {
             mergeApp(
@@ -182,9 +182,9 @@ class VendorSplashRulesV14Test {
         val snapshot = mapOf(SubscriptionIds.LOCAL to local, 667L to upstream667, 777L to upstream777)
         val writes = VendorSplashRules.wechatMiniProgramGovernanceWrites(snapshot, emptyList())
         assertEquals(
-            setOf(667L to "开屏广告-微信小程序", 777L to "🧩小程序-开屏广告-跳过"),
+            setOf(667L to "开屏广告-微信小程序"),
             writes.map { it.subsId to it.groupName }.toSet(),
-            "只停用重复的开屏/跳过组，不碰功能类与 x 掉组",
+            "只停用 667 系重复的开屏组；777 的「🧩小程序-开屏广告-跳过」是 #3637 中唯一确认成功的干净点击，保留兜底，不碰功能类与 x 掉组",
         )
         val existing = writes.map {
             li.gkd.db.SubsAppGroupConfig(
@@ -201,6 +201,69 @@ class VendorSplashRulesV14Test {
                 mapOf(SubscriptionIds.LOCAL to localWithoutMini, 667L to upstream667), emptyList(),
             ).isEmpty(),
             "本地没有微信小程序官方组时不停用上游（避免用户失去全部规则）",
+        )
+    }
+
+    @Test
+    fun v10UpgradeAcceptsV7V9AndRespectsUserEdits() {
+        var v7Sub = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+        v7Sub = v7Sub.editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V7_WECHAT_MINIPROGRAM_JSON5)!!) }
+            .let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.Upgraded,
+            VendorSplashRules.upgradeWechatMiniProgramToV10In(v7Sub),
+            "v7 原样组可升级到 v10",
+        )
+
+        var v9Sub = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+        v9Sub = v9Sub.editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.WECHAT_MINIPROGRAM_V9_JSON5)!!) }
+            .let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.Upgraded,
+            VendorSplashRules.upgradeWechatMiniProgramToV10In(v9Sub),
+            "v9 原样组（v2.1.41+ 存量设备）可升级到 v10",
+        )
+
+        val alreadyV10 = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+            .editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.WECHAT_MINIPROGRAM_V10_JSON5)!!) }
+            .let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.GroupsModified,
+            VendorSplashRules.upgradeWechatMiniProgramToV10In(alreadyV10),
+            "已是 v10 不再判定升级（幂等）",
+        )
+
+        // 只改动一组 → 另一组仍可升级（部分升级，改动组尊重不覆盖）
+        val oneModified = v9Sub.editResult {
+            val app = v9Sub.apps.single { it.id == wechat }
+            val g = app.groups.first { it.name == "全屏广告-小程序插屏广告" }
+            replaceAppGroup(app, g.key, g, g.copy(desc = "用户自定义说明"))
+        }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.Upgraded,
+            VendorSplashRules.upgradeWechatMiniProgramToV10In(oneModified),
+        )
+
+        // 两组都被改动 → GroupsModified
+        val bothModified = oneModified.editResult {
+            val app = oneModified.apps.single { it.id == wechat }
+            val g = app.groups.first { it.name == "全屏广告-小程序激励视频" }
+            replaceAppGroup(app, g.key, g, g.copy(desc = "用户自定义说明"))
+        }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.GroupsModified,
+            VendorSplashRules.upgradeWechatMiniProgramToV10In(bothModified),
+            "用户改动过的组不覆盖",
+        )
+
+        // 两组被删除 → GroupsAbsent（不重建）
+        val deleted = v9Sub.editResult {
+            removeAppGroups(wechat) { it.name == "全屏广告-小程序插屏广告" || it.name == "全屏广告-小程序激励视频" }
+            SubscriptionEditResult.Success(Unit)
+        }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMiniProgramUpgradeOutcome.GroupsAbsent,
+            VendorSplashRules.upgradeWechatMiniProgramToV10In(deleted),
         )
     }
 }

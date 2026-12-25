@@ -367,6 +367,22 @@ class App : Application() {
                     }
                 }
                 .onFailure { LogUtils.e("WeChat Moments v15 ensure failed", it) }
+            // v2.1.75 修正：微信小程序规则升级 v10（v9 跳过/关闭广告档 matches 误用
+            // AND 导致静默失败——全部 OR 变体迁入 anyMatches 并补变体；兼容 v7/v9 存量）。
+            runCatching { VendorSplashRules.ensureWechatMiniProgramV10() }
+                .onSuccess { result ->
+                    if (result == VendorSplashRules.WechatMiniProgramUpgradeOutcome.Upgraded) {
+                        EngineEventLogWriter.log(
+                            kind = "wechat_miniprogram_v10_upgraded",
+                            message =
+                                "📦 微信小程序广告规则已升级至 v10（#3636/#3637 修复）：" +
+                                    "跳过/关闭广告档由 matches(AND) 改为 anyMatches(OR 任一命中即点)并补 " +
+                                    "desc/vid skip 变体——本地跳过规则恢复生效，重复上游组治理仅停用 667 系" +
+                                    "「开屏广告-微信小程序」，保留订阅777 兜底",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("WeChat mini-program v10 ensure failed", it) }
             // v2.1.75（#3637）：多订阅微信小程序同名组并发抢点治理。
             runCatching { VendorSplashRules.ensureWechatMiniProgramGovernance() }
                 .onFailure { LogUtils.e("WeChat mini-program governance ensure failed", it) }
@@ -476,6 +492,22 @@ class App : Application() {
                     }
                 }
                 .onFailure { LogUtils.e("Douban v7 group upgrade failed", it) }
+            // v2.1.75 修正：存量六档/八档模板旧规则（matches 误用 AND）→ anyMatches
+            // 迁移（荣耀音乐/视频/运动健康/飞鸟听书/今日油价/正气/豆瓣 v7/支付宝/
+            // 云马校园/喜马拉雅）；旧原文精确比对，用户改动/删除一概不覆盖。
+            runCatching { VendorSplashRules.upgradeSplashMatchesToAnyMatches() }
+                .onSuccess { upgraded ->
+                    if (upgraded.isNotEmpty()) {
+                        EngineEventLogWriter.log(
+                            kind = "splash_any_matches_upgraded",
+                            message =
+                                "📦 开屏补充规则已迁移为 anyMatches（${upgraded.size} 款：${upgraded.joinToString("、")}）：" +
+                                    "修复六档/八档模板 matches 误用 AND 导致跳过/关闭档静默失配的问题" +
+                                    "（荣耀/飞鸟/今日油价/正气/豆瓣/支付宝/云马/喜马拉雅）——可在订阅页查看或停用",
+                        )
+                    }
+                }
+                .onFailure { LogUtils.e("Splash anyMatches migration failed", it) }
             // v2.1.20 #2302：上游 667 微信朋友圈组一次性默认停用（头像启发式
             // 坐标 + 任意页返回链 = 误触源）；官方精准版组已随本批次合入本地
             // 订阅（默认关）。失败不影响批次标记（见函数头注释）。

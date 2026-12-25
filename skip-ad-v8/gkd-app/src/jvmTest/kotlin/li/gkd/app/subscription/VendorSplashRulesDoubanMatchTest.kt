@@ -147,7 +147,7 @@ class VendorSplashRulesDoubanMatchTest {
         // 组级红线：v7 全部规则在此形态上零命中（#3018 点进广告根治的
         // 选择器面证明——不跳 ≠ 事故，点进广告才是事故）
         for (rule in doubanGroup.rules) {
-            for (selector in rule.matches.orEmpty()) {
+            for (selector in rule.matches.orEmpty() + rule.anyMatches.orEmpty()) {
                 assertNull(
                     match(selector, root),
                     "剪梯后任何规则不得命中图标式容器: key=${rule.key} $selector",
@@ -156,7 +156,7 @@ class VendorSplashRulesDoubanMatchTest {
         }
 
         // 安全面八档（v4/v5 回归）：此形态全不命中（复现 not_matched×63 窗口）
-        for (selector in doubanGroup.rules.single { it.key == 0 }.matches!!) {
+        for (selector in doubanGroup.rules.single { it.key == 0 }.anyMatches!!) {
             assertNull(
                 match(selector, root),
                 "安全面选择器在图标式变体上必须不命中: $selector",
@@ -183,7 +183,7 @@ class VendorSplashRulesDoubanMatchTest {
         for (width in listOf(720, 1080, 1199, 1200, 1216, 1440, 1600)) {
             val root = iconOnlySplash("ad_parent", width = width, height = width * 2)
             for (rule in doubanGroup.rules) {
-                for (selector in rule.matches.orEmpty()) {
+                for (selector in rule.matches.orEmpty() + rule.anyMatches.orEmpty()) {
                     assertNull(
                         match(selector, root),
                         "width=$width 上 key=${rule.key} 不得命中: $selector",
@@ -215,7 +215,7 @@ class VendorSplashRulesDoubanMatchTest {
                         ),
                     ),
             )
-        val textSelector = doubanGroup.rules.single { it.key == 0 }.matches!![0]
+        val textSelector = doubanGroup.rules.single { it.key == 0 }.anyMatches!![0]
         val hit = match(textSelector, root)
         assertNotNull(hit, "「跳过 3」（text.length=4<10）必须命中文本档")
         assertEquals("跳过 3", hit.attr("text"))
@@ -264,7 +264,7 @@ class VendorSplashRulesDoubanMatchTest {
         val root =
             N(name = "FrameLayout", attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2340), children = listOf(sdkView))
 
-        val structural = doubanGroup.rules.single { it.key == 0 }.matches!!.first { it.contains("vid=\"sdk_view\"") && !it.contains("childCount=3") }
+        val structural = doubanGroup.rules.single { it.key == 0 }.anyMatches!!.first { it.contains("vid=\"sdk_view\"") && !it.contains("childCount=3") }
         val hit = match(structural, root)
         assertNotNull(hit, "sdk_view 小控件关闭钮必须命中结构档（<3/<2/< 索引链）")
         assertEquals(96, hit.attr("width"))
@@ -283,7 +283,7 @@ class VendorSplashRulesDoubanMatchTest {
                     ),
             )
         val root2 = N(name = "FrameLayout", attrs = mapOf("visibleToUser" to true, "width" to 1080, "height" to 2340), children = listOf(variant2))
-        val structural2 = doubanGroup.rules.single { it.key == 0 }.matches!!.first { it.contains("vid=\"sdk_view\"") && it.contains("childCount=3") }
+        val structural2 = doubanGroup.rules.single { it.key == 0 }.anyMatches!!.first { it.contains("vid=\"sdk_view\"") && it.contains("childCount=3") }
         assertNotNull(match(structural2, root2), "childCount=3 变体同样命中（上游 key4 同款）")
     }
 
@@ -412,7 +412,7 @@ class VendorSplashRulesDoubanMatchTest {
                     children = listOf(node),
                 )
             for (rule in doubanGroup.rules) {
-                for (selector in rule.matches.orEmpty()) {
+                for (selector in rule.matches.orEmpty() + rule.anyMatches.orEmpty()) {
                     assertNull(
                         match(selector, root),
                         "$label 不得触发规则 key=${rule.key}",
