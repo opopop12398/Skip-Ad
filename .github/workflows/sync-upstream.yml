@@ -139,6 +139,13 @@ jobs:
                 git checkout --theirs -- "$f" && git add "$f"
                 echo "自动裁决 $f → 取上游，本 fork 的入口容器稍后重新插入"
                 ;;
+              skip-ad-v8/gkd-app/src/androidMain/kotlin/li/gkd/app/ui/webui/WebUiBridge.kt)
+                # 本 fork 在这个文件里只有两处增量：一行 DnsActivity 导入 + 一块
+                # webEntries/openWebEntry/openDnsFilter 桥方法。上游改这个文件很勤，
+                # 冲突一律以上游为基准，由下一步「补 WebUiBridge 的 DNS 入口桥」幂等注入。
+                git checkout --theirs -- "$f" && git add "$f"
+                echo "自动裁决 $f → 取上游，DNS 入口桥稍后重新注入"
+                ;;
               *)
                 bad=1
                 ;;
@@ -238,6 +245,80 @@ jobs:
           PY
           git diff --stat -- skip-ad-v8/gkd-android/src/main/assets/www/index.html || true
 
+      - name: 补 WebUiBridge 的 DNS 入口桥
+        if: ${{ steps.merge.outputs.clean == 'yes' }}
+        run: |
+          set -euo pipefail
+          # WebUiBridge.kt 冲突时整份取上游（见合并步骤注释），本 fork 在该文件里的
+          # 全部增量就是「一行 DnsActivity 导入 + 一块入口桥方法」，这里幂等地补回去。
+          # 锚点取上游长期稳定存在的 androidState 导入与 a11yEnabledInSettings 注释；
+          # 锚点不唯一时直接失败（宁可不开工，也不要写坏文件）。
+          python3 - <<'PY'
+          import sys
+
+          p = "skip-ad-v8/gkd-app/src/androidMain/kotlin/li/gkd/app/ui/webui/WebUiBridge.kt"
+          s = open(p, encoding="utf-8").read()
+          block = r'''    /**
+               * 原生功能入口清单（JSON 数组），供 H5「我的」页渲染。
+               *
+               * 为什么做成数据：以前每加一个原生功能都要同时改 `index.html`（写一段卡片）
+               * 和 `app.js`（写一段绑定），而这两个文件是上游每个版本必改的高频区，
+               * 等于每加一个功能就给未来的 merge 多埋两处冲突。改成桥给数据、JS 只渲染后，
+               * 新功能只需在 [openWebEntry] 加一个分支，H5 两个文件完全不用动。
+               */
+              @JavascriptInterface
+              fun webEntries(): String =
+                  "[" +
+                      "{\"id\":\"dns\",\"title\":\"DNS 过滤\"," +
+                      "\"desc\":\"按规则在 DNS 层拦截广告域名，与跳过广告互不影响\"}" +
+                      "]"
+
+              /** 按 id 打开对应的原生页面；返回 {ok} / {ok:false} / {ok:false,reason:unknown} */
+              @JavascriptInterface
+              fun openWebEntry(id: String): String {
+                  val act = activityRef.get() ?: return "{\"ok\":false}"
+                  // 从 Activity 上下文启动，不加 NEW_TASK：页面落在当前任务栈，
+                  // 返回键回到主界面而不是直接退出到桌面。
+                  val intent =
+                      when (id) {
+                          "dns" -> Intent(act, DnsActivity::class.java)
+                          else -> return "{\"ok\":false,\"reason\":\"unknown\"}"
+                      }
+                  return if (startActivitySafe(intent)) "{\"ok\":true}" else "{\"ok\":false}"
+              }
+
+              /** 兼容旧页面（v8.2.4 之前 index.html 直接调这个名字），等价于 openWebEntry("dns")。 */
+              @JavascriptInterface
+              fun openDnsFilter(): String = openWebEntry("dns")
+
+          '''
+          changed = False
+
+          imp = "import li.gkd.app.ui.dns.DnsActivity\n"
+          if "import li.gkd.app.ui.dns.DnsActivity" not in s:
+              anchor_imp = "import li.gkd.app.ui.androidState\n"
+              if s.count(anchor_imp) != 1:
+                  print("::error::WebUiBridge 导入锚点不唯一（%d 处），无法注入" % s.count(anchor_imp))
+                  sys.exit(1)
+              s = s.replace(anchor_imp, anchor_imp + imp, 1)
+              changed = True
+
+          if "fun webEntries" not in s:
+              anchor = "    /** 系统设置中无障碍是否仍登记本服务"
+              if s.count(anchor) != 1:
+                  print("::error::WebUiBridge 方法锚点不唯一（%d 处），无法注入" % s.count(anchor))
+                  sys.exit(1)
+              s = s.replace(anchor, block + anchor, 1)
+              changed = True
+
+          if changed:
+              open(p, "w", encoding="utf-8").write(s)
+              print("已在 WebUiBridge 注入 DNS 入口桥")
+          else:
+              print("DNS 入口桥已在，无需改动")
+          PY
+          git diff --stat -- skip-ad-v8/gkd-app/src/androidMain/kotlin/li/gkd/app/ui/webui/WebUiBridge.kt || true
+
       - name: 校验接入点是否被上游吃掉
         id: guard
         if: ${{ steps.merge.outputs.clean == 'yes' }}
@@ -255,6 +336,8 @@ jobs:
           check "H5 入口渲染"   "$A/app.js"                        'renderAppEntries'
           check "桥 webEntries" "$K/ui/webui/WebUiBridge.kt"       'fun webEntries'
           check "桥 openWebEntry" "$K/ui/webui/WebUiBridge.kt"     'fun openWebEntry'
+          check "桥 openDnsFilter" "$K/ui/webui/WebUiBridge.kt"    'fun openDnsFilter'
+          check "桥 DNS 页面导入" "$K/ui/webui/WebUiBridge.kt"     'ui.dns.DnsActivity'
           check "启动浮层"      "$K/MainActivity.kt"               'webViewCovered'
           check "VPN 服务"      "skip-ad-v8/gkd-android/src/main/AndroidManifest.xml" 'DnsVpnService'
           # 页面唯一性：曾因重复 page-me 导致「我的」页显示上游版、DNS 入口不出现
@@ -319,8 +402,10 @@ jobs:
           open(path, "w", encoding="utf-8").writelines(out)
           PY
           grep -n '^extra\["gkdVersion' $f
-          # index.html 的入口容器补插也一并进这个提交（合并时整份取的是上游版）
-          git add "$f" skip-ad-v8/gkd-android/src/main/assets/www/index.html
+          # index.html 的入口容器与 WebUiBridge 的 DNS 桥补插也一并进这个提交
+          # （这两个文件冲突时整份取的是上游版，补插在上面的步骤里完成）
+          git add "$f" skip-ad-v8/gkd-android/src/main/assets/www/index.html \
+            skip-ad-v8/gkd-app/src/androidMain/kotlin/li/gkd/app/ui/webui/WebUiBridge.kt
           if ! git diff --cached --quiet; then
             git commit -m "chore(version): ${UP_NAME} / ${new_code}（上游 +1，含 H5 入口容器）"
           fi
