@@ -114,10 +114,10 @@ BUILD SUCCESSFUL in 6m 39s
 | gcore.jsdelivr.net `@cdn` | ✅ 206 · 5,421,360 B · SHA-256 一致（首次 IncompleteRead，重试通过） |
 | testingcf.jsdelivr.net `@cdn` | ✅ 206 · 5,421,360 B · SHA-256 一致 |
 | cdn.jsdelivr.net `@cdn` | ✅ 206 · 5,421,360 B · SHA-256 一致 |
-| Gitee Release 直链 | ❌ HTTP 404（镜像未更新：无 `GITEE_TOKEN`，BLOCKED） |
-| Gitee raw `@cdn` | ❌ HTTP 404（镜像未更新：无 `GITEE_TOKEN`，BLOCKED） |
+| Gitee Release 直链 | ❌ HTTP 404（首次抽检时镜像未更新：无 `GITEE_TOKEN`，BLOCKED）→ ✅ 随后补齐，见 §七 |
+| Gitee raw `@cdn` | ❌ HTTP 404（同上）→ ✅ 随后补齐，见 §七 |
 
-> 说明：本机至 GitHub/jsDelivr 边缘偶发连接中途断开（IncompleteRead），各通道均在重试后完成完整下载并通过 SHA-256 校验；两路 Gitee 镜像属已知凭据缺失项，恢复凭据后需按 `scripts/push-gitee-mirror.sh` 补推 main / cdn / Release 资产并复检。
+> 说明：本机至 GitHub/jsDelivr 边缘偶发连接中途断开（IncompleteRead），各通道均在重试后完成完整下载并通过 SHA-256 校验；两路 Gitee 镜像在首次抽检时属凭据缺失项，后续用户提供凭据后已补齐并复检，详见 §七。
 
 ---
 
@@ -129,5 +129,40 @@ BUILD SUCCESSFUL in 6m 39s
   - `refs/tags/v2.1.76` 指向 `cbd1c87c`（轻量 tag，由 tag 树上的 `release-on-tag` 工作流自动创建 Release，避免 Release API 在旧 HEAD 打 tag 的竞态）；
   - `refs/heads/cdn` 用 `force=true` 替换为新的孤儿提交 `c003c711`（分支尖端始终只有当版 APK，无历史累积）。
 - `update-manifest` 工作流未因 Actions 内 GITHUB_TOKEN 的 `release.published` 事件递归触发（与 v2.1.74 / v2.1.75 一致）；清单已随 dist 提交 `cbd1c87c` 预置到 main 与 tag 树，并经 `check-release-notes.py` / `check-version-record.py` / raw 实读核验，客户端更新链可用。
-- Gitee 镜像未更新（无凭据）；`gh-proxy` 与 jsDelivr `@cdn` 三线已随 Release 资产与 `cdn` 孤儿分支就绪并通过抽检。
+- Gitee 镜像首次发布时未更新（无凭据）；`gh-proxy` 与 jsDelivr `@cdn` 三线已随 Release 资产与 `cdn` 孤儿分支就绪并通过抽检；Gitee 镜像随后凭据恢复后补齐，见 §七。
 - 最终正式 APK 未做新真机复测（见 §3.3）。
+
+---
+
+## 七、补记：Gitee 镜像补齐与清单回链首（凭据恢复后）
+
+> 时间：2026-12-25 14:40–14:55 UTC。用户提供 Gitee 私人令牌（账号 `zhao-zhao-lu123`，对镜像仓 `zhao-zhao-lu123/skid-ad` 具备 push/admin 权限；令牌仅经进程环境变量使用，未写入仓库/远程 URL/日志）。
+
+### 7.1 补齐动作与结果
+
+| 项目 | 结果 |
+| --- | --- |
+| Gitee `cdn` 孤儿分支 | ✅ 新孤儿提交 `60d80b97`（tree `b2ed9746`，blob `242fb609` = `adshield-v2.1.76.apk`，与 GitHub `cdn` 提交 `c003c711` 同树同 blob），强制替换旧 v2.1.45 尖端 |
+| Gitee Release | ✅ 新建 `v2.1.76`（Release id `1515008`）· 标题 `开屏卫士 v2.1.76 · 快照规则与微信适配修复版` · 附件 `adshield-v2.1.76.apk`（5,421,360 B） |
+| Gitee Release 直链实测 | ✅ `https://gitee.com/zhao-zhao-lu123/skid-ad/releases/download/v2.1.76/adshield-v2.1.76.apk`：全量 5,421,360 B · 3.31s ≈ **1.64 MB/s** · SHA-256 一致（该直链不支持 Range，返回 200 全量） |
+| Gitee raw `@cdn` 实测 | ✅ `https://gitee.com/zhao-zhao-lu123/skid-ad/raw/cdn/adshield-v2.1.76.apk`：302 → `raw.giteeusercontent.com`，206 Range 支持，ETag=`242fb609…`；全量 5,421,360 B · 3.35s ≈ **1.62 MB/s** · SHA-256 一致 |
+| 清单重生成 | ✅ 以真实 GitHub Release JSON（`published_at 2026-12-25T14:06:21Z`）重跑 `scripts/update_manifest.py`（Gitee 凭据在场）：`apkMirrors` 恢复 Gitee 首道 → `gitee Release` → `gitee raw @cdn` → `gh-proxy` → `gcore` → `testingcf` → `cdn.jsdelivr`（6 条）；`releaseName` = `开屏卫士 v2.1.76 · 快照规则与微信适配修复版`；`publishedAt` / `manifestUpdatedAt` = `2026-12-25T14:06:21Z` |
+| 清单入库 | ✅ 双清单同步更新并提交 main：`9fe84e14`（tag `v2.1.76` 保持 `cbd1c87c` 不动）；双副本 SHA-256 `EB1FF769A1851A44A06F108D2BBE1935D125F7E3C7033F074A56EFA521E652E3` |
+| 闸门复跑 | ✅ `check-release-notes.py` exit 0；`check-version-record.py --expect-version 2.1.76` exit 0（清单 publishedAt 2026-12-25T14:06:21Z == CURRENT_RELEASE.date 2026-12-25） |
+| raw 主源复核 | ✅ `raw.githubusercontent.com/…/main/update/latest.json` 实读：2.1.76 / 100800 / `45eb2f69…` / 2026-12-25T14:06:21Z / Gitee 两道位首 |
+
+### 7.2 速度对比（本机实测，5,421,360 B 全量）
+
+| 通道 | 实测耗时 | 速率 |
+| --- | --- | --- |
+| Gitee Release 直链 | 3.31s | ≈1.64 MB/s |
+| Gitee raw `@cdn` | 3.35s | ≈1.62 MB/s |
+| GitHub Release 直链 | 24–47s | ≈0.11–0.22 MB/s（单连接，偶发断传需重试） |
+| gh-proxy / jsDelivr 三线 | 25–93s | ≈0.06–0.22 MB/s（单连接，偶发断传） |
+
+> 结论：Gitee 两道比境外通道快约 8–10 倍，且完整稳定；清单回链首后客户端静态序/新装机首选即 Gitee Release → Gitee raw `@cdn`。
+
+### 7.3 本轮未完成的 Gitee 项（如实记录）
+
+- **Gitee `main` 源码镜像仍停在 v2.1.45（`d6124fcf`）**：本地仓库为 `blob:none` 部分克隆且 sparse 检出，向 Gitee `main` 快进需要补传 v2.1.46–v2.1.76 期间的全部历史对象（含约 30 个历史 `dist/*.apk`，合计约 140 MB），其中大量旧 APK blob 本地缺失且本机直连 GitHub 拉取被重置，本轮未强行补传。下载通道不依赖 Gitee `main`（仅使用 Gitee Release 附件与 `cdn` 分支 raw），故下载面已完整可用；源码镜像可在具备完整克隆的环境执行 `scripts/push-gitee-mirror.sh` 补齐。
+- 未把 Gitee 凭据写入仓库或任何持久配置文件；本轮临时脚本已清理。
