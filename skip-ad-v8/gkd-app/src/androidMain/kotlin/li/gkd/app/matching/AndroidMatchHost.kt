@@ -1230,6 +1230,11 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
         // Only the serial matcher updates selector caches. A page transition must
         // not leave a previous page's root reachable through parent/root selectors.
         a11yContext.rootCache.value = queryRootNode()
+        if (a11yContext.rootCache.value == null) {
+            // 根节点缺失/过期时立即发起根读取：source 非空（事件通道）的轮次不会走到
+            // nodes.root()，matchRoot/坐标落点规则会整轮拿不到根节点而静默跳过。
+            requestRoot(MatchNodeReadReason.MissingOrExpired)
+        }
         a11yContext.queryJob = currentCoroutineContext()[Job]
         a11yContext.queryRunId = work.id
         a11yContext.queryPage = page

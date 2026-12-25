@@ -1,8 +1,10 @@
 package li.gkd.app.subscription
 
+import li.gkd.app.learning.GkdRuleDocument
 import li.gkd.app.subscription.RawSubscription.RawAppGroup
 import li.gkd.app.subscription.RawSubscription.RawGlobalApp
 import li.gkd.app.subscription.RawSubscription.RawGlobalGroup
+import li.gkd.db.SubscriptionIds
 
 /**
  * v8.0.8：订阅内容补丁层（产品层规则治理，引擎语义零改动）。
@@ -46,8 +48,57 @@ object SubscriptionPatches {
         when (subscription.id) {
             667L -> patchGlobalSplash(patch667(subscription))
             86L -> patchGlobalSplash(subscription)
+            SubscriptionIds.LOCAL -> patchLocalLearnedOrder(subscription)
             else -> subscription
         }
+
+    /**
+     * 补丁 4（本地订阅 · 历史学习/自定义规则）：为旧版落库、缺 order 的规则补齐
+     * [GkdRuleDocument.LEARNED_RULE_ORDER]（幂等）。学习规则默认 order 0 排在队尾，
+     * 厂商慢规则单轮评估超过根节点 1s 有效期后永远轮不到 matchRoot/坐标落点规则。
+     * 仅按规则 name（学习规则 id：`learned:`/`manual:` 前缀）识别，不动本地订阅里的
+     * 厂商合入规则与用户自填 order。
+     */
+    private fun patchLocalLearnedOrder(subscription: RawSubscription): RawSubscription {
+        fun isLegacyLearned(rule: RawSubscription.RawRuleProps): Boolean {
+            if (rule.order != null) return false
+            val name = rule.name ?: return false
+            return name.startsWith("learned:") || name.startsWith("manual:")
+        }
+        var changed = false
+        val apps =
+            subscription.apps.map { app ->
+                val groups =
+                    app.groups.map { group ->
+                        val rules =
+                            group.rules.map { rule ->
+                                if (isLegacyLearned(rule)) {
+                                    changed = true
+                                    rule.copy(order = GkdRuleDocument.LEARNED_RULE_ORDER)
+                                } else {
+                                    rule
+                                }
+                            }
+                        if (rules == group.rules) group else group.copy(rules = rules)
+                    }
+                if (groups == app.groups) app else app.copy(groups = groups)
+            }
+        val globalGroups =
+            subscription.globalGroups.map { group ->
+                val rules =
+                    group.rules.map { rule ->
+                        if (isLegacyLearned(rule)) {
+                            changed = true
+                            rule.copy(order = GkdRuleDocument.LEARNED_RULE_ORDER)
+                        } else {
+                            rule
+                        }
+                    }
+                if (rules == group.rules) group else group.copy(rules = rules)
+            }
+        if (!changed) return subscription
+        return subscription.copy(apps = apps, globalGroups = globalGroups)
+    }
 
     /** 补丁 1：订阅 667 汽水音乐开屏组（id 锚定 + 组名「开屏广告」+ key=0 双重校验）。 */
     private fun patch667(subscription: RawSubscription): RawSubscription {

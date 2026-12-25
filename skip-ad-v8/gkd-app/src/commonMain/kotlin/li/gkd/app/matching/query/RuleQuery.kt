@@ -110,6 +110,11 @@ suspend fun <N : Any> queryRules(
                 work.ensureCurrent()
                 work.trace(MatchStage.Selector, error.reason.wireValue, rule)
                 observed?.invoke(rule, error.reason.wireValue, false, null)
+                if (error.reason == MatchQueryIncompleteReason.RootUnavailable) {
+                    // 根节点过期/缺失时主动触发一次根读取：source 非空时循环不会走
+                    // nodes.root()，matchRoot/坐标落点规则会静默跳过且无人补读根节点。
+                    nodes.root()
+                }
                 continue
             }
         work.ensureCurrent()

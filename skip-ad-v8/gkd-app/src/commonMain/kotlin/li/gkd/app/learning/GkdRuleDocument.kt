@@ -26,6 +26,12 @@ import li.songe.json5.Json5
  */
 internal object GkdRuleDocument {
     const val LOCAL_ID = -2L
+    /**
+     * 本地学习/自定义规则的评估排序：低于厂商订阅的常规 order（开屏组典型 -10..0）。
+     * 规则按 order 升序评估，慢规则多时默认 0 的学习规则排在队尾——单轮评估超过
+     * 根节点 1s 有效期后永远轮不到 matchRoot/坐标落点规则，表现为「开了没反应」。
+     */
+    const val LEARNED_RULE_ORDER = -1_000_000
     private const val META = "_learned"
     data class Loaded(val document: JsonObject, val models: List<LearnedRule>)
 
@@ -274,6 +280,7 @@ internal object GkdRuleDocument {
     /** 学习规则 → 原生 GKD 规则对象（与原生订阅字段一一对应）。 */
     private fun rawRule(rule: LearnedRule): JsonObject = buildJsonObject {
         put("key", rule.key ?: rule.id.hashCode())
+        put("order", LEARNED_RULE_ORDER)
         put("name", rule.id)
         put("matches", JsonArray((rule.contextSelectors + rule.matchSelector).map(::JsonPrimitive)))
         if (rule.anyContextSelectors.isNotEmpty()) put("anyMatches", JsonArray(rule.anyContextSelectors.map(::JsonPrimitive)))
@@ -375,6 +382,8 @@ internal object GkdRuleDocument {
             }
         }
         val raw = parse(requireNotNull(current.nativeRuleJson)).toMutableMap()
+        // 历史规则原生载荷可能没有 order：编辑保存时补齐，避免重新落库后又排回队尾。
+        if (raw["order"] == null) raw["order"] = JsonPrimitive(LEARNED_RULE_ORDER)
         if (edit.contextMatches != null && edit.contextMatches != before.contextMatches) {
             require(current.groupName.startsWith("多步录制-") && !current.learnedRegion) { "页面标识请在快照中重新选点" }
             val matches = list(raw["matches"])

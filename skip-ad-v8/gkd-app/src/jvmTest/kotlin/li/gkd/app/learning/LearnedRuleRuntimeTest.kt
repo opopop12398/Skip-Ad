@@ -1,23 +1,30 @@
 package li.gkd.app.learning
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import li.gkd.app.matching.ForegroundRuleSnapshot
 import li.gkd.app.matching.query.matchRuleSelectors
 import li.gkd.app.matching.query.querySingleSelector
+import li.gkd.app.model.AppInfo
 import li.gkd.app.model.ScreenSize
 import li.gkd.app.rule.AppRule
 import li.gkd.app.rule.ResolvedAppGroup
 import li.gkd.app.rule.ResetMatchType
 import li.gkd.app.rule.RuleRuntime
 import li.gkd.app.rule.RuleStatus
+import li.gkd.app.rule.RuleSummaryBuilder
+import li.gkd.app.rule.TopActivity
 import li.gkd.app.subscription.RawSubscriptionParser
 import li.gkd.app.subscription.RuleBounds
 import li.gkd.app.subscription.SubscriptionEditResult
 import li.gkd.app.subscription.SubscriptionJson
+import li.gkd.app.subscription.UsedSubsEntry
 import li.gkd.db.SubsItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -156,6 +163,7 @@ class LearnedRuleRuntimeTest {
             runtime,
         )
         assertTrue(appRule.enable)
+        assertEquals(GkdRuleDocument.LEARNED_RULE_ORDER, appRule.parameters.order, "学习规则应先于厂商慢规则评估")
         assertTrue(appRule.parameters.matchRoot, "根节点定位需要 matchRoot")
         assertEquals("clickCenter", appRule.parameters.action)
         assertEquals("[parent=null]", appRule.parameters.matches.single())
@@ -181,6 +189,77 @@ class LearnedRuleRuntimeTest {
         // 5) 新规则进入运行态即为 Ready（reset 后不被 matchTime/次数拦下）
         appRule.resetState(10_000L)
         assertEquals(RuleStatus.Ready, appRule.status)
+    }
+
+    /**
+     * 真机「开了没反应」回归：旧版落库的学习规则原生载荷没有 order（默认 0），
+     * 厂商开屏规则（order -10）等慢规则单轮评估超过根节点 1s 有效期后，队尾的
+     * 学习规则永远拿不到新鲜根节点。读入补丁需把历史学习规则提升到最前评估，
+     * 且厂商规则自身 order 不受影响。
+     */
+    @Test
+    fun legacyLearnedRuleWithoutOrderEvaluatesBeforeVendorRules() {
+        val snapshot = AiSnapshot(
+            appId = "com.demo.adapp", activityId = "com.demo.adapp.SplashActivity",
+            nodes = listOf(
+                node(0, -1, "android.widget.FrameLayout", null, childCount = 1),
+                node(1, 0, "android.widget.TextView", "跳过", vid = "btn_skip", clickable = true,
+                    index = 0, depth = 1, l = 880, t = 120, r = 1040, b = 180),
+            ),
+            complete = true,
+        )
+        val draft = SnapshotLearning.draft(snapshot, 960, 150, 1080, 2400, false, now)
+        val rule = LearnedRuleFactory.fromSnapshot(draft, now)
+        val saved = GkdRuleDocument.fromModels(listOf(rule))
+
+        // 模拟旧版落库：把规则原生 JSON 里的 order 去掉
+        val savedApp = saved["apps"]!!.jsonArray.single().jsonObject
+        val legacyGroups = savedApp["groups"]!!.jsonArray.map { g ->
+            val group = g.jsonObject
+            val rules = group["rules"]!!.jsonArray.map { r ->
+                JsonObject(r.jsonObject.toMutableMap().apply { remove("order") })
+            }
+            JsonObject(group + ("rules" to JsonArray(rules)))
+        }
+        val legacyLocal = JsonObject(
+            mapOf(
+                "id" to JsonPrimitive(-2), "name" to JsonPrimitive("local"), "version" to JsonPrimitive(1),
+                "apps" to JsonArray(listOf(JsonObject(mapOf(
+                    "id" to savedApp.getValue("id"), "groups" to JsonArray(legacyGroups),
+                )))),
+            ),
+        ).toString()
+
+        // 本地订阅文件读入路径（RawSubscriptionParser.parse + SubscriptionPatches）
+        val localSub = RawSubscriptionParser.parse(legacyLocal)
+        val localRule = localSub.apps.single().groups.single().rules.single()
+        assertEquals(GkdRuleDocument.LEARNED_RULE_ORDER, localRule.order)
+
+        // 同应用厂商开屏规则 order -10：学习规则仍需排在它之前
+        val vendorSub = RawSubscriptionParser.parse(
+            """{id:1,name:'Vendor',version:1,apps:[{id:'com.demo.adapp',groups:[
+              {key:1,name:'开屏广告',order:-10,rules:[{key:0,name:'vendor-splash',matches:'[text="跳過"]'}]}
+            ]}]}""",
+        )
+        val runtime = RuleRuntime(now = { 10_000L })
+        val summary = RuleSummaryBuilder.build(
+            runtime,
+            listOf(
+                UsedSubsEntry(SubsItem(1, enable = true, order = 0), vendorSub),
+                UsedSubsEntry(SubsItem(-2, enable = true, order = 1), localSub),
+            ),
+            mapOf("com.demo.adapp" to AppInfo("com.demo.adapp", "Demo", 1, "1", false, 0, false, 0)),
+            emptyList(), emptyList(), emptyList(),
+        )
+        summary.appIdToRules.getValue("com.demo.adapp").forEach { it.resetState(10_000) }
+        val foreground = ForegroundRuleSnapshot(
+            TopActivity("com.demo.adapp", "com.demo.adapp.SplashActivity"), false, summary,
+        )
+        val ordered = foreground.currentRules
+        assertEquals(2, ordered.size)
+        assertEquals(GkdRuleDocument.LEARNED_RULE_ORDER, ordered.first().parameters.order)
+        assertEquals(rule.id, ordered.first().rule.name, "学习规则必须最先评估（抢在根节点有效期内）")
+        assertEquals(-10, ordered.last().parameters.order, "厂商规则自身 order 保持不变")
     }
 
     private fun evaluate(appRule: AppRule, snapshot: AiSnapshot): AiSnapshotNode? {
