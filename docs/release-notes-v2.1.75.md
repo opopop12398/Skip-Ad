@@ -20,5 +20,5 @@ versionCode: 100700
 
 - versionName：2.1.75 · versionCode：100700
 - 签名证书 SHA-256：`05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`
-- APK：`adshield-v2.1.75.apk`（文件大小与 SHA-256 见正式归档提交 `dist/adshield-v2.1.75.apk`）
+- APK：`adshield-v2.1.75.apk` · 5403416 bytes · SHA-256 `60bee09fdb1b70ca591a7953cec182d3fe0e68c148e7a7083a5e34b4c5f4c694`
 - 完整版本差异（v2.1.74 → v2.1.75）：[docs/release-diff-v2174-to-v2175.md](../docs/release-diff-v2174-to-v2175.md)
