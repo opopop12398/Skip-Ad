@@ -499,9 +499,9 @@ plugins {
 //    关闭该广告 / 直接关闭 / 关闭原因弹窗），去掉重叠兜底，本地优先评估，单轮单动作；
 // ④ 微信小程序：v11 提速（保持 v10 选择器，本地优先评估 + 2.5s/220ms 短窗快扫 + 300ms 重试）；
 // ⑤ 引擎：一轮评估只提交一个成功动作，防止重叠规则对同一棵树二次点击。
-extra["gkdVersionName"] = "2.1.76" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.76"
 
-extra["gkdVersionCode"] = 100800
+extra["gkdVersionCode"] = 100801
 
 object Cfg {
     val compileSdk
