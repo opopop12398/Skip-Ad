@@ -529,6 +529,89 @@ object VendorSplashRules {
             }
         """.trimIndent()
 
+    /**
+     * v2.1.75 修正：8.0.81「广告 ⌄」卡片真机闭环版（v15）。
+     *
+     * 真机问题（Xiaomi 2410DPN6CC · WeChat 8.0.81）：
+     * · 朋友圈「广告 ⌄」卡片：v14 点击「广告」后弹层挂在 ImproveSnsTimelineUI 的
+     *   PopupWindow；v14 的关闭/直接关闭规则带 activityIds 限制（且旧版 f4），
+     *   弹窗窗口下活动身份不再等于 SNS 页面，后续步骤无法执行；
+     * · 「广告」标记节点可能带额外空白/组合文本，仅精确 text="广告" 可能漏命中。
+     *
+     * v15 修正：
+     * ① 组级不再写死 activityIds；只在「点广告入口」规则上保留朋友圈三页限定；
+     * ② 关闭该广告 / 关闭原因弹窗→直接关闭 规则不限定 Activity（PopupWindow
+     *    窗口也能执行）——文案专有，误触风险低；
+     * ③ 「广告」入口同时提供精确文案 + 短前缀文案（长度/尺寸闸）兜底。
+     */
+    internal val V15_WECHAT_MOMENTS_JSON5: String =
+        """
+            {
+              id: 'com.tencent.mm',
+              name: '微信',
+              groups: [{
+                key: 0,
+                name: '分段广告-朋友圈广告',
+                desc: '官方精准版(v2.1.75 8.0.81 修正版)：广告标记直点 + 关闭该广告 + 关闭原因弹窗直接关闭；默认开启，可在订阅规则页停用本组',
+                enable: true,
+                actionMaximum: 6,
+                resetMatch: 'activity',
+                rules: [
+                  {
+                    key: 0,
+                    name: '①点击[广告]',
+                    fastQuery: true,
+                    action: 'clickCenter',
+                    actionCd: 700,
+                    actionMaximum: 4,
+                    activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
+                    matches: '[text="广告" || text="廣告" || text="Sponsored"][visibleToUser=true]',
+                  },
+                  {
+                    key: 1,
+                    name: '①点击[广告-短文案兜底]',
+                    fastQuery: true,
+                    action: 'clickCenter',
+                    actionCd: 700,
+                    actionMaximum: 4,
+                    activityIds: ['.plugin.sns.ui.SnsTimeLineUI', '.plugin.sns.ui.improve.ImproveSnsTimelineUI', '.plugin.profile.ui.ContactInfoUI'],
+                    matches: '[text*="广告"][text.length<8][visibleToUser=true][width<420 && height<180]',
+                  },
+                  {
+                    key: 2,
+                    name: '①点击[关闭该广告]',
+                    fastQuery: true,
+                    action: 'clickCenter',
+                    actionCd: 500,
+                    actionMaximum: 4,
+                    matches: '[text="关闭该广告" || desc="关闭该广告"][visibleToUser=true]',
+                  },
+                  {
+                    key: 3,
+                    name: '②关闭原因弹窗[直接关闭]',
+                    fastQuery: true,
+                    action: 'clickCenter',
+                    actionCd: 500,
+                    actionMaximum: 4,
+                    matches: [
+                      '[text="关闭该广告的原因"][visibleToUser=true]',
+                      '[text="直接关闭"][visibleToUser=true]',
+                    ],
+                  },
+                  {
+                    key: 4,
+                    name: '①点击[关闭此广告]',
+                    fastQuery: true,
+                    action: 'clickCenter',
+                    actionCd: 500,
+                    actionMaximum: 4,
+                    matches: '[text="关闭此广告" || text="關閉此廣告" || desc="关闭此广告"][visibleToUser=true]',
+                  },
+                ],
+              }],
+            }
+        """.trimIndent()
+
     /** 官方补充应用清单（JSON5 应用对象——经 SubscriptionInputParser 标准校验链）。 */
     val APPS_JSON5: List<String> =
         listOf(
@@ -1311,6 +1394,79 @@ object VendorSplashRules {
             is SubscriptionEditResult.Success -> WechatMomentsUpgradeOutcome.Upgraded
             is SubscriptionEditResult.Rejected -> WechatMomentsUpgradeOutcome.Conflict
         }
+    }
+
+    /**
+     * v2.1.75 修正版：存量 v14/v13/v6 朋友圈组 → v15（8.0.81「广告 ⌄」弹窗窗口修复）。
+     * 每次启动幂等核验；用户改动过的组一律不覆盖。
+     */
+    suspend fun ensureWechatMomentsV15(): WechatMomentsUpgradeOutcome {
+        val blocked =
+            SubscriptionRepository.withSubscription(SubscriptionIds.LOCAL) { subscription ->
+                upgradeWechatMomentsToV15In(subscription).let {
+                    if (it == WechatMomentsUpgradeOutcome.Upgraded) null else it
+                }
+            }
+        blocked?.let { return it }
+        val result =
+            SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { current ->
+                val v6Group = parseApp(V6_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val v13Group = parseApp(V13_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val v14Group = parseApp(V14_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val v15Group = parseApp(V15_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                val app = current.apps.find { it.id == WECHAT_APP_ID }
+                if (v6Group == null || v13Group == null || v14Group == null || v15Group == null || app == null) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                val stored = app.groups.find { it.name == v15Group.name }
+                val baseline = stored?.let { s ->
+                    listOf(v6Group, v13Group, v14Group).firstOrNull { baseline ->
+                        // 忽略 enable 差异（v6 默认关，用户手动开后 enable=true 的存量设备
+                        // 历史上被 v13 精确比对跳过——正是老设备仍跑旧 v6/v13 的成因）。
+                        s.copy(enable = baseline.enable) == baseline.copy(key = s.key)
+                    }
+                }
+                if (stored == null || baseline == null) {
+                    return@editSubscription SubscriptionEditResult.Rejected(
+                        SubscriptionFailureReason.RuleEditConflict,
+                    )
+                }
+                current.editResult {
+                    replaceAppGroup(
+                        app, stored.key, stored,
+                        v15Group.copy(key = stored.key, enable = stored.enable ?: v15Group.enable),
+                    )
+                }
+            }
+        return when (result) {
+            is SubscriptionEditResult.Success -> WechatMomentsUpgradeOutcome.Upgraded
+            is SubscriptionEditResult.Rejected -> WechatMomentsUpgradeOutcome.Conflict
+        }
+    }
+
+    /** v15 升级判定的纯函数核心（无 IO——测试直测）。 */
+    fun upgradeWechatMomentsToV15In(subscription: RawSubscription): WechatMomentsUpgradeOutcome {
+        val baselines = listOf(
+            parseApp(V6_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                ?: return WechatMomentsUpgradeOutcome.InternalError,
+            parseApp(V13_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                ?: return WechatMomentsUpgradeOutcome.InternalError,
+            parseApp(V14_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+                ?: return WechatMomentsUpgradeOutcome.InternalError,
+        )
+        val v15Group = parseApp(V15_WECHAT_MOMENTS_JSON5)?.groups?.singleOrNull()
+            ?: return WechatMomentsUpgradeOutcome.InternalError
+        if (baselines.any { it.name != v15Group.name }) return WechatMomentsUpgradeOutcome.InternalError
+        val app = subscription.apps.find { it.id == WECHAT_APP_ID }
+            ?: return WechatMomentsUpgradeOutcome.AppAbsent
+        val stored = app.groups.find { it.name == v15Group.name }
+            ?: return WechatMomentsUpgradeOutcome.GroupsAbsent
+        // enable 不参与基线比对：v6 默认关、用户手动开过的存量组（enable=true）也要能升级。
+        val baseline = baselines.any { stored.copy(enable = it.enable) == it.copy(key = stored.key) }
+        return if (baseline) WechatMomentsUpgradeOutcome.Upgraded
+        else WechatMomentsUpgradeOutcome.GroupsModified
     }
 
     /** v14 升级判定的纯函数核心（无 IO——测试直测）。 */

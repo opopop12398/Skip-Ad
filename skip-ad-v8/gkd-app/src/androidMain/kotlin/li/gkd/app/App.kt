@@ -352,21 +352,21 @@ class App : Application() {
             // 见 VendorSplashRules.ensureUpstreamGroupGovernance 头注释。
             runCatching { VendorSplashRules.ensureUpstreamGroupGovernance() }
                 .onFailure { LogUtils.e("Upstream group governance ensure failed", it) }
-            // v2.1.75（#3644）：存量 v13/v6 朋友圈组幂等升级 v14（文案直点 +
-            // 关闭菜单/直接关闭 + 关闭原因弹窗）——用户改动/停用一律尊重。
-            runCatching { VendorSplashRules.ensureWechatMomentsV14() }
+            // v2.1.75 修正：朋友圈规则升级 v15（8.0.81 广告⌄ 真机闭环——
+            // 弹窗窗口不限 Activity + 广告标记兜底），同时兼容 v6/v13/v14 存量。
+            runCatching { VendorSplashRules.ensureWechatMomentsV15() }
                 .onSuccess { result ->
                     if (result == VendorSplashRules.WechatMomentsUpgradeOutcome.Upgraded) {
                         EngineEventLogWriter.log(
-                            kind = "wechat_moments_v14_upgraded",
+                            kind = "wechat_moments_v15_upgraded",
                             message =
-                                "📦 微信朋友圈广告规则已升级至 v14（#3644 微信 8.0.81 修复）：" +
-                                    "文案直点广告入口 + 独立命中关闭该广告/直接关闭 + 关闭原因弹窗兜底" +
+                                "📦 微信朋友圈广告规则已升级至 v15（8.0.81 广告⌄ 修复）：" +
+                                    "关闭该广告/关闭原因弹窗不再限定 Activity（PopupWindow 可执行）+ 广告标记兜底" +
                                     "——不想跳朋友圈广告可在订阅规则页停用本组",
                         )
                     }
                 }
-                .onFailure { LogUtils.e("WeChat Moments v14 ensure failed", it) }
+                .onFailure { LogUtils.e("WeChat Moments v15 ensure failed", it) }
             // v2.1.75（#3637）：多订阅微信小程序同名组并发抢点治理。
             runCatching { VendorSplashRules.ensureWechatMiniProgramGovernance() }
                 .onFailure { LogUtils.e("WeChat mini-program governance ensure failed", it) }

@@ -3,7 +3,7 @@
 > 测试构建（versionCode 100700）· 不发布 · 依据 v2.1.74 发布后 5 条意见反馈 + 12 条引擎日志，对比羊跳跳 v2.6.192 定位整改。
 
 - **手动创建规则 + 强制坐标（#3631/#3633）**：新增原生「手动创建规则」页（规则 → 自定义规则 / 应用详情「+」），支持 GKD 选择器、文案、控件 ID，以及屏幕百分比 0-100 的强制坐标点击（屏幕根节点 `[parent=null]` + `matchRoot`、`clickCenter`、默认最多 1 次 / 冷却 1000ms）；快照提示无法确认归属时明确指向该入口。
-- **微信朋友圈 v14 精准组（#3644）**：文案直点广告 + 独立命中关闭该广告 / 直接关闭 / 关闭广告 + `.ui.widget.dialog.f4` 关闭原因弹窗；每次启动幂等升级 v13/v6 原样组，尊重用户改动；修正朋友圈治理日志“默认关”的过期文案。
+- **微信朋友圈 v14/v15 精准组（#3644，8.0.81 真机修正）**：v14 先按文案直点「广告」+ 关闭该广告/直接关闭/关闭原因弹窗；真机发现弹窗是 `ImproveSnsTimelineUI` 的 PopupWindow、关闭原因弹窗并非 `.ui.widget.dialog.f4`，且「广告 ⌄」标记可能带组合文本，v15 进一步：组级不写死 Activity，仅广告入口限定朋友圈三页，关闭该广告/关闭原因→直接关闭规则不限定 Activity（弹窗窗口可执行），广告入口增加短文案+尺寸兜底；升级基线兼容 v6/v13/v14（含 v6 手动开启态 enable=true 的历史漏升设备），默认开启、用户改动不覆盖；修正朋友圈治理日志“默认关”的过期文案。
 - **微信小程序重复组治理（#3636/#3637）**：本地 v9 组在场时，默认停用其它订阅的「开屏广告-微信小程序」「🧩小程序-开屏广告-跳过」重复组（已有组覆写行尊重不重写），消除 1 秒内多次并发点击。
 - **重复反馈去重（#3636/#3637）**：`submitFeedbackAsync` 同内容 60 秒内复用上次结果，避免回包超时后用户重点产生重复 Issue。
 - **测试**：`ManualRuleTest`、`VendorSplashRulesV14Test` 6/6 通过；`VendorSplashRulesTest`、`VendorSplashRulesWechatMomentsMatchTest`、`SnapshotLearningTest`、`LearnedRuleRuntimeTest` 回归通过；`:gkd-android:compileGkdReleaseKotlin` BUILD SUCCESSFUL。

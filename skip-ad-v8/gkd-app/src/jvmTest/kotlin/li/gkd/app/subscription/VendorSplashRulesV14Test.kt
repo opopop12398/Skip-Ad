@@ -36,6 +36,76 @@ class VendorSplashRulesV14Test {
     }
 
     @Test
+    fun v15MomentsPopupWindowAndAdMarkerContract() {
+        val app = assertNotNull(VendorSplashRules.parseApp(VendorSplashRules.V15_WECHAT_MOMENTS_JSON5))
+        val group = app.groups.single()
+        assertEquals("分段广告-朋友圈广告", group.name)
+        assertEquals(true, group.enable)
+        assertTrue(group.activityIds.isNullOrEmpty(), "组级不写死 Activity——PopupWindow 弹窗仍要能命中关闭规则")
+        val rules = group.rules.associateBy { it.key!! }
+        assertEquals(setOf(0, 1, 2, 3, 4), rules.keys)
+        assertEquals(
+            listOf(".plugin.sns.ui.SnsTimeLineUI", ".plugin.sns.ui.improve.ImproveSnsTimelineUI", ".plugin.profile.ui.ContactInfoUI"),
+            rules.getValue(0).activityIds,
+            "只有广告入口限定朋友圈三页，防其它页面误点",
+        )
+        assertEquals("clickCenter", rules.getValue(0).action)
+        assertTrue(rules.getValue(1).matches!!.single().contains("text*=\"广告\""), "8.0.81 广告标记组合文本兜底")
+        assertEquals(null, rules.getValue(2).activityIds, "关闭该广告弹窗不限 Activity（PopupWindow）")
+        assertEquals(
+            listOf("[text=\"关闭该广告的原因\"][visibleToUser=true]", "[text=\"直接关闭\"][visibleToUser=true]"),
+            rules.getValue(3).matches,
+            "第二层原因弹窗 AND 双条件，不限 Activity",
+        )
+        assertEquals(null, rules.getValue(3).activityIds)
+    }
+
+    @Test
+    fun v15UpgradeAcceptsV14V13V6AndRespectsUserEdits() {
+        for (baseline in listOf(
+            VendorSplashRules.V6_WECHAT_MOMENTS_JSON5,
+            VendorSplashRules.V13_WECHAT_MOMENTS_JSON5,
+            VendorSplashRules.V14_WECHAT_MOMENTS_JSON5,
+        )) {
+            val sub = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+                .editResult { mergeApp(VendorSplashRules.parseApp(baseline)!!) }
+                .let { (it as SubscriptionEditResult.Success).value }
+            assertEquals(
+                VendorSplashRules.WechatMomentsUpgradeOutcome.Upgraded,
+                VendorSplashRules.upgradeWechatMomentsToV15In(sub),
+                "存量官方基线应可升级到 v15",
+            )
+        }
+        // 历史存量：v6 组被用户手动开过（enable=true）→ 仍应可升级（v13 精确比对当年漏掉这类设备）
+        val v6EnabledBase = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+            .editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V6_WECHAT_MOMENTS_JSON5)!!) }
+            .let { (it as SubscriptionEditResult.Success).value }
+        val v6Enabled = v6EnabledBase.editResult {
+            val app = v6EnabledBase.apps.single { it.id == wechat }
+            val g = app.groups.first { it.name == "分段广告-朋友圈广告" }
+            replaceAppGroup(app, g.key, g, g.copy(enable = true))
+        }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMomentsUpgradeOutcome.Upgraded,
+            VendorSplashRules.upgradeWechatMomentsToV15In(v6Enabled),
+            "v6 手动开启态（enable=true）也应升级到 v15",
+        )
+        var modifiedSub = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
+            .editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V14_WECHAT_MOMENTS_JSON5)!!) }
+            .let { (it as SubscriptionEditResult.Success).value }
+        modifiedSub = modifiedSub.editResult {
+            val app = modifiedSub.apps.single { it.id == wechat }
+            val g = app.groups.first { it.name == "分段广告-朋友圈广告" }
+            replaceAppGroup(app, g.key, g, g.copy(desc = "用户自定义说明"))
+        }.let { (it as SubscriptionEditResult.Success).value }
+        assertEquals(
+            VendorSplashRules.WechatMomentsUpgradeOutcome.GroupsModified,
+            VendorSplashRules.upgradeWechatMomentsToV15In(modifiedSub),
+            "用户改动过的组不覆盖",
+        )
+    }
+
+    @Test
     fun v14UpgradeFromV13AndV6RespectsUserEdits() {
         var sub = RawSubscription(id = SubscriptionIds.LOCAL, name = "本地订阅", version = 0)
         sub = sub.editResult { mergeApp(VendorSplashRules.parseApp(VendorSplashRules.V6_WECHAT_MOMENTS_JSON5)!!) }
