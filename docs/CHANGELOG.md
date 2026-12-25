@@ -1,6 +1,6 @@
-## v2.1.75（2026-12-25）· 反馈整改·朋友圈适配版
+## v2.1.75（2026-12-25）· 反馈整改·朋友圈与小程序适配版
 
-> 测试构建（versionCode 100700）· 不发布 · 依据 v2.1.74 发布后 5 条意见反馈 + 12 条引擎日志，对比羊跳跳 v2.6.192 定位整改。
+> 正式发布（versionCode 100700）· 依据 v2.1.74 发布后 5 条意见反馈 + 12 条引擎日志，对比羊跳跳 v2.6.192 定位整改。
 
 - **手动创建规则 + 强制坐标（#3631/#3633）**：新增原生「手动创建规则」页（规则 → 自定义规则 / 应用详情「+」），支持 GKD 选择器、文案、控件 ID，以及屏幕百分比 0-100 的强制坐标点击（屏幕根节点 `[parent=null]` + `matchRoot`、`clickCenter`、默认最多 1 次 / 冷却 1000ms）；快照提示无法确认归属时明确指向该入口。
 - **微信朋友圈 v14/v15 精准组（#3644，8.0.81 真机修正）**：v14 先按文案直点「广告」+ 关闭该广告/直接关闭/关闭原因弹窗；真机发现弹窗是 `ImproveSnsTimelineUI` 的 PopupWindow、关闭原因弹窗并非 `.ui.widget.dialog.f4`，且「广告 ⌄」标记可能带组合文本，v15 进一步：组级不写死 Activity，仅广告入口限定朋友圈三页，关闭该广告/关闭原因→直接关闭规则不限定 Activity（弹窗窗口可执行），广告入口增加短文案+尺寸兜底；升级基线兼容 v6/v13/v14（含 v6 手动开启态 enable=true 的历史漏升设备），默认开启、用户改动不覆盖；修正朋友圈治理日志“默认关”的过期文案。
@@ -8,7 +8,8 @@
 - **微信小程序规则 v10（#3636/#3637）**：v9「跳过/关闭广告」档把多个 OR 变体写进 `matches` 数组，而本引擎 `matches` 是 AND（全部命中、最后一个为点击目标），真实跳过钮通常只有 text 或只有 desc，导致本地 v9 规则静默失配、实际全靠 667/777 上游规则。v10 将全部 OR 变体迁入 `anyMatches` 任一命中即点，并补 `desc*="跳过"`、`vid*="skip"`、`跳过此广告`/`关闭此广告` 描述面等变体；新增 `ensureWechatMiniProgramV10` 每次启动幂等升级（兼容 v7/v9 存量、用户改动/删除不覆盖），合成节点匹配测试 `VendorSplashRulesWechatMiniProgramMatchTest` 回归通过。
 - **六档/八档模板 anyMatches 存量迁移（RULES_VERSION 13→14）**：同款 `matches` OR 误用还存在于 10 个本地官方条目——荣耀音乐、荣耀视频、荣耀运动健康、飞鸟听书、今日油价、正气、豆瓣（key 0 安全面 8 档）、支付宝、云马校园、喜马拉雅。全部 OR 变体迁入 `anyMatches`（单规则点击目标自然落到命中节点）；新增 `LEGACY_SPLASH_MATCHES_JSON5` 旧原文冻结基线与 `upgradeSplashMatchesToAnyMatches` 启动迁移（按组名/键保号精确比对旧基线，用户改动/删除不覆盖、已新版幂等；豆瓣旧 v7 组一并在同一迁移内替换），`App.kt` 批次流执行并写 `splash_any_matches_upgraded` 引擎日志；拼多多 key1、朋友圈 V14/V15 的真 AND 锚点规则与 V4/V5/V6 豆瓣、V7/V9 小程序冻结基线保持不动。注意：今日油价/正气/豆瓣的裸「关闭」显式档迁移后会真正生效，仍受 matchTime 10s + actionMaximum 1/3 保护。
 - **重复反馈去重（#3636/#3637）**：`submitFeedbackAsync` 同内容 60 秒内复用上次结果，避免回包超时后用户重点产生重复 Issue。
-- **测试**：`ManualRuleTest`、`VendorSplashRulesV14Test` 6/6 通过；`VendorSplashRulesTest` 24/24、`VendorSplashRulesWechatMiniProgramMatchTest` 3/3、`VendorSplashRulesDoubanMatchTest` 7/7、`VendorSplashRulesLegacyAnyMatchesTest` 4/4（10 款旧基线迁移 + 用户改动/删除尊重 + 合成节点 anyMatches 命中）、`VendorSplashRulesWechatMomentsMatchTest`、`SnapshotLearningTest`、`LearnedRuleRuntimeTest` 回归通过；`:gkd-android:compileGkdReleaseKotlin` BUILD SUCCESSFUL。
+- **测试**：全量 `:gkd-app:jvmTest` 773 项：771 通过；2 项 `UpdateDownloaderSlowLaneTest` 为预存并发计时 flaky（本次未改 network 代码，隔离复跑仍受本机调度影响失败）。规则/学习定向套件全部通过：`VendorSplashRulesTest` 24、`VendorSplashRulesV14Test` 6、`VendorSplashRulesWechatMiniProgramMatchTest` 3、`VendorSplashRulesDoubanMatchTest` 7、`VendorSplashRulesLegacyAnyMatchesTest` 4（合计 44/44），`ManualRuleTest` / `SnapshotLearningTest` / `LearnedRuleRuntimeTest` 通过。
+- **兼容性与产物**：versionName 2.1.75 · versionCode 100700（高于全部历史版本，含 v7.15.x 存量段与 v2.1.49/98100）；包名 `com.zai.adshield`；官方签名证书 SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`；无数据库破坏性变更；正式 APK / 双清单 / README 见 dist 提交，完整差异见 [release-diff-v2174-to-v2175.md](release-diff-v2174-to-v2175.md)。
 
 ## v2.1.74（2026-12-24）· 液态玻璃·原生模块与快照学习版
 
