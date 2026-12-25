@@ -263,14 +263,33 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     override fun onServiceConnected() {
         super.onServiceConnected()
         LogUtils.i("onA11yConnected -> ${this::class.simpleName}")
-        val useA11y = SettingsRepository.settings.value.useA11y
-        if (!useA11y || this::class.componentName != preferredComponent) {
-            if (!useA11y) {
-                ToastUtils.show(Res.string.a11y_automation_mode_notice.getSync(), forced = true)
-            }
-            shutdownForReplacement()
-            scope.cancel()
-            return
+        val selfComponent = this::class.componentName
+        val preferred = preferredComponent
+        if (!SettingsRepository.settings.value.useA11y) {
+            // v2.1.76（小米 18 Pro 反馈「设置里启用开屏卫士点开就立马自动弹关闭」）：
+            // 旧实现在自动化（特权）模式下直接 disableSelf——用户手动启用无障碍后开关
+            // 立即弹回，体感「怎么都打不开」，且 MIUI 上提示 Toast 也常看不到。
+            // 用户手动开无障碍 = 明确想用无障碍模式：自动切回无障碍模式并继续运行，
+            // 同时关掉特权点击通道避免双通道并存。
+            runCatching { SettingsRepository.updateAutomatorMode(AutomatorMode.A11y.value) }
+            runCatching { li.gkd.app.priv.uiAutomationFlow.value?.shutdown() }
+            EngineEventLogWriter.log(
+                kind = "service_mode_adapted",
+                level = 1,
+                message = "🔧 检测到系统设置手动启用无障碍服务（当前为自动化模式）——已自动切回无障碍模式并继续运行",
+            )
+        }
+        if (selfComponent != preferred) {
+            // 系统实际绑定/用户启用的组件与首选组件不同（如特权连接后首选变成特权版，
+            // 但用户在系统设置开的是「开屏卫士」标准版）：旧实现直接 disableSelf →
+            // 点开就关。两个服务类是同一实现，按实际启用的组件继续运行即可，
+            // 迁移交给切换逻辑（enableA11yService 等）。
+            EngineEventLogWriter.log(
+                kind = "service_component_adopted",
+                level = 1,
+                message = "🔧 系统启用的无障碍组件与首选组件不一致——已按实际启用组件继续运行",
+                detail = "enabled=$selfComponent,preferred=$preferred",
+            )
         }
         instance?.takeIf { it !== this }?.shutdownForReplacement()
         connected = true
@@ -288,7 +307,8 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
         EngineEventLogWriter.log(
             kind = "service_connected",
             message = "🔌 无障碍服务已连接（${this::class.simpleName}）· 引擎开始监听",
-            detail = "enableMatch=${SettingsRepository.settings.value.enableMatch},automator=${SettingsRepository.settings.value.enableAutomator}",
+            detail = "component=$selfComponent,preferred=$preferred," +
+                "enableMatch=${SettingsRepository.settings.value.enableMatch},automator=${SettingsRepository.settings.value.enableAutomator}",
         )
     }
 
