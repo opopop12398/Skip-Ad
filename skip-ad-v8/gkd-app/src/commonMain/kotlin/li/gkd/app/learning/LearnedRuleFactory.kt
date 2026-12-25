@@ -82,12 +82,16 @@ internal object LearnedRuleFactory {
                 "请补选页面或弹窗独有的标识，不能只凭坐标点击"
             }
             // v2.1.76：开屏区域规则以「屏幕根节点 + 屏幕百分比坐标」定位，页面由 Activity
-            // 限定（matchTime 10s / 单次）——不要求再绑定某一帧素材的标识文案。
+            // 限定（matchTime 10s）——不要求再绑定某一帧素材的标识文案。
             val screenRoot = region.selector == SnapshotLearning.SCREEN_ROOT_SELECTOR
-            require(region.evidence.isNotEmpty() || (screenRoot && type == SkipType.SPLASH)) {
+            val splashRoot = screenRoot && type == SkipType.SPLASH
+            require(region.evidence.isNotEmpty() || splashRoot) {
                 "请补选页面或弹窗独有的标识，不能只凭坐标点击"
             }
-            require(candidate.maximum == 1) { "区域规则每次只允许执行一次" }
+            // 开屏落点在页面根节点出现即命中（素材可能异步渲染）：允许 1~3 次重试；其它区域规则仍只执行一次。
+            require(if (splashRoot) candidate.maximum in 1..3 else candidate.maximum == 1) {
+                if (splashRoot) "开屏落点最多重试 3 次" else "区域规则每次只允许执行一次"
+            }
             require(candidate.actionKind == ActionKind.CLICK_CENTER || candidate.actionKind == ActionKind.BACK) {
                 "区域请使用坐标点击或返回，不要点击整个容器"
             }

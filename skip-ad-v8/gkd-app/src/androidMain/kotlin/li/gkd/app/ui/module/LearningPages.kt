@@ -87,6 +87,8 @@ import li.gkd.app.learning.LearningModule
 import li.gkd.app.learning.LearningRuleStore
 import li.gkd.app.learning.LearningSnapshot
 import li.gkd.app.learning.LearningSnapshotStore
+import li.gkd.app.learning.SkipType
+import li.gkd.app.learning.SnapshotLearning
 import li.gkd.app.learning.int
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -627,6 +629,8 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
         onDispose { owned?.recycle() }
     }
     val picked = selection
+    // 选中区域后把「规则实际点击落点」画成准星：缩放后再次点选即可像素级微调。
+    val clickMark = remember(picked, frame) { picked?.let { frame.clickPoint(it.first, it.second) } }
     val generated = remember(picked) {
         runCatching {
             val source = LearnedRuleFactory.fromSnapshot(checkNotNull(picked).second, frame.savedAt, background, frame.selectedWindow)
@@ -698,7 +702,7 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
                         Spacer(Modifier.height(ModuleSpace.groupAfter))
                         // 由宽度决定高度，整张图随列表滚动；绘制和点击共享同一个画布坐标系。
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            ControlsCanvas(frame, picked?.first, screenshot) { x, y ->
+                            ControlsCanvas(frame, picked?.first, screenshot, clickMark) { x, y ->
                                 if (frame.tree.activityId != null && !saving && !selecting) {
                                     val previous = if (anchor) selection else null
                                     if (previous == null) selection = null
@@ -715,12 +719,19 @@ private fun SnapshotEditor(frame: LearningSnapshot, background: Boolean,
                                             val item = next.second
                                             val node = frame.tree.nodes.first { it.id == next.first }
                                             val guard = item.region?.evidence ?: item.conditions.firstOrNull()
+                                            // 开屏区域规则以屏幕根节点 + 百分比落点定位：不要求素材文案，
+                                            // 不能再提示「须补选标识」误导用户（保存按钮此时已可用）。
+                                            val rootAnchoredSplash = item.region?.selector == SnapshotLearning.SCREEN_ROOT_SELECTOR &&
+                                                item.skipType == SkipType.SPLASH.key
                                             message = when {
                                                 guard.isNullOrEmpty() && item.region == null -> runCatching { frame.verify(next.first, item) }
                                                     .fold({ "已限定应用、页面和唯一目标；可补选标识进一步限定" },
                                                         { it.message ?: "请补选独立标识" })
+                                                guard.isNullOrEmpty() && rootAnchoredSplash ->
+                                                    "已按屏幕坐标定点击落点（不绑定素材文案，换开屏创意也会触发）；如需更严格可补选独有标识"
                                                 guard.isNullOrEmpty() -> "区域选点须点「补选标识」，再选独有标题"
                                                 previous != null -> "已添加页面标识 · ${guard.take(42)}"
+                                                rootAnchoredSplash -> "已按屏幕坐标定点击落点 · 页面标识：${guard.take(42)}"
                                                 item.region != null -> "已按区域定位 · ${li.gkd.app.learning.directMarkLabel(node)}"
                                                 else -> "已选 · ${li.gkd.app.learning.directMarkLabel(node)}"
                                             }
@@ -830,7 +841,8 @@ private fun clampOffset(x: Float, y: Float, scale: Float, w: Float, h: Float): O
  * 无图片时按面积从小到大放置标签、重叠即跳过，不再堆叠在一起。
  */
 @Composable
-private fun ControlsCanvas(frame: LearningSnapshot, selected: Int?, screenshot: Bitmap?, onPoint: (Int, Int) -> Unit) {
+private fun ControlsCanvas(frame: LearningSnapshot, selected: Int?, screenshot: Bitmap?,
+    mark: Pair<Float, Float>?, onPoint: (Int, Int) -> Unit) {
     val c = mc
     val latest by rememberUpdatedState(onPoint)
     val visible = remember(frame) {
@@ -956,6 +968,19 @@ private fun ControlsCanvas(frame: LearningSnapshot, selected: Int?, screenshot: 
                 paint.color = c.textPrimary.toArgb()
                 paint.textSize = minOf(labelSp.toPx(), (b - t) * .7f)
                 canvas.drawText(label, (l + r) / 2f, (t + b - paint.ascent() - paint.descent()) / 2f, paint)
+            }
+            // 落点准星（与规则 position 求值同一坐标）：对准它就能看到实际点击位置。
+            if (mark != null) {
+                val mx = mark.first * sx
+                val my = mark.second * sy
+                paint.style = Paint.Style.STROKE
+                paint.color = c.accentText.toArgb()
+                paint.strokeWidth = 1.6.dp.toPx()
+                val radius = 7.dp.toPx()
+                val arm = radius * 1.7f
+                canvas.drawCircle(mx, my, radius, paint)
+                canvas.drawLine(mx - arm, my, mx + arm, my, paint)
+                canvas.drawLine(mx, my - arm, mx, my + arm, paint)
             }
             canvas.restore()
         }

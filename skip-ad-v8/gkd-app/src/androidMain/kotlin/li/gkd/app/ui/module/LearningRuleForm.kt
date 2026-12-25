@@ -148,7 +148,7 @@ internal fun CustomRuleFields(original: LearnedRule, edit: GkdRuleDocument.Custo
             shape = fieldShape, colors = fieldColors, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5,
             enabled = !saving, readOnly = original.learnedRegion || coordinateMode)
         Text(if (original.learnedRegion) {
-            if (original.contextSelectors.isEmpty()) "快照已固定页面与屏幕坐标落点（不绑定素材文案，换开屏创意也会触发）；次数与重置方式可在下方修改。"
+            if (original.contextSelectors.isEmpty()) "快照已固定页面与屏幕坐标落点（不绑定素材文案，换开屏创意也会触发；默认延迟 300ms、最多 3 次重试）；次数与重置方式可在下方修改。"
             else "快照已固定页面、标识和目标；次数与重置方式可在下方修改。页面标识：${original.contextSelectors.joinToString()}"
         } else "备选目标每行一个。原有前置条件保留；只能编辑最终目标。", color = c.textSecondary, fontSize = 11.sp)
         OutlinedTextField(excludeMatches, { onChange(edit.copy(excludeMatches = it)) }, label = { Text("排除目标 excludeMatches（可选）") },

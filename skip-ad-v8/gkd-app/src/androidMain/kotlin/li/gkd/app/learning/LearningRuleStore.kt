@@ -17,6 +17,7 @@ import li.gkd.db.SubscriptionIds
 import li.gkd.db.SubscriptionConfigStore
 import li.gkd.app.app
 import li.gkd.app.logging.LogUtils
+import li.gkd.app.settings.SettingsRepository
 import li.gkd.app.record.EngineEventLogWriter
 import li.gkd.app.state.Loadable
 import li.gkd.app.subscription.SubscriptionEditResult
@@ -162,12 +163,19 @@ internal object LearningRuleStore {
         context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg)
 
-    /** 规则是否处于启用状态（组开关 + 用户覆写，与引擎消费侧同一口径）。 */
+    /** 规则是否处于启用状态（订阅项 + 应用级 + 组开关 + 用户覆写 + 白名单，与引擎消费侧同一口径）。 */
     suspend fun isEnabled(rule: LearnedRule): Boolean {
+        if (rule.pkg in SettingsRepository.blockMatchAppList.value) return false
         val snapshot = localSnapshot() ?: return false
         val group = snapshot.getApp(rule.pkg).groups.firstOrNull { it.key == rule.groupKey } ?: return false
-        val config = runCatching { SubscriptionConfigStore.capture() }.getOrNull()
-        val override = config?.appGroupConfigs.orEmpty()
+        if (!group.valid) return false
+        val config = runCatching { SubscriptionConfigStore.capture() }.getOrNull() ?: return false
+        val local = config.subsItems.firstOrNull { it.id == SubscriptionIds.LOCAL } ?: return false
+        if (!local.enable) return false
+        if (config.appConfigs.any {
+                it.subsId == SubscriptionIds.LOCAL && it.appId == rule.pkg && !it.enable
+            }) return false
+        val override = config.appGroupConfigs
             .firstOrNull { it.subsId == SubscriptionIds.LOCAL && it.appId == rule.pkg && it.groupKey == rule.groupKey }?.enable
         return override ?: group.enable ?: true
     }
@@ -208,6 +216,19 @@ internal object LearningRuleStore {
             val saved = GkdRuleDocument.load(document()).models.firstOrNull {
                 it.pkg == rule.pkg && it.id == rule.id && it.source == rule.source
             } ?: throw IllegalStateException("规则已写入，但读回失败，请到自定义名单检查")
+            if (existing == null) {
+                // v2.1.76：新增规则首次落库即生效——组 key 可能复用已删除旧规则的 key，
+                // 或该应用曾批量关闭过本地订阅规则；历史禁用覆写若不清掉，引擎会把
+                // 新快照规则静默过滤（界面/日志显示已保存，实际永不执行）。
+                runCatching {
+                    SubscriptionConfigStore.updateAppGroupConfig(SubscriptionIds.LOCAL, saved.pkg, saved.groupKey) {
+                        it.copy(enable = null)
+                    }
+                    val appDisabled = Db.subsAppConfigDao.queryAll()
+                        .any { it.subsId == SubscriptionIds.LOCAL && it.appId == saved.pkg && !it.enable }
+                    if (appDisabled) SubscriptionConfigStore.setAppEnabled(SubscriptionIds.LOCAL, saved.pkg, null)
+                }.onFailure { LogUtils.w("learning_rule_override_cleanup_failed: ${it.message}") }
+            }
             revision.value += 1
             EngineEventLogWriter.log(
                 kind = "learned_rule_saved",
@@ -237,8 +258,16 @@ internal object LearningRuleStore {
             val doc = document()
             val next = GkdRuleDocument.changeCustom(doc, original, edit)
             applyDocument(next, original.pkg)
+            if (edit == null) {
+                // 删除后清掉该组的历史启停覆写，避免复用同一组 key 的新规则继承旧禁用态。
+                runCatching {
+                    SubscriptionConfigStore.updateAppGroupConfig(SubscriptionIds.LOCAL, original.pkg, original.groupKey) {
+                        it.copy(enable = null)
+                    }
+                }.onFailure { LogUtils.w("learning_rule_override_cleanup_failed: ${it.message}") }
+                LogUtils.i("learning_rule_deleted id=${original.id}")
+            }
             revision.value += 1
-            if (edit == null) LogUtils.i("learning_rule_deleted id=${original.id}")
             true
         }
     }

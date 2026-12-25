@@ -8,11 +8,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import li.gkd.app.matching.query.matchRuleSelectors
 import li.gkd.app.matching.query.querySingleSelector
+import li.gkd.app.model.ScreenSize
 import li.gkd.app.rule.AppRule
 import li.gkd.app.rule.ResolvedAppGroup
 import li.gkd.app.rule.ResetMatchType
 import li.gkd.app.rule.RuleRuntime
+import li.gkd.app.rule.RuleStatus
 import li.gkd.app.subscription.RawSubscriptionParser
+import li.gkd.app.subscription.RuleBounds
 import li.gkd.app.subscription.SubscriptionEditResult
 import li.gkd.app.subscription.SubscriptionJson
 import li.gkd.db.SubsItem
@@ -110,6 +113,74 @@ class LearnedRuleRuntimeTest {
         // 6) 选择器求值（与生产 queryRule 同一函数）：命中的正是所选目标；无广告标识的页面不命中
         assertEquals(1, evaluate(appRule, snapshot)?.id)
         assertNull(evaluate(appRule, page(adLabel = false)))
+    }
+
+    @Test
+    fun splashRegionRuleFromSnapshotRunsThroughEngineAtPickedPoint() {
+        // 真机形态（易校园开屏）：跳过钮由素材自绘、不在节点树；素材带创意专属文案。
+        fun adPage(clue: String) = AiSnapshot(
+            appId = "com.demo.adapp", activityId = "com.demo.adapp.SplashAdActivity",
+            nodes = listOf(
+                node(0, -1, "android.widget.FrameLayout", null, childCount = 2, index = 0, depth = 0),
+                node(1, 0, "android.widget.TextView", clue, index = 0, depth = 1, l = 100, t = 1800, r = 980, b = 1960),
+                node(2, 0, "android.widget.ImageView", null, index = 1, depth = 1, l = 880, t = 120, r = 1040, b = 180),
+            ),
+            complete = true,
+        )
+        val snapshot = adPage("摇一摇了解更多内容")
+        val draft = SnapshotLearning.draft(snapshot, 960, 150, 1080, 2400, false, now)
+        val rule = LearnedRuleFactory.fromSnapshot(draft, now)
+
+        // 1) 保存 → 合入本地订阅 → 引擎真实读入路径
+        val document = GkdRuleDocument.upsertLocal(GkdRuleDocument.empty(), rule, now + 5)
+        val appJson = document["apps"]!!.jsonArray.single().jsonObject
+        val local = RawSubscriptionParser.parse(
+            """{id:-2,name:'local',version:1,apps:[{id:'com.other',groups:[{key:1,name:'g',rules:[{matches:['[text="x"]']}]}]}]}""",
+        )
+        val merged = when (val result = local.editResult { mergeApp(RawSubscriptionParser.parseApp(appJson)) }) {
+            is SubscriptionEditResult.Success -> result.value
+            is SubscriptionEditResult.Rejected -> error("edit rejected: ${result.reason}")
+        }
+        val reloaded = RawSubscriptionParser.parse(SubscriptionJson.toJson5String(merged))
+        val app = reloaded.apps.first { it.id == "com.demo.adapp" }
+        val group = app.groups.single()
+        assertTrue(group.valid, "${group.validationError}")
+        assertFalse(group.enable == false, "新快照组默认启用")
+
+        // 2) 引擎编译：根节点 + 百分比落点 + 开屏单次
+        val runtime = RuleRuntime(now = { 10_000L })
+        val appRule = AppRule(
+            group.rules.single(),
+            ResolvedAppGroup(group, reloaded, SubsItem(-2, enable = true, order = 0), null, app, true),
+            null,
+            runtime,
+        )
+        assertTrue(appRule.enable)
+        assertTrue(appRule.parameters.matchRoot, "根节点定位需要 matchRoot")
+        assertEquals("clickCenter", appRule.parameters.action)
+        assertEquals("[parent=null]", appRule.parameters.matches.single())
+        assertEquals(ResetMatchType.App, appRule.parameters.resetMatchType)
+        // 根节点即命中：默认延迟 300ms + 最多 3 次重试（覆盖广告素材异步渲染，避免首点打空后不再补点）
+        assertEquals(300L, appRule.parameters.actionDelay)
+        assertEquals(3, appRule.parameters.actionMaximum)
+        assertEquals(1_000L, appRule.parameters.actionCd)
+        assertTrue(appRule.matches.single().isMatchRoot, "[parent=null] 走根节点直查")
+        assertTrue(appRule.matchActivity("com.demo.adapp", "com.demo.adapp.SplashAdActivity"))
+        assertFalse(appRule.matchActivity("com.demo.adapp", "com.demo.adapp.MainActivity"))
+
+        // 3) 落点（引擎 ClickCenter 同一求值）：语义上等于拍快照时的选点像素
+        val (x, y) = appRule.parameters.position!!.calc(RuleBounds(0, 0, 1080, 2400), ScreenSize(1080, 2400))
+        assertEquals(960f, x, 1f)
+        assertEquals(150f, y, 1f)
+
+        // 4) 匹配：根节点命中；换成另一套创意文案（无「摇一摇」）同样命中
+        val adapter = AiSnapshotAdapter(snapshot)
+        assertEquals(adapter.root.id, evaluate(appRule, snapshot)?.id)
+        assertEquals(adapter.root.id, evaluate(appRule, adPage("扭一扭打开详情"))?.id)
+
+        // 5) 新规则进入运行态即为 Ready（reset 后不被 matchTime/次数拦下）
+        appRule.resetState(10_000L)
+        assertEquals(RuleStatus.Ready, appRule.status)
     }
 
     private fun evaluate(appRule: AppRule, snapshot: AiSnapshot): AiSnapshotNode? {

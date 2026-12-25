@@ -249,10 +249,21 @@ internal object SnapshotLearning {
     private fun AiSnapshotNode.value(key: String) = attr[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() && it.length <= 200 }
     private fun AiSnapshotNode.usable() = value("visibleToUser") == "true" && value("enabled") == "true" &&
         value("editable") != "true" && attr.int("width") > 0 && attr.int("height") > 0
+    /**
+     * v2.1.76：点选命中面放宽——部分自定义控件/旧快照缺 enabled 或 visibleToUser 字段，
+     * 或瞬时不可用（enabled=false）却仍接收触摸（如开屏跳过钮）；它们依旧应该能被选中，
+     * 按「可用 > 不可用」排序即可，不再一律判为「这里没有可定位的页面区域」。
+     */
+    private fun AiSnapshotNode.laidOut() = value("visibleToUser") != "false" && value("editable") != "true" &&
+        attr.int("width") > 0 && attr.int("height") > 0
+    private fun AiSnapshotNode.enabledNode() = value("enabled") != "false"
     private fun AiSnapshotNode.small(w: Int, h: Int) = attr.int("width") <= w * .42 && attr.int("height") <= h * .18
     private fun AiSnapshotNode.stable() = LearnedRuleFactory.stableVid(value("vid")) != null ||
         value("id")?.let { LearnedRuleFactory.stableVid(it.substringAfterLast('/')) } != null ||
         value("text") != null || value("desc") != null
+    /** 与 `[visibleToUser=true]` 选择器口径一致：只数运行时真正会命中的节点。 */
+    private fun AiSnapshot.countVisible(key: String, match: (String) -> Boolean) =
+        nodes.count { it.value("visibleToUser") == "true" && it.value(key)?.let(match) == true }
     private val adId = Regex("(?i)(?:^|_)(?:ad|ads|advert|splash|interstitial|promotion)(?:_|$)|splashad|adcontainer|adlayout")
     private val clues = listOf("扭一扭", "扭动手机", "摇一摇", "点击或上滑", "第三方应用", "跳过广告", "滑动查看详情", "广告剩余", "Shake")
     /**
@@ -319,19 +330,19 @@ internal object SnapshotLearning {
         val visible = panel.filter { it.id != excluding && it.usable() }
         for (node in visible) for (key in listOf("text", "desc")) {
             val text = node.value(key) ?: continue
-            if (text == "广告" && tree.nodes.count { it.usable() && it.value(key) == text } == 1)
+            if (text == "广告" && tree.countVisible(key) { it == text } == 1)
                 return AdEvidence("[$key=${JsonPrimitive(text)}][visibleToUser=true]", false)
         }
         for (node in visible) {
             val id = node.value("vid") ?: continue
-            if (adId.containsMatchIn(id) && tree.nodes.count { it.usable() && it.value("vid") == id } == 1)
+            if (adId.containsMatchIn(id) && tree.countVisible("vid") { it == id } == 1)
                 return AdEvidence("[vid=${JsonPrimitive(id)}][visibleToUser=true]",
                     id.contains("splash", true) || tree.activityId.orEmpty().contains("splash", true))
         }
         for (node in visible) for (key in listOf("text", "desc")) {
             val text = node.value(key) ?: continue
             val clue = clues.firstOrNull { it in text } ?: continue
-            if (tree.nodes.count { it.usable() && it.value(key)?.contains(clue) == true } == 1) {
+            if (tree.countVisible(key) { it.contains(clue) } == 1) {
                 val marker = if (clue in creativeClues) null else "[$key*=${JsonPrimitive(clue)}][visibleToUser=true]"
                 return AdEvidence(marker, true)
             }
@@ -344,14 +355,23 @@ internal object SnapshotLearning {
         fun contains(n: AiSnapshotNode) = x in n.attr.int("left") until n.attr.int("right") &&
             y in n.attr.int("top") until n.attr.int("bottom")
         if (tree.nodes.any { it.value("editable") == "true" && contains(it) }) return null
-        val hits = tree.nodes.filter { n -> n.usable() && contains(n) }
+        // 可见且布局有效即可参与点选（含瞬时 enabled=false / 缺字段的自绘按钮），
+        // 排序：小控件 > 大容器、可用 > 暂不可用；同面积时优先有文字/ID/clickable 的节点，
+        // 最后才按层级取最深——避免选到同边界里没有特征的包装子节点。
+        val hits = tree.nodes.filter { n -> n.laidOut() && contains(n) }
         return hits.minWithOrNull(compareBy<AiSnapshotNode> {
+            val small = it.small(w, h)
             when {
-                !pointOnly && it.small(w,h) && it.stable() -> 0
-                it.small(w,h) -> 1
-                else -> 2
+                !pointOnly && small && it.enabledNode() && it.stable() -> 0
+                small && it.enabledNode() -> 1
+                small -> 2
+                it.enabledNode() && it.stable() -> 3
+                else -> 4
             }
-        }.thenBy { it.attr.int("width").toLong() * it.attr.int("height") }.thenByDescending { it.attr.int("depth") })
+        }.thenBy { it.attr.int("width").toLong() * it.attr.int("height") }
+            .thenBy { if (it.stable()) 0 else 1 }
+            .thenBy { if (it.value("clickable") == "true") 0 else 1 }
+            .thenByDescending { it.attr.int("depth") })
     }
 
     fun anchor(tree: AiSnapshot, x: Int, y: Int, w: Int, h: Int, targetId: Int? = null): String {
@@ -360,7 +380,7 @@ internal object SnapshotLearning {
         val key = listOf("text", "desc", "vid").firstOrNull { key ->
             val value = node.value(key) ?: return@firstOrNull false
             value.length in 2..60 && value !in setOf("关闭", "确定", "取消", "返回", "首页", "搜索", "content") &&
-                !value.all(Char::isDigit) && tree.nodes.count { it.value(key) == value } == 1
+                !value.all(Char::isDigit) && tree.countVisible(key) { it == value } == 1
         } ?: error("标识为空、太常见或有重复，请另选独有标题或控件")
         return "[$key=${JsonPrimitive(node.value(key))}][visibleToUser=true]"
     }
@@ -510,8 +530,14 @@ internal object SnapshotLearning {
                 "多个控件的特征和区域重叠，无法区分。请在快照上重新选点或重新采集"
             }
         }
-        return base.copy(strategy = LearnStrategy.REGION, actionKind = ActionKind.CLICK_CENTER,
+        val result = base.copy(strategy = LearnStrategy.REGION, actionKind = ActionKind.CLICK_CENTER,
             region = region, conditions = emptyList())
+        // 开屏落点规则以屏幕根节点定位：页面一出现就命中，此时广告素材/跳过钮可能尚未渲染完成。
+        // 一次性点击太早命中会烧掉配额（用户看到「规则不生效」）；默认 300ms 延迟 + 最多 3 次重试，
+        // 覆盖异步加载的广告素材（每次冷却 1000ms，整体仍在 matchTime 10s 内）。
+        return if (region.selector == SCREEN_ROOT_SELECTOR && base.skipType == SkipType.SPLASH.key)
+            result.copy(delayMs = maxOf(result.delayMs, 300L), maximum = maxOf(result.maximum, 3))
+        else result
     }
 
     /** 开屏区域定位的根节点选择器（与「手动创建规则 → 强制坐标」同一基准）。 */
