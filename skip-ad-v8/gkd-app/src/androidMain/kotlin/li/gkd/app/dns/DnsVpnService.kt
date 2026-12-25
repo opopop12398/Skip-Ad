@@ -48,11 +48,15 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 本地 VPN 形式的 DNS 过滤：
- * 把虚拟接口地址（10.111.0.1/32）注册成系统 DNS，只给这一个地址加路由，
- * 因此只有发往它的 DNS 流量（UDP:53 与 TCP:53）会进 tun，其它流量完全不经过 VPN。
+ * 把虚拟接口地址（10.111.0.1/32）注册成系统 DNS，并给这个地址加路由；
+ * 另外给国内几家公共解析器的地址（见 [DnsTakeover.V4]）也各加一条 /32 路由，
+ * 好让「App 自己指定服务器、硬编码 223.5.5.5 / 114.114.114.114」的查询同样进 tun。
+ * 除了这些 DNS 地址，其它流量完全不经过 VPN。
  *
  * 进 tun 的查询交给 DnsPipeline：命中规则就本地造 NXDOMAIN / 0.0.0.0 应答，
  * 没命中就经 protect() 的 socket 转发上游并把结果写回；TCP 由 TcpDnsProxy 负责封装。
+ * 被接管地址上非 53 端口的流量（按 IP 直连的 DoH / DoT、探针连接）直接回 RST / 端口不可达，
+ * 免得客户端干等超时（见 readLoop）。
  */
 class DnsVpnService : VpnService() {
 
@@ -1050,10 +1054,12 @@ class DnsVpnService : VpnService() {
         startWriter()
         Stats.vpnUp = true
         Stats.enhanceMode = enhanceActive
-        Stats.listenText = if (enhanceActive) {
-            "$DNS_ADDR:53（DNS）+ 白名单应用全部 TCP（SNI 增强）"
-        } else {
-            "$DNS_ADDR:53（UDP + TCP，本地 VPN）"
+        Stats.listenText = when {
+            enhanceActive -> "$DNS_ADDR:53（DNS）+ 白名单应用全部 TCP（SNI 增强）"
+            // 接管关掉时不再显示 0/9：那个数字会让人以为路由加失败了
+            Stats.takeoverRoutes > 0 ->
+                "$DNS_ADDR:53 + ${Stats.takeoverRoutes}/${DnsTakeover.V4.size} 公共解析器（UDP + TCP，本地 VPN）"
+            else -> "$DNS_ADDR:53（UDP + TCP，本地 VPN）"
         }
         Stats.running = true
         Stats.lastError = ""
@@ -1175,6 +1181,8 @@ class DnsVpnService : VpnService() {
                 .setBlocking(true)
 
             enhanceActive = false
+            // 诊断用：这一轮建隧道实际接管了几个公共解析器（增强模式为 0：0.0.0.0/0 已全量覆盖）
+            Stats.takeoverRoutes = 0
             // 诊断用：配置了几个、实际生效几个（见 Diagnostics 的 # bypass 行）
             val bypass = Prefs.bypassPackages
             Stats.bypassConfigured = bypass.size
@@ -1194,10 +1202,29 @@ class DnsVpnService : VpnService() {
             }
             if (!enhanceActive) {
                 builder.addRoute(DNS_ADDR, 32)
+                // 接管国内公共解析器：有的 App / SDK 不走系统解析器、自己把服务器写死
+                // （223.5.5.5、114.114.114.114…），那些包本来根本不进 tun、规则全落空。
+                // 给这些地址各加一条 /32 路由，让它们也进隧道；非 53 端口由 readLoop 快速回绝。
+                //
+                // 可在设置页关掉（[Prefs.dnsTakeover]）：路由按目的 IP 生效，关不掉
+                // 单个 App，遇到「某个 App 网络异常」时先整批退回上一版的行为再定位。
+                Stats.takeoverMode = DnsTakeover.mode(Prefs.dnsTakeover, false)
+                if (Prefs.dnsTakeover) {
+                    for (ip in DnsTakeover.V4) {
+                        val ok = runCatching { builder.addRoute(ip, 32) }.isSuccess
+                        if (ok) Stats.takeoverRoutes++
+                        else if (Stats.notice.isEmpty()) {
+                            Stats.notice = "公共解析器 $ip 路由添加失败，该地址的查询不会被过滤"
+                        }
+                    }
+                }
                 // 按应用排除：这些应用的流量完全不进 tun。和增强模式互斥 ——
                 // 增强模式只放一个应用进来，那时其它应用本来就在隧道外，再加排除没有意义，
                 // 而且 addAllowedApplication 与 addDisallowedApplication 混用语义容易绕晕
                 Stats.bypassApplied = BypassApps.applyTo(builder, bypass)
+            } else {
+                // 增强模式：0.0.0.0/0 已覆盖这些地址，模式写 enhance 让诊断能区分
+                Stats.takeoverMode = DnsTakeover.mode(Prefs.dnsTakeover, true)
             }
 
             val pfd =
@@ -1625,6 +1652,11 @@ class DnsVpnService : VpnService() {
             // 以前这里写的是 n <= 0 就 continue，等于给自己埋了个死循环。
             if (n < 0) break
             if (n == 0) continue
+            // 连 IPv4 头都不够的碎片直接丢：下面要按偏移读协议号、端口、目的地址
+            if (n < 20) continue
+            // 隧道只配了 IPv4 地址，正常不会有别的版本；真收到也按格式不对丢掉，
+            // 免得下面按 IPv4 偏移读出来的是一堆垃圾（协议号/端口/目的地址全错）
+            if (((buf[0].toInt() shr 4) and 0x0F) != 4) continue
             Stats.tunRx.incrementAndGet()
             // 6 = TCP，17 = UDP
             val proto = buf[9].toInt() and 0xFF
@@ -1635,6 +1667,15 @@ class DnsVpnService : VpnService() {
                 } else if (enhanceActive) {
                     // 增强模式：非 53 的 TCP 全部交给转发层（443 顺便取 SNI）
                     runCatching { relay.onPacket(buf, n) }
+                } else if (seg != null && DnsTakeover.isRoutedV4(buf, n)) {
+                    // 被接管的公共解析器地址：这里只服务 53 端口。发往它们的其它 TCP
+                    // （按 IP 直连的 DoH 443、DoT 853、拿它们当连通性探针的连接）不能静默丢，
+                    // 否则客户端要等到自己的超时；回 RST 让它立刻断开、回退。
+                    val rst = runCatching { DnsPackets.wrapTcpReset(buf, n) }.getOrNull()
+                    if (rst != null) {
+                        Stats.takeoverRst.incrementAndGet()
+                        writeOut(rst)
+                    }
                 }
             } else if (proto == 17) {
                 val port = DnsPackets.udpDstPort(buf, n)
@@ -1653,6 +1694,17 @@ class DnsVpnService : VpnService() {
                     if (icmpLimiter.allow(srcKey)) {
                         runCatching { DnsPackets.wrapIcmpPortUnreachable(buf, n) }.getOrNull()
                             ?.let { writeOut(it) }
+                    }
+                } else if (!enhanceActive && port > 0 && DnsTakeover.isRoutedV4(buf, n)) {
+                    // 被接管地址上非 53 的 UDP：同上不能静默丢（QUIC 会等几百毫秒到数秒）。
+                    // 同样按 socket 限速，避免连这些地址的重试风暴把读线程打满。
+                    val srcKey = DnsPackets.udpSrcKey(buf, n)
+                    if (icmpLimiter.allow(srcKey)) {
+                        val icmp = runCatching { DnsPackets.wrapIcmpPortUnreachable(buf, n) }.getOrNull()
+                        if (icmp != null) {
+                            Stats.takeoverIcmp.incrementAndGet()
+                            writeOut(icmp)
+                        }
                     }
                 }
             }

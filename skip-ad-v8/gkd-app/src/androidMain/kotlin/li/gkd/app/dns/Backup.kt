@@ -56,6 +56,7 @@ object Backup {
             put("customUpstream", Prefs.customUpstream)
             put("blockMode", Prefs.blockMode)
             put("cacheEnabled", Prefs.cacheEnabled)
+            put("dnsTakeover", Prefs.dnsTakeover)
             put("autoUpdate", Prefs.autoUpdate)
             put("enhanceEnabled", Prefs.enhanceEnabled)
             put("enhancePackage", Prefs.enhancePackage)
@@ -122,6 +123,7 @@ object Backup {
         val prevUpstreamMode = Prefs.upstreamMode
         val prevCustomUpstream = Prefs.customUpstream
         val prevBypass = Prefs.bypassPackages
+        val prevTakeover = Prefs.dnsTakeover
 
         val subs = mutableListOf<SubEntry>()
         var skipped = 0
@@ -170,6 +172,8 @@ object Backup {
             s.optString("blockMode").takeIf { it == "nxdomain" || it == "zero" || it == "nodata" }
                 ?.let { Prefs.blockMode = it }
             Prefs.cacheEnabled = s.optBoolean("cacheEnabled", Prefs.cacheEnabled)
+            // 缺键时保持当前值：老备份没有这一项，不能把用户关掉的接管又打开
+            Prefs.dnsTakeover = s.optBoolean("dnsTakeover", Prefs.dnsTakeover)
             Prefs.autoUpdate = s.optBoolean("autoUpdate", Prefs.autoUpdate)
             Prefs.enhanceEnabled = s.optBoolean("enhanceEnabled", Prefs.enhanceEnabled)
             s.optString("enhancePackage").takeIf { it.isNotBlank() }
@@ -194,7 +198,8 @@ object Backup {
         val needRestart = Prefs.enhanceEnabled != prevEnhance ||
             Prefs.upstreamMode != prevUpstreamMode ||
             Prefs.customUpstream != prevCustomUpstream ||
-            Prefs.bypassPackages != prevBypass
+            Prefs.bypassPackages != prevBypass ||
+            Prefs.dnsTakeover != prevTakeover
         if (needRestart) {
             DnsVpnService.restartIfRunning(ctx)
         } else {

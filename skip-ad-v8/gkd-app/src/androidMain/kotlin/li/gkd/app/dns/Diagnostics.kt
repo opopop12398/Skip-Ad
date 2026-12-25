@@ -98,6 +98,15 @@ object Diagnostics {
         // 两个数不一致只有两种可能：增强模式覆盖了本项（applied=0）、或某个包已卸载/不可见。
         sb.append("# bypass: configured=").append(Stats.bypassConfigured)
             .append(" applied=").append(Stats.bypassApplied).append('\n')
+        // 公共解析器接管：dns_routes 是建隧道时真正加进去的 /32 条数；mode 说明为什么是 0
+        // （off = 开关关了、enhance = 0.0.0.0/0 全量覆盖、normal 却 0/9 才是路由加失败）。
+        // rst / icmp 是被接管地址上非 53 端口被我们回绝的次数 —— 排查「某个 App 上不了网」
+        // 时先看这两个数，大于 0 就去设置页关掉「接管国内公共解析器」验证。
+        sb.append("# takeover: dns_routes=").append(Stats.takeoverRoutes)
+            .append('/').append(DnsTakeover.V4.size)
+            .append(" mode=").append(Stats.takeoverMode)
+            .append(" rst=").append(Stats.takeoverRst.get())
+            .append(" icmp=").append(Stats.takeoverIcmp.get()).append('\n')
         // 管线内部的两个黑盒，单列一行：
         //  - merged：同秒重复查询里有几条搭了在途合并的车（merged 越大说明重复被合并掉的越多）；
         //  - breaker：closed / open / half 三态（按导出时刻换算），trips 是打开次数，

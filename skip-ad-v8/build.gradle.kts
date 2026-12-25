@@ -485,7 +485,7 @@ plugins {
 //   Root is not available / Startup failed 等错误改显警示色+警示图标。
 extra["gkdVersionName"] = "2.1.74"
 
-extra["gkdVersionCode"] = 100601
+extra["gkdVersionCode"] = 100602
 
 object Cfg {
     val compileSdk

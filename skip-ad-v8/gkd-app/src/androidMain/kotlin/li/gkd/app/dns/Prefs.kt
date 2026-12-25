@@ -91,6 +91,23 @@ object Prefs {
         get() = sp.getString("blockMode", "nxdomain") ?: "nxdomain"
         set(v) = sp.edit().putString("blockMode", v).apply()
 
+    /**
+     * 接管国内公共解析器（[DnsTakeover.V4] 那 9 个地址）。
+     *
+     * 默认开：不少 App / SDK 不走系统解析器，自己把服务器写死成 `223.5.5.5`、
+     * `114.114.114.114`，不开这个开关它们的查询根本不进隧道，规则一条也套不上。
+     *
+     * 代价是路由按目的 IP 生效，发往这 9 个地址的非 53 端口（按 IP 直连的 DoH 443、
+     * DoT 853、当连通性探针的连接）也会进 tun 被回 RST / ICMP 不可达，ICMP（ping）直接丢弃。
+     * 个别 App 因此「网络异常」时，把这里关掉即可回到上一版的行为（只接管系统 DNS 地址）。
+     *
+     * 建隧道时才读这个值，所以改动要重启防护才生效。增强模式有 0.0.0.0/0 全量路由，
+     * 与它无关。
+     */
+    var dnsTakeover: Boolean
+        get() = sp.getBoolean("dnsTakeover", true)
+        set(v) = sp.edit().putBoolean("dnsTakeover", v).apply()
+
     var cacheEnabled: Boolean
         get() = sp.getBoolean("cacheEnabled", true)
         set(v) = sp.edit().putBoolean("cacheEnabled", v).apply()

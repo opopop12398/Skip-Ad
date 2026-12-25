@@ -107,6 +107,32 @@ object Stats {
     @Volatile
     var bypassApplied: Int = 0
 
+    /**
+     * 这次建隧道成功接管了几个公共解析器（[DnsTakeover.V4] 的 /32 路由条数）。
+     * 增强模式下为 0：0.0.0.0/0 本来就全量覆盖，不需要再逐条加。
+     * 诊断包里这个数和 [DnsTakeover.V4] 的条数对不上，说明有路由没加进去。
+     */
+    @Volatile
+    var takeoverRoutes: Int = 0
+
+    /**
+     * 接管策略（[DnsTakeover.mode] 的返回值：off / normal / enhance）。
+     * 诊断包里和路由条数写在同一行 —— 只有路由数没有模式时，「关了开关」「增强模式」
+     * 「路由全失败」三种情况都显示 0/9，看不出是哪一种。
+     */
+    @Volatile
+    var takeoverMode: String = "off"
+
+    /**
+     * 被接管地址上非 53 端口的回绝计数：TCP 回了几条 RST、UDP 回了几条 ICMP 不可达。
+     *
+     * 排查「某个 App 升级后上不了网 / 一直转圈」时先看这两个数：大于 0
+     * 就说明它的连接确实落在了公共解析器地址的非 53 端口上、被我们回绝了 ——
+     * 这时去设置页关掉「接管国内公共解析器」即可验证。
+     */
+    val takeoverRst = AtomicLong(0)
+    val takeoverIcmp = AtomicLong(0)
+
     /** 增强模式下的 TCP 建连结果，用来区分「连不上」和「连上但数据不对」。 */
     val tcpOk = AtomicLong(0)
     val tcpFail = AtomicLong(0)
@@ -296,6 +322,10 @@ object Stats {
         breakerUntil = 0L
         bypassConfigured = 0
         bypassApplied = 0
+        takeoverRoutes = 0
+        takeoverMode = "off"
+        takeoverRst.set(0)
+        takeoverIcmp.set(0)
         lastError = ""
         notice = ""
     }

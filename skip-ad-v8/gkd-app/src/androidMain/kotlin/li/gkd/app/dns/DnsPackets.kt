@@ -928,6 +928,40 @@ object DnsPackets {
         return p
     }
 
+    /**
+     * 给「收进来但不转发」的 TCP 段回一条 RST+ACK，让客户端立刻失败而不是等到超时。
+     *
+     * 用在被接管的公共解析器地址上：路由是按目的地址生效的，发往 223.5.5.5:443
+     * （按 IP 直连的 DoH）或 :853（DoT）的 TCP 也会被路由进 tun，而这里只服务 53 端口。
+     * 静默丢弃会让对端卡好几秒；回了 RST 之后客户端马上知道这条连接不通，可以回退。
+     *
+     * 序号约定与 TcpDnsProxy 一致：SYN / FIN 各占一个序号，RST 的 ACK 要算进去；
+     * 已经是对端的 RST 就不要再回，避免两边来回打乒乓。
+     */
+    fun wrapTcpReset(pkt: ByteArray, len: Int): ByteArray? {
+        val seg = parseTcp(pkt, len) ?: return null
+        if (seg.flags and TCP_RST != 0) return null
+        // FIN 也占一个序号（RFC 793）：这些地址上连接虽然建不起来、实际收不到 FIN，
+        // 但算进去成本为零，以后谁把这套 RST 用到别处时也不会踩同一个坑
+        val ack = seg.seq + seg.payload.size +
+            (if (seg.flags and TCP_SYN != 0) 1 else 0) +
+            (if (seg.flags and TCP_FIN != 0) 1 else 0)
+        return wrapTcp(
+            TcpSegment(
+                srcIp = seg.dstIp,
+                dstIp = seg.srcIp,
+                srcPort = seg.dstPort,
+                dstPort = seg.srcPort,
+                // 没带 ACK 的段（SYN）里 ack 字段没有意义，回 0；带了就沿用对端的 ack
+                seq = if (seg.flags and TCP_ACK != 0) seg.ack else 0,
+                ack = ack,
+                flags = TCP_RST or TCP_ACK,
+                payload = ByteArray(0),
+                window = 0
+            )
+        )
+    }
+
     // ---------- TCP:53 ----------
 
     const val TCP_FIN = 0x01

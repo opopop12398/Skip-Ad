@@ -226,7 +226,9 @@ class TcpDnsProxy(
         payload: ByteArray
     ) {
         val out = DnsPackets.TcpSegment(
-            srcIp = seg.dstIp,   // 从本地 DNS 地址 10.111.0.1 发出
+            // 源地址用查询原来的目的地址：普通查询就是 10.111.0.1；接管国内公共解析器后
+            // 也可能是 223.5.5.5 这类 —— 别按「本地 DNS 地址」写死，客户端校验源地址
+            srcIp = seg.dstIp,
             dstIp = seg.srcIp,
             srcPort = 53,
             dstPort = seg.srcPort,
