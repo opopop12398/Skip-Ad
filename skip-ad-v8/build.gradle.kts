@@ -483,9 +483,9 @@ plugins {
 // ③ D3（P2）特权页失败反馈误标成功：isPrivilegeFailureMessage 补齐英文失败关键词
 //   （failed/error/not available/exception/denied/timeout/cannot/unavailable 等），
 //   Root is not available / Startup failed 等错误改显警示色+警示图标。
-extra["gkdVersionName"] = "2.1.74" + project.gitInfo.versionNameSuffix.orEmpty()
+extra["gkdVersionName"] = "2.1.74"
 
-extra["gkdVersionCode"] = 100600
+extra["gkdVersionCode"] = 100601
 
 object Cfg {
     val compileSdk
