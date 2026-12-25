@@ -95,4 +95,24 @@ object DnsTakeover {
             ((pkt[17].toInt() and 0xFF) shl 16) or
             ((pkt[18].toInt() and 0xFF) shl 8) or
             (pkt[19].toInt() and 0xFF)
+
+    /**
+     * ICMP echo 是否该由本机代答：目的地址是 9 个接管地址之一，**或**虚拟 DNS 地址
+     * （`10.111.0.1`，由调用方传 [dnsAddr]）。
+     *
+     * 为什么要带上虚拟 DNS 地址：隧道的接口地址是 `10.111.0.2`，`10.111.0.1` 不是本机
+     * 地址、只是靠一条 `/32` 路由进 tun 的虚拟 DNS 地址 —— 内核不会本地回它，ping 的包
+     * 会真的写进 tun。DNS 由管线应答，ICMP 以前没人管就是静默丢：同一个隧道两个地址
+     * 一个通一个不通，排查「隧道没工作」时特别容易被这现象带偏。
+     */
+    fun isEchoTarget(pkt: ByteArray, len: Int, dnsAddr: ByteArray): Boolean {
+        if (isRoutedV4(pkt, len)) return true
+        if (len < 20) return false
+        if ((pkt[0].toInt() shr 4) and 0x0F != 4) return false
+        if (dnsAddr.size != 4) return false
+        for (i in 0 until 4) {
+            if (pkt[16 + i] != dnsAddr[i]) return false
+        }
+        return true
+    }
 }

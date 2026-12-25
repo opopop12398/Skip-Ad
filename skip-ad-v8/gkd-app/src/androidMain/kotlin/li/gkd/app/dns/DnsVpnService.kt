@@ -87,6 +87,16 @@ class DnsVpnService : VpnService() {
          * 只能拿这个地址去比对，写死两份字符串迟早会漂。
          */
         const val DNS_ADDR = "10.111.0.1"
+
+        /**
+         * [DNS_ADDR] 的字节形式（ICMP echo 的目标地址判定用）。
+         *
+         * 从字符串推出来而不是手写四个字节：两边写岔了会导致「ping 10.111.0.1 又不通」，
+         * 而且这种错单测也发现不了（测试会照着错的字节去测）。
+         */
+        internal val DNS_ADDR_BYTES: ByteArray =
+            DNS_ADDR.split('.').map { it.toInt().toByte() }.toByteArray()
+
         private const val DEFAULT_ENHANCE_PKG = "com.phoenix.read"
 
         /**
@@ -623,8 +633,16 @@ class DnsVpnService : VpnService() {
     private lateinit var tcpProxy: TcpDnsProxy
     private lateinit var relay: TcpRelay
 
-    /** UDP:443 → ICMP 端口不可达的限速，见 [IcmpLimiter]。只在增强模式用到。 */
+    /** QUIC（UDP:443）与接管地址上非 53 UDP → ICMP 端口不可达的限速，见 [IcmpLimiter]。 */
     private val icmpLimiter = IcmpLimiter()
+
+    /**
+     * 接管地址 / 虚拟 DNS 地址上的 ICMP echo 回显限速，和 [icmpLimiter] 分开一个实例：
+     *  - key 空间不同（这边是 源地址+ICMP id，那边是 源地址+源端口），共用会互相挤掉名额；
+     *  - 间隔 120ms：`ping -i 0.2` 的到达间隔在 200ms 上下抖动，200ms 的阈值会有一半被判超时，
+     *    120ms 留足余量；`ping -f` 那种刷法仍被压到约 8 包/秒，不会把读线程和写队列打满。
+     */
+    private val echoLimiter = IcmpLimiter(minIntervalMs = 120L, maxFlows = 64)
 
     /** 本次 tun 是否真的挂上了白名单应用（establish 时确定，运行期只读）。 */
     @Volatile
@@ -1705,6 +1723,20 @@ class DnsVpnService : VpnService() {
                             Stats.takeoverIcmp.incrementAndGet()
                             writeOut(icmp)
                         }
+                    }
+                }
+            } else if (proto == 1) {
+                // 被接管地址上的 ICMP：`ping 223.5.5.5` 会进 tun。回一条 echo reply
+                // 让「通不通」有个正常回答 —— 本机代答，延迟不可信（见 DnsPackets.wrapIcmpEchoReply）。
+                // 虚拟 DNS 地址 10.111.0.1 也要一起回（见 DnsTakeover.isEchoTarget）：
+                // 它不是本机接口地址、只是 /32 路由进 tun，不回的话 ping 它就是静默丢。
+                // 增强模式下 0.0.0.0/0 已经把全部流量收进来，不在这条分支的职责范围里（维持丢弃）。
+                if (!enhanceActive && DnsTakeover.isEchoTarget(buf, n, DNS_ADDR_BYTES)) {
+                    val reply = runCatching { DnsPackets.wrapIcmpEchoReply(buf, n) }.getOrNull()
+                    // 不符合条件（分片、非 echo request）返回 null，不占限速名额、不计数
+                    if (reply != null && echoLimiter.allow(DnsPackets.icmpSrcKey(buf, n))) {
+                        Stats.takeoverEcho.incrementAndGet()
+                        writeOut(reply)
                     }
                 }
             }

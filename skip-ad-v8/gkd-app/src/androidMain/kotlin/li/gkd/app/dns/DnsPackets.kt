@@ -929,6 +929,83 @@ object DnsPackets {
     }
 
     /**
+     * echo request 的限速键：源地址 + ICMP identifier，占用方式同 [udpSrcKey]。
+     *
+     * 只接受「单片、type 8 / code 0」的 echo request，其余返回 -1（限速器会拒掉）。
+     * 用 identifier 而不是「源地址」一个值：同一台机器上两个 ping 进程各自拿到
+     * 不同的 id，按 id 分开限速才不会互相饿死。
+     */
+    fun icmpSrcKey(pkt: ByteArray, len: Int): Long {
+        if (len < 20) return -1L
+        if ((pkt[0].toInt() shr 4) and 0x0F != 4) return -1L
+        val ihl = (pkt[0].toInt() and 0x0F) * 4
+        if (ihl < 20 || len < ihl + 8) return -1L
+        if ((pkt[9].toInt() and 0xFF) != 1) return -1L
+        // 分片包（MF=1 或偏移非 0）里没有完整的 ICMP 头，不参与回显也不占限速名额
+        val frag = ((pkt[6].toInt() and 0xFF) shl 8) or (pkt[7].toInt() and 0xFF)
+        if (frag and 0x3FFF != 0) return -1L
+        if ((pkt[ihl].toInt() and 0xFF) != 8) return -1L
+        if ((pkt[ihl + 1].toInt() and 0xFF) != 0) return -1L
+        var key = 0L
+        for (i in 12..15) key = (key shl 8) or (pkt[i].toLong() and 0xFF)
+        key = key shl 16
+        return key or (((pkt[ihl + 4].toLong() and 0xFF) shl 8) or (pkt[ihl + 5].toLong() and 0xFF))
+    }
+
+    /**
+     * 给收进来的 ICMP echo request（type 8 / code 0）生成 echo reply（type 0 / code 0）。
+     *
+     * 用在被接管的公共解析器地址上：路由按目的地址生效，`ping 223.5.5.5` 的 ICMP 也会
+     * 进 tun。以前这里静默丢弃，用户看到的是「开了公共解析器接管就 ping 不通」。
+     * 应用没有 raw socket 权限，没法把 echo 真的转给那台服务器，只能本机代答 ——
+     * 所以 **延迟是假的（立刻回，恒 0.x ms）**，只解决「通不通」，不代表链路质量。
+     *
+     * 只回单片的 type 8：分片包（ping -s 1473 以上）重组代价高，不回；type 3/11 这些
+     * 差错报文更绝对不能回 —— 回了是协议错误，两边还可能互相触发。
+     * 回包与请求等长（放大倍数 1:1），调用方仍要限速（[icmpSrcKey] + [IcmpLimiter]）。
+     */
+    fun wrapIcmpEchoReply(pkt: ByteArray, len: Int): ByteArray? {
+        if (len < 20) return null
+        if ((pkt[0].toInt() shr 4) and 0x0F != 4) return null
+        if ((pkt[9].toInt() and 0xFF) != 1) return null
+        val ihl = (pkt[0].toInt() and 0x0F) * 4
+        if (ihl < 20) return null
+        // 只处理完整单片：MF=0 且片偏移=0（DF 不管，ping 默认会带）
+        val frag = ((pkt[6].toInt() and 0xFF) shl 8) or (pkt[7].toInt() and 0xFF)
+        if (frag and 0x3FFF != 0) return null
+        // 以 IP 头里的总长度为准截断：tun 读到的 len 可能比它大（尾部填充），
+        // 照着 len 复制会把填充当 payload 回显，长度就和请求对不上了
+        val ipTotal = ((pkt[2].toInt() and 0xFF) shl 8) or (pkt[3].toInt() and 0xFF)
+        val end = if (ipTotal in (ihl + 8)..len) ipTotal else len
+        if (end < ihl + 8) return null
+        // type 必须是 8（echo request）、code 必须是 0
+        if ((pkt[ihl].toInt() and 0xFF) != 8) return null
+        if ((pkt[ihl + 1].toInt() and 0xFF) != 0) return null
+        val payload = end - ihl - 8
+        val total = 20 + 8 + payload
+        val p = ByteArray(total)
+        p[0] = 0x45 // 不带选项：原包带选项时回包也只是头变短，ICMP 校验和按新长度算
+        p[2] = (total shr 8).toByte()
+        p[3] = total.toByte()
+        p[8] = 64 // TTL
+        p[9] = 1 // ICMP
+        // 源 = 原报文的目的地址，目的 = 原报文的源地址
+        System.arraycopy(pkt, 16, p, 12, 4)
+        System.arraycopy(pkt, 12, p, 16, 4)
+        val ipck = checksum(p, 0, 20, 0)
+        p[10] = (ipck shr 8).toByte()
+        p[11] = ipck.toByte()
+
+        // type=0 / code=0 已经是 0；校验和字段（p[22..23]）也保持 0，等最后一起算
+        // identifier、sequence、payload 原样复制：ping 靠 id+seq 认领回包、算 RTT
+        System.arraycopy(pkt, ihl + 4, p, 24, 4 + payload)
+        val tck = checksum(p, 20, total, 0)
+        p[22] = (tck shr 8).toByte()
+        p[23] = tck.toByte()
+        return p
+    }
+
+    /**
      * 给「收进来但不转发」的 TCP 段回一条 RST+ACK，让客户端立刻失败而不是等到超时。
      *
      * 用在被接管的公共解析器地址上：路由是按目的地址生效的，发往 223.5.5.5:443

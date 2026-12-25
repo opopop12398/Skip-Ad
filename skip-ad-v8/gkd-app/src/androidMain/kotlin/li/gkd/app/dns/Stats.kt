@@ -133,6 +133,15 @@ object Stats {
     val takeoverRst = AtomicLong(0)
     val takeoverIcmp = AtomicLong(0)
 
+    /**
+     * 接管地址上回出去的 ICMP echo reply 条数（`ping 223.5.5.5` 由本机代答）。
+     *
+     * 和 [takeoverIcmp] 分开：那个是「端口不可达」的差错报文，这个是「回显应答」。
+     * 排查「ping 这些地址通不通」时看这个数：0 说明 echo 根本没进 tun 或被限速/丢掉了，
+     * 大于 0 才说明回包发出去了。
+     */
+    val takeoverEcho = AtomicLong(0)
+
     /** 增强模式下的 TCP 建连结果，用来区分「连不上」和「连上但数据不对」。 */
     val tcpOk = AtomicLong(0)
     val tcpFail = AtomicLong(0)
@@ -326,6 +335,7 @@ object Stats {
         takeoverMode = "off"
         takeoverRst.set(0)
         takeoverIcmp.set(0)
+        takeoverEcho.set(0)
         lastError = ""
         notice = ""
     }

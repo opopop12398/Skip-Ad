@@ -159,18 +159,25 @@ internal fun DnsSettingsTab() {
             title = "接管国内公共解析器",
             subtitle = "把阿里/腾讯/114/百度/360 这 ${DnsTakeover.V4.size} 个公共 DNS 地址也纳入隧道，" +
                 "App 自己写死 DNS 的查询（如 223.5.5.5、114.114.114.114）也能走过滤、缓存和日志。" +
-                "代价：发往这些地址的非 53 端口连接（按 IP 直连的 DoH、DoT、连通性探测）会被直接拒绝，" +
-                "ping 它们也不通 —— 个别 App 网络异常时把这里关掉再试。" +
-                "关闭后只接管系统 DNS 地址。保存后会重启一次防护（约 1.5 秒）。增强模式下本项不生效。",
+                "代价：发往这些地址的非 53 端口连接（按 IP 直连的 DoH、DoT、连通性探测）会被直接拒绝；" +
+                "ICMP ping 仍通，但回显由本机代答、延迟不可信 —— 个别 App 网络异常时把这里关掉再试。" +
+                "关闭后只接管系统 DNS 地址。保存后会重启一次防护（约 1.5 秒）；" +
+                "增强模式下本项不生效，改了也不会重启。",
             checked = takeover,
             onCheckedChange = { on ->
                 if (on != Prefs.dnsTakeover) {
                     takeover = on
                     Prefs.dnsTakeover = on
                     if (Stats.running) {
-                        // 路由是建隧道时加进去的，改了只能重建
-                        DnsVpnService.restartIfRunning(ctx)
-                        toast(ctx, "已保存，正在重启防护使其生效")
+                        if (Prefs.enhanceEnabled) {
+                            // 增强模式走 0.0.0.0/0 全量路由，这 9 条 /32 根本没往 Builder 里加，
+                            // 重启纯属白断一次网；值照写，等用户切回普通模式建隧道时自然生效
+                            toast(ctx, "已保存（增强模式下本项不生效）")
+                        } else {
+                            // 路由是建隧道时加进去的，改了只能重建
+                            DnsVpnService.restartIfRunning(ctx)
+                            toast(ctx, "已保存，正在重启防护使其生效")
+                        }
                     } else {
                         toast(ctx, "已保存，下次开启防护时生效")
                     }

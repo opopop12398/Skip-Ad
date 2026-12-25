@@ -42,7 +42,9 @@ object Diagnostics {
                 now, entries, windowMillis, all.size, enhanceText,
                 // 熔断截止时间用的是单调时钟（管线的 nowMs 就是 elapsedRealtime），
                 // 这里必须用同一来源换算三态，不能拿墙钟 now 去比
-                SystemClock.elapsedRealtime()
+                SystemClock.elapsedRealtime(),
+                // 导出这一刻的开关值：和 mode（建隧道时的快照）对照看
+                Prefs.dnsTakeover
             )
         )
         return file
@@ -70,6 +72,8 @@ object Diagnostics {
         enhanceText: String = "off",
         /** 导出时刻的单调时钟毫秒（与管线同源）；不传时按 0 处理（单测显式传入）。 */
         monoNow: Long = 0L,
+        /** 导出时刻配置里的「公共解析器接管」开关值（与隧道快照 [Stats.takeoverMode] 对照）。 */
+        takeoverPref: Boolean = false,
     ): String {
         val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         val sb = StringBuilder()
@@ -100,13 +104,21 @@ object Diagnostics {
             .append(" applied=").append(Stats.bypassApplied).append('\n')
         // 公共解析器接管：dns_routes 是建隧道时真正加进去的 /32 条数；mode 说明为什么是 0
         // （off = 开关关了、enhance = 0.0.0.0/0 全量覆盖、normal 却 0/9 才是路由加失败）。
-        // rst / icmp 是被接管地址上非 53 端口被我们回绝的次数 —— 排查「某个 App 上不了网」
-        // 时先看这两个数，大于 0 就去设置页关掉「接管国内公共解析器」验证。
+        // pref 是**导出这一刻**配置里的开关值：和 mode 对不上说明改了开关但隧道还没重建
+        // （重启失败 / 那 1.5 秒里正好导出），光看 mode 会以为「我明明开了怎么还是 off」。
+        // rst / icmp / echo 都是被接管地址上的回绝/回包计数：
+        //  - rst：TCP 非 53 端口回的 RST 条数；
+        //  - icmp：UDP 非 53 端口回的端口不可达（type 3/3）条数，**不是 ping**；
+        //  - echo：ICMP echo reply 条数（本机替这 9 个地址代答 ping）。
+        // 排查「某个 App 上不了网」先看 rst / icmp，大于 0 就去设置页关掉接管验证；
+        // 排查「ping 这些地址通不通」看 echo。
         sb.append("# takeover: dns_routes=").append(Stats.takeoverRoutes)
             .append('/').append(DnsTakeover.V4.size)
             .append(" mode=").append(Stats.takeoverMode)
+            .append(" pref=").append(if (takeoverPref) 1 else 0)
             .append(" rst=").append(Stats.takeoverRst.get())
-            .append(" icmp=").append(Stats.takeoverIcmp.get()).append('\n')
+            .append(" icmp=").append(Stats.takeoverIcmp.get())
+            .append(" echo=").append(Stats.takeoverEcho.get()).append('\n')
         // 管线内部的两个黑盒，单列一行：
         //  - merged：同秒重复查询里有几条搭了在途合并的车（merged 越大说明重复被合并掉的越多）；
         //  - breaker：closed / open / half 三态（按导出时刻换算），trips 是打开次数，
