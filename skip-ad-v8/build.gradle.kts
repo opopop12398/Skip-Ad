@@ -499,9 +499,20 @@ plugins {
 //    关闭该广告 / 直接关闭 / 关闭原因弹窗），去掉重叠兜底，本地优先评估，单轮单动作；
 // ④ 微信小程序：v11 提速（保持 v10 选择器，本地优先评估 + 2.5s/220ms 短窗快扫 + 300ms 重试）；
 // ⑤ 引擎：一轮评估只提交一个成功动作，防止重叠规则对同一棵树二次点击。
-extra["gkdVersionName"] = "2.1.76"
+// v2.1.77（100900）：无障碍开启/重绑/覆盖安装恢复修复版（#3793/#3801「更新后无障碍开启不了」）——
+// ① 受控重启（移除→延时→补回）竞态根治：全程置位 controlledRestart，移除触发的断开不再关总闸，
+//    续行只看模式/首选组件，避免「组件被移出却没补回」；已绑定直接成功不误拆；
+// ② 系统回收（系统登记仍在）不再误判用户关闭：1200ms 复核 + 10 秒限频自动重绑；
+//    确认移出登记才关总闸并记显式关闭（覆盖安装/开机不复活用户主动关闭的服务）；
+// ③ 新增 A11yEnablePolicy 纯策略表 + A11yRecovery 意图台账；服务连上同时恢复 enableAutomator
+//    与 enableMatch（消除 5 秒 matching_disabled 假暂停）；
+// ④ BootReceiver 增 MY_PACKAGE_REPLACED：覆盖安装后按用户意图恢复无障碍登记（需写安全设置权限）；
+// ⑤ 触摸优化/伴生服务清单 enabled=false 默认隐藏，需要时动态启用并等系统重新注册；
+//    H5 无障碍帮助补「开关能点但马上弹回 → 用文件管理器走系统安装器覆盖安装」提示；
+// ⑥ 新增 A11yEnableFlowSimulationTest 13 项纯 JVM 模拟测试。
+extra["gkdVersionName"] = "2.1.77" + project.gitInfo.versionNameSuffix.orEmpty()
 
-extra["gkdVersionCode"] = 100801
+extra["gkdVersionCode"] = 100900
 
 object Cfg {
     val compileSdk

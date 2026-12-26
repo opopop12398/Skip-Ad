@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.view.Display
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -11,6 +12,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService
+import com.google.android.accessibility.selecttospeak.SelectToSpeakServiceCompanion
 import com.google.android.accessibility.selecttospeak.SelectToSpeakServicePrivileged
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
@@ -22,8 +24,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import li.gkd.app.app
 import li.gkd.app.appScope
 import li.gkd.app.logging.LogUtils
+import li.gkd.app.permission.PermissionStates
 import li.gkd.app.matching.AndroidAutomationSession
 import li.gkd.app.matching.AndroidAutomationSessions
 import li.gkd.app.matching.AndroidMatchHost
@@ -203,10 +207,20 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
             destroyed = true
             scope.cancel()
             if (!connected) return@onDestroyed
+            val controlledRestart = A11yRecovery.controlledRestart
+            val stillRegistered = A11yRecovery.ourComponentsListed()
+            val disconnectReason =
+                when {
+                    replacementRequested -> "切换自动化模式"
+                    controlledRestart -> "受控重启重绑"
+                    stillRegistered -> "系统回收（系统登记仍在，等待复核）"
+                    else -> "系统回收/手动关闭"
+                }
             EngineEventLogWriter.log(
                 kind = "service_disconnected",
                 level = 1,
-                message = "⚠️ 无障碍服务已断开（${if (replacementRequested) "切换自动化模式" else "系统回收/手动关闭"}）",
+                message = "⚠️ 无障碍服务已断开（$disconnectReason）",
+                detail = "controlledRestart=$controlledRestart,stillRegistered=$stillRegistered,tempShutdown=$tempShutdownFlag",
             )
             MatchingRuntime.coordinator.detach(this)
             val ownsState = instance === this
@@ -225,11 +239,17 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
                 this,
             )
             if (!replacementRequested) {
-                if (tempShutdownFlag) {
-                    ToastUtils.show(Res.string.a11y_partially_disabled.getSync())
-                } else {
-                    ToastUtils.show(Res.string.a11y_stopped.getSync())
-                    if (ownsState) updateEnableAutomator(false)
+                when {
+                    // v2.1.77：受控重启期间断开是预期内的一步——不得关总闸/记用户关闭
+                    controlledRestart -> Unit
+                    tempShutdownFlag -> ToastUtils.show(Res.string.a11y_partially_disabled.getSync())
+                    stillRegistered -> scheduleDisconnectFollowUp(ownsState)
+                    else -> {
+                        // 系统登记已无本组件：用户主动关闭 / 系统吊销
+                        ToastUtils.show(Res.string.a11y_stopped.getSync())
+                        if (ownsState) updateEnableAutomator(false)
+                        A11yRecovery.markUserDisabled()
+                    }
                 }
             }
             val context = privilegeContextFlow.value
@@ -255,6 +275,45 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
                     LogUtils.e("Runtime record flush failed", e)
                 }
             }
+        }
+    }
+
+    /**
+     * v2.1.77 断开延迟复核（仍登记场景）：
+     * 系统解除登记与断开回调存在先后不定——1200ms 后仍登记 = 系统回收，保持总闸并
+     * 限频尝试自动重绑；登记已消失 = 用户关闭，按旧语义关总闸并记显式关闭。
+     */
+    private fun scheduleDisconnectFollowUp(ownsState: Boolean) {
+        appScope.launch {
+            delay(DISCONNECT_FOLLOW_UP_DELAY_MS)
+            if (isRunning.value) return@launch // 系统已自动重绑
+            if (!A11yRecovery.ourComponentsListed()) {
+                if (ownsState) updateEnableAutomator(false)
+                A11yRecovery.markUserDisabled()
+                ToastUtils.show(Res.string.a11y_stopped.getSync())
+                return@launch
+            }
+            val s = SettingsRepository.settings.value
+            val now = SystemClock.elapsedRealtime()
+            val last = A11yRecovery.lastAutoRebindAt
+            val should =
+                A11yEnablePolicy.shouldAutoRebind(
+                    running = isRunning.value,
+                    stillRegistered = true,
+                    useA11y = s.useA11y,
+                    enableAutomator = s.enableAutomator,
+                    writeSecure = PermissionStates.writeSecureSettings.value,
+                    sinceLastAttemptMs = if (last == 0L) Long.MAX_VALUE else now - last,
+                )
+            if (!should) return@launch
+            A11yRecovery.lastAutoRebindAt = now
+            EngineEventLogWriter.log(
+                kind = "a11y_auto_rebind",
+                level = 1,
+                message = "🔁 检测到无障碍被系统回收（系统登记仍在）——尝试自动重绑",
+                detail = "component=${app.getSecureA11yServices().joinToString(":") { it.flattenToShortString() }}",
+            )
+            fixRestartAutomatorService()
         }
     }
 
@@ -310,7 +369,20 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
         connected = true
         instanceFlow.value = this
         isRunning.value = true
-        updateEnableAutomator(true)
+        // v2.1.77：服务连上 = 用户要守护处于开启态。旧实现只写 enableAutomator，
+        // enableMatch 仍为 false（最长 5 秒 matching_disabled，重启重绑期间还会与
+        // RuleStateSelfHeal 拉锯）——现在按策略表把总闸与匹配一起恢复为开。
+        A11yRecovery.markUserEnabled()
+        val (masterOn, matchOn) = A11yEnablePolicy.restoredMasterState()
+        runCatching {
+            SettingsRepository.updateSettings {
+                if (it.enableAutomator != masterOn || it.enableMatch != matchOn) {
+                    it.copy(enableAutomator = masterOn, enableMatch = matchOn)
+                } else {
+                    it
+                }
+            }
+        }
         StatusService.autoStart()
         // v2.1.36：全局规则组健康审计（#2709 排障——全局组缺席即「广告全不拦截」型故障显性化）
         li.gkd.app.matching.GlobalRuleAudit.start()
@@ -352,6 +424,10 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
 
         val standardComponent by lazy { SelectToSpeakService::class.componentName }
         val privilegedComponent by lazy { SelectToSpeakServicePrivileged::class.componentName }
+        val companionComponent by lazy { SelectToSpeakServiceCompanion::class.componentName }
+
+        /** 断开延迟复核窗口（系统解除登记滞后于断开回调的兜底）。 */
+        private const val DISCONNECT_FOLLOW_UP_DELAY_MS = 1200L
         val preferredComponent
             get() =
                 if (privilegeContextFlow.value != null && hasInputInjectionPermission())

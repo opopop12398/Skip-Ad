@@ -1,3 +1,15 @@
+## v2.1.77（2026-12-26）· 无障碍开启与重绑修复版
+
+> 正式发布（versionCode 100900）· 针对反馈 #3793（Redmi · Android 17 · 无法开启）与 #3801（Xiaomi · Android 17 · 更新后一直开不了，日志「连接→约 1 秒断开→设置归一 enableMatch := false」反复），对照参考实现与 GKD 上游重做无障碍开启/断开/重绑/覆盖安装恢复链路。
+
+- **受控重启竞态根治（本版首要修复）**：旧 `enableA11yService` 重启（移除→等 1 秒→补回）时，移除触发的 `onDestroyed` 把 `enableAutomator` 关成 false；1 秒后 `canContinueA11yRequest(automatic=true)` 因总闸为 false 判「用户取消」直接中止——组件已移出系统登记却没补回，体感「点开一下马上弹回、再也开不了」。修复：新增 `A11yRecovery.controlledRestart` 全程置位（`finally` 复位），重启期间断开不关总闸、不记用户关闭、不弹已停止；续行条件改为 `A11yEnablePolicy.shouldContinueRestart`（只看 `useA11y` 与首选组件，不看被本流程触碰过的总闸）；`enableA11yService` 入口「已绑定直接成功」，不再误拆刚连上的服务。
+- **系统回收不再误关总闸**：旧 `onDestroyed` 把任何断开都当用户关闭（写 `enableAutomator=false`，5 秒后 `RuleStateSelfHeal` 又把 `enableMatch` 归一为 false → 日志「防护已暂停」）。修复：断开时先读系统登记——受控重启/临时关闭/系统回收（登记仍含本组件）都不关总闸；系统回收经 1200ms 复核：登记仍在则按 10 秒限频自动重绑（`fixRestartAutomatorService`，需写安全设置权限），登记已消失才按用户关闭处理并写 `explicit_off` 意图。
+- **覆盖安装/开机恢复**：新增 `A11yRecovery` 意图台账（`last_known_on` / `explicit_off`）与 `BootReceiver` 的 `MY_PACKAGE_REPLACED` 处理（`goAsync` + 独立线程 `recoverA11yAfterSystemEvent`）——仅「此前开过、非用户显式关闭、处于无障碍模式、持有写安全设置权限」时恢复：登记被 ROM 清掉则重写登记并置 `ACCESSIBILITY_ENABLED=1`，登记仍在则确认绑定；无权限落 `a11y_system_recovery` level=1 提示手动开启，绝不伪造成功。
+- **内部无障碍组件默认隐藏**：`SelectToSpeakServicePrivileged` / `SelectToSpeakServiceCompanion` 清单增 `android:enabled="false"`，`A11yRecovery.syncInternalComponents` 按系统登记对账显隐；需要时 `ensureComponentReady` 先 `setComponentEnabledSetting(DONT_KILL_APP)` 并轮询 `AccessibilityManager.getInstalledAccessibilityServiceList()` 等系统重新注册（≤2.5s）再写登记。系统无障碍列表只显示「开屏卫士」一个入口，误开「伴生服务（请勿手动开启）」立即自禁用导致的「无法开启」不再发生。
+- **开启即守护**：`onServiceConnected` 同时恢复 `enableAutomator` 与 `enableMatch`（旧实现只写前者，最长 5 秒 `matching_disabled` 且与自愈轮询拉锯）；H5 无障碍帮助「通用排查」补一条：开关能点但马上弹回时，用文件管理器走系统安装器覆盖安装。
+- **测试（真实执行）**：新增 `A11yEnableFlowSimulationTest` 13 项纯 JVM 状态机模拟（旧病灶复现 / 受控重启保护 / 迟到绑定 / 总闸+匹配同开 / 系统回收重绑与 10 秒限频 / 用户关闭滞后复核 / 覆盖安装恢复矩阵与端到端 / 切自动化模式中止 / 内部组件显隐 / 自动重绑守卫 / 关总闸真值表）全通过；全量 `:gkd-app:jvmTest` 819 项：818 通过，1 项 `UpdateDownloaderSlowLaneTest.twoSlowSourcesKeepTheSurvivor` 为预存并发计时 flaky（v2.1.75 证据档已记录同项失败；本版未改 network 代码，隔离复跑同样受本机调度影响失败）；`:gkd-app:compileAndroidMain` BUILD SUCCESSFUL；`check-appjs.sh` 通过。
+- **兼容性与产物**：versionName 2.1.77 · versionCode 100900（高于全部历史版本）；包名 `com.zai.adshield`；官方签名证书 SHA-256 `05ada6e3f7a4fc6bf77449611c24f51e1ef4caa0a91a5cdd02c4d877738e6f79`；无数据库破坏性变更、无新增权限；完整排查与三方源码对照见 [a11y-enable-investigation-v2177.md](a11y-enable-investigation-v2177.md)，完整差异见 [release-diff-v2176-to-v2177.md](release-diff-v2176-to-v2177.md)。
+
 ## v2.1.76（2026-12-25）· 快照规则与微信适配修复版
 
 > 正式发布（versionCode 100800）· 合并 v2.1.75 全部整改（该版因朋友圈仍不跳过已召回）与本版修复：快照规则生效链路、无障碍开关自动弹回、微信朋友圈窗口适配与 v16、小程序 v11 提速、反馈日志降噪。

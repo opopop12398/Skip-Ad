@@ -83,7 +83,14 @@ object CompanionServiceController {
             }
         }
         if (!PermissionStates.writeSecureSettings.value) return@launchServiceControl
-        val names = app.getSecureA11yServices()
+        val currentNames = app.getSecureA11yServices()
+        // v2.1.77：伴生服务在清单里默认隐藏（enabled=false），需要写入系统登记前先启用并
+        // 等无障碍框架重新注册——否则登记写进去系统也不会绑定。
+        if (shouldRun && component !in currentNames && !A11yRecovery.ensureComponentReady(component)) {
+            LogUtils.w("Companion enable aborted: component not registered yet")
+            return@launchServiceControl
+        }
+        val names = currentNames
         val changed = if (shouldRun) names.add(component) else names.remove(component)
         if (shouldRun) {
             val wasRequested = requested
@@ -97,6 +104,7 @@ object CompanionServiceController {
         if (changed) {
             if (shouldRun) app.putSecureInt(Settings.Secure.ACCESSIBILITY_ENABLED, 1)
             app.putSecureA11yServices(names)
+            A11yRecovery.syncInternalComponents()
         }
     }
 }

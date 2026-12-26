@@ -335,6 +335,9 @@ class App : Application() {
         }
         requestPrivilegeRecovery()
         appScope.launchLogged(Dispatchers.IO) {
+            // v2.1.77：内部无障碍组件（触摸优化/伴生）按系统登记对账显隐——
+            // 系统无障碍列表只暴露「开屏卫士」一个入口，避免误开「请勿手动开启」条目。
+            runCatching { li.gkd.app.service.A11yRecovery.syncInternalComponents() }
             SubscriptionRepository.initialize(
                 SubscriptionDefaults.fromResources().copy(
                     embeddedContents = readEmbeddedSubscriptionContents(),

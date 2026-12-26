@@ -151,6 +151,8 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <!-- v2.1.77：覆盖安装后按用户意图恢复无障碍登记（对照参考实现的 MY_PACKAGE_REPLACED 自愈） -->
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 
@@ -216,8 +218,11 @@
                 android:resource="@xml/a11y_info_standard" />
         </service>
 
+        <!-- v2.1.77：内部组件默认隐藏（enabled=false）——系统无障碍列表只暴露「开屏卫士」一个入口；
+             代码真正需要时由 A11yRecovery.ensureComponentReady 动态启用并等系统重新注册（对照参考实现） -->
         <service
             android:name="com.google.android.accessibility.selecttospeak.SelectToSpeakServicePrivileged"
+            android:enabled="false"
             android:exported="false"
             android:label="@string/privileged_a11y_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
@@ -232,6 +237,7 @@
 
         <service
             android:name="com.google.android.accessibility.selecttospeak.SelectToSpeakServiceCompanion"
+            android:enabled="false"
             android:exported="false"
             android:label="@string/companion_a11y_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
