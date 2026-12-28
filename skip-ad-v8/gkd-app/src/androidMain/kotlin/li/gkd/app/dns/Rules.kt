@@ -13,8 +13,9 @@ package li.gkd.app.dns
  * 丢弃：注释（! 和 #）、## 外观规则、正则、带条件限定的 `$options`，以及所有带路径
  *   （`||a.com/ads`、`|http://a.com/b|`）或端口（`||a.com:8080^`）的规则 —— 后两类在
  *   DNS 层只能退化成「拦整个域」，宁可整条不生效，也不把影响面放大。
- * `$options` 不是一律忽略：只有 `important` / `all` 这类不改变作用域的才能截断后继续用，
- * 带条件限定的整条丢弃（见 [RuleOptions]）。
+ * `$options` 不是一律忽略：`important` / `all` 不改变作用域，截断后继续用；
+ * `denyallow=a.com|b.com` 也能表达（拦这个域、这几个子域除外，见 [RuleEngine.DenySet]）；
+ * 其余带条件限定的整条丢弃（见 [RuleOptions]）。
  *
  * 分层：规则按来源分成若干层，从高优先级到低优先级判定。
  * 同一层内例外永远先于拦截；层与层之间，高优先级层先给结论 ——
@@ -139,17 +140,71 @@ class RuleEngine {
         }
     }
 
+    /**
+     * 带 `$denyallow=` 的条件规则：规则本身照常匹配基础域，但 QNAME 落在它自带的
+     * 豁免名单里时，**这一条规则**不生效（其它规则、其它层照旧判定）。
+     *
+     * 不能等价成再加一条 `@@||x^`：全局例外会把别的规则的拦截一起放过，
+     * 而 `$denyallow` 只豁免它自己这一条。所以这类规则不并入后缀表，单独按基础域
+     * 建索引，命中时逐条看是否被豁免（名单通常只有一两个域名，一次后缀比较的事）。
+     */
+    internal class DenySet {
+        private val byBase = HashMap<String, MutableList<DenyRule>>()
+        private val general = ArrayList<DenyRule>()
+
+        /** 规则条数（拦截 + 例外），供 ruleCount 统计与 maxWild 上限判断。 */
+        var size = 0
+            private set
+
+        var blockedCount = 0
+            private set
+
+        var allowCount = 0
+            private set
+
+        /** [base] 含 `*` 时走逐条通配，其余按基础域（后缀）索引。 */
+        fun add(base: String, allow: Boolean, deny: List<String>, wild: Boolean) {
+            val rule = DenyRule(allow, base, deny)
+            if (wild) general.add(rule) else byBase.getOrPut(base) { ArrayList(2) }.add(rule)
+            size++
+            if (allow) allowCount++ else blockedCount++
+        }
+
+        /** 导出本层全部条件规则，供引擎合并成单表时重新登记层号。 */
+        fun allRules(): List<DenyRule> {
+            if (size == 0) return emptyList()
+            val out = ArrayList<DenyRule>(size)
+            for (list in byBase.values) out.addAll(list)
+            out.addAll(general)
+            return out
+        }
+    }
+
+    /** 一条条件规则：层号在合并成单表时才编进来，这里只有基础模式与豁免名单。 */
+    internal class DenyRule(val allow: Boolean, val base: String, val deny: List<String>) {
+        /** QNAME 是否落在这条规则自己的豁免名单里（域名本身或其子域）。 */
+        fun exempt(host: String): Boolean {
+            for (d in deny) {
+                if (host == d) return true
+                val n = host.length - d.length
+                if (n > 0 && host[n - 1] == '.' && host.endsWith(d)) return true
+            }
+            return false
+        }
+    }
+
     internal class Layer(
         /** 这层规则是谁给的：订阅 id / [TAG_CUSTOM] / [TAG_BUILTIN]。命中计数按它归类。 */
         val tag: String,
         val blocked: Set<String>,
         val allowed: Set<String>,
         val wildBlocked: WildSet,
-        val wildAllowed: WildSet
+        val wildAllowed: WildSet,
+        val deny: DenySet
     ) {
         /** 本层的规则条数（拦截 + 例外），供多处引擎各自累加。 */
-        val blockedTotal: Int get() = blocked.size + wildBlocked.size
-        val allowTotal: Int get() = allowed.size + wildAllowed.size
+        val blockedTotal: Int get() = blocked.size + wildBlocked.size + deny.blockedCount
+        val allowTotal: Int get() = allowed.size + wildAllowed.size + deny.allowCount
     }
 
     /**
@@ -179,14 +234,28 @@ class RuleEngine {
     @Volatile
     private var table: Merged? = null
 
-    /** 判定表：域名后缀表 + 通配索引，全部按层序排好。构造完不再修改。 */
+    /** 判定表：域名后缀表 + 通配索引 + 条件规则（`$denyallow`），全部按层序排好。构造完不再修改。 */
     internal class Merged(
         val layers: List<Layer>,
         val suffix: HashMap<String, Int>,
         val wildSuffix: HashMap<String, Array<WildRule>>,
         val wildTail: Array<WildRule>,
-        val wildGeneral: Array<WildRule>
+        val wildGeneral: Array<WildRule>,
+        val denySuffix: HashMap<String, Array<DenyHit>>,
+        val denyGeneral: Array<DenyHit>
     )
+
+    /** 一条条件规则及其优先级（哪一层、是不是例外）。[base] 不含 `*` 时按后缀查表命中。 */
+    internal class DenyHit(val layer: Int, val allow: Boolean, val base: String, val deny: List<String>) {
+        fun exempt(host: String): Boolean {
+            for (d in deny) {
+                if (host == d) return true
+                val n = host.length - d.length
+                if (n > 0 && host[n - 1] == '.' && host.endsWith(d)) return true
+            }
+            return false
+        }
+    }
 
     /** 一条通配规则及其优先级（哪一层、是不是例外、固定尾是什么）。 */
     internal class WildRule(
@@ -363,8 +432,9 @@ class RuleEngine {
         val al = HashSet<String>()
         val wb = WildSet()
         val wa = WildSet()
-        parseInto(text, bl, al, wb, wa)
-        return Layer(tag, bl, al, wb, wa)
+        val deny = DenySet()
+        parseInto(text, bl, al, wb, wa, deny)
+        return Layer(tag, bl, al, wb, wa, deny)
     }
 
     // ---------- 合并判定表 ----------
@@ -440,20 +510,44 @@ class RuleEngine {
         }
         val wildSuffix = HashMap<String, Array<WildRule>>(bySuffix.size * 2 + 1)
         for ((k, v) in bySuffix) wildSuffix[k] = v.toTypedArray()
+
+        // 条件规则（$denyallow）：按层序列出来，再按基础模式分桶。
+        // 桶内不取第一条就停 —— 同一基础域可能被多层各写一条，高优先级那条被豁免时
+        // 低优先级规则仍要能生效，所以查询时要把桶里每条都算一遍再取最优。
+        val denyAll = ArrayList<DenyHit>(16)
+        layers.forEachIndexed { idx, l ->
+            for (r in l.deny.allRules()) denyAll.add(DenyHit(idx, r.allow, r.base, r.deny))
+        }
+        val denyByBase = HashMap<String, MutableList<DenyHit>>()
+        val denyGen = ArrayList<DenyHit>()
+        for (d in denyAll) {
+            if (d.base.contains('*')) denyGen.add(d)
+            else denyByBase.getOrPut(d.base) { ArrayList(2) }.add(d)
+        }
+        val denySuffix = HashMap<String, Array<DenyHit>>(denyByBase.size * 2 + 1)
+        for ((k, v) in denyByBase) denySuffix[k] = v.toTypedArray()
+
         return Merged(
             layers = layers,
             suffix = suffix,
             wildSuffix = wildSuffix,
             wildTail = byTail.toTypedArray(),
-            wildGeneral = general.toTypedArray()
+            wildGeneral = general.toTypedArray(),
+            denySuffix = denySuffix,
+            denyGeneral = denyGen.toTypedArray()
         )
     }
 
-    /** 统一判定：后缀命中与通配命中各给一个结论，取优先级更高的那个。 */
+    /** 统一判定：后缀命中、通配命中、条件规则各给一个结论，取优先级更高的那个。 */
     private fun decide(t: Merged, host: String): Int {
-        val suffix = suffixDecision(t, host)
-        if (t.wildSuffix.isEmpty() && t.wildTail.isEmpty() && t.wildGeneral.isEmpty()) return suffix
-        return better(suffix, wildDecision(t, host))
+        var d = suffixDecision(t, host)
+        if (t.wildSuffix.isNotEmpty() || t.wildTail.isNotEmpty() || t.wildGeneral.isNotEmpty()) {
+            d = better(d, wildDecision(t, host))
+        }
+        if (t.denySuffix.isNotEmpty() || t.denyGeneral.isNotEmpty()) {
+            d = better(d, denyDecision(t, host))
+        }
+        return d
     }
 
     private fun suffixDecision(t: Merged, host: String): Int {
@@ -509,12 +603,45 @@ class RuleEngine {
         return best
     }
 
+    /**
+     * 条件规则的判定：命中基础域时看这条规则自己的豁免名单，没被豁免才给出结论。
+     * 被豁免 = 这条规则「不命中」，不是「放行」—— 其它规则、其它层照旧。
+     */
+    private fun denyDecision(t: Merged, host: String): Int {
+        var best = -1
+        if (t.denySuffix.isNotEmpty()) {
+            val view = SuffixView(host)
+            var i = 0
+            while (true) {
+                view.start = i
+                @Suppress("UNCHECKED_CAST")
+                val bucket = (t.denySuffix as Map<Any, Array<DenyHit>>)[view]
+                if (bucket != null) {
+                    for (r in bucket) {
+                        if (!r.exempt(host)) best = better(best, encode(r.layer, r.allow))
+                    }
+                }
+                val dot = host.indexOf('.', i)
+                if (dot < 0) break
+                i = dot + 1
+                if (i >= host.length) break
+            }
+        }
+        for (r in t.denyGeneral) {
+            if (wildcardMatch(r.base, host) && !r.exempt(host)) {
+                best = better(best, encode(r.layer, r.allow))
+            }
+        }
+        return best
+    }
+
     private fun parseInto(
         text: String,
         bl: HashSet<String>,
         al: HashSet<String>,
         wildBlock: WildSet,
-        wildAllow: WildSet
+        wildAllow: WildSet,
+        denySet: DenySet
     ) {
         text.lineSequence().forEach { raw ->
             val line = raw.trim()
@@ -529,10 +656,17 @@ class RuleEngine {
                 rule = rule.substring(2).trim()
             }
             if (rule.isEmpty()) return@forEach
-            // $options 只有不影响作用域时才能整段丢掉，否则整条规则作废（见 RuleOptions）
+            // $options 只有不影响作用域时才能整段丢掉，否则整条规则作废（见 RuleOptions）。
+            // $denyallow 额外带一份「这条规则自己的豁免名单」—— 截断后不能当普通规则，
+            // 要连同名单一起交给 DenySet，命中时再判断是否被豁免。
             val dollar = rule.indexOf('$')
+            var denyList: List<String>? = null
             if (dollar >= 0) {
-                if (!RuleOptions.ignorable(rule, dollar)) return@forEach
+                // 只解析一次：unsupported 非空 = 这条规则在 DNS 层表达不出来，整条丢；
+                // 否则截断 `$` 之后继续，deny 非空就再挂上它自己的豁免名单。
+                val opt = RuleOptions.parse(rule, dollar)
+                if (opt.unsupported != null) return@forEach
+                denyList = opt.deny
                 rule = rule.substring(0, dollar)
             }
             if (rule.startsWith("@@")) return@forEach
@@ -552,6 +686,8 @@ class RuleEngine {
             // 结果是清单里明明有这几行，引擎却一条都没生效，界面上还看不出来。
             val hostsNames = hostLineDomains(rule)
             if (hostsNames != null) {
+                // hosts 行没有「作用域」这一层，$denyallow 挂在它上面就是畸形写法，整条丢
+                if (denyList != null) return@forEach
                 val target = if (exception) al else bl
                 for (name in hostsNames) canonicalDomain(name)?.let { target.add(it) }
                 return@forEach
@@ -570,9 +706,22 @@ class RuleEngine {
             rule = rule.lowercase()
 
             if (rule.contains("*")) {
-                val target = if (exception) wildAllow else wildBlock
-                // 超长通配规则直接丢掉：正常域名不会这么长，留着只会拖慢每次查询。
-                if (target.size < maxWild && rule.length <= 200) target.add(rule)
+                if (denyList != null) {
+                    // 基础模式带通配的 $denyallow 规则（少见），逐条 match 判定
+                    if (denySet.size < maxWild && rule.length <= 200) {
+                        denySet.add(rule, exception, denyList, wild = true)
+                    }
+                } else {
+                    val target = if (exception) wildAllow else wildBlock
+                    // 超长通配规则直接丢掉：正常域名不会这么长，留着只会拖慢每次查询。
+                    if (target.size < maxWild && rule.length <= 200) target.add(rule)
+                }
+                return@forEach
+            }
+
+            if (denyList != null) {
+                // 基础域同样归并 www.，与普通规则保持一致（规则写法语义是「该域及子域」）
+                canonicalDomain(rule)?.let { denySet.add(it, exception, denyList, wild = false) }
                 return@forEach
             }
 
@@ -644,9 +793,12 @@ class RuleEngine {
  * AdGuard `$options` 在 DNS 层的可用性判定。
  *
  * DNS 查询报文里只有 QNAME —— 没有「谁发起的、是不是第三方、什么资源类型」这些信息，
- * 也改不了应答内容。所以 `$options` 分两类：
+ * 也改不了应答内容。所以 `$options` 分三类：
  *
  * - `important` / `all`：只影响优先级和资源范围，不改变作用域，截断后语义等价；
+ * - `denyallow=a.com|b.com`：在 DNS 层**能**表达 —— 「拦这个域，但这几个子域例外」，
+ *   本质是一份只作用于这条规则的豁免名单（见 [RuleEngine.DenySet]）。
+ *   它可以和 `important` / `all` 共存，但带其它条件时整条作废；
  * - 其余（`domain=`、`third-party`、`app=`、`client=`、`dnsrewrite=`、`media` …）：
  *   都带条件。截断 `$` 之后留下裸域名，等于把「只在 tracking 站点的页面里拦 baidu.com」
  *   执行成「全网拦 baidu.com」—— 这是把影响面放大，不是忽略一个选项。
@@ -659,21 +811,83 @@ internal object RuleOptions {
     /** 截断后语义不变、可以安全忽略的修饰符。 */
     private val HARMLESS = setOf("important", "all")
 
-    /** `$` 之后能否整段忽略。false = 这条规则在 DNS 层表达不出来，必须整条丢弃。 */
-    fun ignorable(rule: String, dollar: Int): Boolean = firstUnsupported(rule, dollar) == null
+    /** 一次选项解析的结果：要么有第一个不支持的修饰符、要么没有（可能带 denyallow 名单）。 */
+    internal data class Parsed(val unsupported: String?, val deny: List<String>?)
 
     /**
-     * 第一个让规则失效的修饰符名，全部无害时返回 null。
+     * `$` 之后能否整段忽略。false = 这条规则在 DNS 层表达不出来（含 `$denyallow`，它要连带名单解析）。
+     *
+     * 主解析路径（[parseInto]）已经直接用 [parse] 一次拿结果，这个只是单条判定的便捷入口
+     * （测试用得多），内部不做缓存也不改变语义。
+     */
+    fun ignorable(rule: String, dollar: Int): Boolean {
+        val p = parse(rule, dollar)
+        return p.unsupported == null && p.deny == null
+    }
+
+    /**
+     * 解析 `$denyallow=` 的豁免名单（已规范化）；没有该选项或整条规则不可用时返回 null。
+     * 与 [ignorable]、[firstUnsupported] 一样是对 [parse] 的薄封装，主路径不调它。
+     */
+    fun denyAllow(rule: String, dollar: Int): List<String>? = parse(rule, dollar).deny
+
+    /**
+     * 第一个让规则失效的修饰符名，全部支持时返回 null。
      * 只给规则体检的文案用，解析热路径不调这个分支。
      */
-    fun firstUnsupported(rule: String, dollar: Int): String? {
+    fun firstUnsupported(rule: String, dollar: Int): String? = parse(rule, dollar).unsupported
+
+    /** 只在加载规则时调用（[parseInto]），不在查询热路径上。 */
+    internal fun parse(rule: String, dollar: Int): Parsed {
         // `$$` 是 uBO 的 HTML 过滤写法（example.com$$script[tag-content]），后面不是修饰符列表
-        if (dollar + 1 < rule.length && rule[dollar + 1] == '$') return "$$"
+        if (dollar + 1 < rule.length && rule[dollar + 1] == '$') return Parsed("$$", null)
+        var unsupported: String? = null
+        var deny: MutableList<String>? = null
         for (part in rule.substring(dollar + 1).split(',')) {
             val opt = part.trim()
             if (opt.isEmpty()) continue
-            if (opt.lowercase() !in HARMLESS) return opt.substringBefore('=').removePrefix("~")
+            val rawName = opt.substringBefore('=').trim()
+            val name = rawName.lowercase()
+            if (name in HARMLESS && !rawName.startsWith("~")) continue
+            if (name == "denyallow" && !rawName.startsWith("~")) {
+                val values = denyValues(opt.substringAfter('=', ""))
+                if (values == null) {
+                    if (unsupported == null) unsupported = "denyallow"
+                } else {
+                    val list = deny
+                    if (list == null) deny = ArrayList<String>(values.size + 2).apply { addAll(values) }
+                    else list.addAll(values)
+                }
+                continue
+            }
+            if (unsupported == null) unsupported = rawName.removePrefix("~")
         }
-        return null
+        if (unsupported != null) return Parsed(unsupported, null)
+        return Parsed(null, deny?.takeIf { it.isNotEmpty() })
+    }
+
+    /** 解析 `|` 分隔的域名列表，任一项非法就整个值判无效（保守：不猜它想豁免什么）。 */
+    private fun denyValues(raw: String): List<String>? {
+        val out = ArrayList<String>(2)
+        for (p in raw.split('|')) {
+            val s = p.trim().lowercase().trimEnd('.')
+            if (s.isEmpty()) continue
+            if (!validDenyDomain(s)) return null
+            out.add(s)
+        }
+        return out.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * 豁免域名只做最严格的形状检查：不带协议、路径、端口、通配，至少一个点。
+     * 刻意**不**归并 `www.` —— 主规则归并 `www.` 是为了「一条规则覆盖裸域与 www」，
+     * 而豁免名单要的是精确范围，把 `www.a.com` 扩成 `a.com` 等于把不该放的也放了。
+     */
+    private fun validDenyDomain(s: String): Boolean {
+        if (s.length !in 3..253) return false
+        if (!s[0].isLetterOrDigit()) return false
+        if (!s.contains('.')) return false
+        if (s.contains("..")) return false
+        return s.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' || it == '.' }
     }
 }

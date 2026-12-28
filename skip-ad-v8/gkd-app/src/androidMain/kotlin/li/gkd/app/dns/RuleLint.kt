@@ -56,7 +56,14 @@ object RuleLint {
                         unsupported != null -> issues.add(
                             Issue(
                                 no, line,
-                                "\$ 后的 $unsupported 是条件限定，DNS 层判断不了，整条不生效", true
+                                if (unsupported == "denyallow") {
+                                    // $denyallow 是支持的选项，走到这里说明值本身有问题（空值、
+                                    // 含路径/通配/非法字符，或写成 ~denyallow）
+                                    "denyallow 的值为空或含非法域名，整条不生效"
+                                } else {
+                                    "\$ 后的 $unsupported 是条件限定，DNS 层判断不了，整条不生效"
+                                },
+                                true
                             )
                         )
                         else -> valid++

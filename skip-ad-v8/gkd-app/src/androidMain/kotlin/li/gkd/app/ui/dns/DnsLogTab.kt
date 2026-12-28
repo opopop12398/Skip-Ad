@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import li.gkd.app.dns.LogEntry
+import li.gkd.app.dns.Observe
 import li.gkd.app.dns.RuleActions
 import li.gkd.app.dns.Stats
 
@@ -44,14 +47,61 @@ private const val FILTER_ALL = 0
 private const val FILTER_BLOCKED = 1
 private const val FILTER_PASSED = 2
 
+/** 帧间隔超过它就算「中途断过」：正常刷新 1 秒一帧，切走再回来至少几秒。 */
+private const val OBSERVE_STALL_MS = 4_000L
+
+private const val OBSERVE_LONG_PRESS_HINT = "长按任意一条：拦截 / 放行该域名，规则直接写进自定义规则"
+private const val OBSERVE_HINT = "已开始观察：切到目标 App 复现，回来自动弹结果（留在此页则倒计时结束即弹）"
+
+/** 观察结果：候选域名、真实跨度（毫秒）、中途是否切走过。 */
+private data class ObserveResult(
+    val list: List<Observe.Candidate>,
+    val spanMs: Long,
+    val stalled: Boolean,
+)
+
 @Composable
-internal fun DnsLogTab() {
+internal fun DnsLogTab(onOpenRules: () -> Unit = {}) {
     val ctx = LocalContext.current
     val tick = DnsTicker()
     var filter by remember { mutableStateOf(FILTER_ALL) }
     var selected by remember { mutableStateOf<LogEntry?>(null) }
     var actionTarget by remember { mutableStateOf<LogEntry?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+
+    // 短时域名观察：窗口起点/终点（墙钟毫秒）。observeUntil <= 0 表示不在观察中。
+    var observeStart by remember { mutableStateOf(0L) }
+    var observeUntil by remember { mutableStateOf(0L) }
+    var observeLastTick by remember { mutableStateOf(0L) }
+    // 观察期间是否曾经断过帧：只看收窗那一帧会漏掉「中段切走、回来还没到期」的断口
+    var observeStalled by remember { mutableStateOf(false) }
+    var observeResult by remember { mutableStateOf<ObserveResult?>(null) }
+
+    // 每秒刷新一帧时检查观察窗口：到点收窗并弹候选（切走时界面不刷新，回来那一帧才收）
+    LaunchedEffect(tick) {
+        if (observeUntil <= 0L) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        val gap = if (observeLastTick > 0L) now - observeLastTick else 0L
+        if (now < observeUntil) {
+            if (gap > OBSERVE_STALL_MS) observeStalled = true
+            observeLastTick = now
+            return@LaunchedEffect
+        }
+        val since = observeStart
+        val stalled = observeStalled || gap > OBSERVE_STALL_MS
+        observeStart = 0L
+        observeUntil = 0L
+        observeLastTick = 0L
+        observeStalled = false
+        val spanMs = now - since
+        val list = Observe.candidates(Stats.snapshot(), since)
+        if (list.isEmpty()) {
+            val away = if (stalled) "（中途切走的时间也算在内，可能混入别的 App 的后台请求）" else ""
+            toastMessage(ctx, "这 ${Observe.spanLabel(spanMs)}内没有出现未被拦截的域名$away")
+        } else {
+            observeResult = ObserveResult(list, spanMs, stalled)
+        }
+    }
 
     // 复制域名两个弹窗都要用，抽一处：以前只有长按菜单有，单击看详情时反而没法复制。
     val copyHost: (String) -> Unit = { host ->
@@ -109,6 +159,48 @@ internal fun DnsLogTab() {
                         .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+
+        // 观察入口 + 提示：观察窗口实际是「点击到回来」（切走界面就不刷新，回来才收窗）
+        val observing = observeUntil > 0L
+        val observeLeft =
+            if (observing) ((observeUntil - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(1)
+            else 0L
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (observing) OBSERVE_HINT else OBSERVE_LONG_PRESS_HINT,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = if (observing) "观察中 ${observeLeft}s · 取消" else "观察 10 秒",
+                modifier =
+                    Modifier.clickable {
+                        val now = System.currentTimeMillis()
+                        if (observeUntil > 0L) {
+                            observeStart = 0L
+                            observeUntil = 0L
+                            observeLastTick = 0L
+                            observeStalled = false
+                        } else if (!Stats.logEnabled) {
+                            toastMessage(ctx, "查询日志已关闭，先去设置里打开才能观察")
+                        } else {
+                            observeStart = now
+                            observeUntil = now + Observe.WINDOW_MS
+                            observeLastTick = now
+                            observeStalled = false
+                        }
+                    }.padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (observing) MaterialTheme.colorScheme.tertiary
+                    else MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Medium,
             )
         }
@@ -300,6 +392,83 @@ internal fun DnsLogTab() {
                     }
                     TextButton(onClick = { copyHost(target.host) }) { Text("复制域名") }
                     TextButton(onClick = { actionTarget = null }) { Text("关闭") }
+                }
+            },
+        )
+    }
+    val result = observeResult
+    if (result != null) {
+        val span = Observe.spanLabel(result.spanMs)
+        val away = if (result.stalled) "（中途切走的时间也算在内，可能混入别的 App 的后台请求）" else ""
+        AlertDialog(
+            onDismissRequest = { observeResult = null },
+            title = { Text("观察结果（${result.list.size} 个未拦截域名）") },
+            text = {
+                Column {
+                    Text(
+                        text = "这 ${span}里被查询过、但没有被现有规则拦截的域名（按次数排序）。" +
+                            "点「拦截」直接写进自定义规则并立即生效；点「放行」加例外。$away",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).padding(top = 8.dp)) {
+                        items(result.list) { c ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = c.host,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = "×${c.count}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = "拦截",
+                                    modifier =
+                                        Modifier.clickable {
+                                            toastMessage(ctx, RuleActions.applyRule(ctx, c.host, true))
+                                            observeResult =
+                                                result.copy(list = result.list.filter { it.host != c.host })
+                                        }.padding(horizontal = 4.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = "放行",
+                                    modifier =
+                                        Modifier.clickable {
+                                            toastMessage(ctx, RuleActions.applyRule(ctx, c.host, false))
+                                            observeResult =
+                                                result.copy(list = result.list.filter { it.host != c.host })
+                                        }.padding(horizontal = 4.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { observeResult = null }) { Text("关闭") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        observeResult = null
+                        onOpenRules()
+                    },
+                ) {
+                    Text("去自定义规则")
                 }
             },
         )

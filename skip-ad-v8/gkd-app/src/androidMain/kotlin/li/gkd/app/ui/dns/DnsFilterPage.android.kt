@@ -63,7 +63,7 @@ actual fun DnsFilterPage(onBack: () -> Unit) {
                 0 -> DnsOverviewTab()
                 1 -> DnsSubsTab()
                 2 -> DnsRulesTab()
-                3 -> DnsLogTab()
+                3 -> DnsLogTab(onOpenRules = { tab = 2 })
                 else -> DnsSettingsTab()
             }
         }
