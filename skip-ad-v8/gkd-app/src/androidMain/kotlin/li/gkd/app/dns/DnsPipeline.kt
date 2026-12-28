@@ -340,19 +340,23 @@ class DnsPipeline(
     ) {
         val chain = chainLayer(q.name, e.payload)
         if (chain != null) {
-            respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
             onCached()
             onQuery(q.name, true, viaTcp, true, chain, false, false)
+            respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
             return
         }
         // 上限是 [STALE_TTL_S] 而不是 0：见那个常量的注释，给 0 会把「兜底」变成
         // 「每条查询都重等一次上游超时」。clampAnswerTtl 只降不升，所以上游原本
         // 就更短的 TTL（比如 5 秒）会原样留着 —— 它本来就比 30 小，不需要往上抬。
-        respond(replay(query, q, e, viaTcp, STALE_TTL_S))
-        onStale()
+        //
+        // 顺序很重要：统计必须在 respond 之前落定。respond 可能同步唤醒等待方
+        // （单测里就是 countDown），先发应答再计数的话，对方醒来读到的 stale/cached
+        // 还是旧值 —— PipelineObservabilityTest 的 stale 用例曾因此偶发失败。
         // 口径：stale 只计 stale，不再加 onCached —— 同一次兜底在两个计数器里各加一次，
         // 概览页「缓存命中」和「兜底」相加就重复了。日志用独立的 stale 标记区分「过期兜底」。
+        onStale()
         onQuery(q.name, false, viaTcp, false, null, false, true)
+        respond(replay(query, q, e, viaTcp, STALE_TTL_S))
     }
 
     /**
@@ -486,20 +490,21 @@ class DnsPipeline(
         // 协议守卫（DoH canary / DDR 探测）：固定回 NXDOMAIN，见 [DnsGuard]。
         // 放在规则判定之前：白名单（@@）也放不过去，它防的是浏览器绕过整套过滤，
         // 不是某个广告域名能不能开的问题。回包形态不跟随用户的拦截模式。
+        // 同 [serveStale]：统计先落定再发应答，避免同步唤醒等待方读到旧计数。
         if (DnsGuard.matches(q.name)) {
+            onQuery(q.name, true, viaTcp, false, DnsGuard.TAG, false, false)
             respond(
                 DnsPackets.buildBlocked(
                     query, 0, q.questionEnd, DnsPackets.BlockMode.NXDOMAIN, q.hasOpt, qtype
                 )
             )
-            onQuery(q.name, true, viaTcp, false, DnsGuard.TAG, false, false)
             return
         }
 
         val layer = engine.check(q.name)
         if (layer != null) {
-            respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
             onQuery(q.name, true, viaTcp, false, layer, false, false)
+            respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
             return
         }
 
@@ -508,8 +513,8 @@ class DnsPipeline(
         // 实测一个广告素材域名 10 分钟能被重试 20 万次。
         val sniLayer = sniBlocks(q.name)
         if (sniLayer != null) {
-            respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
             onQuery(q.name, true, viaTcp, false, sniLayer, false, false)
+            respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
             return
         }
 
@@ -524,9 +529,9 @@ class DnsPipeline(
             // 这条域名会一路穿到 TTL 过期，表现为「加了规则还是能打开」。
             val chain = chainLayer(q.name, hit.payload)
             if (chain != null) {
-                respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
                 onCached()
                 onQuery(q.name, true, viaTcp, true, chain, false, false)
+                respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))
                 return
             }
             // 缓存里是整包应答，三处必须让位给「这次的查询」：
@@ -538,9 +543,9 @@ class DnsPipeline(
             // 剩余寿命向上取整到秒：刚写入就命中时 cap 等于原 TTL，字节不用改；
             // 只剩半秒时 cap=1（给 0 会让某些客户端直接丢弃这条应答）。
             val remaining = ((hit.expires - now + 999) / 1000).coerceAtLeast(0)
-            respond(replay(query, q, hit, viaTcp, remaining))
             onCached()
             onQuery(q.name, false, viaTcp, true, null, false, false)
+            respond(replay(query, q, hit, viaTcp, remaining))
             return
         }
 
@@ -752,10 +757,10 @@ class DnsPipeline(
                 }
             }
             if (chain != null) {
+                onQuery(w.q.name, true, w.viaTcp, false, chain, false, false)
                 w.respond(
                     DnsPackets.buildBlocked(w.query, 0, w.q.questionEnd, mode(), w.q.hasOpt, w.qtype)
                 )
-                onQuery(w.q.name, true, w.viaTcp, false, chain, false, false)
                 continue
             }
             // 万一上游无视声明还是回了大包，至少别让客户端干等：标上 TC 让它改走 TCP。
