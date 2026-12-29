@@ -118,6 +118,9 @@ object AndroidToastUtils {
     private const val triggerInterval = 2600L
 
     fun showAction(rule: ResolvedRule, runId: Long = 0) {
+        // 本项目屏蔽跳过/拦截触发提示（弹窗通知）：无论设置如何都不再弹。
+        return
+        @Suppress("UNREACHABLE_CODE")
         if (!settings.value.toastWhenClick) return
         val trace = MatchingRuntime.coordinator.diagnostics
         val dispatch =

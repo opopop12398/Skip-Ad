@@ -292,29 +292,19 @@ object UpdateClient {
      * every source is unreachable.
      */
     suspend fun fetchUpdate(): NewVersion {
-        val mainChannels = manifestSources.map { UpdateChannel.Manifest(it, it) }
-        val tagChannels =
-            UpdateResolution.candidateTags(META.versionName).flatMap { tag ->
-                buildList {
-                    tagProbeHosts.forEach { host ->
-                        add(UpdateChannel.Manifest("tag:$tag@$host", AppLinks.stableUpdateTagUrl(host, tag)))
-                    }
-                    tagProbeProxies.forEach { host ->
-                        add(UpdateChannel.Manifest("tag:$tag@$host", AppLinks.stableUpdateTagUrlProxied(host, tag)))
-                    }
-                }
-            }
-        val apiChannels =
-            listOf(UpdateChannel.ReleaseApi(AppLinks.GithubReleaseApi, AppLinks.GithubReleaseApi))
-        return UpdateResolution.resolveLatest(
-            currentVersionCode = META.versionCode,
-            mainChannels = mainChannels,
-            tagChannels = tagChannels,
-            apiChannels = apiChannels,
-            fetch = ::fetchChannel,
-            logFailure = { channel, e ->
-                logNetworkFailure("Update channel failed: ${channel.id}", e)
-            },
+        // 本项目屏蔽上游更新检查：不发起任何网络请求，恒返回当前版本（H5/原生
+        // 均按「已是最新」处理，不会弹更新横幅或下载入口）。
+        return NewVersion(
+            versionName = META.versionName,
+            versionCode = META.versionCode,
+            releaseTag = "",
+            releaseNotes = "",
+            publishedAt = "",
+            apkUrl = "",
+            apkMirrors = emptyList(),
+            apkSha256 = null,
+            apkSize = 0,
+            packageName = META.appId,
         )
     }
 

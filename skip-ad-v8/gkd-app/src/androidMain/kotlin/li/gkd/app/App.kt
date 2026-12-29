@@ -61,7 +61,6 @@ import li.gkd.app.subscription.SubscriptionDefaults
 import li.gkd.app.subscription.SubscriptionRepository
 import li.gkd.app.subscription.VendorSplashRules
 import li.gkd.app.matching.input.topTaskAppId
-import li.gkd.app.upload.FeedbackLogs
 import li.gkd.app.upload.FeedbackReport
 import li.gkd.app.util.AndroidStorage
 import li.gkd.app.util.AndroidTarget
@@ -389,16 +388,7 @@ class App : Application() {
             runCatching { VendorSplashRules.ensureWechatMiniProgramGovernance() }
                 .onFailure { LogUtils.e("WeChat mini-program governance ensure failed", it) }
         }
-        appScope.launchLogged(Dispatchers.IO) {
-            while (true) {
-                delay(30 * 60 * 1000L)
-                // 亮屏门（对齐旧版 7.15.14）：息屏/Doze 状态不做自动上传网络请求
-                if (!powerManager.isInteractive) continue
-                if (FeedbackLogs.canAutoUploadNow && A11yService.isRunning.value) {
-                    runCatching { FeedbackLogs.autoUploadOnce() }
-                }
-            }
-        }
+        // 本项目屏蔽自动上传日志：不再起 30 分钟周期的 FeedbackLogs.autoUploadOnce 任务。
         RuntimeStateSynchronizer.requestSync()
     }
 

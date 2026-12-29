@@ -512,7 +512,7 @@ plugins {
 // ⑥ 新增 A11yEnableFlowSimulationTest 13 项纯 JVM 模拟测试。
 extra["gkdVersionName"] = "2.1.77"
 
-extra["gkdVersionCode"] = 100903
+extra["gkdVersionCode"] = 100904
 
 object Cfg {
     val compileSdk
